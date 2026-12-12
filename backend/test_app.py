@@ -3,12 +3,16 @@ from unittest.mock import patch
 
 import psycopg
 from fastapi import HTTPException
-from backend.app import app, health
+from backend.app import app, health, version
 
 
 class HealthTests(unittest.TestCase):
     def test_route_registered(self):
         self.assertIn("/api/health", [route.path for route in app.routes])
+
+    def test_version(self):
+        self.assertIn("/api/version", [route.path for route in app.routes])
+        self.assertEqual(version(), {"app": "TrenDay", "version": "0.0.2"})
 
     def test_database_connected(self):
         self.assertEqual(
