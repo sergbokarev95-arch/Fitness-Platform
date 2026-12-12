@@ -1,0 +1,59 @@
+name: TrenDay backend CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trenday-ci-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: trenday
+          POSTGRES_PASSWORD: ci-only-not-a-real-secret
+          POSTGRES_DB: trenday
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trenday -d trenday"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TRENDAY_DATABASE_DSN: "dbname=trenday user=trenday password=ci-only-not-a-real-secret host=127.0.0.1 port=5432"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest backend.test_app -v
+
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Advance deployment branch only after tests
+        run: |
+          set -eu
+          current=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "Newer main exists; skip publishing this commit."
+            exit 0
+          fi
+          git push origin HEAD:refs/heads/deployment
