@@ -1,0 +1,21 @@
+"""Technical TrenDay backend; no real user data."""
+import os
+from contextlib import closing
+
+import psycopg
+from fastapi import FastAPI, HTTPException
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+@app.get("/api/health")
+def health():
+    dsn = os.environ.get(
+        "TRENDAY_DATABASE_DSN",
+        "dbname=trenday user=trenday host=/var/run/postgresql",
+    )
+    try:
+        with closing(psycopg.connect(dsn, connect_timeout=3)) as conn:
+            conn.execute("SELECT 1").fetchone()
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"app": "TrenDay", "status": "online", "database": "connected"}
