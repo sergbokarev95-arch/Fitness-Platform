@@ -1,0 +1,17 @@
+# Secrets and runtime data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.db
+backups/
+uploads/
+logs/
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
