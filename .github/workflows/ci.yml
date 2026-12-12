@@ -49,6 +49,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Advance deployment branch only after tests
         run: |
           set -eu
@@ -56,5 +58,15 @@ jobs:
           if [ "$current" != "$GITHUB_SHA" ]; then
             echo "Newer main exists; skip publishing this commit."
             exit 0
+          fi
+          if git ls-remote --exit-code origin refs/heads/deployment >/dev/null; then
+            git fetch --no-tags origin refs/heads/deployment:refs/remotes/origin/deployment
+            git merge-base --is-ancestor refs/remotes/origin/deployment HEAD || {
+              echo "Deployment branch diverged; refusing to overwrite."
+              exit 1
+            }
+          else
+            rc=$?
+            if [ "$rc" -ne 2 ]; then exit "$rc"; fi
           fi
           git push origin HEAD:refs/heads/deployment
