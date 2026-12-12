@@ -19,3 +19,8 @@ def health():
     except psycopg.Error:
         raise HTTPException(status_code=503, detail="Database unavailable") from None
     return {"app": "TrenDay", "status": "online", "database": "connected"}
+
+
+@app.get("/api/version")
+def version():
+    return {"app": "TrenDay", "version": "0.0.2"}
