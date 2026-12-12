@@ -1,0 +1,28 @@
+import unittest
+from unittest.mock import patch
+
+import psycopg
+from fastapi import HTTPException
+from backend.app import app, health
+
+
+class HealthTests(unittest.TestCase):
+    def test_route_registered(self):
+        self.assertIn("/api/health", [route.path for route in app.routes])
+
+    def test_database_connected(self):
+        self.assertEqual(
+            health(),
+            {"app": "TrenDay", "status": "online", "database": "connected"},
+        )
+
+    def test_database_unavailable(self):
+        with patch("backend.app.psycopg.connect", side_effect=psycopg.OperationalError):
+            with self.assertRaises(HTTPException) as ctx:
+                health()
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertEqual(ctx.exception.detail, "Database unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()
