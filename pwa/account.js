@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
@@ -32,12 +32,13 @@ async function api(path, body) {
 }
 async function run(action, button) {
   if(busy)return;
-  busy=true;message();if(button)button.disabled=true;
+  busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
   try {await action();}
   catch(error) {
     if(error.status===401 && account){account=null;show("login");}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
     if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
+    else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
     else message(errorText,true);
   } finally {busy=false;if(button)button.disabled=false;}
 }
@@ -99,6 +100,7 @@ document.addEventListener("click",event=>{
   else if(target==="work"&&currentGroup?.role==="trainer")openWork();
   else if(target==="calendar"&&currentGroup)run(()=>loadCalendar(),button);
   else if(target==="calendar-back"&&calendarData)renderCalendar();
+  else if(target==="requests"&&currentGroup)run(()=>loadRequests(),button);
   else if(target==="join"&&account){el("join-token").value=invite;show("join");}
   else if(target==="welcome"||target==="login")show(target);
 });
@@ -242,3 +244,105 @@ el("exception-reset").addEventListener("click",()=>run(async()=>{
   await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,reset:true});
   await loadCalendar(calendarData.week,selectedDate);message("Обычный график восстановлен.");
 },el("exception-reset")));
+
+let requestData=null, requestDay="", requestChoices={}, requestSkip=false, requestDirty=false;
+const requestPath=()=>"/groups/"+currentGroup.id+"/requests";
+const trainingLabel=t=>t==="personal"?"Персональная":"Обычная";
+function reqNote(text,error=false){el("requests-feedback").textContent=text;el("requests-feedback").dataset.error=String(error);}
+function reqDirty(value){
+  requestDirty=value;
+  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=value;
+}
+async function loadRequests(week=""){
+  const data=await api(requestPath()+(week?"?week="+encodeURIComponent(week):""));
+  requestData=data;requestChoices=JSON.parse(JSON.stringify(data.response?.selections||{}));requestSkip=Boolean(data.response?.noTraining);
+  requestDay=(data.days||[]).find(d=>d.slots.length)?.date||data.week;
+  reqDirty(false);renderRequests();show("requests");
+}
+function requestSummary(r){
+  const block=label("div","","request-summary");
+  if(!r){block.append(label("small","Не ответил"));return block;}
+  if(r.noTraining){block.append(label("small","Не тренируется на этой неделе"));return block;}
+  block.append(label("small",trainingLabel(r.trainingType)+" · "+Object.keys(r.selections).length+" дн."));
+  for(const [date,times] of Object.entries(r.selections).sort((a,b)=>a[0].localeCompare(b[0])))
+    block.append(label("div",displayDate(date,{weekday:"short",day:"numeric",month:"short"})+": "+times.join(", "),"request-times"));
+  return block;
+}
+function renderRequests(){
+  const data=requestData, body=el("requests-body");body.replaceChildren();
+  el("requests-week").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(data.week,6),{day:"numeric",month:"short",year:"numeric"});
+  el("requests-zone").textContent=data.timezone;
+  el("requests-state").textContent=data.state==="open"?"Сбор открыт":data.state==="closed"?"Сбор завершён":"Сбор не открыт";
+  el("requests-state").dataset.state=data.state;
+  if(data.role==="trainer"){
+    const answered=data.clients.filter(c=>c.response).length;
+    const pending=data.clients.length-answered;
+    body.append(label("p","Ответили "+answered+" из "+data.clients.length,"hint"));
+    if(data.state==="not_open"){
+      if(data.canOpen)body.append(actionButton("Открыть сбор заявок",async()=>{await api(requestPath()+"/open",{week:data.week});await loadRequests(data.week);reqNote("Сбор открыт.");},"primary"));
+      else body.append(label("p",data.configured?"Выбери текущую или будущую неделю.":"Сначала настрой рабочий график.","calendar-empty"));
+      body.append(label("p","Перед открытием назначь формат занятий клиентам при необходимости.","hint"));
+    }else if(data.state==="open"){
+      const close=label("button","Закрыть сбор заявок","secondary");close.type="button";
+      close.addEventListener("click",()=>{
+        if(busy)return;
+        const panel=label("div","","form-card");
+        panel.append(label("p",pending?"Не ответили: "+pending+". После закрытия изменить заявки будет нельзя.":"Все ответили. После закрытия изменить заявки будет нельзя."));
+        panel.append(actionButton("Подтвердить закрытие",async()=>{await api(requestPath()+"/close",{week:data.week});await loadRequests(data.week);reqNote("Сбор закрыт.");},"danger-button"));
+        const cancel=label("button","Отмена","text-button");cancel.type="button";cancel.addEventListener("click",()=>panel.replaceWith(close));panel.append(cancel);close.replaceWith(panel);
+      });body.append(close);
+    }
+    for(const c of data.clients){
+      const card=label("div","","form-card");card.append(label("strong",c.name),requestSummary(c.response));
+      if(data.state==="not_open"){
+        card.append(label("small","Формат: "+trainingLabel(c.trainingType)));
+        card.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
+          await api("/groups/"+currentGroup.id+"/members/"+c.id+"/training-type",{trainingType:c.trainingType==="personal"?"regular":"personal"});
+          await loadRequests(data.week);reqNote("Формат сохранён.");
+        },"text-button"));
+      }
+      body.append(card);
+    }
+    if(!data.clients.length)body.append(label("p","В группе пока нет клиентов.","calendar-empty"));
+    return;
+  }
+  if(data.state!=="open"){
+    body.append(label("p",data.state==="closed"?"Приём заявок завершён.":"Тренер ещё не открыл сбор на эту неделю.","calendar-empty"));
+    if(data.response)body.append(requestSummary(data.response));return;
+  }
+  body.append(label("p",trainingLabel(data.trainingType)+" тренировка · "+data.duration+" мин","hint"));
+  body.append(label("p","Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка, а не несколько.","hint"));
+  const skip=label("label","","day-toggle");const input=document.createElement("input");input.type="checkbox";input.checked=requestSkip;
+  input.addEventListener("change",()=>{requestSkip=input.checked;reqDirty(true);renderRequests();});
+  skip.append(input,label("strong","Не тренируюсь на этой неделе"));body.append(skip);
+  if(!requestSkip){
+    const week=label("div","","week-days");
+    data.days.forEach((d,i)=>{
+      const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===requestDay);b.setAttribute("aria-pressed",String(d.date===requestDay));
+      b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
+      if(requestChoices[d.date]?.length)b.append(label("small","✓"));
+      b.addEventListener("click",()=>{if(!busy){requestDay=d.date;renderRequests();}});week.append(b);
+    });body.append(week);
+    const day=data.days.find(d=>d.date===requestDay)||data.days[0];body.append(label("strong",displayDate(day.date,{weekday:"long",day:"numeric",month:"long"})));
+    const times=label("div","","request-slots"), chosen=requestChoices[day.date]||[];
+    const available=new Set(day.slots.map(s=>s.start));
+    const all=[...new Set([...available,...chosen])].sort();
+    for(const t of all){
+      const checked=chosen.includes(t), outdated=!available.has(t);
+      const b=label("button",t+(outdated?" · убрать":""),"request-slot");b.type="button";b.classList.toggle("selected",checked);b.classList.toggle("outdated",outdated);b.setAttribute("aria-pressed",String(checked));
+      b.addEventListener("click",()=>{if(busy)return;const set=new Set(requestChoices[day.date]||[]);if(set.has(t))set.delete(t);else if(!outdated)set.add(t);requestChoices[day.date]=[...set].sort();reqDirty(true);renderRequests();});times.append(b);
+    }
+    if(!all.length)body.append(label("p","Нет доступных вариантов.","calendar-empty"));else body.append(times);
+    const count=Object.values(requestChoices).filter(v=>v.length).length;
+    body.append(label("p","Выбрано дней: "+count,"hint"));
+  }
+  if(data.response)body.append(label("p",requestDirty?"Есть несохранённые изменения.":"Заявка отправлена. Можно изменить до закрытия сбора.","hint"));
+  body.append(actionButton(data.response?"Сохранить изменения":"Отправить заявку",async()=>{
+    await api(requestPath()+"/submit",{week:data.week,revision:data.response?.revision||0,noTraining:requestSkip,selections:requestSkip?{}:requestChoices});
+    await loadRequests(data.week);reqNote("Заявка сохранена.");
+  },"primary"));
+  if(requestDirty)body.append(actionButton("Отменить несохранённые изменения",()=>loadRequests(data.week),"text-button"));
+}
+el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,-7)),el("requests-prev"));});
+el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
+el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
