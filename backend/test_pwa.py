@@ -123,6 +123,17 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="join-form"', body)
         self.assertIn(b'id="calendar"', body)
         self.assertIn(b'id="requests"', body)
+        self.assertIn(b'id="app-dock"', body)
+        self.assertIn(b'id="profile"', body)
+        self.assertIn(b'data-dock="calendar"', body)
+        self.assertIn(b'data-dock="requests"', body)
+        self.assertIn(b'data-dock="group"', body)
+        self.assertIn(b'data-dock="profile"', body)
+        self.assertGreater(body.index(b'id="app-dock"'), body.index(b'id="public-footer"'))
+        _, _, js = get("/api/pwa/account.js")
+        self.assertIn(b"history.pushState", js)
+        self.assertIn(b"popstate", js)
+        self.assertIn(b"slot.requests", js)
         self.assertIn(b'id="exception-form"', body)
         self.assertIn(b'id="content-scroll"', body)
         for file in ("account.js", "account.css"):
@@ -141,7 +152,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.3"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.4"})
 
 
 if __name__ == "__main__":
