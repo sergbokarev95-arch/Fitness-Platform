@@ -34,7 +34,7 @@
   if(!dock||!track||!lens)return;
   const tabs=[...dock.querySelectorAll("[data-dock]")];
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
-  let committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0;
+  let committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0,releaseTarget=-1,releaseTime=-Infinity;
   function paint(){
     track.style.transform="translateX("+position*100+"%)";
     lens.style.transform="scale("+scale+")";
@@ -57,25 +57,26 @@
     if(Math.abs(position-target)>.001||Math.abs(velocity)>.01||now-motionStart<points.at(-1)[0])frame=requestAnimationFrame(tick);
   }
   function sync(){
-    if(dock.hidden){stop();drag=null;committed=-1;return;}
+    if(dock.hidden){stop();drag=null;committed=-1;releaseTarget=-1;return;}
     const i=tabs.findIndex(b=>b.getAttribute("aria-current")==="page");
     if(i<0){track.hidden=true;return;}track.hidden=false;
     if(committed<0||reduced.matches){committed=i;snap(i);return;}
     if(drag?.moving)return;
     if(i===committed&&Math.abs(target-i)<.001)return;
     const now=performance.now(),distance=Math.abs(position-i),rapid=now-lastFlight<M.rapidWindow;
-    committed=i;target=i;lastFlight=now;
-    start(distance>.01?flight(scale,distance,rapid):[[0,scale],[M.release,1]],now);
+    const released=i===releaseTarget&&now-releaseTime<16000;
+    releaseTarget=-1;committed=i;target=i;lastFlight=now;
+    start(released||distance<=.01?[[0,scale],[M.release,1]]:flight(scale,distance,rapid),now);
   }
   function release(ev,cancel){
     if(!drag||drag.id!==ev.pointerId)return;
     const moving=drag.moving;drag=null;
     if(!moving)return;
     if(dock.hasPointerCapture(ev.pointerId))dock.releasePointerCapture(ev.pointerId);
-    suppressUntil=performance.now()+400;
+    suppressUntil=performance.now()+250;
     const i=destination(position,tabs.length);
     target=committed;
-    if(!cancel&&!tabs[i].disabled&&i!==committed)tabs[i].click();
+    if(!cancel&&!tabs[i].disabled&&i!==committed){releaseTarget=i;releaseTime=performance.now();tabs[i].click();}
     // A real navigation may fail or be refused by the unsaved-request guard.
     // The lens tracks the committed view, never an unconfirmed selection.
     target=committed;
@@ -102,9 +103,10 @@
   });
   dock.addEventListener("pointerup",e=>release(e,false));
   dock.addEventListener("pointercancel",e=>release(e,true));
+  dock.addEventListener("pointerleave",e=>{if(drag?.id===e.pointerId&&!drag.moving)drag=null;});
   dock.addEventListener("lostpointercapture",e=>release(e,true));
   dock.addEventListener("click",e=>{
-    if(e.isTrusted&&performance.now()<suppressUntil){e.stopImmediatePropagation();e.preventDefault();return;}
+    if(e.isTrusted&&performance.now()<suppressUntil){suppressUntil=0;e.stopImmediatePropagation();e.preventDefault();return;}
     const b=e.target.closest("[data-dock]");
     if(!b||b.disabled||reduced.matches||tabs.indexOf(b)!==committed||drag?.moving||frame)return;
     start([[0,1],[85,M.repeat],[240,1]]);
