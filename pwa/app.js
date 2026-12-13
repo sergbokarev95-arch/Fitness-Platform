@@ -41,6 +41,7 @@ el("install").addEventListener("click", async () => {
     : "Открой страницу в Chrome или другом поддерживаемом браузере → меню ⋮ → Установить приложение / Добавить на главный экран.";
 });
 async function checkServer() {
+  if (el("refresh").disabled) return;
   el("refresh").disabled = true;
   status("server", "Проверяем", "pending");
   el("message").textContent = "";
@@ -52,11 +53,13 @@ async function checkServer() {
     const data = await health.json();
     if (data.status !== "online" || data.database !== "connected") throw new Error("health");
     status("server", "На связи", "ok");
-    const version = await fetch("/api/version", {cache:"no-store", signal:controller.signal});
-    if (version.ok) {
-      const info = await version.json();
-      if (typeof info.version === "string") el("build").textContent = "v" + info.version;
-    }
+    try {
+      const version = await fetch("/api/version", {cache:"no-store", signal:controller.signal});
+      if (version.ok) {
+        const info = await version.json();
+        if (typeof info.version === "string") el("build").textContent = "v" + info.version;
+      }
+    } catch { /* Optional build label must not invalidate health. */ }
   } catch {
     status("server", navigator.onLine ? "Нет ответа" : "Нет сети", "error");
     el("message").textContent = "Доступна только тестовая оболочка. Данные сервера сейчас недоступны.";
@@ -68,8 +71,14 @@ async function checkWorker() {
   }
   try {
     await navigator.serviceWorker.register("./sw.js", {scope:"./"});
-    await navigator.serviceWorker.ready;
-    status("worker", "Готова", "ok");
+    let timer;
+    try {
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("worker timeout")), 12000); })
+      ]);
+      status("worker", "Готова", "ok");
+    } finally { clearTimeout(timer); }
   } catch { status("worker", "Ошибка", "error"); }
 }
 el("refresh").addEventListener("click", () => { updateInstall(); checkServer(); checkWorker(); });
