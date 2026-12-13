@@ -176,11 +176,18 @@ def invitation(c, token):
 
 
 def join(c, account_id, invite):
+    c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE", (invite["group_id"],))
+    inactive = c.execute("SELECT status FROM td_auth.inactive_members WHERE group_id=%s AND account_id=%s",
+                         (invite["group_id"], account_id)).fetchone()
+    if inactive and inactive["status"] == "blocked":
+        fail(403, "Доступ к этой группе заблокирован тренером.")
     row = c.execute("""INSERT INTO td_auth.memberships VALUES (%s,%s,'client')
         ON CONFLICT(group_id,account_id) DO NOTHING RETURNING account_id""",
         (invite["group_id"], account_id)).fetchone()
     if not row:
         fail(409, "Ты уже состоишь в этой группе.")
+    c.execute("DELETE FROM td_auth.inactive_members WHERE group_id=%s AND account_id=%s",
+              (invite["group_id"], account_id))
     c.execute("UPDATE td_auth.invitations SET used_at=now() WHERE id=%s", (invite["id"],))
 
 
@@ -287,7 +294,16 @@ def group_detail(group_id: UUID, request: Request):
             rows = c.execute("""SELECT a.id,a.display_name,m.role FROM td_auth.memberships m
                 JOIN td_auth.accounts a ON a.id=m.account_id WHERE m.group_id=%s
                 ORDER BY m.role DESC,a.display_name,a.id""", (group_id,)).fetchall()
-            result["members"] = [{"id":str(r["id"]),"name":r["display_name"],"role":r["role"]} for r in rows]
+            result["members"] = [{"id":str(r["id"]),"name":r["display_name"],"role":r["role"],"status":"active"} for r in rows]
+            inactive = c.execute("""SELECT a.id,a.display_name,i.status FROM td_auth.inactive_members i
+                JOIN td_auth.accounts a ON a.id=i.account_id
+                WHERE i.group_id=%s AND NOT EXISTS (SELECT 1 FROM td_auth.memberships m
+                  WHERE m.group_id=i.group_id AND m.account_id=i.account_id)
+                ORDER BY a.display_name,a.id""", (group_id,)).fetchall()
+            result["members"] += [{"id":str(r["id"]),"name":r["display_name"],"role":"client","status":r["status"]} for r in inactive]
+            settings = c.execute("SELECT settings FROM td_auth.group_work_settings WHERE group_id=%s",
+                                 (group_id,)).fetchone()
+            result["workSettings"] = settings["settings"] if settings else None
             invites = c.execute("""SELECT id,expires_at FROM td_auth.invitations
                 WHERE group_id=%s AND expires_at>now() AND used_at IS NULL AND revoked_at IS NULL
                 ORDER BY created_at DESC""", (group_id,)).fetchall()
