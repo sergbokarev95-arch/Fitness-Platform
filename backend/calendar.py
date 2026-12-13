@@ -1,0 +1,139 @@
+"""Trainer's actual availability calendar; no published sessions yet."""
+from datetime import date, datetime, time, timedelta, timezone
+from uuid import UUID
+from zoneinfo import ZoneInfo
+import re
+
+from fastapi import Depends, Request
+from psycopg.types.json import Jsonb
+from backend.accounts import router, account_of, member_group, json_body, fail, reply, minutes
+from backend.accounts_db import db
+
+
+def parse_day(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        fail(400, "Укажи дату в формате ГГГГ-ММ-ДД.")
+    try:
+        result = date.fromisoformat(value)
+    except ValueError:
+        fail(400, "Некорректная дата.")
+    if not 2000 <= result.year <= 2099:
+        fail(400, "Дата вне поддерживаемого диапазона.")
+    return result
+
+
+def clock(value):
+    return f"{value//60:02d}:{value%60:02d}"
+
+
+def valid_local(day, minute, tz):
+    # Reject nonexistent and ambiguous wall times during DST transitions.
+    local = datetime.combine(day, time(minute//60, minute%60))
+    a = local.replace(tzinfo=tz, fold=0)
+    b = local.replace(tzinfo=tz, fold=1)
+    if a.utcoffset() != b.utcoffset():
+        return None
+    if a.astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None) != local:
+        return None
+    return a
+
+
+def day_availability(day, settings, exception=None):
+    work = settings["days"][day.weekday()]
+    result = {"date":day.isoformat(),"working":work["enabled"],"slots":[],
+              "start":None,"end":None,"breaks":[],"exception":exception}
+    if not work["enabled"] or (exception and exception["closed"]):
+        result["working"] = False
+        return result
+    start, end = minutes(work["start"]), minutes(work["end"])
+    blocked = work["breaks"] + (exception["breaks"] if exception else [])
+    intervals = [(minutes(b["start"]),minutes(b["end"])) for b in blocked]
+    result.update(start=work["start"],end=work["end"],breaks=blocked)
+    duration, step = settings["duration"],settings["step"]
+    tz = ZoneInfo(settings["timezone"])
+    for t in range(start,end-duration+1,step):
+        if any(t < e and t+duration > s for s,e in intervals):
+            continue
+        a,b = valid_local(day,t,tz),valid_local(day,t+duration,tz)
+        if a is None or b is None:
+            continue
+        if b.astimezone(timezone.utc)-a.astimezone(timezone.utc)!=timedelta(minutes=duration):
+            continue
+        result["slots"].append({"start":clock(t),"end":clock(t+duration)})
+    return result
+
+
+def settings_for(c, group_id):
+    row = c.execute("SELECT settings FROM td_auth.group_work_settings WHERE group_id=%s",
+                    (group_id,)).fetchone()
+    return row["settings"] if row else None
+
+
+@router.get("/groups/{group_id}/calendar")
+def calendar(group_id: UUID, request: Request, week: str = ""):
+    with db() as c:
+        account = account_of(c, request)
+        group = member_group(c, account, group_id)
+        settings = settings_for(c,group_id)
+        tz = settings["timezone"] if settings else "UTC"
+        today = datetime.now(ZoneInfo(tz)).date()
+        start = parse_day(week) if week else today
+        start -= timedelta(days=start.weekday())
+        dates = [start+timedelta(days=i) for i in range(7)]
+        base = {"week":start.isoformat(),"today":today.isoformat(),"timezone":tz,
+                "role":group["role"],"configured":bool(settings)}
+        if group["role"] == "client":
+            # Never return trainer's availability, exceptions or unpublished data.
+            return reply({**base,"days":[{"date":d.isoformat(),"sessions":[]} for d in dates]})
+        if not settings:
+            return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
+        rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions
+            WHERE group_id=%s AND day BETWEEN %s AND %s""",(group_id,dates[0],dates[-1])).fetchall()
+        overrides = {r["day"]:r["settings"] for r in rows}
+        return reply({**base,"duration":settings["duration"],"step":settings["step"],
+                      "days":[day_availability(d,settings,overrides.get(d)) for d in dates]})
+
+
+@router.post("/groups/{group_id}/calendar/exception")
+def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_body)):
+    with db() as c:
+        account = account_of(c,request)
+        member_group(c,account,group_id,True)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
+        day = parse_day(data.get("date"))
+        if data.get("reset") is True:
+            c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
+            return reply({"ok":True})
+        settings = settings_for(c,group_id)
+        if not settings:
+            fail(409,"Сначала настрой рабочий график.")
+        closed = data.get("closed")
+        if type(closed) is not bool:
+            fail(400,"Выбери тип исключения.")
+        breaks = data.get("breaks",[])
+        if not isinstance(breaks,list) or len(breaks)>6:
+            fail(400,"Можно добавить до шести интервалов.")
+        if closed:
+            breaks = []
+        else:
+            work = settings["days"][day.weekday()]
+            if not work["enabled"] or not breaks:
+                fail(400,"Выбери рабочий день и хотя бы один интервал.")
+            start,end = minutes(work["start"]),minutes(work["end"])
+            parsed = []
+            for item in breaks:
+                if not isinstance(item,dict):
+                    fail(400,"Некорректный интервал.")
+                s,e = minutes(item.get("start")),minutes(item.get("end"))
+                if not start<=s<e<=end:
+                    fail(400,"Интервал должен находиться внутри рабочего дня.")
+                parsed.append((s,e))
+            parsed.sort()
+            if any(parsed[i][0]<parsed[i-1][1] for i in range(1,len(parsed))):
+                fail(400,"Интервалы пересекаются.")
+            breaks = [{"start":clock(s),"end":clock(e)} for s,e in parsed]
+        c.execute("""INSERT INTO td_auth.work_exceptions(group_id,day,settings)
+            VALUES (%s,%s,%s) ON CONFLICT(group_id,day)
+            DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
+            (group_id,day,Jsonb({"closed":closed,"breaks":breaks})))
+        return reply({"ok":True})
