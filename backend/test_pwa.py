@@ -113,13 +113,32 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"contentScroll.scrollTop = 0", js)
         self.assertNotIn(b"window.scrollTo", js)
 
+    def test_account_interface(self):
+        code, headers, body = get("/api/pwa/account.html")
+        self.assertEqual(code, 200)
+        self.assertIn(b"text/html", headers[b"content-type"])
+        self.assertIn(b'id="register-form"', body)
+        self.assertIn(b'id="login-form"', body)
+        self.assertIn(b'id="create-form"', body)
+        self.assertIn(b'id="join-form"', body)
+        self.assertIn(b'id="content-scroll"', body)
+        for file in ("account.js", "account.css"):
+            status, _, content = get("/api/pwa/" + file)
+            self.assertEqual(status, 200)
+            self.assertTrue(content)
+        _, _, original = get("/api/pwa/")
+        self.assertIn(b"./account.html", original)
+        _, _, worker = get("/api/pwa/sw.js")
+        self.assertNotIn(b"/api/accounts", worker)
+        self.assertNotIn(b"account.html", worker)
+
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.6"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.0"})
 
 
 if __name__ == "__main__":
