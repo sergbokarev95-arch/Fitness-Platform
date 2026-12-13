@@ -232,3 +232,16 @@ window.addEventListener("online", preparePush);
 window.addEventListener("pageshow", () => { preparePush(); if (activeJob) pollPush(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { preparePush(); if (activeJob) pollPush(); } });
 preparePush();
+
+// Keep the legacy technical launch URL and installed app identity, but skip
+// diagnostics when an installed app already has a verified signed-in session.
+document.querySelectorAll('a[href="./account.html"]').forEach(link=>{
+  link.addEventListener("click",event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();location.replace(link.href);}});
+});
+(async()=>{
+  if(!standalone()||new URLSearchParams(location.search).has("diagnostics"))return;
+  try{
+    const response=await fetch("/api/accounts/me",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(5000)});
+    if(response.ok)location.replace("./account.html");
+  }catch{}
+})();
