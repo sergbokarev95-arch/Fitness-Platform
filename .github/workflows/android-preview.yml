@@ -1,0 +1,54 @@
+name: TrenDay Android native preview
+on:
+  push:
+    branches:
+      - 'android/**'
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trenday-android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'platforms;android-36-ext19' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test and assemble isolated debug preview
+        working-directory: android
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Verify APK package, version and signature
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.trenday.app.preview' versionCode='1' versionName='0.0.1-preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --min-sdk-version 31 --print-certs "$APK"
+          mkdir -p "$RUNNER_TEMP/trenday-preview"
+          cp "$APK" "$RUNNER_TEMP/trenday-preview/TrenDay_Android_0.0.1-preview.apk"
+          cd "$RUNNER_TEMP/trenday-preview"
+          sha256sum TrenDay_Android_0.0.1-preview.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_SHA.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrenDay-Android-0.0.1-preview
+          path: ${{ runner.temp }}/trenday-preview/
+          if-no-files-found: error
+          retention-days: 14
