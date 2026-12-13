@@ -38,6 +38,16 @@
       <button class="primary" id="install" type="button">Установить приложение <span aria-hidden="true">↗</span></button>
       <p class="help" id="install-help" hidden></p>
     </section>
+    <section class="panel push" aria-labelledby="push-title">
+      <div class="panel-head"><h2 id="push-title">Push-уведомления</h2><strong id="push-state" data-state="pending">Проверяем</strong></div>
+      <p class="note">Настоящее уведомление с сервера. Для теста на Apple запусти установленный TrenDay.</p>
+      <button class="primary" id="push-enable" type="button" disabled>Разрешить уведомления</button>
+      <label for="push-code">Тестовый код</label>
+      <input id="push-code" type="password" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Код из чата">
+      <button class="primary" id="push-send" type="button" disabled>Отправить через 15 секунд</button>
+      <p class="help" id="push-message" role="status" aria-live="polite"></p>
+      <button class="small" id="push-disable" type="button" disabled>Отписать это устройство</button>
+    </section>
     <footer>Технический тест · без аккаунтов и персональных данных</footer>
   </main>
 </body>
