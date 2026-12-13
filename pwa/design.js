@@ -2,6 +2,7 @@
 const views = new Set(["welcome","login","trainer","client","invite","restore"]);
 const root = document.documentElement;
 const themeButton = document.getElementById("theme");
+const contentScroll = document.getElementById("content-scroll");
 function applyTheme(value) {
   const theme = value === "light" ? "light" : "dark";
   root.dataset.theme = theme;
@@ -22,8 +23,8 @@ function showView(name, focus = false) {
   const view = views.has(name) ? name : "welcome";
   for (const id of views) document.getElementById(id).hidden = id !== view;
   document.querySelectorAll(".feedback").forEach(node => { node.textContent = ""; });
+  contentScroll.scrollTop = 0;
   if (focus) {
-    window.scrollTo(0, 0);
     const heading = document.querySelector("#" + view + " h1");
     heading.tabIndex = -1;
     heading.focus({preventScroll:true});
