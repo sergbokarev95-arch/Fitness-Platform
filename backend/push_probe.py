@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/push-test", include_in_schema=False)
 LOG = logging.getLogger("trenday.push_test")
 KEY_DIR = Path.home() / ".trenday-push"
 # SHA-256 verifier of a random temporary test code, not the code itself.
-CODE_HASH = "ad0702e798cab7317b664613215f8db972b8aff32f2ec2429676df2c58335f07"
+CODE_HASH = "cfcb913f7165c6ec80ea292e87806b09df51e67da599f15880946e662edd1cc4"
 CODE_EXPIRES = 1797724800  # 2026-12-20 00:00 UTC
 ORIGINS = {"https://trenday.ru", "https://www.trenday.ru"}
 DELAY = 15
