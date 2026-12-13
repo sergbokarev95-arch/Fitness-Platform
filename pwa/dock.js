@@ -32,13 +32,17 @@
   if(typeof document==="undefined")return;
   const dock=document.getElementById("app-dock"),track=document.getElementById("dock-lens-track"),lens=document.getElementById("dock-lens");
   if(!dock||!track||!lens)return;
+  // Mobile Chromium: one static backdrop only. Never enable the expensive
+  // SVG displacement path on Android, even if CSS.supports reports true.
+  const android=/Android/i.test(navigator.userAgent);
+  if(android){dock.dataset.optics="android-lite";if(document.documentElement)document.documentElement.dataset.dockPlatform="android";}
   const tabs=[...dock.querySelectorAll("[data-dock]")];
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   let committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0,releaseTarget=-1,releaseTime=-Infinity;
   function paint(){
     track.style.transform="translateX("+position*100+"%)";
     lens.style.transform="scale("+scale+")";
-    lens.style.setProperty("--lens-matte",String(1-.7*clamp((scale-1)/.30,0,1)));
+    if(!android)lens.style.setProperty("--lens-matte",String(1-.7*clamp((scale-1)/.30,0,1)));
   }
   function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
   function snap(i){stop();position=target=i;velocity=0;scale=1;paint();}
@@ -116,7 +120,7 @@
   // SVG backdrop displacement is an enhancement only. UA gate avoids
   // engines that parse url() but do not render SVG backdrop filters.
   const chromium=/(?:Chrome|Chromium|Edg|OPR)\//.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
-  if(chromium&&window.CSS?.supports("backdrop-filter","url(#td-bar-refraction)")){
+  if(!android&&chromium&&window.CSS?.supports("backdrop-filter","url(#td-bar-refraction)")){
     Promise.all(["./dock-bar-map.png","./dock-lens-map.png"].map(src=>new Promise((resolve,reject)=>{
       const image=new Image();image.onload=resolve;image.onerror=reject;image.src=src;
     }))).then(()=>{dock.dataset.optics="svg";}).catch(()=>{});
