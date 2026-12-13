@@ -6,7 +6,7 @@ import re
 
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import router, account_of, member_group, json_body, fail, reply, minutes
+from backend.accounts import router, account_of, member_group, json_body, fail, reply, minutes, ensure_no_open_requests
 from backend.accounts_db import db
 
 
@@ -101,6 +101,7 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
         member_group(c,account,group_id,True)
         c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
         day = parse_day(data.get("date"))
+        ensure_no_open_requests(c, group_id, day)
         if data.get("reset") is True:
             c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
             return reply({"ok":True})
