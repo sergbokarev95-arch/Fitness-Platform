@@ -1,10 +1,10 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
-let newToken = "";
+let newToken = "", workSettings = null;
 function show(name) {
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
@@ -68,12 +68,18 @@ async function refreshMe() {
 }
 async function openGroup(id, preserve=false) {
   const result=await api("/groups/"+encodeURIComponent(id));
-  currentGroup=result.group;el("group-title").textContent=currentGroup.name;
+  currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
-  for(const m of result.members||[]){const row=label("div","","member-row");row.append(label("span",m.name),label("small",m.role==="trainer"?"Тренер":"Клиент"));el("members").append(row);}
+  for(const m of result.members||[]){
+    const row=label("div","","member-row");const info=label("div","","role-text");
+    info.append(label("strong",m.name),label("small",m.role==="trainer"?"Тренер":m.status==="blocked"?"Заблокирован":m.status==="removed"?"Исключён":"Клиент"));
+    row.append(info);
+    if(m.role==="client"){const button=label("button","⋯","icon-button");button.type="button";button.setAttribute("aria-label","Управление: "+m.name);button.addEventListener("click",()=>{if(!busy)memberDialog(m)});row.append(button);}
+    el("members").append(row);
+  }
   for(const inv of result.invitations||[]){
     const row=label("div","","invite-row");
     row.append(label("span","До "+new Date(inv.expiresAt).toLocaleDateString("ru-RU")),actionButton("Отозвать",async()=>{await api("/groups/"+id+"/invitations/"+inv.id+"/revoke",{});await openGroup(id);message("Приглашение отозвано.");},"text-button"));
@@ -85,7 +91,10 @@ document.addEventListener("click",event=>{
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
   if(target==="trainer"||target==="client")registration(target);
-  else if(target==="dashboard"&&account)dashboard();
+  else if(target==="dashboard"&&account)run(refreshMe,button);
+  else if(target==="group"&&currentGroup)run(()=>openGroup(currentGroup.id),button);
+  else if(target==="settings"&&currentGroup?.role==="trainer")openSettings();
+  else if(target==="work"&&currentGroup?.role==="trainer")openWork();
   else if(target==="join"&&account){el("join-token").value=invite;show("join");}
   else if(target==="welcome"||target==="login")show(target);
 });
@@ -101,3 +110,60 @@ async function copy(value){try{await navigator.clipboard.writeText(value);messag
 el("copy-invite").addEventListener("click",()=>{if(newToken)copy(newToken);});
 el("copy-link").addEventListener("click",()=>{if(newToken)copy(location.origin+location.pathname+"#join="+encodeURIComponent(newToken));});
 (async()=>{try{await refreshMe();}catch(error){if(error.status===401){if(invite)registration("client");else show("welcome");}else{show("welcome");message("Не удалось проверить сессию. Проверь интернет.",true);}}})();
+
+function memberDialog(m) {
+  const dialog=el("member-dialog"), actions=el("member-actions");
+  el("member-dialog-name").textContent=m.name;actions.replaceChildren();
+  el("member-dialog-note").textContent="Действия относятся только к этой группе.";
+  const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению."]];
+  for(const [action,title,description] of options){
+    const button=label("button",title,action==="unblock"?"primary":"danger-button");button.type="button";
+    button.addEventListener("click",()=>{
+      el("member-dialog-note").textContent=description;actions.replaceChildren();
+      actions.append(actionButton("Подтвердить",async()=>{await api("/groups/"+currentGroup.id+"/members/"+m.id+"/status",{action});dialog.close();await openGroup(currentGroup.id);message("Статус изменён.");},action==="unblock"?"primary":"danger-button"));
+    });actions.append(button);
+  }dialog.showModal();
+}
+el("member-cancel").addEventListener("click",()=>el("member-dialog").close());
+function openSettings(){
+  el("rename-name").value=currentGroup.name;
+  el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
+  show("settings");
+}
+bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await refreshMe();await openGroup(currentGroup.id);openSettings();message("Название сохранено.");});
+const weekdays=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
+function timeField(value,caption,cls){
+  const wrap=label("label","","time-field");wrap.append(label("span",caption));
+  const input=document.createElement("input");input.type="time";input.value=value;input.className=cls;input.required=true;wrap.append(input);return wrap;
+}
+function addBreak(container,interval={start:"12:00",end:"13:00"}){
+  if(container.children.length>=6)return;
+  const row=label("div","","break-row");row.append(timeField(interval.start,"Перерыв с","break-start"),timeField(interval.end,"до","break-end"));
+  const remove=label("button","×","icon-button");remove.type="button";remove.setAttribute("aria-label","Удалить перерыв");remove.addEventListener("click",()=>row.remove());row.append(remove);container.append(row);
+}
+function openWork(){
+  const s=workSettings;
+  el("work-timezone").value=s?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+  el("work-duration").value=s?.duration||60;el("work-step").value=s?.step||30;
+  el("work-days").replaceChildren();
+  weekdays.forEach((name,i)=>{
+    const day=s?.days[i]||{enabled:false,start:"08:00",end:"18:00",breaks:[]};
+    const row=label("div","","work-day"), head=label("label","","day-toggle");
+    const enabled=document.createElement("input");enabled.type="checkbox";enabled.className="day-enabled";enabled.checked=day.enabled;
+    head.append(enabled,label("strong",name));row.append(head);
+    const fields=label("div","","day-fields"), times=label("div","","time-pair");
+    times.append(timeField(day.start||"08:00","С","day-start"),timeField(day.end||"18:00","До","day-end"));fields.append(times);
+    const breaks=label("div","","break-list");for(const b of day.breaks||[])addBreak(breaks,b);fields.append(breaks);
+    const add=label("button","+ Перерыв","text-button");add.type="button";add.addEventListener("click",()=>addBreak(breaks));fields.append(add);
+    function toggle(){fields.hidden=!enabled.checked;fields.querySelectorAll("input").forEach(x=>x.disabled=!enabled.checked);}
+    enabled.addEventListener("change",toggle);toggle();row.append(fields);el("work-days").append(row);
+  });show("work");
+}
+bindForm("work-form",async()=>{
+  const days=[...el("work-days").children].map(row=>{
+    if(!row.querySelector(".day-enabled").checked)return {enabled:false};
+    return {enabled:true,start:row.querySelector(".day-start").value,end:row.querySelector(".day-end").value,breaks:[...row.querySelectorAll(".break-row")].map(b=>({start:b.querySelector(".break-start").value,end:b.querySelector(".break-end").value}))};
+  });
+  const result=await api("/groups/"+currentGroup.id+"/work-settings",{timezone:el("work-timezone").value.trim(),duration:Number(el("work-duration").value),step:Number(el("work-step").value),days});
+  workSettings=result.settings;openSettings();message("Рабочий график сохранён.");
+});
