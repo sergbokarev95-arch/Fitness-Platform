@@ -53,6 +53,36 @@ DDL = (
         revoked_at timestamptz,
         created_at timestamptz NOT NULL DEFAULT now()
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.inactive_members (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
+        status text NOT NULL CHECK (status IN ('blocked','removed')),
+        changed_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (group_id,account_id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.group_work_settings (
+        group_id uuid PRIMARY KEY REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        settings jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+    )""",
+    """CREATE OR REPLACE FUNCTION td_auth.prevent_blocked_membership()
+    RETURNS trigger LANGUAGE plpgsql AS $
+    BEGIN
+        PERFORM id FROM td_auth.groups WHERE id=NEW.group_id FOR UPDATE;
+        IF EXISTS (SELECT 1 FROM td_auth.inactive_members
+                   WHERE group_id=NEW.group_id AND account_id=NEW.account_id
+                   AND status='blocked') THEN
+            RAISE EXCEPTION 'Membership blocked' USING ERRCODE='23514';
+        END IF;
+        RETURN NEW;
+    END $""",
+    """DO $ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger
+            WHERE tgname='prevent_blocked_membership' AND tgrelid='td_auth.memberships'::regclass) THEN
+            CREATE TRIGGER prevent_blocked_membership BEFORE INSERT ON td_auth.memberships
+            FOR EACH ROW EXECUTE FUNCTION td_auth.prevent_blocked_membership();
+        END IF;
+    END $""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,
