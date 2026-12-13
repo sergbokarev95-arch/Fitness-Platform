@@ -38,6 +38,7 @@ function updateShell(){
     if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
   }
   el("header-back").hidden=!signed||(!navDepth&&!["settings","work","exception","join"].includes(activeView));
+  globalThis.TrenDayDock?.sync();
 }
 function show(name) {
   activeView=name;
@@ -486,7 +487,7 @@ window.addEventListener("popstate",async event=>{
 if(navigator.standalone===true){
   let edge=null;
   document.addEventListener("touchstart",e=>{
-    if(e.touches.length!==1||busy||navDepth<=0||el("member-dialog").open||e.target.closest("input,textarea,select")){edge=null;return;}
+    if(e.touches.length!==1||busy||navDepth<=0||el("member-dialog").open||e.target.closest("input,textarea,select,#app-dock")){edge=null;return;}
     const t=e.touches[0];edge=t.clientX<=24?{x:t.clientX,y:t.clientY,claimed:false}:null;
   },{passive:true});
   document.addEventListener("touchmove",e=>{
