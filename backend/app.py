@@ -38,4 +38,4 @@ def health():
 
 @app.get("/api/version")
 def version():
-    return {"app": "TrenDay", "version": "0.1.3"}
+    return {"app": "TrenDay", "version": "0.1.4"}
