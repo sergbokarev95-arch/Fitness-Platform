@@ -472,12 +472,13 @@ window.addEventListener("popstate",async event=>{
     navDepth=event.state?.tdNav===NAV_VERSION&&event.state.uid===(account?.id||null)?Math.max(0,Number(event.state.depth)||0):0;
     await restoreRoute(event.state);
   }catch(error){
+    restoring=true;
     if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
     else if(account){currentGroup=null;dashboard();}
     else show("welcome");
     message(error.message||"Не удалось открыть экран.",true);
   }finally{
-    activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");busy=false;updateShell();
+    restoring=false;activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");busy=false;updateShell();
   }
 });
 // iOS installed web apps can lack the browser's own edge navigation.
