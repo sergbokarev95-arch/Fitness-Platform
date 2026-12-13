@@ -233,6 +233,89 @@ class AccountTests(unittest.TestCase):
         _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
         self.assertEqual(len(cal["days"][0]["slots"]),16)
 
+    def test_weekly_requests_lifecycle_and_privacy(self):
+        from datetime import date, timedelta
+        trainer, _ = self.register(self.registration("trainer"))
+        outsider, _ = self.register(self.registration("trainer"))
+        _, group = self.call("POST","/groups",{"name":"Requests test"},trainer,201)
+        base = "/groups/"+group["group"]["id"]
+        _, invite = self.call("POST",base+"/invitations",{},trainer,201)
+        client, ca = self.register(self.registration("client",invite["token"]))
+        _, invite2 = self.call("POST",base+"/invitations",{},trainer,201)
+        client2, cb = self.register(self.registration("client",invite2["token"]))
+        today = date.today()
+        monday = today-timedelta(days=today.weekday())+timedelta(days=14)
+        week = monday.isoformat()
+        tuesday = (monday+timedelta(days=1)).isoformat()
+        query = base+"/requests?week="+week
+        body = {"week":week}
+        work = {"timezone":"UTC","duration":60,"step":30,
+                "days":[{"enabled":True,"start":"08:00","end":"18:00",
+                         "breaks":[{"start":"12:00","end":"13:00"}]} for _ in range(2)]+
+                       [{"enabled":False} for _ in range(5)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        personal = base+"/members/"+ca["id"]+"/training-type"
+        self.call("POST",personal,{"trainingType":"personal"},client,404)
+        self.call("POST",personal,{"trainingType":"personal"},trainer)
+        _, waiting = self.call("GET",query,cookie=client)
+        self.assertEqual(waiting["state"],"not_open")
+        self.assertNotIn("days",waiting)
+        self.call("GET",query,cookie=outsider,expected=404)
+        self.call("POST",base+"/requests/open",body,client,404)
+        self.call("POST",base+"/requests/open",body,trainer,201)
+        self.call("POST",base+"/requests/open",body,trainer)
+        self.call("POST",personal,{"trainingType":"regular"},trainer,409)
+        self.call("POST",base+"/work-settings",work,trainer,409)
+        self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer,409)
+        _, opened = self.call("GET",query,cookie=client)
+        self.assertEqual(opened["state"],"open")
+        self.assertEqual(opened["trainingType"],"personal")
+        self.assertNotIn("clients",opened)
+        self.assertEqual(len(opened["days"][0]["slots"]),16)
+        self.assertNotIn("breaks",opened["days"][0])
+        submission = {**body,"revision":0,"noTraining":False,
+                      "selections":{week:["08:00","08:30"],tuesday:["17:00"]}}
+        self.call("POST",base+"/requests/submit",{**submission,"selections":{week:["12:00"]}},client,400)
+        self.call("POST",base+"/requests/submit",{**submission,"selections":{week:["17:30"]}},client,400)
+        self.call("POST",base+"/requests/submit",submission,trainer,403)
+        _, first = self.call("POST",base+"/requests/submit",submission,client)
+        self.assertEqual(first["response"]["revision"],1)
+        self.assertEqual(first["response"]["trainingType"],"personal")
+        self.assertEqual(first["response"]["selections"],submission["selections"])
+        self.call("POST",base+"/requests/submit",submission,client,409)
+        _, duplicate = self.call("POST",base+"/requests/submit",{**submission,"revision":1},client)
+        self.assertEqual(duplicate["response"]["revision"],1)
+        _, changed = self.call("POST",base+"/requests/submit",{**submission,"revision":1,
+                              "selections":{week:["09:00","08:30","08:30"]}},client)
+        self.assertEqual(changed["response"]["revision"],2)
+        self.assertEqual(changed["response"]["selections"],{week:["08:30","09:00"]})
+        _, other = self.call("GET",query,cookie=client2)
+        self.assertIsNone(other["response"])
+        self.assertNotIn("clients",other)
+        self.call("POST",base+"/requests/submit",{**body,"revision":0,"noTraining":True,"selections":{}},client2)
+        _, trainer_view = self.call("GET",query,cookie=trainer)
+        by_id = {c["id"]:c for c in trainer_view["clients"]}
+        self.assertEqual(by_id[ca["id"]]["response"]["revision"],2)
+        self.assertTrue(by_id[cb["id"]]["response"]["noTraining"])
+        self.call("POST",base+"/requests/close",body,client,404)
+        self.call("POST",base+"/requests/close",body,trainer)
+        self.call("POST",base+"/requests/close",body,trainer)
+        self.call("POST",base+"/requests/submit",{**submission,"revision":2},client,409)
+        self.call("POST",base+"/requests/open",body,trainer,409)
+        _, closed = self.call("GET",query,cookie=client)
+        self.assertEqual(closed["state"],"closed")
+        self.assertNotIn("days",closed)
+        self.assertEqual(closed["response"]["revision"],2)
+        self.call("POST",base+"/work-settings",work,trainer)
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",query,cookie=client,expected=404)
+        _, remaining = self.call("GET",query,cookie=trainer)
+        self.assertEqual(len(remaining["clients"]),1)
+        with db() as c:
+            count = c.execute("SELECT count(*) AS n FROM td_auth.request_revisions WHERE group_id=%s AND account_id=%s",
+                              (group["group"]["id"],ca["id"])).fetchone()["n"]
+            self.assertEqual(count,2)
+
     def test_registration_gate_and_origin(self):
         self.call("GET","/me",expected=401)
         data = self.registration("trainer")
