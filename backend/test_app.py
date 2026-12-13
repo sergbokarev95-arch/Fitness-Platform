@@ -12,7 +12,7 @@ class HealthTests(unittest.TestCase):
 
     def test_version(self):
         self.assertIn("/api/version", [route.path for route in app.routes])
-        self.assertEqual(version(), {"app": "TrenDay", "version": "0.0.2"})
+        self.assertEqual(version(), {"app": "TrenDay", "version": "0.0.3"})
 
     def test_database_connected(self):
         self.assertEqual(
