@@ -7,6 +7,8 @@ import secrets
 import threading
 import time
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from psycopg.types.json import Jsonb
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -348,3 +350,122 @@ def join_existing(request: Request, data: dict = Depends(json_body)):
         inv = invitation(c, token)
         join(c, a["id"], inv)
         return reply({"groupId":str(inv["group_id"])})
+
+
+
+@router.post("/groups/{group_id}/rename")
+def rename_group(group_id: UUID, request: Request, data: dict = Depends(json_body)):
+    name = text_of(data.get("name"), 80, "Укажи название до 80 символов.")
+    with db() as c:
+        a = account_of(c, request)
+        member_group(c, a, group_id, True)
+        c.execute("UPDATE td_auth.groups SET name=%s WHERE id=%s", (name,group_id))
+        return reply({"ok": True})
+
+
+@router.post("/groups/{group_id}/members/{member_id}/status")
+def change_member_status(group_id: UUID, member_id: UUID, request: Request, data: dict = Depends(json_body)):
+    action = data.get("action")
+    if action not in ("block","remove","unblock"):
+        fail(400, "Неизвестное действие.")
+    with db() as c:
+        a = account_of(c, request)
+        member_group(c, a, group_id, True)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE", (group_id,))
+        active = c.execute("SELECT role FROM td_auth.memberships WHERE group_id=%s AND account_id=%s",
+                           (group_id,member_id)).fetchone()
+        inactive = c.execute("SELECT status FROM td_auth.inactive_members WHERE group_id=%s AND account_id=%s",
+                             (group_id,member_id)).fetchone()
+        if active and active["role"] != "client":
+            fail(403, "Нельзя изменить статус тренера.")
+        if not active and not inactive:
+            fail(404, "Участник не найден.")
+        if action == "unblock":
+            if not inactive or inactive["status"] != "blocked" or active:
+                fail(409, "Участник не заблокирован.")
+            c.execute("DELETE FROM td_auth.inactive_members WHERE group_id=%s AND account_id=%s",
+                      (group_id,member_id))
+            c.execute("INSERT INTO td_auth.memberships VALUES (%s,%s,'client')", (group_id,member_id))
+        else:
+            if action == "remove" and not active:
+                fail(409, "Сначала разблокируй участника.")
+            status = "blocked" if action == "block" else "removed"
+            c.execute("""INSERT INTO td_auth.inactive_members(group_id,account_id,status)
+                VALUES (%s,%s,%s) ON CONFLICT(group_id,account_id)
+                DO UPDATE SET status=EXCLUDED.status,changed_at=now()""", (group_id,member_id,status))
+            c.execute("DELETE FROM td_auth.memberships WHERE group_id=%s AND account_id=%s",
+                      (group_id,member_id))
+        return reply({"ok":True})
+
+
+def minutes(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        fail(400, "Укажи время в формате ЧЧ:ММ.")
+    h,m = map(int,value.split(":"))
+    return h*60+m
+
+
+def integer(value, low, high, label):
+    if type(value) is not int or not low <= value <= high:
+        fail(400, label)
+    return value
+
+
+def validate_work_settings(data):
+    tz = data.get("timezone")
+    if not isinstance(tz,str) or len(tz)>80 or (tz!="UTC" and "/" not in tz) or tz.startswith(("posix/","right/")):
+        fail(400, "Укажи часовой пояс, например Asia/Vladivostok.")
+    try:
+        ZoneInfo(tz)
+    except (ZoneInfoNotFoundError,ValueError):
+        fail(400, "Неизвестный часовой пояс.")
+    duration = integer(data.get("duration"), 15, 180, "Продолжительность: 15–180 минут.")
+    step = integer(data.get("step"), 5, 120, "Шаг начала: 5–120 минут.")
+    days = data.get("days")
+    if not isinstance(days,list) or len(days)!=7:
+        fail(400, "Нужны настройки всех семи дней.")
+    clean = []
+    for day in days:
+        if not isinstance(day,dict) or type(day.get("enabled")) is not bool:
+            fail(400, "Некорректный рабочий день.")
+        if not day["enabled"]:
+            clean.append({"enabled":False})
+            continue
+        start,end = minutes(day.get("start")),minutes(day.get("end"))
+        if end-start < duration:
+            fail(400, "Рабочий день должен вмещать хотя бы одно занятие.")
+        intervals = day.get("breaks",[])
+        if not isinstance(intervals,list) or len(intervals)>6:
+            fail(400, "Некорректные перерывы.")
+        breaks = []
+        for interval in intervals:
+            if not isinstance(interval,dict):
+                fail(400, "Некорректный перерыв.")
+            s,e = minutes(interval.get("start")),minutes(interval.get("end"))
+            if not start<=s<e<=end:
+                fail(400, "Перерыв должен находиться внутри рабочего дня.")
+            breaks.append((s,e,interval["start"],interval["end"]))
+        breaks.sort()
+        if any(breaks[i][0]<breaks[i-1][1] for i in range(1,len(breaks))):
+            fail(400, "Перерывы пересекаются.")
+        if not any(all(t+duration<=s or t>=e for s,e,_,_ in breaks)
+                   for t in range(start,end-duration+1,step)):
+            fail(400, "После учёта перерывов не осталось доступных занятий.")
+        clean.append({"enabled":True,"start":day["start"],"end":day["end"],
+                      "breaks":[{"start":s,"end":e} for _,_,s,e in breaks]})
+    if not any(day["enabled"] for day in clean):
+        fail(400, "Выбери хотя бы один рабочий день.")
+    return {"timezone":tz,"duration":duration,"step":step,"days":clean}
+
+
+@router.post("/groups/{group_id}/work-settings")
+def save_work_settings(group_id: UUID, request: Request, data: dict = Depends(json_body)):
+    with db() as c:
+        a = account_of(c, request)
+        member_group(c, a, group_id, True)
+        settings = validate_work_settings(data)
+        c.execute("""INSERT INTO td_auth.group_work_settings(group_id,settings)
+            VALUES (%s,%s) ON CONFLICT(group_id)
+            DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
+            (group_id,Jsonb(settings)))
+        return reply({"settings":settings})
