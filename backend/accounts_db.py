@@ -66,7 +66,7 @@ DDL = (
         updated_at timestamptz NOT NULL DEFAULT now()
     )""",
     """CREATE OR REPLACE FUNCTION td_auth.prevent_blocked_membership()
-    RETURNS trigger LANGUAGE plpgsql AS $
+    RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         PERFORM id FROM td_auth.groups WHERE id=NEW.group_id FOR UPDATE;
         IF EXISTS (SELECT 1 FROM td_auth.inactive_members
@@ -75,14 +75,16 @@ DDL = (
             RAISE EXCEPTION 'Membership blocked' USING ERRCODE='23514';
         END IF;
         RETURN NEW;
-    END $""",
-    """DO $ BEGIN
+    END;
+    $body$""",
+    """DO $body$ BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_trigger
             WHERE tgname='prevent_blocked_membership' AND tgrelid='td_auth.memberships'::regclass) THEN
             CREATE TRIGGER prevent_blocked_membership BEFORE INSERT ON td_auth.memberships
             FOR EACH ROW EXECUTE FUNCTION td_auth.prevent_blocked_membership();
         END IF;
-    END $""",
+    END;
+    $body$""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,
