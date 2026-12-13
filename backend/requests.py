@@ -1,0 +1,232 @@
+"""Weekly availability collection, with immutable offered windows and revision history."""
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, Request
+from psycopg.types.json import Jsonb
+from backend.accounts import router, account_of, member_group, json_body, fail, reply
+from backend.accounts_db import db
+from backend.calendar import parse_day, settings_for, day_availability, valid_local
+
+
+def monday(day):
+    return day-timedelta(days=day.weekday())
+
+
+def collection_week(value):
+    day = parse_day(value)
+    if day.weekday():
+        fail(400,"Выбери понедельник недели.")
+    return day
+
+
+def local_today(tz):
+    return datetime.now(ZoneInfo(tz)).date()
+
+
+def active_collection(row):
+    return row is not None and row["closed_at"] is None and (
+        local_today(row["snapshot"]["timezone"]) <= row["week"]+timedelta(days=6))
+
+
+def week_row(c, gid, week):
+    return c.execute("SELECT * FROM td_auth.request_weeks WHERE group_id=%s AND week=%s",
+                     (gid,week)).fetchone()
+
+
+def lock_group(c, gid, account, trainer=False):
+    # Recheck access after acquiring the group lock (membership can change).
+    c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(gid,))
+    return member_group(c, account, gid, trainer)
+
+
+def format_for(c,gid,aid):
+    row=c.execute("SELECT training_type FROM td_auth.client_training_formats WHERE group_id=%s AND account_id=%s",
+                  (gid,aid)).fetchone()
+    return row["training_type"] if row else "regular"
+
+
+def latest(c,gid,week,aid):
+    return c.execute("""SELECT revision,training_type,no_training,selections,submitted_at
+        FROM td_auth.request_revisions WHERE group_id=%s AND week=%s AND account_id=%s
+        ORDER BY revision DESC LIMIT 1""",(gid,week,aid)).fetchone()
+
+
+def public_request(row):
+    if row is None:
+        return None
+    return {"revision":row["revision"],"trainingType":row["training_type"],
+            "noTraining":row["no_training"],"selections":row["selections"],
+            "submittedAt":row["submitted_at"].isoformat()}
+
+
+def future_slots(snapshot):
+    now=datetime.now(timezone.utc)
+    tz=ZoneInfo(snapshot["timezone"])
+    result=[]
+    for day in snapshot["days"]:
+        d=parse_day(day["date"])
+        slots=[]
+        for slot in day["slots"]:
+            h,m=map(int,slot["start"].split(":"))
+            dt=valid_local(d,h*60+m,tz)
+            if dt is not None and dt.astimezone(timezone.utc)>now:
+                slots.append(slot)
+        result.append({"date":day["date"],"slots":slots})
+    return result
+
+
+@router.get("/groups/{group_id}/requests")
+def requests_view(group_id: UUID, request: Request, week: str=""):
+    with db() as c:
+        a=account_of(c,request)
+        g=lock_group(c,group_id,a)
+        settings=settings_for(c,group_id)
+        tz=settings["timezone"] if settings else "UTC"
+        today=local_today(tz)
+        if week:
+            chosen=collection_week(week)
+        else:
+            candidates=c.execute("""SELECT week,snapshot,closed_at FROM td_auth.request_weeks
+                WHERE group_id=%s AND closed_at IS NULL AND week>=%s ORDER BY week LIMIT 14""",
+                (group_id,monday(today)-timedelta(days=7))).fetchall()
+            chosen=next((r["week"] for r in candidates if active_collection(r)),
+                        monday(today)+timedelta(days=7))
+        row=week_row(c,group_id,chosen)
+        opened=active_collection(row)
+        state="open" if opened else ("closed" if row else "not_open")
+        if row:
+            tz=row["snapshot"]["timezone"]
+        result={"week":chosen.isoformat(),"timezone":tz,"role":g["role"],"state":state,
+                "configured":settings is not None}
+        if g["role"]=="trainer":
+            rows=c.execute("""SELECT a.id,a.display_name,COALESCE(f.training_type,'regular') AS training_type
+                FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
+                LEFT JOIN td_auth.client_training_formats f ON f.group_id=m.group_id AND f.account_id=m.account_id
+                WHERE m.group_id=%s AND m.role='client' ORDER BY a.display_name,a.id""",(group_id,)).fetchall()
+            result["clients"]=[{"id":str(r["id"]),"name":r["display_name"],"trainingType":r["training_type"],
+                                "response":public_request(latest(c,group_id,chosen,r["id"])) if row else None}
+                               for r in rows]
+            result["canOpen"]=settings is not None and row is None and monday(today)<=chosen<=monday(today)+timedelta(weeks=12)
+        else:
+            mine=public_request(latest(c,group_id,chosen,a["id"])) if row else None
+            result["response"]=mine
+            result["trainingType"]=mine["trainingType"] if mine else format_for(c,group_id,a["id"])
+            if opened:
+                result["days"]=future_slots(row["snapshot"])
+                result["duration"]=row["snapshot"]["duration"]
+        return reply(result)
+
+
+@router.post("/groups/{group_id}/requests/open")
+def open_requests(group_id: UUID, request: Request, data: dict=Depends(json_body)):
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        week=collection_week(data.get("week"))
+        settings=settings_for(c,group_id)
+        if not settings:
+            fail(409,"Сначала настрой рабочий график.")
+        today=local_today(settings["timezone"])
+        if not monday(today)<=week<=monday(today)+timedelta(weeks=12):
+            fail(400,"Можно открыть текущую или одну из следующих 12 недель.")
+        row=week_row(c,group_id,week)
+        if row:
+            if active_collection(row):
+                return reply({"ok":True})
+            fail(409,"Сбор этой недели уже завершён.")
+        rows=c.execute("""SELECT day,settings FROM td_auth.work_exceptions
+            WHERE group_id=%s AND day BETWEEN %s AND %s""",
+            (group_id,week,week+timedelta(days=6))).fetchall()
+        overrides={r["day"]:r["settings"] for r in rows}
+        days=[]
+        for i in range(7):
+            day=week+timedelta(days=i)
+            d=day_availability(day,settings,overrides.get(day))
+            days.append({"date":d["date"],"slots":d["slots"]})
+        snapshot={"timezone":settings["timezone"],"duration":settings["duration"],
+                  "step":settings["step"],"days":days}
+        snapshot["days"]=future_slots(snapshot)
+        if not any(d["slots"] for d in snapshot["days"]):
+            fail(409,"На выбранную неделю нет доступных начал.")
+        c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot) VALUES (%s,%s,%s)",
+                  (group_id,week,Jsonb(snapshot)))
+        return reply({"ok":True},201)
+
+
+@router.post("/groups/{group_id}/requests/close")
+def close_requests(group_id: UUID, request: Request, data: dict=Depends(json_body)):
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        week=collection_week(data.get("week"))
+        row=week_row(c,group_id,week)
+        if not row:
+            fail(404,"Сбор ещё не открывался.")
+        c.execute("""UPDATE td_auth.request_weeks SET closed_at=now()
+            WHERE group_id=%s AND week=%s AND closed_at IS NULL""",(group_id,week))
+        return reply({"ok":True})
+
+
+@router.post("/groups/{group_id}/requests/submit")
+def submit_request(group_id: UUID, request: Request, data: dict=Depends(json_body)):
+    with db() as c:
+        a=account_of(c,request)
+        g=lock_group(c,group_id,a)
+        if g["role"]!="client":
+            fail(403,"Заявки подают клиенты.")
+        week=collection_week(data.get("week"))
+        row=week_row(c,group_id,week)
+        if not active_collection(row):
+            fail(409,"Сбор заявок не открыт или уже завершён.")
+        prev=latest(c,group_id,week,a["id"])
+        revision=prev["revision"] if prev else 0
+        if type(data.get("revision")) is not int or data["revision"]!=revision:
+            fail(409,"Заявка уже изменилась. Обнови экран.")
+        no_training=data.get("noTraining")
+        selections=data.get("selections")
+        if type(no_training) is not bool or not isinstance(selections,dict) or len(selections)>7:
+            fail(400,"Некорректная заявка.")
+        allowed={d["date"]:{s["start"] for s in d["slots"]} for d in future_slots(row["snapshot"])}
+        clean={}
+        for day,times in selections.items():
+            if day not in allowed or not isinstance(times,list) or len(times)>288:
+                fail(400,"Некорректный день или список времени.")
+            if any(not isinstance(t,str) or t not in allowed[day] for t in times):
+                fail(400,"Выбранное время больше недоступно. Обнови заявку.")
+            if times:
+                clean[day]=sorted(set(times))
+        if no_training==bool(clean):
+            fail(400,"Выбери время или отметь, что не тренируешься на этой неделе.")
+        training_type=format_for(c,group_id,a["id"])
+        if prev and prev["no_training"]==no_training and prev["selections"]==clean and prev["training_type"]==training_type:
+            return reply({"response":public_request(prev)})
+        if revision>=100:
+            fail(429,"Достигнут лимит изменений заявки.")
+        result=c.execute("""INSERT INTO td_auth.request_revisions
+            (group_id,week,account_id,revision,training_type,no_training,selections)
+            VALUES (%s,%s,%s,%s,%s,%s,%s)
+            RETURNING revision,training_type,no_training,selections,submitted_at""",
+            (group_id,week,a["id"],revision+1,training_type,no_training,Jsonb(clean))).fetchone()
+        return reply({"response":public_request(result)})
+
+
+@router.post("/groups/{group_id}/members/{member_id}/training-type")
+def set_training_type(group_id: UUID, member_id: UUID, request: Request, data: dict=Depends(json_body)):
+    kind=data.get("trainingType")
+    if kind not in ("regular","personal"):
+        fail(400,"Неизвестный формат тренировки.")
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        member=c.execute("SELECT role FROM td_auth.memberships WHERE group_id=%s AND account_id=%s",
+                         (group_id,member_id)).fetchone()
+        if not member or member["role"]!="client":
+            fail(404,"Клиент не найден.")
+        from backend.accounts import ensure_no_open_requests
+        ensure_no_open_requests(c,group_id)
+        c.execute("""INSERT INTO td_auth.client_training_formats(group_id,account_id,training_type)
+            VALUES (%s,%s,%s) ON CONFLICT(group_id,account_id)
+            DO UPDATE SET training_type=EXCLUDED.training_type""",(group_id,member_id,kind))
+        return reply({"ok":True})
