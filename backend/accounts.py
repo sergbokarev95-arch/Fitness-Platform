@@ -64,7 +64,7 @@ def text_of(value, limit, label):
     if not isinstance(value, str) or not (1 <= len(value.strip()) <= limit):
         fail(400, label)
     value = value.strip()
-    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+    if any(ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in value):
         fail(400, label)
     return value
 
@@ -176,12 +176,11 @@ def invitation(c, token):
 
 
 def join(c, account_id, invite):
-    existing = c.execute("SELECT role FROM td_auth.memberships WHERE group_id=%s AND account_id=%s",
-                         (invite["group_id"], account_id)).fetchone()
-    if existing:
+    row = c.execute("""INSERT INTO td_auth.memberships VALUES (%s,%s,'client')
+        ON CONFLICT(group_id,account_id) DO NOTHING RETURNING account_id""",
+        (invite["group_id"], account_id)).fetchone()
+    if not row:
         fail(409, "Ты уже состоишь в этой группе.")
-    c.execute("INSERT INTO td_auth.memberships VALUES (%s,%s,'client')",
-              (invite["group_id"], account_id))
     c.execute("UPDATE td_auth.invitations SET used_at=now() WHERE id=%s", (invite["id"],))
 
 
@@ -201,7 +200,8 @@ def public_group(row):
 @router.post("/register")
 def register(request: Request, data: dict = Depends(json_body)):
     rate(("register:global", 30))
-    if not valid_code(data.get("testCode")):
+    code = data.get("testCode")
+    if not isinstance(code, str) or not re.fullmatch(r"[a-fA-F0-9]{16}", code) or not valid_code(code):
         fail(403, "Нужен действующий тестовый код.")
     email = email_of(data.get("email"))
     name = text_of(data.get("name"), 60, "Укажи тестовое имя до 60 символов.")
