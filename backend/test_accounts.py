@@ -134,6 +134,61 @@ class AccountTests(unittest.TestCase):
         self.call("POST","/logout",{},replacement)
         self.call("GET","/me",cookie=replacement,expected=401)
 
+    def test_group_settings_and_membership_lifecycle(self):
+        trainer, a = self.register(self.registration("trainer"))
+        outsider, _ = self.register(self.registration("trainer"))
+        _, group = self.call("POST","/groups",{"name":"Settings test"},trainer,201)
+        gid = group["group"]["id"]
+        base = "/groups/"+gid
+        _, invite = self.call("POST",base+"/invitations",{},trainer,201)
+        client, ca = self.register(self.registration("client",invite["token"]))
+        member = base+"/members/"+ca["id"]+"/status"
+        self.call("POST",base+"/rename",{"name":"Renamed"},trainer)
+        self.call("POST",base+"/rename",{"name":"Forbidden"},client,404)
+        self.call("POST",base+"/rename",{"name":"Forbidden"},outsider,404)
+        _, detail = self.call("GET",base,cookie=client)
+        self.assertEqual(detail["group"]["name"],"Renamed")
+        work = {"timezone":"Asia/Vladivostok","duration":60,"step":30,
+                "days":[{"enabled":True,"start":"08:00","end":"18:00",
+                         "breaks":[{"start":"12:00","end":"13:00"}]}]+
+                       [{"enabled":False} for _ in range(6)]}
+        self.call("POST",base+"/work-settings",work,client,404)
+        self.call("POST",base+"/work-settings",work,outsider,404)
+        self.call("POST",base+"/work-settings",{**work,"timezone":"not/a/zone"},trainer,400)
+        self.call("POST",base+"/work-settings",{**work,"duration":True},trainer,400)
+        invalid_day = {"enabled":True,"start":"08:00","end":"18:00",
+                       "breaks":[{"start":"12:00","end":"13:00"},{"start":"12:30","end":"14:00"}]}
+        self.call("POST",base+"/work-settings",{**work,"days":[invalid_day]+work["days"][1:]},trainer,400)
+        self.call("POST",base+"/work-settings",work,trainer)
+        _, detail = self.call("GET",base,cookie=trainer)
+        self.assertEqual(detail["workSettings"],work)
+        _, detail = self.call("GET",base,cookie=client)
+        self.assertNotIn("workSettings",detail)
+        self.call("POST",member,{"action":"block"},outsider,404)
+        self.call("POST",member,{"action":"block"},client,404)
+        self.call("POST",base+"/members/"+a["id"]+"/status",{"action":"block"},trainer,403)
+        self.call("POST",member,{"action":"block"},trainer)
+        self.call("GET",base,cookie=client,expected=404)
+        _, own = self.call("GET","/me",cookie=client)
+        self.assertEqual(own["groups"],[])
+        _, detail = self.call("GET",base,cookie=trainer)
+        self.assertEqual(next(m for m in detail["members"] if m["id"]==ca["id"])["status"],"blocked")
+        _, fresh = self.call("POST",base+"/invitations",{},trainer,201)
+        self.call("POST","/join",{"invite":fresh["token"]},client,403)
+        # Even the previous release cannot insert a blocked membership.
+        import psycopg
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with db() as c:
+                c.execute("INSERT INTO td_auth.memberships VALUES (%s,%s,'client')",(gid,ca["id"]))
+        self.call("POST",member,{"action":"unblock"},trainer)
+        self.call("GET",base,cookie=client)
+        self.call("POST",member,{"action":"remove"},trainer)
+        self.call("GET",base,cookie=client,expected=404)
+        self.call("POST","/join",{"invite":fresh["token"]},client)
+        self.call("GET",base,cookie=client)
+        _, detail = self.call("GET",base,cookie=trainer)
+        self.assertEqual(next(m for m in detail["members"] if m["id"]==ca["id"])["status"],"active")
+
     def test_registration_gate_and_origin(self):
         self.call("GET","/me",expected=401)
         data = self.registration("trainer")
