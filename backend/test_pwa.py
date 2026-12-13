@@ -121,6 +121,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="login-form"', body)
         self.assertIn(b'id="create-form"', body)
         self.assertIn(b'id="join-form"', body)
+        self.assertIn(b'id="calendar"', body)
+        self.assertIn(b'id="exception-form"', body)
         self.assertIn(b'id="content-scroll"', body)
         for file in ("account.js", "account.css"):
             status, _, content = get("/api/pwa/" + file)
@@ -138,7 +140,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.1"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.2"})
 
 
 if __name__ == "__main__":
