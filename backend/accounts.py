@@ -24,7 +24,7 @@ SESSION_SECONDS = 14 * 86400
 
 
 def fail(status, message):
-    raise HTTPException(status, message)
+    raise HTTPException(status, message, headers={"Cache-Control": "no-store"})
 
 
 def reply(data, status=200):
