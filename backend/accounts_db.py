@@ -85,6 +85,13 @@ DDL = (
         END IF;
     END;
     $body$""",
+    """CREATE TABLE IF NOT EXISTS td_auth.work_exceptions (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        day date NOT NULL,
+        settings jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (group_id,day)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,
