@@ -39,7 +39,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest backend.test_app backend.test_pwa backend.test_push_probe -v
-      - run: node --check pwa/app.js && node --check pwa/sw.js
+      - run: node --check pwa/app.js && node --check pwa/sw.js && node --check pwa/design.js
       - run: bash -n ops/deploy.sh
       - run: python ops/test_deploy.py
 
