@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
@@ -97,6 +97,8 @@ document.addEventListener("click",event=>{
   else if(target==="group"&&currentGroup)run(()=>openGroup(currentGroup.id),button);
   else if(target==="settings"&&currentGroup?.role==="trainer")openSettings();
   else if(target==="work"&&currentGroup?.role==="trainer")openWork();
+  else if(target==="calendar"&&currentGroup)run(()=>loadCalendar(),button);
+  else if(target==="calendar-back"&&calendarData)renderCalendar();
   else if(target==="join"&&account){el("join-token").value=invite;show("join");}
   else if(target==="welcome"||target==="login")show(target);
 });
@@ -169,3 +171,74 @@ bindForm("work-form",async()=>{
   const result=await api("/groups/"+currentGroup.id+"/work-settings",{timezone:el("work-timezone").value.trim(),duration:Number(el("work-duration").value),step:Number(el("work-step").value),days});
   workSettings=result.settings;openSettings();message("Рабочий график сохранён.");
 });
+
+let calendarData=null, selectedDate="";
+const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
+async function loadCalendar(week="",selected=""){
+  const data=await api("/groups/"+currentGroup.id+"/calendar"+(week?"?week="+encodeURIComponent(week):""));
+  calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
+  renderCalendar();
+}
+function renderCalendar(){
+  const data=calendarData,day=data.days.find(d=>d.date===selectedDate);
+  el("week-label").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(data.days[6].date,{day:"numeric",month:"short",year:"numeric"});
+  el("calendar-zone").textContent=data.timezone;
+  el("week-days").replaceChildren();
+  data.days.forEach((d,i)=>{
+    const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
+    b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
+    if(d.date===data.today)b.classList.add("is-today");
+    b.addEventListener("click",()=>{if(!busy){selectedDate=d.date;renderCalendar();}});el("week-days").append(b);
+  });
+  el("day-label").textContent=displayDate(day.date,{weekday:"long",day:"numeric",month:"long"});
+  const list=el("day-calendar");list.replaceChildren();
+  el("exception-open").hidden=data.role!=="trainer"||!data.configured;
+  if(data.role==="client"){
+    list.append(label("p","Нет утверждённых тренировок.","calendar-empty"));
+    el("calendar-note").textContent="Здесь появятся только твои опубликованные тренировки.";
+  }else if(!data.configured){
+    list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
+    el("calendar-note").textContent="";
+  }else{
+    el("calendar-note").textContent="Доступные начала занятий · "+data.duration+" мин · шаг "+data.step+" мин. Это рабочие окна, не записанные тренировки.";
+    if(!day.working)list.append(label("p",day.exception?.closed?"Выходной на эту дату":"Выходной","calendar-empty"));
+    else{
+      list.append(label("div",day.start+" — "+day.end+" · "+day.slots.length+" вариантов начала","calendar-day-summary"));
+      for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
+      if(!day.slots.length)list.append(label("p","Нет доступных начал.","calendar-empty"));
+      for(const slot of day.slots){
+        const row=label("div","","calendar-slot");row.append(label("strong",slot.start),label("span","До "+slot.end),label("small","Доступно"));list.append(row);
+      }
+    }
+  }
+  show("calendar");
+}
+el("week-prev").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,-7)),el("week-prev")));
+el("week-next").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,7)),el("week-next")));
+el("calendar-today").addEventListener("click",()=>run(()=>loadCalendar(),el("calendar-today")));
+function toggleException(){
+  const closed=el("exception-closed").checked;
+  el("exception-fields").hidden=closed;el("exception-fields").querySelectorAll("input").forEach(i=>i.disabled=closed);
+}
+el("exception-open").addEventListener("click",()=>{
+  if(busy)return;
+  const day=calendarData.days.find(d=>d.date===selectedDate);
+  el("exception-date").textContent=displayDate(selectedDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  el("exception-closed").checked=Boolean(day.exception?.closed);
+  el("exception-breaks").replaceChildren();for(const b of day.exception?.breaks||[])addBreak(el("exception-breaks"),b);
+  toggleException();show("exception");
+});
+el("exception-closed").addEventListener("change",toggleException);
+el("exception-add").addEventListener("click",()=>addBreak(el("exception-breaks")));
+bindForm("exception-form",async()=>{
+  const closed=el("exception-closed").checked;
+  const breaks=closed?[]:[...el("exception-breaks").querySelectorAll(".break-row")].map(b=>({start:b.querySelector(".break-start").value,end:b.querySelector(".break-end").value}));
+  await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,closed,breaks});
+  await loadCalendar(calendarData.week,selectedDate);message("Изменения сохранены.");
+});
+el("exception-reset").addEventListener("click",()=>run(async()=>{
+  await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,reset:true});
+  await loadCalendar(calendarData.week,selectedDate);message("Обычный график восстановлен.");
+},el("exception-reset")));
