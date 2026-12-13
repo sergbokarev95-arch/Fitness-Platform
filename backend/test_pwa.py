@@ -136,7 +136,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"slot.requests", js)
         self.assertIn(b'id="exception-form"', body)
         self.assertIn(b'id="content-scroll"', body)
-        for file in ("account.js", "account.css"):
+        for file in ("account.js", "account.css", "dock.js"):
             status, _, content = get("/api/pwa/" + file)
             self.assertEqual(status, 200)
             self.assertTrue(content)
@@ -146,13 +146,32 @@ class PwaTests(unittest.TestCase):
         self.assertNotIn(b"/api/accounts", worker)
         self.assertNotIn(b"account.html", worker)
 
+    def test_dock_optics_assets(self):
+        _, _, html = get("/api/pwa/account.html")
+        self.assertIn(b'id="dock-lens-track"', html)
+        self.assertIn(b'id="td-bar-refraction"', html)
+        self.assertIn(b"feDisplacementMap", html)
+        for name, dims in (("dock-bar-map.png",(360,56)),("dock-lens-map.png",(90,52))):
+            status, headers, body = get("/api/pwa/"+name)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers[b"content-type"], b"image/png")
+            self.assertEqual(body[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II",body[16:24]), dims)
+        from backend.pwa import dock_map_png
+        body = dock_map_png(90,52,10)
+        import zlib
+        length = struct.unpack(">I", body[33:37])[0]
+        pixels = zlib.decompress(body[41:41+length])
+        self.assertEqual(pixels[1+45*3+26*271:4+45*3+26*271], b"\x80\x80\x80")
+        self.assertNotEqual(pixels[1+45*3:4+45*3], b"\x80\x80\x80")
+
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.4"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.5"})
 
 
 if __name__ == "__main__":
