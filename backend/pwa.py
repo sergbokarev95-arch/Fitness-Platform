@@ -1,4 +1,5 @@
 """Isolated installability probe; no accounts, user data or push subscriptions."""
+import math
 import struct
 import zlib
 from functools import lru_cache
@@ -15,6 +16,7 @@ ASSETS = {
     "account.html": "text/html",
     "account.css": "text/css",
     "account.js": "text/javascript",
+    "dock.js": "text/javascript",
     "design.css": "text/css",
     "design.js": "text/javascript",
     "app.css": "text/css",
@@ -64,8 +66,35 @@ def icon_png(size):
             + chunk(b"IEND", b""))
 
 
+@lru_cache(maxsize=2)
+def dock_map_png(width, height, rim):
+    """Opaque RG displacement field: capsule normal, concentrated near rim."""
+    radius = height / 2
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        for x in range(width):
+            dx = x + .5 - min(max(x + .5, radius), width - radius)
+            dy = y + .5 - radius
+            distance = math.hypot(dx, dy)
+            depth = radius - distance
+            # Smoothly return to neutral away from the glass edge.
+            strength = max(0., min(1., 1 - depth / rim)) ** 2 if depth >= 0 else 0.
+            nx = dx / distance if distance else 0.
+            ny = dy / distance if distance else 0.
+            raw.extend((round(128 - 110 * nx * strength),
+                        round(128 - 110 * ny * strength), 128))
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width,height,8,2,0,0,0))
+            + chunk(b"IDAT", zlib.compress(raw,9)) + chunk(b"IEND", b""))
+
+
 @router.get("/{name}")
 def public_asset(name: str):
+    maps = {"dock-bar-map.png": (360,56,12), "dock-lens-map.png": (90,52,10)}
+    if name in maps:
+        return Response(dock_map_png(*maps[name]), media_type="image/png", headers=HEADERS)
     icons = {"icon-192.png": 192, "icon-512.png": 512, "apple-touch-icon.png": 180}
     if name in icons:
         return Response(icon_png(icons[name]), media_type="image/png", headers=HEADERS)
