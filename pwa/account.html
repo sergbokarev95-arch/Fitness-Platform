@@ -2,11 +2,11 @@
 <html lang="ru" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14191c"><meta name="referrer" content="no-referrer">
-<title>TrenDay</title><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./account.js" defer></script>
+<title>TrenDay</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./account.js" defer></script>
 </head><body><main class="shell">
-<header class="top"><a class="brand" href="./account.html"><img class="mark" src="./icon-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></a><button type="button" class="icon-button" id="theme" aria-label="Переключить тему">☀</button></header>
+<header class="top"><button type="button" class="header-back icon-button" id="header-back" aria-label="Назад" hidden>‹</button><div class="brand"><img class="mark" src="./icon-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></div><button type="button" class="icon-button" id="theme" aria-label="Переключить тему">☀</button></header>
 <div class="content-scroll" id="content-scroll"><div class="content-inner">
-<p class="demo-label">Тест 0.1.3 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
+<p class="demo-label" id="test-banner">Тест 0.1.4 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
 <p id="message" class="account-message" role="status" aria-live="polite"></p>
 <section class="view" id="loading"><h1>Загрузка…</h1></section>
 <section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
@@ -28,15 +28,14 @@
 <label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
 <button class="primary" type="submit">Войти</button></form>
 <p class="hint">Восстановление пароля и подтверждение почты появятся до публичного запуска.</p></section>
-<section class="view" id="dashboard" hidden><div class="hero compact"><div class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h1 id="account-name"></h1><p id="account-email"></p></div>
-<h2>Мои группы</h2><div id="group-list" class="group-list"></div>
+<section class="view" id="dashboard" hidden><h1 class="page-title">Мои группы</h1><div id="group-list" class="group-list"></div>
 <form id="create-form" class="form-card" method="post" hidden><label for="group-name">Название тестовой группы</label><input id="group-name" name="name" required maxlength="80" placeholder="Тестовая группа"><button class="primary" type="submit">Создать группу</button></form>
 <button class="secondary" data-go="join">Вступить по приглашению</button>
-<button class="text-button center" id="logout" type="button">Выйти из аккаунта</button></section>
+</section>
+<section class="view" id="profile" hidden><h1 class="page-title">Профиль</h1><div class="form-card"><h2 id="account-name"></h2><p id="account-email"></p><button class="secondary" data-go="dashboard" type="button">Мои группы</button><button class="secondary" id="theme-profile" type="button">Сменить тему</button></div><div class="form-card"><p class="hint">Тест 0.1.4 · только вымышленные данные</p><a class="secondary diagnostic-link" href="./?diagnostics=1">Диагностика и уведомления</a><button class="danger-button" id="logout" type="button">Выйти из аккаунта</button></div></section>
 <section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
 <form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false"><button class="primary" type="submit">Вступить</button></form></section>
-<section class="view" id="group" hidden><button class="back" data-go="dashboard">‹ Мои группы</button><div class="hero compact"><div class="eyebrow" id="group-role"></div><h1 id="group-title"></h1></div>
-<button class="primary" data-go="calendar">Календарь</button><button class="secondary" data-go="requests">Заявки на тренировки</button><div id="trainer-tools" hidden><button class="secondary" data-go="settings">Настройки группы</button><h2>Участники</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
+<section class="view" id="group" hidden><div class="group-heading"><div class="eyebrow" id="group-role"></div><h1 class="page-title" id="group-title"></h1><button class="text-button" data-go="dashboard" type="button">Сменить группу</button></div><div id="trainer-tools" hidden><button class="secondary" data-go="settings">Настройки группы</button><h2>Участники</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
 <div id="new-invite" class="field" hidden><label for="invite-output">Код клиента</label><input id="invite-output" readonly><button id="copy-invite" class="secondary" type="button">Копировать код</button><button id="copy-link" class="secondary" type="button">Копировать ссылку</button></div><div id="active-invites"></div></div></div>
 <p class="hint" id="client-hint" hidden>Ты в группе. Здесь будет доступен твой личный календарь.</p></section>
 <section class="view" id="settings" hidden><button class="back" data-go="group">‹ Группа</button><div class="hero compact"><h1>Настройки группы</h1></div>
@@ -48,7 +47,7 @@
 <div class="time-pair"><div class="field"><label for="work-duration">Занятие, мин</label><input id="work-duration" name="duration" type="number" min="15" max="180" required></div><div class="field"><label for="work-step">Шаг начала, мин</label><input id="work-step" name="step" type="number" min="5" max="120" required></div></div>
 <h2>Рабочие дни</h2><div id="work-days"></div><button class="primary" type="submit">Сохранить график</button></form></section>
 <section class="view" id="calendar" hidden>
-<button class="back" data-go="group">‹ Группа</button><h1 class="calendar-title">Календарь</h1>
+<div class="section-heading"><h1 class="calendar-title">Календарь</h1><button type="button" class="icon-button" id="calendar-refresh" aria-label="Обновить календарь">↻</button></div>
 <div class="calendar-nav"><button type="button" class="icon-button" id="week-prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label"></strong><button type="button" class="icon-button" id="week-next" aria-label="Следующая неделя">›</button></div>
 <div class="calendar-nav"><small id="calendar-zone"></small><button class="text-button" type="button" id="calendar-today">Сегодня</button></div>
 <div id="week-days" class="week-days"></div>
@@ -60,12 +59,12 @@
 <form id="exception-form" class="form-card" method="post"><label class="day-toggle"><input id="exception-closed" type="checkbox"> Выходной на эту дату</label>
 <div id="exception-fields" class="field"><h2>Дополнительные перерывы</h2><div id="exception-breaks" class="break-list"></div><button id="exception-add" class="text-button" type="button">+ Перерыв</button></div>
 <button type="submit" class="primary">Сохранить</button><button type="button" class="secondary" id="exception-reset">Вернуть обычный график</button></form></section>
-<section class="view" id="requests" hidden><button class="back" data-go="group">‹ Группа</button><h1 class="calendar-title">Заявки на неделю</h1>
+<section class="view" id="requests" hidden><h1 class="calendar-title">Заявки на неделю</h1>
 <div class="calendar-nav"><button type="button" class="icon-button" id="requests-prev" aria-label="Предыдущая неделя">‹</button><strong id="requests-week"></strong><button type="button" class="icon-button" id="requests-next" aria-label="Следующая неделя">›</button></div>
 <div class="calendar-nav"><small id="requests-zone"></small><button type="button" class="text-button" id="requests-refresh">Обновить</button></div>
 <p class="request-state" id="requests-state" role="status"></p><div id="requests-body" class="field"></div>
 <p id="requests-feedback" class="account-message" role="status" aria-live="polite"></p>
 </section>
 <dialog id="member-dialog" class="member-dialog"><h2 id="member-dialog-name"></h2><p id="member-dialog-note"></p><div id="member-actions" class="field"></div><button type="button" class="secondary" id="member-cancel">Отмена</button></dialog>
-<footer><span>TrenDay · 0.1.3</span><a href="./">Технический тест</a></footer>
-</div></div></main></body></html>
+<footer id="public-footer"><span>TrenDay · 0.1.4</span><a href="./?diagnostics=1">Технический тест</a></footer>
+</div></div><nav class="dock" id="app-dock" aria-label="Основные разделы" hidden><button type="button" class="dock-item" data-dock="calendar" aria-label="Календарь"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg><span>Календарь</span></button><button type="button" class="dock-item" data-dock="requests" aria-label="Заявки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V3h6v1M9 10l1 1 2-2m2 1h2M9 15l1 1 2-2m2 1h2"/></svg><span>Заявки</span></button><button type="button" class="dock-item" data-dock="group" aria-label="Группа"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg><span>Группа</span></button><button type="button" class="dock-item" data-dock="profile" aria-label="Профиль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span>Профиль</span></button></nav></main></body></html>
