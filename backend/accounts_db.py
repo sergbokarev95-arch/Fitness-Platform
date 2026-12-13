@@ -92,6 +92,32 @@ DDL = (
         updated_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (group_id,day)
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.client_training_formats (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
+        training_type text NOT NULL CHECK(training_type IN ('regular','personal')),
+        PRIMARY KEY(group_id,account_id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.request_weeks (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        week date NOT NULL CHECK(EXTRACT(ISODOW FROM week)=1),
+        snapshot jsonb NOT NULL,
+        opened_at timestamptz NOT NULL DEFAULT now(),
+        closed_at timestamptz,
+        PRIMARY KEY(group_id,week)
+    )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.request_revisions (
+        group_id uuid NOT NULL,
+        week date NOT NULL,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
+        revision integer NOT NULL CHECK(revision>0),
+        training_type text NOT NULL CHECK(training_type IN ('regular','personal')),
+        no_training boolean NOT NULL,
+        selections jsonb NOT NULL,
+        submitted_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(group_id,week,account_id,revision),
+        FOREIGN KEY(group_id,week) REFERENCES td_auth.request_weeks(group_id,week) ON DELETE CASCADE
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,
