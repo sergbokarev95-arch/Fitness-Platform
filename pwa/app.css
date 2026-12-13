@@ -33,3 +33,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 footer{padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;line-height:1.5}
 @media(min-width:650px){.shell{padding-top:48px}.hero{margin-top:70px}}
 @media(max-width:350px){.shell{padding-left:16px;padding-right:16px}.build{font-size:10px}.brand{font-size:22px}.status-row{font-size:12px}}
+
+.push{margin:0 0 24px;padding-bottom:14px}
+.push .panel-head{min-height:44px}
+.push .panel-head strong{font-size:12px;text-align:right}
+.push .primary{margin:10px 0}
+.push label{display:block;color:var(--muted);font-size:12px;margin:16px 0 6px}
+.push input{font:inherit;font-size:16px;width:100%;min-height:48px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
+.push input:focus{outline:2px solid var(--accent);outline-offset:2px}
+.push .help{padding:0;min-height:0}
+.push .help:empty{display:none}
