@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14191c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>TrenDay — дизайн 01</title>
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./design.css">
+  <script src="./design.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <a class="brand" href="./design.html" aria-label="TrenDay, начало">
+        <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" class="mark-bg"/><path d="M11 13H37V19H26V35H20V19H11ZM30 25H37V31H30Z" class="mark-fg"/></svg>
+        <span>Tren<span class="brand-accent">Day</span></span>
+      </a>
+      <button class="icon-button" id="theme" type="button" aria-label="Переключить тему" title="Переключить тему">
+        <svg id="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42M6.35 17.65l-1.42 1.42"/></svg>
+        <svg id="moon" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg>
+      </button>
+    </header>
+
+    <section class="view" id="welcome" aria-labelledby="welcome-title">
+      <div class="hero">
+        <div class="eyebrow"><span class="status-dot"></span> ТВОЙ ТРЕНИРОВОЧНЫЙ ДЕНЬ</div>
+        <h1 id="welcome-title">Тренируйся.<br>Развивайся.<br><span class="highlight">В своём ритме.</span></h1>
+        <p>Планирование тренировок, общение с тренером и твой прогресс — в одном месте.</p>
+      </div>
+      <section class="roles" aria-labelledby="role-title">
+        <h2 id="role-title">Кто ты?</h2>
+        <button class="role-card" data-role="trainer" type="button">
+          <span class="role-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16M3 8v8m15-12v16m3-12v8M6 12h12"/></svg></span>
+          <span class="role-text"><strong>Я тренер</strong><small>Группы, расписание и клиенты</small></span><span class="arrow" aria-hidden="true">›</span>
+        </button>
+        <button class="role-card" data-role="client" type="button">
+          <span class="role-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
+          <span class="role-text"><strong>Я клиент</strong><small>Тренировки, календарь и прогресс</small></span><span class="arrow" aria-hidden="true">›</span>
+        </button>
+      </section>
+      <div class="bottom">
+        <button class="primary" data-view="login" type="button">У меня уже есть аккаунт</button>
+        <button class="text-button" data-view="invite" type="button">Есть приглашение?</button>
+      </div>
+    </section>
+
+    <section class="view" id="login" hidden aria-labelledby="login-title">
+      <button class="back" data-view="welcome" type="button"><span aria-hidden="true">‹</span> Назад</button>
+      <div class="hero compact"><div class="eyebrow">С ВОЗВРАЩЕНИЕМ</div><h1 id="login-title">Вход в <span class="highlight">TrenDay</span></h1><p>Продолжи с того места, где остановился.</p></div>
+      <div class="form-card">
+        <p class="demo-label">Демонстрация · реальные данные не вводятся</p>
+        <label for="email">Электронная почта</label><input id="email" type="text" value="demo@example.test" readonly aria-readonly="true">
+        <label for="password">Пароль</label><input id="password" type="password" value="preview-only" readonly aria-readonly="true">
+        <button class="text-button align-right" data-view="restore" type="button">Забыли пароль?</button>
+        <button class="primary" data-demo="Вход будет доступен после подключения безопасной авторизации." type="button">Войти</button>
+        <p class="feedback" aria-live="polite"></p>
+      </div>
+      <button class="text-button center" data-view="welcome" type="button">Создать аккаунт</button>
+    </section>
+
+    <section class="view" id="trainer" hidden aria-labelledby="trainer-title">
+      <button class="back" data-view="welcome" type="button"><span aria-hidden="true">‹</span> Назад</button>
+      <div class="hero compact"><div class="eyebrow">ПРОСТРАНСТВО ТРЕНЕРА</div><h1 id="trainer-title">Твоя команда.<br><span class="highlight">Твои правила.</span></h1><p>Создай группу, приглашай клиентов и управляй расписанием тренировок.</p></div>
+      <div class="form-card">
+        <div class="feature"><span class="mini-icon" aria-hidden="true">01</span><div><strong>Создай группу</strong><small>Название, логотип и правила занятий</small></div></div>
+        <div class="feature"><span class="mini-icon" aria-hidden="true">02</span><div><strong>Пригласи клиентов</strong><small>Персональная ссылка или код</small></div></div>
+        <div class="feature"><span class="mini-icon" aria-hidden="true">03</span><div><strong>Управляй расписанием</strong><small>Заявки и утверждение тренировок</small></div></div>
+        <button class="primary" data-demo="Регистрация тренера пока не подключена." type="button">Создать аккаунт тренера</button>
+        <p class="feedback" aria-live="polite"></p>
+      </div>
+      <button class="text-button center" data-view="login" type="button">Уже есть аккаунт? Войти</button>
+    </section>
+
+    <section class="view" id="client" hidden aria-labelledby="client-title">
+      <button class="back" data-view="welcome" type="button"><span aria-hidden="true">‹</span> Назад</button>
+      <div class="hero compact"><div class="eyebrow">ПРОСТРАНСТВО КЛИЕНТА</div><h1 id="client-title">Твой следующий<br><span class="highlight">шаг.</span></h1><p>Подключись к группе своего тренера и следи за тренировками.</p></div>
+      <div class="form-card">
+        <button class="primary" data-view="invite" type="button">У меня есть приглашение</button>
+        <button class="secondary" data-view="login" type="button">Войти в аккаунт</button>
+        <p class="hint">Для присоединения к группе понадобится приглашение от тренера.</p>
+      </div>
+    </section>
+
+    <section class="view" id="invite" hidden aria-labelledby="invite-title">
+      <button class="back" data-view="welcome" type="button"><span aria-hidden="true">‹</span> Назад</button>
+      <div class="hero compact"><div class="eyebrow">ПРИГЛАШЕНИЕ</div><h1 id="invite-title">Вступить<br><span class="highlight">в группу</span></h1><p>Введи код, который прислал тренер.</p></div>
+      <div class="form-card">
+        <p class="demo-label">Демонстрация · код не отправляется</p>
+        <label for="invite-code">Код приглашения</label><input id="invite-code" value="DEMO-01" readonly aria-readonly="true">
+        <button class="primary" data-demo="Проверка настоящих приглашений будет подключена вместе с регистрацией." type="button">Продолжить</button>
+        <p class="feedback" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="view" id="restore" hidden aria-labelledby="restore-title">
+      <button class="back" data-view="login" type="button"><span aria-hidden="true">‹</span> Назад</button>
+      <div class="hero compact"><div class="eyebrow">ВОССТАНОВЛЕНИЕ ДОСТУПА</div><h1 id="restore-title">Забыли<br><span class="highlight">пароль?</span></h1><p>Восстанови доступ к аккаунту.</p></div>
+      <div class="form-card">
+        <p class="demo-label">Демонстрация · письмо не отправляется</p>
+        <label for="restore-email">Электронная почта</label><input id="restore-email" value="demo@example.test" readonly aria-readonly="true">
+        <button class="primary" data-demo="Восстановление доступа пока не подключено." type="button">Восстановить доступ</button>
+        <p class="feedback" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <footer><span>Дизайн 01 · 0.0.5</span><a href="./">Технический тест</a></footer>
+  </main>
+</body>
+</html>
