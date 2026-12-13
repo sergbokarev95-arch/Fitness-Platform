@@ -1,0 +1,158 @@
+"""Integration tests against the disposable PostgreSQL instance in CI."""
+import asyncio
+from http.cookies import SimpleCookie
+import json
+import os
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from backend.app import app
+from backend import accounts
+from backend.accounts_db import db, initialize
+
+PASSWORD = "synthetic-only-password"
+CODE = "0123456789abcdef"
+
+
+def request(method, path, body=None, cookie=None, origin="https://trenday.ru", raw=None):
+    async def perform():
+        messages = []
+        sent = False
+        payload = raw if raw is not None else (json.dumps(body).encode() if body is not None else b"")
+        headers = [(b"host", b"trenday.ru"), (b"origin", origin.encode()),
+                   (b"content-type", b"application/json")]
+        if cookie:
+            headers.append((b"cookie", (accounts.COOKIE + "=" + cookie).encode()))
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type":"http.request","body":payload,"more_body":False}
+            return {"type":"http.disconnect"}
+        async def send(message):
+            messages.append(message)
+        await app({"type":"http","asgi":{"version":"3.0","spec_version":"2.4"},
+                   "http_version":"1.1","method":method,"scheme":"https","path":path,
+                   "raw_path":path.encode(),"root_path":"","query_string":b"","headers":headers,
+                   "client":("127.0.0.1",12345),"server":("trenday.ru",443)},receive,send)
+        start = next(m for m in messages if m["type"]=="http.response.start")
+        result = b"".join(m.get("body",b"") for m in messages if m["type"]=="http.response.body")
+        return start["status"], dict(start["headers"]), json.loads(result)
+    return asyncio.run(perform())
+
+
+@unittest.skipUnless(os.environ.get("TRENDAY_ACCOUNT_TESTS") == "1"
+                     and "host=127.0.0.1" in os.environ.get("TRENDAY_DATABASE_DSN",""),
+                     "Requires explicitly enabled disposable CI database")
+class AccountTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        initialize()
+        initialize()
+
+    def call(self, method, path, body=None, cookie=None, expected=200, **kw):
+        status, headers, result = request(method, "/api/accounts"+path, body, cookie, **kw)
+        self.assertEqual(status, expected, result)
+        self.assertEqual(headers.get(b"cache-control"), b"no-store")
+        return headers, result
+
+    def registration(self, kind, invite=None):
+        data = {"kind":kind,"name":"Synthetic "+kind,
+                "email":uuid4().hex+"@example.test","password":PASSWORD,"testCode":CODE}
+        if invite:
+            data["invite"] = invite
+        return data
+
+    def cookie(self, headers):
+        raw = headers[b"set-cookie"].decode()
+        self.assertIn("HttpOnly",raw)
+        self.assertIn("Secure",raw)
+        self.assertIn("SameSite=strict",raw)
+        self.assertIn("Path=/",raw)
+        jar = SimpleCookie()
+        jar.load(raw)
+        return jar[accounts.COOKIE].value
+
+    def register(self, data):
+        with patch.object(accounts,"valid_code",side_effect=lambda x: x==CODE):
+            headers, result = self.call("POST","/register",data)
+        return self.cookie(headers),result["account"]
+
+    def test_end_to_end_and_group_isolation(self):
+        trainer_data = self.registration("trainer")
+        trainer, a = self.register(trainer_data)
+        other, _ = self.register(self.registration("trainer"))
+        self.assertTrue(a["canCreateGroup"])
+        _, group = self.call("POST","/groups",{"name":"Synthetic group"},trainer,201)
+        gid = group["group"]["id"]
+        _, own = self.call("GET","/me",cookie=trainer)
+        self.assertEqual(own["groups"],[group["group"]])
+        self.call("GET","/groups/"+gid,cookie=other,expected=404)
+        self.call("POST","/groups/"+gid+"/invitations",{},other,404)
+        _, invite = self.call("POST","/groups/"+gid+"/invitations",{},trainer,201)
+        client_data = self.registration("client",invite["token"])
+        client, ca = self.register(client_data)
+        self.assertFalse(ca["canCreateGroup"])
+        _, client_group = self.call("GET","/groups/"+gid,cookie=client)
+        self.assertEqual(client_group["group"]["role"],"client")
+        self.assertNotIn("members",client_group)
+        self.assertNotIn("invitations",client_group)
+        self.call("POST","/groups",{"name":"Forbidden","role":"trainer"},client,403)
+        self.call("POST","/groups/"+gid+"/invitations",{},client,404)
+        _, detail = self.call("GET","/groups/"+gid,cookie=trainer)
+        self.assertEqual(len(detail["members"]),2)
+        self.assertEqual(detail["invitations"],[])
+        with patch.object(accounts,"valid_code",return_value=True):
+            self.call("POST","/register",self.registration("client",invite["token"]),expected=400)
+        _, revoked = self.call("POST","/groups/"+gid+"/invitations",{},trainer,201)
+        self.call("POST","/groups/"+gid+"/invitations/"+revoked["id"]+"/revoke",{},other,404)
+        self.call("POST","/groups/"+gid+"/invitations/"+revoked["id"]+"/revoke",{},trainer)
+        self.call("POST","/join",{"invite":revoked["token"]},other,400)
+        _, other_group = self.call("POST","/groups",{"name":"Another group"},other,201)
+        other_id = other_group["group"]["id"]
+        _, other_invite = self.call("POST","/groups/"+other_id+"/invitations",{},other,201)
+        self.call("POST","/join",{"invite":other_invite["token"]},client)
+        _, mine = self.call("GET","/me",cookie=client)
+        self.assertEqual({g["id"] for g in mine["groups"]},{gid,other_id})
+        self.call("GET","/groups/"+other_id,cookie=trainer,expected=404)
+        self.call("POST","/login",{"email":trainer_data["email"],"password":"incorrect-password"},expected=401)
+        headers, _ = self.call("POST","/login",{"email":trainer_data["email"],"password":PASSWORD},trainer)
+        replacement = self.cookie(headers)
+        self.assertNotEqual(replacement,trainer)
+        self.call("GET","/me",cookie=trainer,expected=401)
+        self.call("GET","/me",cookie=replacement)
+        with db() as c:
+            row = c.execute("SELECT password_hash FROM td_auth.accounts WHERE email=%s",(trainer_data["email"],)).fetchone()
+            self.assertNotIn(PASSWORD,row["password_hash"])
+            self.assertEqual(len(row["password_hash"].split(":")),2)
+            session = c.execute("SELECT token_hash FROM td_auth.sessions WHERE token_hash=%s",(accounts.digest(replacement),)).fetchone()
+            self.assertIsNotNone(session)
+            self.assertNotEqual(session["token_hash"],replacement)
+            token = c.execute("SELECT token_hash FROM td_auth.invitations WHERE id=%s",(invite["id"],)).fetchone()
+            self.assertEqual(token["token_hash"],accounts.digest(invite["token"]))
+        self.call("POST","/logout",{},replacement)
+        self.call("GET","/me",cookie=replacement,expected=401)
+
+    def test_registration_gate_and_origin(self):
+        self.call("GET","/me",expected=401)
+        data = self.registration("trainer")
+        self.call("POST","/register",data,expected=403,origin="https://untrusted.example")
+        with patch.object(accounts,"valid_code",return_value=False):
+            self.call("POST","/register",data,expected=403)
+        with patch.object(accounts,"valid_code",return_value=True):
+            self.call("POST","/register",{**data,"email":"real@example.com"},expected=400)
+            self.call("POST","/register",{**data,"kind":"owner"},expected=400)
+            self.call("POST","/register",{**data,"kind":"client"},expected=400)
+        self.call("POST","/register",expected=413,raw=b"x"*9000)
+
+    def test_persistent_rate_limit(self):
+        bucket = "test:"+uuid4().hex
+        accounts.rate((bucket,1))
+        with self.assertRaises(accounts.HTTPException) as ctx:
+            accounts.rate((bucket,1))
+        self.assertEqual(ctx.exception.status_code,429)
+
+
+if __name__ == "__main__":
+    unittest.main()
