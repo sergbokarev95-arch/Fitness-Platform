@@ -12,6 +12,9 @@ STATIC = Path(__file__).resolve().parent.parent / "pwa"
 ASSETS = {
     "index.html": "text/html",
     "design.html": "text/html",
+    "account.html": "text/html",
+    "account.css": "text/css",
+    "account.js": "text/javascript",
     "design.css": "text/css",
     "design.js": "text/javascript",
     "app.css": "text/css",
