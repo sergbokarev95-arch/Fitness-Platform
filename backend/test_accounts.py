@@ -16,6 +16,7 @@ CODE = "0123456789abcdef"
 
 
 def request(method, path, body=None, cookie=None, origin="https://trenday.ru", raw=None):
+    route, _, query = path.partition("?")
     async def perform():
         messages = []
         sent = False
@@ -33,8 +34,8 @@ def request(method, path, body=None, cookie=None, origin="https://trenday.ru", r
         async def send(message):
             messages.append(message)
         await app({"type":"http","asgi":{"version":"3.0","spec_version":"2.4"},
-                   "http_version":"1.1","method":method,"scheme":"https","path":path,
-                   "raw_path":path.encode(),"root_path":"","query_string":b"","headers":headers,
+                   "http_version":"1.1","method":method,"scheme":"https","path":route,
+                   "raw_path":route.encode(),"root_path":"","query_string":query.encode(),"headers":headers,
                    "client":("127.0.0.1",12345),"server":("trenday.ru",443)},receive,send)
         start = next(m for m in messages if m["type"]=="http.response.start")
         result = b"".join(m.get("body",b"") for m in messages if m["type"]=="http.response.body")
@@ -188,6 +189,49 @@ class AccountTests(unittest.TestCase):
         self.call("GET",base,cookie=client)
         _, detail = self.call("GET",base,cookie=trainer)
         self.assertEqual(next(m for m in detail["members"] if m["id"]==ca["id"])["status"],"active")
+
+    def test_calendar_availability_and_privacy(self):
+        trainer, _ = self.register(self.registration("trainer"))
+        outsider, _ = self.register(self.registration("trainer"))
+        _, group = self.call("POST","/groups",{"name":"Calendar test"},trainer,201)
+        base = "/groups/"+group["group"]["id"]
+        _, inv = self.call("POST",base+"/invitations",{},trainer,201)
+        client, _ = self.register(self.registration("client",inv["token"]))
+        week = "?week=2026-12-14"
+        _, empty = self.call("GET",base+"/calendar"+week,cookie=trainer)
+        self.assertFalse(empty["configured"])
+        work = {"timezone":"Asia/Chita","duration":60,"step":30,
+                "days":[{"enabled":True,"start":"08:00","end":"18:00",
+                         "breaks":[{"start":"12:00","end":"13:00"}]}]+
+                       [{"enabled":False} for _ in range(6)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
+        slots = [s["start"] for s in cal["days"][0]["slots"]]
+        self.assertEqual(len(slots),16)
+        self.assertIn("17:00",slots)
+        self.assertNotIn("17:30",slots)
+        self.assertNotIn("11:30",slots)
+        self.assertNotIn("12:00",slots)
+        self.assertNotIn("12:30",slots)
+        self.assertFalse(cal["days"][1]["working"])
+        self.assertEqual(cal["timezone"],"Asia/Chita")
+        self.call("GET",base+"/calendar"+week,cookie=outsider,expected=404)
+        self.call("GET",base+"/calendar?week=bad",cookie=trainer,expected=400)
+        _, personal = self.call("GET",base+"/calendar"+week,cookie=client)
+        self.assertEqual(personal["days"][0],{"date":"2026-12-14","sessions":[]})
+        change = {"date":"2026-12-14","closed":False,"breaks":[{"start":"15:00","end":"16:00"}]}
+        self.call("POST",base+"/calendar/exception",change,client,404)
+        self.call("POST",base+"/calendar/exception",change,outsider,404)
+        self.call("POST",base+"/calendar/exception",change,trainer)
+        _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
+        self.assertNotIn("14:30",[s["start"] for s in cal["days"][0]["slots"]])
+        self.assertEqual(len(cal["days"][0]["slots"]),13)
+        self.call("POST",base+"/calendar/exception",{"date":"2026-12-14","closed":True},trainer)
+        _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
+        self.assertFalse(cal["days"][0]["working"])
+        self.call("POST",base+"/calendar/exception",{"date":"2026-12-14","reset":True},trainer)
+        _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
+        self.assertEqual(len(cal["days"][0]["slots"]),16)
 
     def test_registration_gate_and_origin(self):
         self.call("GET","/me",expected=401)
