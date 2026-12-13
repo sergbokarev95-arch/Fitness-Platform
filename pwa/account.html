@@ -6,7 +6,7 @@
 </head><body><main class="shell">
 <header class="top"><a class="brand" href="./account.html"><img class="mark" src="./icon-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></a><button type="button" class="icon-button" id="theme" aria-label="Переключить тему">☀</button></header>
 <div class="content-scroll" id="content-scroll"><div class="content-inner">
-<p class="demo-label">Тест 0.1.0 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
+<p class="demo-label">Тест 0.1.1 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
 <p id="message" class="account-message" role="status" aria-live="polite"></p>
 <section class="view" id="loading"><h1>Загрузка…</h1></section>
 <section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
@@ -36,8 +36,17 @@
 <section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
 <form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false"><button class="primary" type="submit">Вступить</button></form></section>
 <section class="view" id="group" hidden><button class="back" data-go="dashboard">‹ Мои группы</button><div class="hero compact"><div class="eyebrow" id="group-role"></div><h1 id="group-title"></h1></div>
-<div id="trainer-tools" hidden><h2>Участники</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
+<div id="trainer-tools" hidden><button class="secondary" data-go="settings">Настройки группы</button><h2>Участники</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
 <div id="new-invite" class="field" hidden><label for="invite-output">Код клиента</label><input id="invite-output" readonly><button id="copy-invite" class="secondary" type="button">Копировать код</button><button id="copy-link" class="secondary" type="button">Копировать ссылку</button></div><div id="active-invites"></div></div></div>
 <p class="hint" id="client-hint" hidden>Ты в группе. Расписание и тренировки появятся на следующем этапе.</p></section>
-<footer><span>TrenDay · 0.1.0</span><a href="./">Технический тест</a></footer>
+<section class="view" id="settings" hidden><button class="back" data-go="group">‹ Группа</button><div class="hero compact"><h1>Настройки группы</h1></div>
+<form id="rename-form" class="form-card" method="post"><h2>Название</h2><label for="rename-name">Название группы</label><input id="rename-name" name="name" required maxlength="80"><button class="primary" type="submit">Сохранить название</button></form>
+<button class="secondary" data-go="work">Рабочий график ›</button><p class="hint" id="work-summary"></p></section>
+<section class="view" id="work" hidden><button class="back" data-go="settings">‹ Настройки группы</button><div class="hero compact"><h1>Рабочий график</h1><p>Настрой время работы и регулярные перерывы. Они будут определять доступные начала занятий.</p></div>
+<form id="work-form" class="form-card" method="post">
+<label for="work-timezone">Часовой пояс группы</label><input id="work-timezone" name="timezone" required maxlength="80" placeholder="Asia/Vladivostok" list="timezones" autocapitalize="off"><datalist id="timezones"><option value="Asia/Vladivostok"><option value="Europe/Moscow"><option value="Asia/Yekaterinburg"><option value="Asia/Novosibirsk"><option value="Asia/Irkutsk"><option value="Europe/Berlin"><option value="UTC"></datalist>
+<div class="time-pair"><div class="field"><label for="work-duration">Занятие, мин</label><input id="work-duration" name="duration" type="number" min="15" max="180" required></div><div class="field"><label for="work-step">Шаг начала, мин</label><input id="work-step" name="step" type="number" min="5" max="120" required></div></div>
+<h2>Рабочие дни</h2><div id="work-days"></div><button class="primary" type="submit">Сохранить график</button></form></section>
+<dialog id="member-dialog" class="member-dialog"><h2 id="member-dialog-name"></h2><p id="member-dialog-note"></p><div id="member-actions" class="field"></div><button type="button" class="secondary" id="member-cancel">Отмена</button></dialog>
+<footer><span>TrenDay · 0.1.1</span><a href="./">Технический тест</a></footer>
 </div></div></main></body></html>
