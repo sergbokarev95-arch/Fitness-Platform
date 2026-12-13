@@ -138,7 +138,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.0"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.1"})
 
 
 if __name__ == "__main__":
