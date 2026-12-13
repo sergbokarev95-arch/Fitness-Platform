@@ -11,6 +11,9 @@ router = APIRouter(prefix="/api/pwa", include_in_schema=False)
 STATIC = Path(__file__).resolve().parent.parent / "pwa"
 ASSETS = {
     "index.html": "text/html",
+    "design.html": "text/html",
+    "design.css": "text/css",
+    "design.js": "text/javascript",
     "app.css": "text/css",
     "app.js": "text/javascript",
     "sw.js": "text/javascript",
