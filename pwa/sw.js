@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "trenday-probe-v0.0.3";
+const CACHE = "trenday-probe-v0.0.4";
 const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,5 +20,27 @@ self.addEventListener("fetch", (event) => {
       const cached = await caches.match(url.pathname, {cacheName: CACHE});
       return cached || Response.error();
     }
+  })());
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "trenday-version" && event.ports[0]) event.ports[0].postMessage({version:"0.0.4"});
+});
+self.addEventListener("push", event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch {}
+  event.waitUntil(self.registration.showNotification(
+    typeof payload?.title === "string" ? payload.title : "TrenDay",
+    {body:typeof payload?.body === "string" ? payload.body : "Тестовое уведомление.", icon:"/api/pwa/icon-192.png", tag:"trenday-probe"}
+  ));
+});
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL("/api/pwa/", self.location.origin).href;
+    const windows = await self.clients.matchAll({type:"window", includeUncontrolled:true});
+    const existing = windows.find(client => client.url === url);
+    if (existing) { await existing.focus(); return; }
+    await self.clients.openWindow(url);
   })());
 });
