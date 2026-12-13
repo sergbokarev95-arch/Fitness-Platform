@@ -73,4 +73,23 @@ tabs.forEach((b,i)=>b.active=i===1);
 context.TrenDayDock.sync();
 assert.equal(track.style.transform,"translateX(100%)");
 assert.equal(lens.style.transform,"scale(1)");
-console.log("NavTasks dock geometry, motion, drag commit/cancel and reduced motion: OK");
+// Android must never load displacement maps, even if the engine accepts url().
+const androidDock=new Node(), androidTrack=new Node(), androidLens=new Node();
+androidDock.querySelectorAll=()=>tabs;
+let imageCalls=0;
+const androidRoot={dataset:{}};
+const androidContext=vm.createContext({
+  document:{documentElement:androidRoot,getElementById:id=>({"app-dock":androidDock,"dock-lens-track":androidTrack,"dock-lens":androidLens}[id])},
+  window:{matchMedia:()=>reduced,CSS:{supports:()=>true}},
+  navigator:{userAgent:"Mozilla/5.0 (Linux; Android 17) Chrome/158.0.0.0 Mobile Safari/537.36"},
+  performance:{now:()=>clock},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
+  Image:class{constructor(){imageCalls++;}}
+});
+vm.runInContext(fs.readFileSync("pwa/dock.js","utf8"),androidContext);
+androidContext.TrenDayDock.sync();
+assert.equal(androidDock.dataset.optics,"android-lite");
+assert.equal(androidRoot.dataset.dockPlatform,"android");
+assert.equal(imageCalls,0);
+assert.equal(androidLens.style["--lens-matte"],undefined);
+assert.equal(androidTrack.style.transform,"translateX(100%)");
+console.log("NavTasks dock geometry, motion, drag commit/cancel, reduced motion and Android lite: OK");
