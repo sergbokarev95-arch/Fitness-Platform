@@ -9,6 +9,7 @@ from backend.push_probe import router as push_router
 from backend.accounts import router as accounts_router
 from backend.accounts_db import initialize
 import backend.calendar  # register calendar routes before including accounts_router
+import backend.requests  # register weekly collection routes
 
 
 @asynccontextmanager
@@ -37,4 +38,4 @@ def health():
 
 @app.get("/api/version")
 def version():
-    return {"app": "TrenDay", "version": "0.1.2"}
+    return {"app": "TrenDay", "version": "0.1.3"}
