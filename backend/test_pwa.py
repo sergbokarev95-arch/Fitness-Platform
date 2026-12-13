@@ -1,0 +1,91 @@
+"""HTTP-level ASGI tests of the technical PWA without extra test dependencies."""
+import asyncio
+import json
+import struct
+import unittest
+
+from backend.app import app
+
+
+def get(path):
+    async def request():
+        messages = []
+        sent = False
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            messages.append(message)
+
+        await app({
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1", "method": "GET", "scheme": "https",
+            "path": path, "raw_path": path.encode(), "root_path": "",
+            "query_string": b"", "headers": [(b"host", b"trenday.ru")],
+            "client": ("127.0.0.1", 12345), "server": ("trenday.ru", 443),
+        }, receive, send)
+        start = next(m for m in messages if m["type"] == "http.response.start")
+        body = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
+        return start["status"], dict(start["headers"]), body
+
+    return asyncio.run(request())
+
+
+class PwaTests(unittest.TestCase):
+    def test_shell(self):
+        code, headers, body = get("/api/pwa/")
+        self.assertEqual(code, 200)
+        self.assertIn(b"text/html", headers[b"content-type"])
+        self.assertIn(b"manifest.webmanifest", body)
+        self.assertIn(b"./app.js", body)
+        self.assertIn(b"TrenDay", body)
+        self.assertEqual(headers[b"cache-control"], b"no-cache")
+        self.assertIn(b"script-src 'self'", headers[b"content-security-policy"])
+
+    def test_manifest_and_icons(self):
+        code, headers, body = get("/api/pwa/manifest.webmanifest")
+        self.assertEqual(code, 200)
+        self.assertIn(b"application/manifest+json", headers[b"content-type"])
+        manifest = json.loads(body)
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/api/pwa/")
+        self.assertEqual(manifest["scope"], "/api/pwa/")
+        for icon in manifest["icons"]:
+            expected = int(icon["sizes"].split("x")[0])
+            self.assert_icon("/api/pwa/" + icon["src"].removeprefix("./"), expected)
+        self.assert_icon("/api/pwa/apple-touch-icon.png", 180)
+
+    def assert_icon(self, path, expected):
+        code, headers, body = get(path)
+        self.assertEqual(code, 200)
+        self.assertEqual(headers[b"content-type"], b"image/png")
+        self.assertEqual(body[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", body[16:24]), (expected, expected))
+
+    def test_scripts_and_worker(self):
+        for file in ("app.js", "sw.js", "app.css"):
+            code, headers, body = get("/api/pwa/" + file)
+            self.assertEqual(code, 200)
+            self.assertEqual(headers[b"cache-control"], b"no-cache")
+            self.assertTrue(body)
+        _, _, body = get("/api/pwa/sw.js")
+        self.assertIn(b"trenday-probe-v0.0.3", body)
+        self.assertNotIn(b"/api/health", body)
+        self.assertNotIn(b"/api/version", body)
+
+    def test_no_arbitrary_file_access(self):
+        self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
+
+    def test_version(self):
+        code, _, body = get("/api/version")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.3"})
+
+
+if __name__ == "__main__":
+    unittest.main()
