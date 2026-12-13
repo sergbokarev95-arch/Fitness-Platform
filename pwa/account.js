@@ -36,7 +36,9 @@ async function run(action, button) {
   try {await action();}
   catch(error) {
     if(error.status===401 && account){account=null;show("login");}
-    message(error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.",true);
+    const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
+    if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
+    else message(errorText,true);
   } finally {busy=false;if(button)button.disabled=false;}
 }
 function registration(role) {
@@ -124,7 +126,7 @@ function memberDialog(m) {
     });actions.append(button);
   }dialog.showModal();
 }
-el("member-cancel").addEventListener("click",()=>el("member-dialog").close());
+el("member-cancel").addEventListener("click",()=>{if(!busy)el("member-dialog").close();});
 function openSettings(){
   el("rename-name").value=currentGroup.name;
   el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
