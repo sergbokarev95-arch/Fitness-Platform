@@ -74,9 +74,11 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.3", body)
+        self.assertIn(b"trenday-probe-v0.0.4", body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
+        self.assertIn(b"showNotification", body)
+        self.assertIn(b"notificationclick", body)
 
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
@@ -84,7 +86,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.3"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.4"})
 
 
 if __name__ == "__main__":
