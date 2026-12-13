@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14191c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Техническая версия TrenDay">
+  <title>TrenDay</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="icon" href="./icon-192.png" type="image/png">
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="brand"><img src="./icon-192.png" alt="" width="44" height="44"><span>Tren<span class="accent">Day</span></span></div>
+      <span class="build" id="build">Тестовая версия</span>
+    </header>
+    <section class="hero">
+      <div class="eyebrow"><span class="dot"></span> ТЕХНИЧЕСКИЙ ЗАПУСК</div>
+      <h1>Тренировки<br>в твоём <span class="accent">ритме.</span></h1>
+      <p>TrenDay — единое пространство для тренера и клиента. Начинаем с проверки приложения на твоём устройстве.</p>
+    </section>
+    <section class="panel" aria-labelledby="status-title">
+      <div class="panel-head"><h2 id="status-title">Готовность устройства</h2><button class="small" id="refresh" type="button" aria-label="Обновить статус">Обновить</button></div>
+      <div class="status-row"><span>Связь с сервером</span><strong id="server" data-state="pending">Проверяем</strong></div>
+      <div class="status-row"><span>Режим приложения</span><strong id="mode" data-state="pending">Проверяем</strong></div>
+      <div class="status-row"><span>Офлайн-оболочка</span><strong id="worker" data-state="pending">Проверяем</strong></div>
+      <p class="note" id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section class="install" aria-labelledby="install-title">
+      <h2 id="install-title">TrenDay на главном экране</h2>
+      <p id="install-text">Установи приложение для следующего этапа проверки.</p>
+      <button class="primary" id="install" type="button">Установить приложение <span aria-hidden="true">↗</span></button>
+      <p class="help" id="install-help" hidden></p>
+    </section>
+    <footer>Технический тест · без аккаунтов и персональных данных</footer>
+  </main>
+</body>
+</html>
