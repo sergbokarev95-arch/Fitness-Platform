@@ -5,9 +5,11 @@ from contextlib import closing
 import psycopg
 from fastapi import FastAPI, HTTPException
 from backend.pwa import router as pwa_router
+from backend.push_probe import router as push_router
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(pwa_router)
+app.include_router(push_router)
 
 @app.get("/api/health")
 def health():
@@ -25,4 +27,4 @@ def health():
 
 @app.get("/api/version")
 def version():
-    return {"app": "TrenDay", "version": "0.0.3"}
+    return {"app": "TrenDay", "version": "0.0.4"}
