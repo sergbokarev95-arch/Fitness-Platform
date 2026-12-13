@@ -8,7 +8,7 @@ on:
       - '.github/workflows/android-preview.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: trenday-android-${{ github.ref }}
   cancel-in-progress: false
@@ -46,9 +46,21 @@ jobs:
           sha256sum TrenDay_Android_0.0.1-preview.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
           printf '%s\n' "$GITHUB_SHA" > SOURCE_SHA.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TrenDay-Android-0.0.1-preview
-          path: ${{ runner.temp }}/trenday-preview/
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish verified preview as immutable prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=android-v0.0.1-preview
+          HEAD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/branches/android%2Fnative-0.0.1" --jq '.commit.sha')"
+          test "$HEAD_SHA" = "$GITHUB_SHA"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Preview release already exists; refusing to overwrite."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/trenday-preview"
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$TAG" TrenDay_Android_0.0.1-preview.apk SHA256SUMS.txt SOURCE_SHA.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "TrenDay Android 0.0.1 Preview" \
+            --notes "Isolated native UI preview. Temporary debug signing key; no accounts or real data. Liquid Glass renderer ported from accepted NavTasks Beta21. Device acceptance pending."
