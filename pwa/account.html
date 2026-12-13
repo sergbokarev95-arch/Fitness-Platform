@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru" data-theme="dark"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#14191c"><meta name="referrer" content="no-referrer">
+<title>TrenDay</title><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./account.js" defer></script>
+</head><body><main class="shell">
+<header class="top"><a class="brand" href="./account.html"><img class="mark" src="./icon-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></a><button type="button" class="icon-button" id="theme" aria-label="Переключить тему">☀</button></header>
+<div class="content-scroll" id="content-scroll"><div class="content-inner">
+<p class="demo-label">Тест 0.1.0 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
+<p id="message" class="account-message" role="status" aria-live="polite"></p>
+<section class="view" id="loading"><h1>Загрузка…</h1></section>
+<section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
+<div class="roles"><button class="role-card" data-go="trainer"><span class="role-text"><strong>Я тренер</strong><small>Создать аккаунт и группу</small></span><span class="arrow">›</span></button>
+<button class="role-card" data-go="client"><span class="role-text"><strong>Я клиент</strong><small>Вступить по приглашению</small></span><span class="arrow">›</span></button></div>
+<div class="bottom"><button class="primary" data-go="login">Войти в аккаунт</button></div></section>
+<section class="view" id="registration" hidden><button class="back" data-go="welcome">‹ Назад</button><div class="hero compact"><h1 id="reg-title">Регистрация</h1></div>
+<form id="register-form" class="form-card" method="post" autocomplete="off">
+<label for="reg-name">Тестовое имя</label><input id="reg-name" name="name" required maxlength="60" placeholder="Тренер Тест">
+<label for="reg-email">Тестовая почта</label><input id="reg-email" name="email" type="email" required maxlength="160" placeholder="coach@example.test" autocapitalize="off">
+<label for="reg-password">Придумай тестовый пароль</label><input id="reg-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Не менее 12 символов">
+<div class="field" id="invite-field" hidden><label for="reg-invite">Код приглашения</label><input id="reg-invite" name="invite" maxlength="43" autocapitalize="off" spellcheck="false"></div>
+<label for="test-code">Код тестирования</label><input id="test-code" name="testCode" type="password" required maxlength="16" minlength="16" autocapitalize="off" autocomplete="off">
+<button class="primary" type="submit">Создать аккаунт</button>
+</form><button class="text-button center" data-go="login">Уже есть аккаунт? Войти</button></section>
+<section class="view" id="login" hidden><button class="back" data-go="welcome">‹ Назад</button><div class="hero compact"><h1>Вход</h1></div>
+<form id="login-form" class="form-card" method="post" autocomplete="off">
+<label for="login-email">Тестовая почта</label><input id="login-email" name="email" type="email" required maxlength="160" autocapitalize="off" placeholder="coach@example.test">
+<label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
+<button class="primary" type="submit">Войти</button></form>
+<p class="hint">Восстановление пароля и подтверждение почты появятся до публичного запуска.</p></section>
+<section class="view" id="dashboard" hidden><div class="hero compact"><div class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h1 id="account-name"></h1><p id="account-email"></p></div>
+<h2>Мои группы</h2><div id="group-list" class="group-list"></div>
+<form id="create-form" class="form-card" method="post" hidden><label for="group-name">Название тестовой группы</label><input id="group-name" name="name" required maxlength="80" placeholder="Тестовая группа"><button class="primary" type="submit">Создать группу</button></form>
+<button class="secondary" data-go="join">Вступить по приглашению</button>
+<button class="text-button center" id="logout" type="button">Выйти из аккаунта</button></section>
+<section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
+<form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false"><button class="primary" type="submit">Вступить</button></form></section>
+<section class="view" id="group" hidden><button class="back" data-go="dashboard">‹ Мои группы</button><div class="hero compact"><div class="eyebrow" id="group-role"></div><h1 id="group-title"></h1></div>
+<div id="trainer-tools" hidden><h2>Участники</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
+<div id="new-invite" class="field" hidden><label for="invite-output">Код клиента</label><input id="invite-output" readonly><button id="copy-invite" class="secondary" type="button">Копировать код</button><button id="copy-link" class="secondary" type="button">Копировать ссылку</button></div><div id="active-invites"></div></div></div>
+<p class="hint" id="client-hint" hidden>Ты в группе. Расписание и тренировки появятся на следующем этапе.</p></section>
+<footer><span>TrenDay · 0.1.0</span><a href="./">Технический тест</a></footer>
+</div></div></main></body></html>
