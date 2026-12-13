@@ -1,13 +1,50 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null;
+const NAV_VERSION = 1;
+let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
+const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile"]);
+function routeFor(name){
+  const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
+  if(name==="calendar"||name==="exception"){route.week=calendarData?.week||"";route.day=selectedDate||"";}
+  if(name==="requests")route.week=requestData?.week||"";
+  if(name==="registration")route.kind=kind;
+  return route;
+}
+function persistRoute(name,replace=false){
+  if(!navReady||restoring)return;
+  const route=routeFor(name);
+  if(!activeRoute||activeRoute.uid!==route.uid){navDepth=0;replace=true;}
+  else if(activeRoute.view===route.view&&activeRoute.groupId===route.groupId)replace=true;
+  if(!replace)navDepth++;
+  route.depth=navDepth;
+  if(replace)history.replaceState(route,"");
+  else history.pushState(route,"");
+  activeRoute=route;
+}
+function updateShell(){
+  const signed=Boolean(account)&&protectedViews.has(activeView);
+  document.body.classList.toggle("signed-in",signed);
+  el("app-dock").hidden=!signed;
+  el("test-banner").hidden=signed;
+  el("public-footer").hidden=signed;
+  const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
+  for(const b of document.querySelectorAll("[data-dock]")){
+    b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
+    if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+  }
+  el("header-back").hidden=!signed||(!navDepth&&!["settings","work","exception","join"].includes(activeView));
+}
 function show(name) {
+  activeView=name;
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
+  persistRoute(name);
+  updateShell();
 }
 function message(text="", error=false) { el("message").textContent=text; el("message").dataset.error=String(error); }
 function theme(value) {
@@ -17,6 +54,7 @@ function theme(value) {
   document.querySelector('meta[name="theme-color"]').content=light?"#f4f6f1":"#14191c";
 }
 try { theme(localStorage.getItem("trenday-design-theme")); } catch { theme("dark"); }
+el("theme-profile").addEventListener("click",()=>el("theme").click());
 el("theme").addEventListener("click",()=>{const next=document.documentElement.dataset.theme==="light"?"dark":"light";theme(next);try{localStorage.setItem("trenday-design-theme",next)}catch{}});
 async function api(path, body) {
   const controller = new AbortController();
@@ -35,7 +73,7 @@ async function run(action, button) {
   busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
   try {await action();}
   catch(error) {
-    if(error.status===401 && account){account=null;show("login");}
+    if(error.status===401 && account){account=null;groups=[];currentGroup=null;show("login");}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
     if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
@@ -59,17 +97,19 @@ function dashboard() {
   el("create-form").hidden=!account.canCreateGroup;el("group-list").replaceChildren();
   if(!groups.length)el("group-list").append(label("p","Пока нет групп."));
   for(const g of groups){
-    const button=actionButton("",()=>openGroup(g.id),"role-card");
+    const button=actionButton("",()=>selectGroup(g.id),"role-card");
     const text=label("span","","role-text");text.append(label("strong",g.name),label("small",g.role==="trainer"?"Тренер":"Клиент"));
     button.append(text,label("span","›","arrow"));el("group-list").append(button);
   }
   show("dashboard");
 }
 async function refreshMe() {
-  const result=await api("/me");account=result.account;groups=result.groups;dashboard();
+  const result=await api("/me");account=result.account;groups=result.groups;
+  if(currentGroup&&!groups.some(g=>g.id===currentGroup.id))currentGroup=null;
+  dashboard();
   if(invite){el("join-token").value=invite;show("join");}
 }
-async function openGroup(id, preserve=false) {
+async function openGroup(id, preserve=false, render=true) {
   const result=await api("/groups/"+encodeURIComponent(id));
   currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
@@ -88,12 +128,12 @@ async function openGroup(id, preserve=false) {
     row.append(label("span","До "+new Date(inv.expiresAt).toLocaleDateString("ru-RU")),actionButton("Отозвать",async()=>{await api("/groups/"+id+"/invitations/"+inv.id+"/revoke",{});await openGroup(id);message("Приглашение отозвано.");},"text-button"));
     el("active-invites").append(row);
   }
-  show("group");
+  if(render)show("group");
 }
 document.addEventListener("click",event=>{
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
-  if(target==="group"&&!el("requests").hidden&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return;}
+  if(!mayLeaveRequests())return;
   if(target==="trainer"||target==="client")registration(target);
   else if(target==="dashboard"&&account)run(refreshMe,button);
   else if(target==="group"&&currentGroup)run(()=>openGroup(currentGroup.id),button);
@@ -105,8 +145,8 @@ document.addEventListener("click",event=>{
   else if(target==="join"&&account){el("join-token").value=invite;show("join");}
   else if(target==="welcome"||target==="login")show(target);
 });
-bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/register",data);invite="";await refreshMe();message("Аккаунт создан.");}finally{form.elements.password.value="";form.elements.testCode.value="";}});
-bindForm("login-form",async(data,form)=>{try{await api("/login",data);await refreshMe();}finally{form.elements.password.value="";}});
+bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/register",data);invite="";await enterApp();message("Аккаунт создан.");}finally{form.elements.password.value="";form.elements.testCode.value="";}});
+bindForm("login-form",async(data,form)=>{try{await api("/login",data);await enterApp();}finally{form.elements.password.value="";}});
 bindForm("create-form",async(data,form)=>{const result=await api("/groups",data);form.reset();await refreshMe();await openGroup(result.group.id);message("Группа создана.");});
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
 el("logout").addEventListener("click",()=>run(async()=>{await api("/logout",{});account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
@@ -116,7 +156,7 @@ el("make-invite").addEventListener("click",()=>run(async()=>{
 async function copy(value){try{await navigator.clipboard.writeText(value);message("Скопировано.");}catch{el("invite-output").focus();el("invite-output").select();message("Скопируй код из поля вручную.");}}
 el("copy-invite").addEventListener("click",()=>{if(newToken)copy(newToken);});
 el("copy-link").addEventListener("click",()=>{if(newToken)copy(location.origin+location.pathname+"#join="+encodeURIComponent(newToken));});
-(async()=>{try{await refreshMe();}catch(error){if(error.status===401){if(invite)registration("client");else show("welcome");}else{show("welcome");message("Не удалось проверить сессию. Проверь интернет.",true);}}})();
+
 
 function memberDialog(m) {
   const dialog=el("member-dialog"), actions=el("member-actions");
@@ -137,7 +177,7 @@ function openSettings(){
   el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
   show("settings");
 }
-bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await refreshMe();await openGroup(currentGroup.id);openSettings();message("Название сохранено.");});
+bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();message("Название сохранено.");});
 const weekdays=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
 function timeField(value,caption,cls){
   const wrap=label("label","","time-field");wrap.append(label("span",caption));
@@ -205,16 +245,25 @@ function renderCalendar(){
     list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
     el("calendar-note").textContent="";
   }else{
-    el("calendar-note").textContent="Доступные начала занятий · "+data.duration+" мин · шаг "+data.step+" мин. Это рабочие окна, не записанные тренировки.";
+    el("calendar-note").textContent="Заявки — альтернативы, не утверждённые тренировки. "+data.duration+" мин · шаг "+data.step+" мин.";
     if(!day.working)list.append(label("p",day.exception?.closed?"Выходной на эту дату":"Выходной","calendar-empty"));
     else{
       list.append(label("div",day.start+" — "+day.end+" · "+day.slots.length+" вариантов начала","calendar-day-summary"));
       for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
       if(!day.slots.length)list.append(label("p","Нет доступных начал.","calendar-empty"));
       for(const slot of day.slots){
-        const row=label("div","","calendar-slot");row.append(label("strong",slot.start),label("span","До "+slot.end),label("small","Доступно"));list.append(row);
+        const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",slot.start),label("small",slot.end));
+        const names=label("div","","slot-names");
+        for(const person of slot.requests||[]){const pill=label("div",person.name,"request-person");if(person.trainingType==="personal"){pill.classList.add("personal");pill.append(label("small","Персональная"));}names.append(pill);}
+        if(!names.children.length)names.append(label("small","—","slot-empty"));
+        row.append(time,names);list.append(row);
       }
     }
+  }
+  if(data.role==="trainer"&&day.unavailableRequests?.length){
+    const warning=label("div","","form-card");warning.append(label("strong","Заявки вне текущего графика"),label("small","Время по заявке: "+(data.requestTimezone||data.timezone)));
+    for(const r of day.unavailableRequests)warning.append(label("div",r.start+" · "+r.name,"request-times"));
+    list.append(warning);
   }
   show("calendar");
 }
@@ -225,14 +274,14 @@ function toggleException(){
   const closed=el("exception-closed").checked;
   el("exception-fields").hidden=closed;el("exception-fields").querySelectorAll("input").forEach(i=>i.disabled=closed);
 }
-el("exception-open").addEventListener("click",()=>{
-  if(busy)return;
+function openException(){
   const day=calendarData.days.find(d=>d.date===selectedDate);
   el("exception-date").textContent=displayDate(selectedDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   el("exception-closed").checked=Boolean(day.exception?.closed);
   el("exception-breaks").replaceChildren();for(const b of day.exception?.breaks||[])addBreak(el("exception-breaks"),b);
   toggleException();show("exception");
-});
+}
+el("exception-open").addEventListener("click",()=>{if(!busy)openException();});
 el("exception-closed").addEventListener("change",toggleException);
 el("exception-add").addEventListener("click",()=>addBreak(el("exception-breaks")));
 bindForm("exception-form",async()=>{
@@ -347,3 +396,123 @@ function renderRequests(){
 el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,-7)),el("requests-prev"));});
 el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
 el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
+
+el("calendar-refresh").addEventListener("click",()=>run(()=>loadCalendar(calendarData.week,selectedDate),el("calendar-refresh")));
+function mayLeaveRequests(){
+  if(activeView==="requests"&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return false;}
+  return true;
+}
+async function selectGroup(id){
+  await openGroup(id,false,false);
+  await loadCalendar();
+}
+async function enterApp(){
+  const result=await api("/me");account=result.account;groups=result.groups;
+  if(currentGroup&&!groups.some(g=>g.id===currentGroup.id))currentGroup=null;
+  el("account-name").textContent=account.name;el("account-email").textContent=account.email;
+  if(invite){dashboard();el("join-token").value=invite;show("join");return;}
+  if(groups.length===1)await selectGroup(groups[0].id);
+  else dashboard();
+}
+async function restoreRoute(route){
+  const requested=route?.tdNav===NAV_VERSION&&views.includes(route.view)?route.view:null;
+  restoring=true;
+  try{
+    if(!account){
+      if(requested==="registration")registration(route.kind==="client"?"client":"trainer");
+      else show(requested==="login"?"login":"welcome");
+      return;
+    }
+    if(!requested||route.uid!==account.id||!protectedViews.has(requested)){await enterApp();return;}
+    if(route.groupId){
+      if(!groups.some(g=>g.id===route.groupId)){await refreshMe();return;}
+      await openGroup(route.groupId,false,false);
+    }else currentGroup=null;
+    if(requested==="dashboard"){await refreshMe();return;}
+    if(requested==="profile"){show("profile");return;}
+    if(requested==="join"){show("join");return;}
+    if(!currentGroup){dashboard();return;}
+    if(requested==="calendar"||requested==="exception"){
+      await loadCalendar(route.week||"",route.day||"");
+      if(requested==="exception"&&currentGroup.role==="trainer"&&calendarData.configured)openException();
+    }else if(requested==="requests")await loadRequests(route.week||"");
+    else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
+    else if(requested==="work"&&currentGroup.role==="trainer")openWork();
+    else show("group");
+  }finally{restoring=false;}
+}
+document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",()=>{
+  if(busy||!account||!mayLeaveRequests())return;
+  const tab=b.dataset.dock;
+  if(tab===activeView)return;
+  if(tab==="profile")show("profile");
+  else if(tab==="group")run(()=>currentGroup?openGroup(currentGroup.id):refreshMe(),b);
+  else if(tab==="calendar"&&currentGroup)run(()=>loadCalendar(),b);
+  else if(tab==="requests"&&currentGroup)run(()=>loadRequests(),b);
+}));
+function appBack(){
+  if(busy||!mayLeaveRequests())return;
+  if(el("member-dialog").open){el("member-dialog").close();return;}
+  if(navDepth>0){history.back();return;}
+  if(activeView==="settings")run(()=>openGroup(currentGroup.id));
+  else if(activeView==="work")openSettings();
+  else if(activeView==="exception")renderCalendar();
+  else if(activeView==="join")dashboard();
+}
+el("header-back").addEventListener("click",appBack);
+window.addEventListener("popstate",async event=>{
+  if(!navReady)return;
+  if(busy||!mayLeaveRequests()){
+    if(activeRoute)history.pushState(activeRoute,"");
+    return;
+  }
+  if(el("member-dialog").open)el("member-dialog").close();
+  busy=true;message();
+  try{
+    navDepth=event.state?.tdNav===NAV_VERSION&&event.state.uid===(account?.id||null)?Math.max(0,Number(event.state.depth)||0):0;
+    await restoreRoute(event.state);
+  }catch(error){
+    if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
+    else if(account){currentGroup=null;dashboard();}
+    else show("welcome");
+    message(error.message||"Не удалось открыть экран.",true);
+  }finally{
+    activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");busy=false;updateShell();
+  }
+});
+// iOS installed web apps can lack the browser's own edge navigation.
+// Recognize only a deliberate inward swipe from the left edge, never normal scrolling.
+if(navigator.standalone===true){
+  let edge=null;
+  document.addEventListener("touchstart",e=>{
+    if(e.touches.length!==1||busy||navDepth<=0||el("member-dialog").open||e.target.closest("input,textarea,select")){edge=null;return;}
+    const t=e.touches[0];edge=t.clientX<=24?{x:t.clientX,y:t.clientY,claimed:false}:null;
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(!edge||e.touches.length!==1)return;
+    const t=e.touches[0],dx=t.clientX-edge.x,dy=Math.abs(t.clientY-edge.y);
+    if(!edge.claimed&&dy>22&&dy>dx){edge=null;return;}
+    if(dx>22&&dx>dy*1.5)edge.claimed=true;
+    if(edge.claimed&&e.cancelable)e.preventDefault();
+  },{passive:false});
+  document.addEventListener("touchend",e=>{
+    if(!edge)return;const t=e.changedTouches[0],dx=t.clientX-edge.x,dy=Math.abs(t.clientY-edge.y);
+    const back=edge.claimed&&dx>=80&&dx>dy*1.5;edge=null;if(back)appBack();
+  },{passive:true});
+  document.addEventListener("touchcancel",()=>{edge=null;},{passive:true});
+}
+(async()=>{
+  const saved=history.state;
+  try{
+    await enterApp();
+    if(!invite&&saved?.tdNav===NAV_VERSION&&saved.uid===account?.id&&protectedViews.has(saved.view)){
+      navDepth=Math.max(0,Number(saved.depth)||0);
+      await restoreRoute(saved);
+    }
+  }catch(error){
+    if(error.status===401){account=null;currentGroup=null;if(invite)registration("client");else show("welcome");}
+    else{show(account?"dashboard":"welcome");message("Не удалось проверить сессию или загрузить группу. Проверь интернет.",true);}
+  }finally{
+    navReady=true;activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");updateShell();
+  }
+})();
