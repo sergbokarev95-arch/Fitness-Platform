@@ -80,13 +80,30 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"showNotification", body)
         self.assertIn(b"notificationclick", body)
 
+    def test_design_preview(self):
+        code, headers, body = get("/api/pwa/design.html")
+        self.assertEqual(code, 200)
+        self.assertIn(b"text/html", headers[b"content-type"])
+        for view in (b"welcome", b"login", b"trainer", b"client", b"invite", b"restore"):
+            self.assertIn(b'id="' + view + b'"', body)
+        self.assertNotIn(b"<form", body)
+        self.assertIn(b"readonly", body)
+        self.assertIn(b"./design.js", body)
+        self.assertIn(b"./design.css", body)
+        for file in ("design.js", "design.css"):
+            status, _, content = get("/api/pwa/" + file)
+            self.assertEqual(status, 200)
+            self.assertTrue(content)
+        _, _, original = get("/api/pwa/")
+        self.assertIn(b"./design.html", original)
+
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.4"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.5"})
 
 
 if __name__ == "__main__":
