@@ -165,13 +165,21 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(pixels[1+45*3+26*271:4+45*3+26*271], b"\x80\x80\x80")
         self.assertNotEqual(pixels[1+45*3:4+45*3], b"\x80\x80\x80")
 
+    def test_android_dock_lightweight_path(self):
+        _, _, css = get("/api/pwa/account.css")
+        self.assertIn(b"bottom:max(3px,env(safe-area-inset-bottom,0px))", css)
+        self.assertIn(b'.dock[data-optics=android-lite] .dock-lens', css)
+        _, _, js = get("/api/pwa/dock.js")
+        self.assertIn(b"if(!android&&chromium", js)
+        self.assertIn(b'if(!android)lens.style.setProperty', js)
+
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.5"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.6"})
 
 
 if __name__ == "__main__":
