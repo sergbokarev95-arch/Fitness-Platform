@@ -7,6 +7,7 @@ import secrets
 import threading
 import time
 from uuid import UUID, uuid4
+from datetime import timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from psycopg.types.json import Jsonb
 
@@ -38,9 +39,10 @@ async def json_body(request: Request):
         fail(403, "Недопустимый источник запроса.")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         fail(415, "Требуется JSON.")
+    limit = 32768 if request.url.path.endswith("/requests/submit") else 8192
     raw = bytearray()
     async for chunk in request.stream():
-        if len(raw) + len(chunk) > 8192:
+        if len(raw) + len(chunk) > limit:
             fail(413, "Слишком большой запрос.")
         raw.extend(chunk)
     try:
@@ -458,11 +460,23 @@ def validate_work_settings(data):
     return {"timezone":tz,"duration":duration,"step":step,"days":clean}
 
 
+def ensure_no_open_requests(c, group_id, day=None):
+    rows = c.execute("""SELECT week FROM td_auth.request_weeks
+        WHERE group_id=%s AND closed_at IS NULL
+          AND week+6 >= (CURRENT_TIMESTAMP AT TIME ZONE (snapshot->>'timezone'))::date""",
+        (group_id,)).fetchall()
+    if any(day is None or r["week"] <= day <= r["week"] + timedelta(days=6)
+           for r in rows):
+        fail(409,"Сначала закрой открытый сбор заявок, чтобы не изменить уже предложенное время.")
+
+
 @router.post("/groups/{group_id}/work-settings")
 def save_work_settings(group_id: UUID, request: Request, data: dict = Depends(json_body)):
     with db() as c:
         a = account_of(c, request)
         member_group(c, a, group_id, True)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE", (group_id,))
+        ensure_no_open_requests(c, group_id)
         settings = validate_work_settings(data)
         c.execute("""INSERT INTO td_auth.group_work_settings(group_id,settings)
             VALUES (%s,%s) ON CONFLICT(group_id)
