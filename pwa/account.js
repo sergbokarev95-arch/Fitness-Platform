@@ -93,6 +93,7 @@ async function openGroup(id, preserve=false) {
 document.addEventListener("click",event=>{
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
+  if(target==="group"&&!el("requests").hidden&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return;}
   if(target==="trainer"||target==="client")registration(target);
   else if(target==="dashboard"&&account)run(refreshMe,button);
   else if(target==="group"&&currentGroup)run(()=>openGroup(currentGroup.id),button);
