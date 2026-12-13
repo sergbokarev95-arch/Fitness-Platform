@@ -73,6 +73,7 @@ def settings_for(c, group_id):
 def calendar(group_id: UUID, request: Request, week: str = ""):
     with db() as c:
         account = account_of(c, request)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR SHARE", (group_id,))
         group = member_group(c, account, group_id)
         settings = settings_for(c,group_id)
         tz = settings["timezone"] if settings else "UTC"
@@ -90,8 +91,47 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
         rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions
             WHERE group_id=%s AND day BETWEEN %s AND %s""",(group_id,dates[0],dates[-1])).fetchall()
         overrides = {r["day"]:r["settings"] for r in rows}
+        days = [day_availability(d,settings,overrides.get(d)) for d in dates]
+        collection = c.execute("""SELECT snapshot,closed_at FROM td_auth.request_weeks
+            WHERE group_id=%s AND week=%s""",(group_id,start)).fetchone()
+        state = "not_open"
+        if collection:
+            snapshot = collection["snapshot"]
+            state = "closed" if collection["closed_at"] is not None or (
+                datetime.now(ZoneInfo(snapshot["timezone"])).date()>dates[-1]) else "open"
+            base["requestTimezone"] = snapshot["timezone"]
+            base["requestDuration"] = snapshot["duration"]
+            compatible = snapshot["timezone"] == tz and snapshot["duration"] == settings["duration"]
+            requests = c.execute("""SELECT DISTINCT ON (r.account_id)
+                r.account_id,a.display_name,r.training_type,r.selections,r.no_training
+                FROM td_auth.request_revisions r
+                JOIN td_auth.memberships m ON m.group_id=r.group_id
+                  AND m.account_id=r.account_id AND m.role='client'
+                JOIN td_auth.accounts a ON a.id=r.account_id
+                WHERE r.group_id=%s AND r.week=%s
+                ORDER BY r.account_id,r.revision DESC""",(group_id,start)).fetchall()
+            by_date = {d["date"]:d for d in days}
+            for d in days:
+                d["unavailableRequests"] = []
+                for slot in d["slots"]:
+                    slot["requests"] = []
+            for row in sorted(requests,key=lambda r:(r["display_name"].casefold(),str(r["account_id"]))):
+                if row["no_training"]:
+                    continue
+                person = {"id":str(row["account_id"]),"name":row["display_name"],
+                          "trainingType":row["training_type"]}
+                for day,times in row["selections"].items():
+                    if day not in by_date:
+                        continue
+                    d=by_date[day]
+                    slots={s["start"]:s for s in d["slots"]}
+                    for t in times:
+                        if compatible and t in slots:
+                            slots[t]["requests"].append(person)
+                        else:
+                            d["unavailableRequests"].append({**person,"start":t})
         return reply({**base,"duration":settings["duration"],"step":settings["step"],
-                      "days":[day_availability(d,settings,overrides.get(d)) for d in dates]})
+                      "requestState":state,"days":days})
 
 
 @router.post("/groups/{group_id}/calendar/exception")
