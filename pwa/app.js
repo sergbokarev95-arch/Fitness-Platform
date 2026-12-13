@@ -240,8 +240,9 @@ document.querySelectorAll('a[href="./account.html"]').forEach(link=>{
 });
 (async()=>{
   if(!standalone()||new URLSearchParams(location.search).has("diagnostics"))return;
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5000);
   try{
-    const response=await fetch("/api/accounts/me",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(5000)});
+    const response=await fetch("/api/accounts/me",{cache:"no-store",credentials:"same-origin",signal:controller.signal});
     if(response.ok)location.replace("./account.html");
-  }catch{}
+  }catch{}finally{clearTimeout(timer);}
 })();
