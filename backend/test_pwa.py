@@ -97,13 +97,29 @@ class PwaTests(unittest.TestCase):
         _, _, original = get("/api/pwa/")
         self.assertIn(b"./design.html", original)
 
+    def test_design_header_outside_scroll_area(self):
+        code, _, body = get("/api/pwa/design.html")
+        self.assertEqual(code, 200)
+        header_start = body.index(b'<header class="top">')
+        header_end = body.index(b"</header>", header_start)
+        scroll_start = body.index(b'id="content-scroll"')
+        self.assertLess(header_end, scroll_start)
+        for view in (b"welcome", b"login", b"trainer", b"client", b"invite", b"restore"):
+            self.assertGreater(body.index(b'id="' + view + b'"'), scroll_start)
+        _, _, css = get("/api/pwa/design.css")
+        self.assertIn(b"height:100dvh", css)
+        self.assertIn(b".content-scroll{flex:1 1 auto;min-height:0;overflow-y:auto", css)
+        _, _, js = get("/api/pwa/design.js")
+        self.assertIn(b"contentScroll.scrollTop = 0", js)
+        self.assertNotIn(b"window.scrollTo", js)
+
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.5"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.0.6"})
 
 
 if __name__ == "__main__":
