@@ -246,6 +246,10 @@ def public_group(row):
 
 @router.post("/register")
 def register(request: Request, data: dict = Depends(json_body)):
+    return register_account(request, data, issue_session)
+
+
+def register_account(request, data, session_issuer):
     rate(("register:global", 30))
     code = data.get("testCode")
     if not isinstance(code, str) or not re.fullmatch(r"[a-fA-F0-9]{16}", code) or not valid_code(code):
@@ -271,7 +275,7 @@ def register(request: Request, data: dict = Depends(json_body)):
             fail(409, "Аккаунт уже существует. Войди в него.")
         if inv:
             join(c, a["id"], inv)
-        return issue_session(c, a, request)
+        return session_issuer(c, a, request)
 
 
 def login_fields(data):
@@ -307,19 +311,28 @@ def native_login(request: Request, data: dict = Depends(native_json_body)):
     previous = native_token(request) if "authorization" in request.headers else None
     with db() as c:
         a = verified_account(c, email, password)
-        c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (a["id"],))
-        if previous:
-            c.execute("DELETE FROM td_auth.native_sessions WHERE token_hash=%s AND account_id=%s",
-                      (digest(previous), a["id"]))
-        c.execute("DELETE FROM td_auth.native_sessions WHERE expires_at<=now()")
-        c.execute("""DELETE FROM td_auth.native_sessions WHERE token_hash IN (
-            SELECT token_hash FROM td_auth.native_sessions WHERE account_id=%s
-            ORDER BY expires_at DESC,token_hash OFFSET 4)""", (a["id"],))
-        token = secrets.token_urlsafe(32)
-        c.execute("INSERT INTO td_auth.native_sessions VALUES (%s,%s,now()+interval '24 hours')",
-                  (digest(token), a["id"]))
-        return reply({"accessToken": token, "expiresIn": 86400,
-                      "account": public_account(a)})
+        return issue_native_session(c, a, request, previous)
+
+
+def issue_native_session(c, a, request, previous=None):
+    c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (a["id"],))
+    if previous:
+        c.execute("DELETE FROM td_auth.native_sessions WHERE token_hash=%s AND account_id=%s",
+                  (digest(previous), a["id"]))
+    c.execute("DELETE FROM td_auth.native_sessions WHERE expires_at<=now()")
+    c.execute("""DELETE FROM td_auth.native_sessions WHERE token_hash IN (
+        SELECT token_hash FROM td_auth.native_sessions WHERE account_id=%s
+        ORDER BY expires_at DESC,token_hash OFFSET 4)""", (a["id"],))
+    token = secrets.token_urlsafe(32)
+    c.execute("INSERT INTO td_auth.native_sessions VALUES (%s,%s,now()+interval '24 hours')",
+              (digest(token), a["id"]))
+    return reply({"accessToken": token, "expiresIn": 86400,
+                  "account": public_account(a)})
+
+
+@native_router.post("/register")
+def native_register(request: Request, data: dict = Depends(native_json_body)):
+    return register_account(request, data, issue_native_session)
 
 
 @native_router.post("/logout")
@@ -350,6 +363,11 @@ def me(request: Request):
             JOIN td_auth.groups g ON g.id=m.group_id WHERE m.account_id=%s
             ORDER BY g.created_at,g.id""", (a["id"],)).fetchall()
         return reply({"account": public_account(a), "groups": [public_group(g) for g in groups]})
+
+
+@native_router.post("/groups")
+def native_create_group(request: Request, data: dict = Depends(native_json_body)):
+    return create_group(request, data)
 
 
 @router.post("/groups")
@@ -397,6 +415,11 @@ def group_detail(group_id: UUID, request: Request):
         return reply(result)
 
 
+@native_router.post("/groups/{group_id}/invitations")
+def native_make_invitation(group_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return make_invitation(group_id, request, data)
+
+
 @router.post("/groups/{group_id}/invitations")
 def make_invitation(group_id: UUID, request: Request, data: dict = Depends(json_body)):
     with db() as c:
@@ -413,6 +436,11 @@ def make_invitation(group_id: UUID, request: Request, data: dict = Depends(json_
         return reply({"id":str(row["id"]),"token":token,"expiresAt":row["expires_at"].isoformat()}, 201)
 
 
+@native_router.post("/groups/{group_id}/invitations/{invite_id}/revoke")
+def native_revoke(group_id: UUID, invite_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return revoke(group_id, invite_id, request, data)
+
+
 @router.post("/groups/{group_id}/invitations/{invite_id}/revoke")
 def revoke(group_id: UUID, invite_id: UUID, request: Request, data: dict = Depends(json_body)):
     with db() as c:
@@ -424,6 +452,11 @@ def revoke(group_id: UUID, invite_id: UUID, request: Request, data: dict = Depen
         if not row:
             fail(404, "Активное приглашение не найдено.")
         return reply({"ok": True})
+
+
+@native_router.post("/join")
+def native_join_existing(request: Request, data: dict = Depends(native_json_body)):
+    return join_existing(request, data)
 
 
 @router.post("/join")

@@ -437,6 +437,43 @@ class AccountTests(unittest.TestCase):
         native("GET", "/me", token=rotated, expected=401)
         self.call("GET", "/me", cookie=trainer)
 
+    def test_native_registration_and_group_management(self):
+        def native(method, path, body=None, token=None, expected=200, **kw):
+            status, headers, result = request(method, "/api/native/v1"+path, body,
+                                              origin=kw.pop("origin", None), bearer=token, **kw)
+            self.assertEqual(status, expected, result)
+            self.assertEqual(headers.get(b"cache-control"), b"no-store")
+            self.assertNotIn(b"set-cookie", headers)
+            return result
+        trainer = self.registration("trainer")
+        with patch("backend.accounts.valid_code", side_effect=lambda code: code == CODE):
+            native("POST", "/register", trainer, expected=403, origin="https://trenday.ru")
+            native("POST", "/register", {**trainer, "testCode":"0000000000000000"}, expected=403)
+            registered = native("POST", "/register", trainer)
+            token = registered["accessToken"]
+            native("POST", "/register", trainer, expected=409)
+            group = native("POST", "/groups", {"name":"Native parity"}, token, 201)["group"]
+            gid = group["id"]
+            base = "/groups/"+gid
+            invite = native("POST", base+"/invitations", {}, token, 201)
+            client = self.registration("client", invite["token"])
+            ct = native("POST", "/register", client)["accessToken"]
+            native("POST", "/register", self.registration("client", invite["token"]), expected=400)
+            native("POST", "/groups", {"name":"Forbidden"}, ct, 403)
+            native("POST", base+"/invitations", {}, ct, 404)
+            native("POST", base+"/invitations", {}, token, 403, origin="https://trenday.ru")
+            invite2 = native("POST", base+"/invitations", {}, token, 201)
+            native("POST", base+"/invitations/"+invite2["id"]+"/revoke", {}, token)
+            native("POST", "/join", {"invite":invite2["token"]}, ct, 400)
+            second = native("POST", "/register", self.registration("trainer"))["accessToken"]
+            native("POST", base+"/invitations", {}, second, 404)
+            invite3 = native("POST", base+"/invitations", {}, token, 201)
+            self.assertEqual(native("POST", "/join", {"invite":invite3["token"]}, second)["groupId"], gid)
+            native("POST", "/join", {"invite":invite3["token"]}, second, 400)
+            _, web = self.call("POST", "/login", {"email":trainer["email"],"password":PASSWORD})
+            self.assertEqual(web["account"]["id"], registered["account"]["id"])
+            self.assertEqual(native("GET", "/me", token=ct)["groups"][0]["id"], gid)
+
     def test_persistent_rate_limit(self):
         bucket = "test:"+uuid4().hex
         accounts.rate((bucket,1))
