@@ -1,0 +1,21 @@
+package ru.trenday.app
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+class NativeUiRulesTest {
+    @Test fun listShowsClientsOnlyAndRetainsInactive(){
+        fun member(id:String,role:String,status:String)=JSONObject().put("id",id).put("role",role).put("status",status)
+        val rows=listOf(member("me","trainer","active"),member("other","trainer","active"),
+            member("c1","client","active"),member("c2","client","blocked"),member("c3","client","removed"))
+        assertEquals(listOf("c1","c2","c3"),NativeUiRules.clients(rows,"me").map{it.getString("id")})
+        assertEquals(listOf("c2","c3"),NativeUiRules.clients(rows,"c1").map{it.getString("id")})
+    }
+    @Test fun onlyDataTabsOrSettingsLoad(){
+        assertTrue(NativeUiRules.shouldLoad(0,false))
+        assertTrue(NativeUiRules.shouldLoad(2,false))
+        assertFalse(NativeUiRules.shouldLoad(1,false))
+        assertFalse(NativeUiRules.shouldLoad(3,false))
+        assertTrue(NativeUiRules.shouldLoad(3,true))
+        assertEquals(30_000L,NativeUiRules.refreshIntervalMillis)
+    }
+}

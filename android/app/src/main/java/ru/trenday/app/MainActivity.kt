@@ -41,8 +41,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private var foreground by mutableStateOf(false)
+    override fun onResume(){super.onResume();foreground=true}
+    override fun onPause(){foreground=false;super.onPause()}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
@@ -81,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(),color=bg){
                     NativeSessionGate(dark,toggleTheme){account,token,reload,logout,busy,message->
                         key(account.id){
-                            NativeShell(dark,bg,surface,ink,muted,accent,toggleTheme,
+                            NativeShell(dark,bg,surface,ink,muted,accent,toggleTheme,foreground,
                                 account,token,reload,logout,busy,message)
                         }
                     }
@@ -93,7 +97,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,onTheme:()->Unit,
-    account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?) {
+    foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?) {
     var groupId by remember(account.id){mutableStateOf(account.groups.firstOrNull()?.id)}
     val group=account.groups.firstOrNull{it.id==groupId}?:account.groups.firstOrNull()
     var requestedWeek by remember(group?.id){mutableStateOf<LocalDate?>(null)}
@@ -103,7 +107,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var dataRefresh by remember{mutableIntStateOf(0)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
-    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var history by rememberSaveable { mutableStateOf(intArrayOf()) }
+    var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
@@ -140,51 +147,65 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти")}},
             dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
     }
-    LaunchedEffect(group?.id,requestedWeek,dataRefresh,token){
-        calendar=null;detail=null;dataError=null
+    // Refresh on tab entry, foreground resume, date/group changes and every 30 s
+    // while a data tab is visible. No background polling; do not clear successful
+    // data on each poll. On authorization/error, discard the previous group data.
+    LaunchedEffect(group?.id,requestedWeek,dataRefresh,token,foreground,selected,settingsOpen){
+        if(!foreground||!NativeUiRules.shouldLoad(selected,settingsOpen))return@LaunchedEffect
         val id=group?.id?:return@LaunchedEffect
-        try{
-            val values=withContext(Dispatchers.IO){
-                NativeApi.group(token,id) to NativeApi.calendar(token,id,requestedWeek)
-            }
-            detail=values.first;calendar=values.second
-            if(dayIndex<0){
-                val today=values.second.getString("today")
-                dayIndex=values.second.getJSONArray("days").objects().indexOfFirst{it.getString("date")==today}.coerceAtLeast(0)
-            }
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception){
-            if((e as? NativeFailure)?.status==401)onReload()
-            dataError=when((e as? NativeFailure)?.status){
-                401->"Сессия истекла. Обнови профиль."
-                404->"Группа недоступна. Обнови профиль."
-                else->"Не удалось загрузить данные."
-            }
-        }
+        do{
+            syncing=true
+            try{
+                val values=withContext(Dispatchers.IO){
+                    NativeApi.group(token,id) to NativeApi.calendar(token,id,requestedWeek)
+                }
+                detail=values.first;calendar=values.second;dataError=null
+                if(dayIndex<0){
+                    val today=values.second.getString("today")
+                    dayIndex=values.second.getJSONArray("days").objects().indexOfFirst{it.getString("date")==today}.coerceAtLeast(0)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                calendar=null;detail=null
+                val status=(e as? NativeFailure)?.status
+                dataError=when(status){
+                    401->"Сессия истекла."
+                    404->"Группа недоступна."
+                    else->"Не удалось загрузить данные. Повторим автоматически."
+                }
+                if(status==401||status==404){onReload();return@LaunchedEffect}
+            }finally{syncing=false}
+            if(settingsOpen)break
+            delay(NativeUiRules.refreshIntervalMillis)
+        }while(true)
     }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var history by rememberSaveable { mutableStateOf(intArrayOf()) }
+    // A membership refresh is necessary when entering the group list, even
+    // if the previous account snapshot did not contain any groups.
+    LaunchedEffect(foreground,selected,settingsOpen){
+        if(foreground&&selected==2&&!settingsOpen)onReload()
+    }
     var refresh by remember { mutableIntStateOf(0) }
     var connection by remember { mutableStateOf<ProbeStatus>(ProbeStatus.Loading) }
-    LaunchedEffect(refresh) {
+    LaunchedEffect(settingsOpen,refresh,foreground) {
+        if(!settingsOpen||!foreground)return@LaunchedEffect
         connection=ProbeStatus.Loading
         connection=withContext(Dispatchers.IO){ServerProbe.check()}
     }
     fun navigate(i:Int){
-        diagnostics=false
+        settingsOpen=false
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
             selected=i
         }
     }
     fun goBack(){
-        if(diagnostics){diagnostics=false;return}
+        if(settingsOpen){settingsOpen=false;return}
         if(history.isNotEmpty()){
             selected=history.last()
             history=history.copyOf(history.size-1)
         }
     }
-    BackHandler(diagnostics||history.isNotEmpty()){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()){goBack()}
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=if(Build.VERSION.SDK_INT>=33) rememberLayerBackdrop() else null
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -194,40 +215,86 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                if(diagnostics||history.isNotEmpty()) ShellIcon("‹","Назад",::goBack)
                 Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
                     modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
                     Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
                     Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
                 }
-                ShellIcon(if(dark)"☀" else "☾","Переключить тему",onTheme)
+                if(settingsOpen){
+                    TextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
+                }else SettingsIcon{settingsOpen=true}
             }
             HorizontalDivider(color=line)
-            key(selected,diagnostics){
+            key(selected,settingsOpen){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
-                    contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,bottom=maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
+                    contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Text(if(diagnostics)"Диагностика" else TrenLiquidDockTabs.items[selected].label,
+                            Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.items[selected].label,
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                            if(selected==0&&group!=null)ShellIcon("↻","Обновить календарь",{dataRefresh++})
+                            if(!settingsOpen&&selected==0&&group!=null&&calendar!=null)
+                                TextButton(onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
+                                    contentPadding=PaddingValues(horizontal=4.dp)){
+                                    Text("Сегодня",fontWeight=FontWeight.SemiBold)
+                                }
                         }
                     }
-                    if(group!=null && selected==1){
+                    if(!settingsOpen&&group!=null && selected==1){
                         item{Text(group.name,color=muted,fontSize=13.sp)}
                     }
-                    if(selected!=3&&group==null){
+                    if(settingsOpen){
+                        item{
+                            Panel(surface){
+                                Text("Оформление",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text("Тёмная тема",fontSize=15.sp,color=ink)
+                                        Text(if(dark)"Ночной режим" else "Дневной режим",fontSize=12.sp,color=muted)
+                                    }
+                                    Switch(checked=dark,onCheckedChange={onTheme()})
+                                }
+                            }
+                        }
+                        item{
+                            Panel(surface){
+                                Text("Синхронизация",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("Данные обновляются автоматически при открытии календаря или группы и во время просмотра.",
+                                    color=muted,fontSize=13.sp)
+                                calendar?.optString("timezone")?.takeIf{it.isNotBlank()}?.let{zone->
+                                    Text("Часовой пояс группы",fontSize=13.sp,color=muted)
+                                    Text(zone,fontSize=14.sp,color=ink)
+                                }
+                                ShellButton("Обновить данные",{onReload();dataRefresh++},enabled=!busy&&!syncing)
+                                if(syncing||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                                dataError?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+                                sessionMessage?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+                            }
+                        }
+                        item{
+                            Panel(surface){
+                                Text("Диагностика",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text(when(val state=connection){
+                                    ProbeStatus.Loading->"Проверка соединения…"
+                                    is ProbeStatus.Online->"Сервер доступен · API "+state.version
+                                    ProbeStatus.Offline->"Не удалось подтвердить связь с сервером"
+                                },color=muted,fontSize=13.sp)
+                                ShellButton("Проверить соединение",{refresh++})
+                            }
+                        }
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.5 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                    }else if(selected!=3&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение в веб-версии, затем обнови профиль.")}
                     }else when(selected){
                         0 -> {
                             val cal=calendar
                             if(cal==null){
                                 item{InfoCard(surface,ink,muted,"Календарь",dataError?:"Загрузка календаря…")}
-                                if(dataError!=null)item{OutlinedButton(onClick={dataRefresh++}){Text("Повторить")}}
+                                if(dataError!=null)item{Text("Проверка соединения и ручная синхронизация — в настройках.",color=muted,fontSize=12.sp)}
                             }else{
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
@@ -238,13 +305,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text(TrenCalendarText.week(LocalDate.parse(cal.getString("week"))),
                                             modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp,textAlign=TextAlign.Center)
                                         ShellIcon("›","Следующая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0})
-                                    }
-                                }
-                                item{
-                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                        Text(cal.getString("timezone"),color=muted,fontSize=13.sp,modifier=Modifier.weight(1f))
-                                        TextButton(onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
-                                            contentPadding=PaddingValues(horizontal=4.dp)){Text("Сегодня",fontWeight=FontWeight.SemiBold)}
                                     }
                                 }
                                 item{
@@ -324,43 +384,30 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             val d=detail
                             if(group?.role=="trainer"&&d!=null){
-                                item{Text("Участники",fontWeight=FontWeight.SemiBold,color=ink)}
-                                items(d.optJSONArray("members")?.objects().orEmpty()){member->
+                                val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
+                                item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
+                                if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=13.sp)}
+                                items(clients){member->
                                     InfoCard(surface,ink,muted,member.getString("name"),
-                                        when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->if(member.getString("role")=="trainer")"Тренер" else "Клиент"})
+                                        when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->"Клиент"})
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
-                            item{OutlinedButton(onClick={onReload();dataRefresh++},enabled=!busy){Text("Обновить группы")}}
+
                         }
                         else -> {
-                            if(!diagnostics){
-                                item{
-                                    Panel(surface){
-                                        Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                                        Text(account.email,color=muted,fontSize=15.sp)
-                                        ShellButton("Мои группы",{navigate(2)})
-                                        ShellButton("Сменить тему",onTheme)
-                                    }
+                            item{
+                                Panel(surface){
+                                    Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                                    Text(account.email,color=muted,fontSize=15.sp)
+                                    ShellButton("Мои группы",{navigate(2)})
                                 }
-                                item{
-                                    Panel(surface){
-                                        Text("Тест 0.0.4 · только вымышленные данные",color=muted,fontSize=13.sp)
-                                        ShellButton("Диагностика и уведомления",{diagnostics=true;refresh++})
-                                        ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
-                                    }
+                            }
+                            item{
+                                Panel(surface){
+                                    Text("Только вымышленные данные",color=muted,fontSize=13.sp)
+                                    ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                                 }
-                            }else{
-                                item{
-                                    InfoCard(surface,ink,muted,"Подключение к trenday.ru",when(val state=connection){
-                                        ProbeStatus.Loading -> "Проверка HTTPS…"
-                                        is ProbeStatus.Online -> "Сервер доступен · API "+state.version
-                                        ProbeStatus.Offline -> "Не удалось подтвердить связь с сервером"
-                                    })
-                                }
-                                item{ShellButton("Проверить соединение",{refresh++})}
-                                item{ShellButton("Обновить профиль",onReload,enabled=!busy)}
-                                item{InfoCard(surface,ink,muted,"Android Preview 0.0.4","Нативные уведомления и OTA пока не подключены.")}
                             }
                             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
@@ -369,7 +416,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
             }
         }
-        TrenLiquidGlassBottomBar(
+        if(!settingsOpen)TrenLiquidGlassBottomBar(
             dark=dark,selected=selected,backdrop=backdrop,
             modifier=Modifier.align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
@@ -390,6 +437,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 
 // Small shared components: no default purple Material selection or pill-shaped profile buttons.
+@Composable internal fun SettingsIcon(onClick:()->Unit){
+    Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription="Настройки приложения"},
+        shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface,
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+            Icon(painterResource(R.drawable.ic_settings),contentDescription=null,
+                tint=MaterialTheme.colorScheme.onSurface,modifier=Modifier.size(22.dp))
+        }
+    }
+}
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
     Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription=label},
         shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface,

@@ -98,12 +98,20 @@ internal fun NativeSessionGate(
     }
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
+    var appearanceOpen by remember{mutableStateOf(false)}
+    if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},
+        title={Text("Настройки")},text={
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text("Тёмная тема",modifier=Modifier.weight(1f))
+                Switch(checked=dark,onCheckedChange={onTheme()})
+            }
+        },confirmButton={TextButton(onClick={appearanceOpen=false}){Text("Готово")}})
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("TrenDay",style=MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick=onTheme){Text(if(dark)"День" else "Ночь")}
+            SettingsIcon{appearanceOpen=true}
         }
         Text("Вход в TrenDay",style=MaterialTheme.typography.headlineSmall)
         Text("Закрытый тест. Используй существующий тестовый аккаунт .test из веб-версии. Не вводи реальные данные.")
@@ -141,7 +149,7 @@ internal fun NativeSessionGate(
                 }){Text("Войти")}
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        Text("Android Preview 0.0.4 · регистрация и приглашения пока через PWA",
+        Text("Android Preview 0.0.5 · регистрация и приглашения пока через PWA",
             style=MaterialTheme.typography.bodySmall)
     }
 }
