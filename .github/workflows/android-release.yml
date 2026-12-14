@@ -36,7 +36,7 @@ jobs:
             current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')
             test "$current" = "$GITHUB_SHA"
             deployed=$(gh api "repos/$GITHUB_REPOSITORY/branches/deployment" --jq '.commit.sha')
-            if [ "$deployed" = "$GITHUB_SHA" ] && curl --fail --silent --show-error --max-time 10 https://trenday.ru/api/version | jq -e '.app=="TrenDay" and .version=="0.1.11"' >/dev/null; then
+            if [ "$deployed" = "$GITHUB_SHA" ] && curl --fail --silent --show-error --max-time 10 https://trenday.ru/api/version | jq -e '.app=="TrenDay" and .version=="0.1.12"' >/dev/null; then
               code=$(curl --silent --show-error --max-time 10 -o /dev/null -w '%{http_code}' https://trenday.ru/api/native/v1/me)
               if [ "$code" = 401 ]; then ready=1; break; fi
             fi
@@ -74,23 +74,23 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KS"
           OUT="$RUNNER_TEMP/trenday-signed"
           mkdir -p "$OUT"
-          APK="$OUT/TrenDay_Android_0.0.8-preview.apk"
+          APK="$OUT/TrenDay_Android_0.0.9-preview.apk"
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$APK" android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$TOOLS/aapt" dump badging "$APK" | grep -F "package: name='ru.trenday.app' versionCode='8' versionName='0.0.8'"
+          "$TOOLS/aapt" dump badging "$APK" | grep -F "package: name='ru.trenday.app' versionCode='9' versionName='0.0.9'"
           actual=$("$TOOLS/apksigner" verify --min-sdk-version 31 --print-certs "$APK" | awk -F ': ' '/Signer #1 certificate SHA-256 digest:/{print $2}')
           expected=$(printf '%s' "$CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           test "${#expected}" = 64
           test "$actual" = "$expected"
           cd "$OUT"
-          sha256sum TrenDay_Android_0.0.8-preview.apk > SHA256SUMS.txt
+          sha256sum TrenDay_Android_0.0.9-preview.apk > SHA256SUMS.txt
           printf '%s\n' "$GITHUB_SHA" > SOURCE_SHA.txt
       - name: Publish signed APK in GitHub Releases (no Actions artifact storage)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG=android-v0.0.8-preview
+          TAG=android-v0.0.9-preview
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/deployment" --jq '.commit.sha')" = "$GITHUB_SHA"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -98,4 +98,4 @@ jobs:
           fi
           cd "$RUNNER_TEMP/trenday-signed"
           sha256sum -c SHA256SUMS.txt
-          gh release create "$TAG" TrenDay_Android_0.0.8-preview.apk SHA256SUMS.txt SOURCE_SHA.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android 0.0.8 Preview" --notes "Closed synthetic-account test. Unified startup screen, secure session restoration and connection retry. No real data; no requests editing, push or OTA yet."
+          gh release create "$TAG" TrenDay_Android_0.0.9-preview.apk SHA256SUMS.txt SOURCE_SHA.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android 0.0.9 Preview" --notes "Closed synthetic-account test. Native trainer/client registration, group creation, joining by code and invitation management. No real data; no requests editing, push or OTA yet."
