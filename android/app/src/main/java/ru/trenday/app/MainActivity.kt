@@ -42,8 +42,8 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle=style,navigationBarStyle=style)
                 window.isNavigationBarContrastEnforced=false
             }
-            val bg = if (dark) Color(0xFF14191C) else Color(0xFFF4F6F1)
-            val surface = if (dark) Color(0xFF1D2529) else Color.White
+            val bg = if (dark) Color(0xFF14191C) else Color(TrenShellLayout.dayBackground)
+            val surface = if (dark) Color(0xFF1D2529) else Color(TrenShellLayout.daySurface)
             val ink = if (dark) Color(0xFFF4F6F1) else Color(0xFF1D2921)
             val accent = if (dark) Color(0xFFC9F85C) else Color(0xFF426519)
             val muted = if (dark) Color(0xFFA9B5B5) else Color(0xFF536357)
@@ -82,6 +82,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=if(Build.VERSION.SDK_INT>=33) rememberLayerBackdrop() else null
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val tappableBottom=WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+    val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
     Box(Modifier.fillMaxSize().background(bg)){
         Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -94,14 +96,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             key(selected){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
-                    contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,bottom=navigationBottom+80.dp),
+                    contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,bottom=maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
                         Text(TrenLiquidDockTabs.items[selected].label,color=ink,fontSize=27.sp,fontWeight=FontWeight.Bold)
                     }
                     item{
-                        Text("Android Preview 0.0.1 · тест оболочки",color=muted,fontSize=12.sp)
+                        Text("Android Preview 0.0.2 · тест оболочки",color=muted,fontSize=12.sp)
                     }
                     when(selected){
                         0 -> {
@@ -136,7 +138,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         TrenLiquidGlassBottomBar(
             dark=dark,selected=selected,backdrop=backdrop,
-            modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal=15.dp).padding(top=8.dp,bottom=4.dp),
+            modifier=Modifier.align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal=15.dp).padding(top=8.dp,bottom=dockBottom),
             onSelect=::navigate
         )
     }
