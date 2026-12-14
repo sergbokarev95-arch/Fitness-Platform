@@ -45,3 +45,5 @@ footer{padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font
 .push .help:empty{display:none}
 
 .preview-link{text-decoration:none;box-sizing:border-box}
+
+.launch-redirect body{visibility:hidden}

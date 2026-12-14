@@ -233,16 +233,11 @@ window.addEventListener("pageshow", () => { preparePush(); if (activeJob) pollPu
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { preparePush(); if (activeJob) pollPush(); } });
 preparePush();
 
-// Keep the legacy technical launch URL and installed app identity, but skip
-// diagnostics when an installed app already has a verified signed-in session.
+// Keep the diagnostic entry and installed app identity, but the normal
+// installed app starts in the account shell (which alone checks the session).
 document.querySelectorAll('a[href="./account.html"]').forEach(link=>{
   link.addEventListener("click",event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();location.replace(link.href);}});
 });
-(async()=>{
-  if(!standalone()||new URLSearchParams(location.search).has("diagnostics"))return;
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5000);
-  try{
-    const response=await fetch("/api/accounts/me",{cache:"no-store",credentials:"same-origin",signal:controller.signal});
-    if(response.ok)location.replace("./account.html");
-  }catch{}finally{clearTimeout(timer);}
-})();
+if(standalone()&&!new URLSearchParams(location.search).has("diagnostics")&&!document.documentElement.classList.contains("launch-redirect")){
+  location.replace("./account.html");
+}

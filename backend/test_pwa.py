@@ -125,6 +125,10 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="requests"', body)
         self.assertIn(b'id="app-dock"', body)
         self.assertIn(b'id="profile"', body)
+        self.assertIn(b'class="booting"', body)
+        self.assertIn(b'id="startup-screen"', body)
+        self.assertIn(b'id="startup-retry"', body)
+        self.assertIn(b'./startup-theme.js', body)
         self.assertIn(b'id="app-settings"', body)
         self.assertNotIn(b'id="calendar-refresh"', body)
         self.assertNotIn(b'id="calendar-zone"', body)
@@ -150,7 +154,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"slot.requests", js)
         self.assertIn(b'id="exception-form"', body)
         self.assertIn(b'id="content-scroll"', body)
-        for file in ("account.js", "account.css", "dock.js", "tokens.css"):
+        for file in ("account.js", "account.css", "dock.js", "tokens.css", "startup-theme.js"):
             status, _, content = get("/api/pwa/" + file)
             self.assertEqual(status, 200)
             self.assertTrue(content)

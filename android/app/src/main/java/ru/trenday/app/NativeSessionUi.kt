@@ -100,6 +100,14 @@ internal fun NativeSessionGate(
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var appearanceOpen by remember{mutableStateOf(false)}
+    when(SessionEntry.resolve(initialized,a!=null,t!=null,busy)){
+        SessionEntry.LOADING -> { TrenStartupScreen(); return }
+        SessionEntry.RETRY -> {
+            TrenStartupScreen(error=message?:"Не удалось подключиться. Проверь интернет.",onRetry=::reload,onLogout=::logout)
+            return
+        }
+        else -> Unit
+    }
     if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -116,12 +124,8 @@ internal fun NativeSessionGate(
         }
         Text("Вход в TrenDay",style=MaterialTheme.typography.headlineSmall)
         Text("Закрытый тест. Используй существующий тестовый аккаунт .test из веб-версии. Не вводи реальные данные.")
-        if(!initialized||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(t!=null){
-            Text("Сохранённая сессия")
-            ShellButton("Повторить подключение",::reload,enabled=!busy,primary=true)
-            ShellButton("Выйти",::logout,enabled=!busy,danger=true)
-        }else{
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        run {
             OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,
                 enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
@@ -150,7 +154,7 @@ internal fun NativeSessionGate(
                 })
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        Text("Android Preview 0.0.7 · регистрация и приглашения пока через PWA",
+        Text("Android Preview 0.0.8 · регистрация и приглашения пока через PWA",
             style=MaterialTheme.typography.bodySmall)
     }
 }

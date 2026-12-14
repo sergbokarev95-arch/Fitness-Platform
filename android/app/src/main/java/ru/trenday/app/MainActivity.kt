@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
+            (if(prefs.getBoolean("dark",true))TrenDesignTokens.nightBg else TrenDesignTokens.dayBg).toInt()))
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

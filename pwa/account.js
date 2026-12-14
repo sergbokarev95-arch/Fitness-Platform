@@ -9,6 +9,7 @@ let settingsReturn="welcome";
 const ROOT_TABS=new Set(["dashboard","calendar","requests","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
+let startupBusy=false;
 const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"]);
 function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
@@ -29,14 +30,16 @@ function persistRoute(name,replace=false){
   activeRoute=route;
 }
 function updateShell(){
-  const signed=Boolean(account)&&protectedViews.has(activeView);
+  document.body.classList.toggle("booting",!navReady);
+  el("startup-screen").hidden=navReady;
+  const signed=navReady&&Boolean(account)&&protectedViews.has(activeView);
   document.body.classList.toggle("signed-in",signed);
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
-  el("theme").hidden=appSettings;el("app-settings-done").hidden=!appSettings;
-  el("test-banner").hidden=signed;
-  el("public-footer").hidden=signed;
+  el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
+  el("test-banner").hidden=!navReady||signed;
+  el("public-footer").hidden=!navReady||signed;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
     b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
@@ -576,18 +579,37 @@ if(navigator.standalone===true){
   },{passive:true});
   document.addEventListener("touchcancel",()=>{edge=null;},{passive:true});
 }
-(async()=>{
-  const saved=history.state;
+const startupSaved=history.state;
+async function startSession(){
+  if(startupBusy||navReady)return;
+  startupBusy=true;busy=true;
+  el("startup-loading").hidden=false;el("startup-error").hidden=true;
+  updateShell();
   try{
     await enterApp();
-    if(!invite&&saved?.tdNav===NAV_VERSION&&saved.uid===account?.id&&protectedViews.has(saved.view)){
-      navDepth=Math.max(0,Number(saved.depth)||0);
-      await restoreRoute(saved);
+    if(!invite&&startupSaved?.tdNav===NAV_VERSION&&startupSaved.uid===account?.id&&protectedViews.has(startupSaved.view)){
+      navDepth=Math.max(0,Number(startupSaved.depth)||0);
+      await restoreRoute(startupSaved);
     }
+    navReady=true;
   }catch(error){
-    if(error.status===401){account=null;currentGroup=null;if(invite)registration("client");else show("welcome");}
-    else{show(account?"dashboard":"welcome");message("Не удалось проверить сессию или загрузить группу. Проверь интернет.",true);}
+    if(error.status===401){
+      const hadSession=Boolean(account||startupSaved?.uid);
+      account=null;groups=[];currentGroup=null;calendarData=null;workSettings=null;
+      if(invite)registration("client");else show(hadSession?"login":"welcome");
+      navDepth=0;navReady=true;
+    }else{
+      // Do not mistake a network failure for an expired cookie. Retrying
+      // starts a fresh verified session and preserves the initial history.
+      account=null;groups=[];currentGroup=null;calendarData=null;workSettings=null;
+      show("loading");
+      el("startup-loading").hidden=true;el("startup-error").hidden=false;
+    }
   }finally{
-    navReady=true;activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");updateShell();
+    startupBusy=false;busy=false;
+    if(navReady){activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");}
+    updateShell();
   }
-})();
+}
+el("startup-retry").addEventListener("click",startSession);
+startSession();

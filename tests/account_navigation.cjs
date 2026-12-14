@@ -30,6 +30,7 @@ const days=Array.from({length:7},(_,i)=>({date:"2026-12-"+(14+i),working:true,st
 const calendar={week:"2026-12-14",today:"2026-12-14",timezone:"UTC",role:"trainer",configured:true,duration:60,step:30,days};
 const members=[{id:"u1",role:"trainer",name:"Synthetic Trainer",status:"active"},{id:"u2",role:"client",name:"Synthetic Client",status:"active"}];
 let callCount=0;
+let offline=true, rejectSession=false;
 const req={week:calendar.week,timezone:"UTC",role:"trainer",state:"open",clients:[],configured:true};
 let stack=[null], index=0;
 const history={get state(){return stack[index];},replaceState(s){stack[index]=structuredClone(s);},
@@ -43,6 +44,8 @@ const context=vm.createContext({
   fetch:async path=>{
     callCount++;
     const route=path.split("?")[0];
+    if(offline)throw Error("offline");
+    if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:"0.1.9"}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
@@ -60,7 +63,15 @@ function check(view,tab){
   assert.equal(dock.find(b=>b.dataset.dock===tab).attrs["aria-current"],"page");
 }
 (async()=>{
-  vm.runInContext(source,context);await settled();
+  vm.runInContext(source,context);
+  for(let i=0;i<50&&state().busy;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(state().navReady,false);
+  assert.equal(elements["startup-screen"].hidden,false);
+  assert.equal(elements["startup-error"].hidden,false);
+  assert.equal(elements["app-dock"].hidden,true);
+  offline=false;
+  elements["startup-retry"].click();await settled();
+  assert.equal(elements["startup-screen"].hidden,true);
   check("calendar","calendar");
   assert.equal(elements["header-back"].hidden,true);
   dock[1].click();await settled();check("requests","requests");
@@ -88,5 +99,11 @@ function check(view,tab){
   elements["theme"].click();await settled();
   assert.equal(state().activeView,"app-settings");assert.equal(elements["app-dock"].hidden,true);
   elements["app-settings-done"].click();await settled();check("profile","profile");
-  console.log("App navigation: OK");
+  // A verified 401 opens the actual login screen, never a connection error.
+  rejectSession=true;
+  vm.runInContext("navReady=false;account=null;startSession()",context);
+  await settled();
+  assert.equal(state().activeView,"welcome");
+  assert.equal(elements["startup-screen"].hidden,true);
+  console.log("App navigation and startup: OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

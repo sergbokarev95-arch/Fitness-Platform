@@ -132,3 +132,17 @@
 #app-settings input[role=switch]:checked{background:var(--accent)}
 #app-settings input[role=switch]:checked::after{transform:translateX(calc(var(--td-switch-width) - var(--td-switch-knob) - 4px))}
 @media(prefers-reduced-motion:reduce){#app-settings input[role=switch],#app-settings input[role=switch]::after{transition:none}}
+
+/* Unified startup: completely cover the shell until auth and initial route settle. */
+.booting .shell > :not(.startup-screen){visibility:hidden}
+.startup-screen{position:absolute;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px}
+.startup-center{width:100%;max-width:320px;display:grid;justify-items:center;gap:14px;text-align:center}
+.startup-mark{width:72px;height:72px;border-radius:20px}
+.startup-brand{font-size:28px;font-weight:750;letter-spacing:-.8px;line-height:1.2;color:var(--text)}
+.startup-spinner{width:22px;height:22px;border-radius:50%;border:2px solid var(--surface-hover);border-top-color:var(--accent-text);margin-top:6px;animation:td-startup-spin .8s linear infinite}
+.startup-error{width:100%;display:grid;gap:14px}
+.startup-error h2{font-size:18px;font-weight:650;margin:0}
+.startup-error p{font-size:14px;color:var(--muted);margin:0}
+.startup-error .primary{min-height:var(--td-button-height);border-radius:var(--td-button-radius);font-size:14px;font-weight:600}
+@keyframes td-startup-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.startup-spinner{animation:none}}
