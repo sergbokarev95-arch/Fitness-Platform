@@ -31,6 +31,12 @@ DDL = (
         expires_at timestamptz NOT NULL
     )""",
     """CREATE INDEX IF NOT EXISTS sessions_account_idx ON td_auth.sessions(account_id)""",
+    """CREATE TABLE IF NOT EXISTS td_auth.native_sessions (
+        token_hash text PRIMARY KEY,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS native_sessions_account_idx ON td_auth.native_sessions(account_id)",
     """CREATE TABLE IF NOT EXISTS td_auth.groups (
         id uuid PRIMARY KEY,
         name text NOT NULL,

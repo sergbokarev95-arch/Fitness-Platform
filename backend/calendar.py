@@ -6,7 +6,7 @@ import re
 
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import router, account_of, member_group, json_body, fail, reply, minutes, ensure_no_open_requests
+from backend.accounts import native_router, router, account_of, member_group, json_body, fail, reply, minutes, ensure_no_open_requests
 from backend.accounts_db import db
 
 
@@ -69,6 +69,7 @@ def settings_for(c, group_id):
     return row["settings"] if row else None
 
 
+@native_router.get("/groups/{group_id}/calendar")
 @router.get("/groups/{group_id}/calendar")
 def calendar(group_id: UUID, request: Request, week: str = ""):
     with db() as c:
