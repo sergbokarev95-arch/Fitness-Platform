@@ -119,6 +119,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var groupAction by remember{mutableStateOf<String?>(null)}
     var groupBusy by remember{mutableStateOf(false)}
     var groupError by remember{mutableStateOf<String?>(null)}
+    var groupSettings by remember(group?.id){mutableStateOf(false)}
+    var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
@@ -143,6 +145,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(action=="invite"){
             group?.let{g->key(g.id){NativeInvitationDialog(token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
         }else GroupActionDialog(action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
+    }
+    val trainerDetail=detail?.takeIf{it.optJSONObject("group")?.optString("role")=="trainer"&&it.optJSONObject("group")?.optString("id")==group?.id}
+    if(groupSettings&&group?.role=="trainer"&&trainerDetail!=null){
+        key(group.id){NativeGroupSettings(token,group.id,trainerDetail,dark,
+            onDismiss={groupSettings=false},onChanged={dataRefresh++;onReload()},onAuthFailure=onReload)}
+    }
+    memberEditor?.let{member->
+        if(group?.role=="trainer"&&trainerDetail!=null){
+            key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,
+                onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
+        }
     }
     fun saveException(body:JSONObject){
         val id=group?.id?:return
@@ -313,7 +326,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.9 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.10 · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&selected!=2&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{ShellButton("Мои группы",{navigate(2)},primary=true)}
@@ -370,7 +383,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 if(cal.getString("role")=="client"){
                                     item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
                                 }else if(!cal.getBoolean("configured")){
-                                    item{InfoCard(surface,ink,muted,"Рабочий график","Настрой график в веб-версии.")}
+                                    item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
+                                    item{ShellButton("Настроить график",{groupSettings=true},enabled=trainerDetail!=null&&!busy,primary=true)}
                                 }else if(current==null||!current.optBoolean("working")){
                                     item{InfoCard(surface,ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
@@ -425,7 +439,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 Panel(surface){
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy,primary=true)
                                     ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy)
-                                    if(group?.role=="trainer")ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
+                                    if(group?.role=="trainer"){
+                                        ShellButton("Настройки группы",{groupSettings=true},enabled=!busy&&!groupBusy&&trainerDetail!=null)
+                                        ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
+                                    }
                                 }
                             }
                             if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
@@ -436,8 +453,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
                                 if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=13.sp)}
                                 items(clients){member->
-                                    InfoCard(surface,ink,muted,member.getString("name"),
-                                        when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->"Клиент"})
+                                    Surface(onClick={memberEditor=member},enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
+                                        color=surface,border=BorderStroke(1.dp,line),modifier=Modifier.fillMaxWidth()){
+                                        Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                                Text(member.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=ink)
+                                                Text(when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->"Клиент"},color=muted,fontSize=13.sp)
+                                            }
+                                            Icon(painterResource(R.drawable.ic_chevron_right),contentDescription="Управление клиентом",tint=muted,modifier=Modifier.size(20.dp))
+                                        }
+                                    }
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}

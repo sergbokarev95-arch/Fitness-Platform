@@ -84,6 +84,13 @@ internal object NativeApi {
     fun revokeInvitation(token:String,id:String,inviteId:String){
         check(call("/groups/"+groupId(id)+"/invitations/"+groupId(inviteId)+"/revoke",token,JSONObject()).getBoolean("ok"))
     }
+    fun renameGroup(token:String,id:String,name:String){
+        check(call("/groups/"+groupId(id)+"/rename",token,JSONObject().put("name",name)).getBoolean("ok"))
+    }
+    fun changeMemberStatus(token:String,id:String,memberId:String,action:String){
+        check(call("/groups/"+groupId(id)+"/members/"+groupId(memberId)+"/status",token,JSONObject().put("action",action)).getBoolean("ok"))
+    }
+    fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
     fun me(token:String)=parseAccount(call("/me",token))
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)

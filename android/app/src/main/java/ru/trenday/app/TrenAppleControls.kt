@@ -36,7 +36,7 @@ internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit){
 }
 
 @Composable
-internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->Unit,enabled:Boolean=true){
+internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->Unit,enabled:Boolean=true,label:String="Тёмная тема"){
     val width=TrenDesignTokens.switchWidth
     val height=TrenDesignTokens.switchHeight
     val knob=TrenDesignTokens.switchKnob
@@ -45,7 +45,7 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
     val track=if(checked)MaterialTheme.colorScheme.primaryContainer
         else Color(if(dark)TrenDesignTokens.nightSwitchOff else TrenDesignTokens.daySwitchOff)
     Box(Modifier.width(width.dp).height(TrenDesignTokens.iconHit.dp)
-        .semantics{contentDescription="Тёмная тема"}.toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=onCheckedChange),
+        .semantics{contentDescription=label}.toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=onCheckedChange),
         contentAlignment=Alignment.Center){
         Box(Modifier.size(width.dp,height.dp).background(track,CircleShape)){
             Box(Modifier.align(Alignment.CenterStart).offset(x=x).size(knob.dp)
