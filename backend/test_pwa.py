@@ -132,6 +132,13 @@ class PwaTests(unittest.TestCase):
         _, _, tokens = get("/api/pwa/tokens.css")
         self.assertIn(b"--bg:#f2f3f7;", tokens)
         self.assertIn(b"--surface:#ffffff;", tokens)
+        self.assertIn(b"--td-switch-width:51px;", tokens)
+        self.assertIn(b"td-icon-settings", body)
+        for name in ("settings", "chevron-left", "chevron-right"):
+            status, headers, icon = get("/api/pwa/icon-" + name + ".svg")
+            self.assertEqual(status, 200)
+            self.assertIn(b"image/svg+xml", headers[b"content-type"])
+            self.assertIn(b'stroke-linejoin="round"', icon)
         self.assertIn(b'data-dock="calendar"', body)
         self.assertIn(b'data-dock="requests"', body)
         self.assertIn(b'data-dock="group"', body)

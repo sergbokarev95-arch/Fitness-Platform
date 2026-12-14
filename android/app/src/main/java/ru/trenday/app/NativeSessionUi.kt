@@ -1,6 +1,7 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,11 +100,11 @@ internal fun NativeSessionGate(
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var appearanceOpen by remember{mutableStateOf(false)}
-    if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},
+    if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Тёмная тема",modifier=Modifier.weight(1f))
-                Switch(checked=dark,onCheckedChange={onTheme()})
+                TrenSwitch(checked=dark,dark=dark,onCheckedChange={onTheme()})
             }
         },confirmButton={TextButton(onClick={appearanceOpen=false}){Text("Готово")}})
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
@@ -118,18 +119,18 @@ internal fun NativeSessionGate(
         if(!initialized||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(t!=null){
             Text("Сохранённая сессия")
-            Button(onClick=::reload,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Повторить подключение")}
-            OutlinedButton(onClick=::logout,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Выйти")}
+            ShellButton("Повторить подключение",::reload,enabled=!busy,primary=true)
+            ShellButton("Выйти",::logout,enabled=!busy,danger=true)
         }else{
             OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,
-                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),
+                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
             OutlinedTextField(password,{password=it},label={Text("Пароль")},singleLine=true,
-                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),
+                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
                 visualTransformation=PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-            Button(enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128,
-                modifier=Modifier.fillMaxWidth(),onClick={
+            ShellButton("Войти",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128,
+                primary=true,onClick={
                     val inputEmail=email.trim();val inputPassword=password
                     password="";busy=true;message=null
                     scope.launch{
@@ -146,10 +147,10 @@ internal fun NativeSessionGate(
                         catch(e:Exception){message=errorText(e)}
                         finally{busy=false}
                     }
-                }){Text("Войти")}
+                })
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        Text("Android Preview 0.0.6 · регистрация и приглашения пока через PWA",
+        Text("Android Preview 0.0.7 · регистрация и приглашения пока через PWA",
             style=MaterialTheme.typography.bodySmall)
     }
 }

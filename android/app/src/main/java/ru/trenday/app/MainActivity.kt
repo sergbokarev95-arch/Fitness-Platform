@@ -69,13 +69,15 @@ class MainActivity : ComponentActivity() {
             val muted = if (dark) Color(TrenDesignTokens.nightMuted) else Color(TrenDesignTokens.dayMuted)
             val line=if(dark) Color(TrenDesignTokens.nightLine) else Color(TrenDesignTokens.dayLine)
             val lime=Color(TrenDesignTokens.dayAccent)
+            val soft=Color(if(dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.daySurfaceHover)
+            val danger=Color(if(dark)TrenDesignTokens.nightDanger else TrenDesignTokens.dayDanger)
             MaterialTheme(colorScheme = if(dark) darkColorScheme(
                 background=bg,surface=surface,onSurface=ink,primary=accent,
-                onBackground=ink,onSurfaceVariant=muted,outline=line,
+                onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
                 secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
                 primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent)
             ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,
-                onBackground=ink,onSurfaceVariant=muted,outline=line,
+                onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
                 secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
                 primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent))) {
                 val toggleTheme:()->Unit={
@@ -143,8 +145,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
     }
     if(confirmLogout){
-        AlertDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
-            confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти")}},
+        AlertDialog(onDismissRequest={confirmLogout=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=surface,title={Text("Выйти из аккаунта?")},
+            confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
     }
     // Refresh on tab entry, foreground resume, date/group changes and every 30 s
@@ -256,7 +258,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text("Тёмная тема",fontSize=15.sp,color=ink)
                                         Text(if(dark)"Ночной режим" else "Дневной режим",fontSize=12.sp,color=muted)
                                     }
-                                    Switch(checked=dark,onCheckedChange={onTheme()})
+                                    TrenSwitch(checked=dark,dark=dark,onCheckedChange={onTheme()})
                                 }
                             }
                         }
@@ -286,7 +288,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.6 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.7 · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение в веб-версии, затем обнови профиль.")}
                     }else when(selected){
@@ -379,8 +381,18 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         2 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
                             items(account.groups){g->
-                                FilterChip(selected=group?.id==g.id,onClick={groupId=g.id},
-                                    label={Text(g.name+" · "+if(g.role=="trainer")"Тренер" else "Клиент")})
+                                val chosen=group?.id==g.id
+                                Surface(onClick={groupId=g.id},shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),
+                                    color=if(chosen)lime else surface,modifier=Modifier.fillMaxWidth(),
+                                    border=if(chosen)null else BorderStroke(1.dp,line)){
+                                    Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                            Text(g.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=if(chosen)Color(TrenDesignTokens.dayOnAccent)else ink)
+                                            Text(if(g.role=="trainer")"Тренер" else "Клиент",fontSize=12.sp,color=if(chosen)Color(TrenDesignTokens.dayOnAccent)else muted)
+                                        }
+                                        if(chosen)Text("✓",fontWeight=FontWeight.SemiBold,color=Color(TrenDesignTokens.dayOnAccent))
+                                    }
+                                }
                             }
                             val d=detail
                             if(group?.role=="trainer"&&d!=null){
@@ -438,36 +450,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 
 // Small shared components: no default purple Material selection or pill-shaped profile buttons.
 @Composable internal fun SettingsIcon(onClick:()->Unit){
-    Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription="Настройки приложения"},
-        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),color=MaterialTheme.colorScheme.surface,
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
-        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-            Icon(painterResource(R.drawable.ic_settings),contentDescription=null,
-                tint=MaterialTheme.colorScheme.onSurface,modifier=Modifier.size(22.dp))
-        }
-    }
+    TrenIconButton(R.drawable.ic_settings,"Настройки приложения",onClick)
 }
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
-    Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription=label},
-        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),color=MaterialTheme.colorScheme.surface,
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
-        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-            Text(symbol,color=MaterialTheme.colorScheme.onSurface,fontSize=24.sp)
-        }
-    }
+    TrenIconButton(if(symbol=="‹") R.drawable.ic_chevron_left else R.drawable.ic_chevron_right,label,onClick)
 }
 @Composable private fun Panel(color:Color,content:@Composable ColumnScope.()->Unit){
     Surface(color=color,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth(),
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
-    }
-}
-@Composable private fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false){
-    OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.buttonHeight.dp),
-        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),border=BorderStroke(1.dp,if(danger)Color(0xFFB75E50) else MaterialTheme.colorScheme.outline),
-        colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.onSurface),
-        contentPadding=PaddingValues(horizontal=10.dp,vertical=9.dp)){
-        Text(label,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -505,7 +496,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         ?.map{it.getString("start") to it.getString("end")}.orEmpty())}
     val date=day.getString("date")
     val valid=closed||(intervals.isNotEmpty()&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second})
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Изменить день")},
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,title={Text("Изменить день")},
         text={
             Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -519,9 +510,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     intervals.forEachIndexed{index,pair->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             OutlinedTextField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},
-                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,label={Text("С")})
+                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("С")})
                             OutlinedTextField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},
-                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,label={Text("До")})
+                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("До")})
                             TextButton(onClick={intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy,
                                 contentPadding=PaddingValues(0.dp)){Text("×")}
                         }

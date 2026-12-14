@@ -38,7 +38,7 @@ small{display:block;color:var(--muted);font-size:12px;line-height:1.4}
 .bottom{margin-top:auto;padding-top:24px;display:grid;gap:6px}
 .primary,.secondary{width:100%;min-height:var(--control);border-radius:14px;padding:12px 15px;font-size:15px;font-weight:700;line-height:1.25}
 .primary{border:1px solid transparent;background:var(--accent);color:var(--on-accent)}
-.secondary{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+.secondary{background:var(--surface-hover);color:var(--text);border:0}
 .text-button,.back{min-height:44px;color:var(--accent-text);border:0;background:none;font-size:14px;font-weight:600;padding:8px}
 .back{display:flex;align-items:center;gap:7px;align-self:flex-start;padding:0;color:var(--muted)}
 .back span{font-size:26px;line-height:1}

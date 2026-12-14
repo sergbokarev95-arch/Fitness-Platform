@@ -12,6 +12,8 @@ internal object TrenDesignTokens {
     const val dayAccentText = 0xFF426519
     const val dayOnAccent = 0xFF182014
     const val dayMarkBg = 0xFF253229
+    const val daySwitchOff = 0xFFD1D1D6
+    const val dayDanger = 0xFFC9342D
     const val nightBg = 0xFF14191C
     const val nightSurface = 0xFF1D2529
     const val nightSurfaceHover = 0xFF273137
@@ -22,10 +24,19 @@ internal object TrenDesignTokens {
     const val nightAccentText = 0xFFC9F85C
     const val nightOnAccent = 0xFF182014
     const val nightMarkBg = 0xFF263229
+    const val nightSwitchOff = 0xFF48484A
+    const val nightDanger = 0xFFFF6961
     const val edge = 16
-    const val panelRadius = 16
-    const val buttonRadius = 13
+    const val panelRadius = 18
+    const val buttonRadius = 14
     const val buttonHeight = 46
     const val slotRadius = 12
     const val slotHeight = 48
+    const val iconHit = 44
+    const val iconSize = 24
+    const val fieldRadius = 12
+    const val switchWidth = 51
+    const val switchHeight = 31
+    const val switchKnob = 27
+    const val dialogRadius = 24
 }

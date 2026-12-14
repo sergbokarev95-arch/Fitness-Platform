@@ -9,7 +9,9 @@
     "accent": "#C9F85C",
     "accent-text": "#426519",
     "on-accent": "#182014",
-    "mark-bg": "#253229"
+    "mark-bg": "#253229",
+    "switch-off": "#D1D1D6",
+    "danger": "#C9342D"
   },
   "night": {
     "bg": "#14191C",
@@ -21,14 +23,23 @@
     "accent": "#C9F85C",
     "accent-text": "#C9F85C",
     "on-accent": "#182014",
-    "mark-bg": "#263229"
+    "mark-bg": "#263229",
+    "switch-off": "#48484A",
+    "danger": "#FF6961"
   },
   "sizes": {
     "edge": 16,
-    "panel-radius": 16,
-    "button-radius": 13,
+    "panel-radius": 18,
+    "button-radius": 14,
     "button-height": 46,
     "slot-radius": 12,
-    "slot-height": 48
+    "slot-height": 48,
+    "icon-hit": 44,
+    "icon-size": 24,
+    "field-radius": 12,
+    "switch-width": 51,
+    "switch-height": 31,
+    "switch-knob": 27,
+    "dialog-radius": 24
   }
 }
