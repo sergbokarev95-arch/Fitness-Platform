@@ -119,7 +119,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var groupAction by remember{mutableStateOf<String?>(null)}
     var groupBusy by remember{mutableStateOf(false)}
     var groupError by remember{mutableStateOf<String?>(null)}
-    var groupSettings by remember(group?.id){mutableStateOf(false)}
+    var groupSettings by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
@@ -147,12 +147,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }else GroupActionDialog(action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
     }
     val trainerDetail=detail?.takeIf{it.optJSONObject("group")?.optString("role")=="trainer"&&it.optJSONObject("group")?.optString("id")==group?.id}
-    if(groupSettings&&group?.role=="trainer"&&trainerDetail!=null){
-        key(group.id){NativeGroupSettings(token,group.id,trainerDetail,dark,
-            onDismiss={groupSettings=false},onChanged={dataRefresh++;onReload()},onAuthFailure=onReload)}
+    val settingsSnapshot=groupSettings
+    if(settingsSnapshot!=null&&group?.role=="trainer"){
+        key(group.id){NativeGroupSettings(token,group.id,settingsSnapshot,dark,
+            onDismiss={groupSettings=null;onReload()},onChanged={dataRefresh++},onAuthFailure=onReload)}
     }
     memberEditor?.let{member->
-        if(group?.role=="trainer"&&trainerDetail!=null){
+        if(group?.role=="trainer"){
             key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
         }
@@ -384,7 +385,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
-                                    item{ShellButton("Настроить график",{groupSettings=true},enabled=trainerDetail!=null&&!busy,primary=true)}
+                                    item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy,primary=true)}
                                 }else if(current==null||!current.optBoolean("working")){
                                     item{InfoCard(surface,ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
@@ -440,7 +441,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy,primary=true)
                                     ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy)
                                     if(group?.role=="trainer"){
-                                        ShellButton("Настройки группы",{groupSettings=true},enabled=!busy&&!groupBusy&&trainerDetail!=null)
+                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&trainerDetail!=null)
                                         ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
                                     }
                                 }

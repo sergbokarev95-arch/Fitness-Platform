@@ -189,7 +189,7 @@ internal fun NativeSessionGate(
             ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy)
             ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy)
         }
-        Text("Android Preview 0.0.9 · закрытый тест",
+        Text("Android Preview 0.0.10 · закрытый тест",
             style=MaterialTheme.typography.bodySmall)
     }
 }
