@@ -21,7 +21,7 @@ internal object TrenLiquidDockTabs {
     // Based on the user's HONOR Calendar screen recording. Active icon/label
     // use the same vivid saturated coral in both themes. Dock only.
     fun activeInk(dark: Boolean): Color =
-        if (dark) Color(0xFFC9F85C) else Color(0xFF426519)
+        if (dark) Color(TrenDesignTokens.nightAccentText) else Color(TrenDesignTokens.dayAccentText)
 
     // A dragged lens must stay within the real four-slot dock and commit
     // exactly ONE destination only when the finger is released.

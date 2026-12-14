@@ -1,6 +1,7 @@
+@import url("./tokens.css");
 *{box-sizing:border-box}
-:root{color-scheme:dark;--bg:#14191c;--surface:#1d2529;--surface-hover:#273137;--line:#364147;--text:#f4f6f1;--muted:#a9b5b5;--accent:#c9f85c;--accent-text:#c9f85c;--on-accent:#182014;--mark-bg:#263229;--radius:18px;--control:52px;--gap:12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-synthesis:none}
-:root[data-theme=light]{color-scheme:light;--bg:#f4f6f1;--surface:#fff;--surface-hover:#edf2e8;--line:#d5ddd2;--text:#1d2921;--muted:#536357;--accent:#c9f85c;--accent-text:#426519;--on-accent:#182014;--mark-bg:#253229}
+:root{color-scheme:dark;--radius:18px;--control:52px;--gap:12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-synthesis:none}
+:root[data-theme=light]{color-scheme:light}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;color:var(--text);background:var(--bg)}

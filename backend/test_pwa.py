@@ -125,6 +125,13 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="requests"', body)
         self.assertIn(b'id="app-dock"', body)
         self.assertIn(b'id="profile"', body)
+        self.assertIn(b'id="app-settings"', body)
+        self.assertNotIn(b'id="calendar-refresh"', body)
+        self.assertNotIn(b'id="calendar-zone"', body)
+        self.assertNotIn(b'id="theme-profile"', body)
+        _, _, tokens = get("/api/pwa/tokens.css")
+        self.assertIn(b"--bg:#f2f3f7;", tokens)
+        self.assertIn(b"--surface:#ffffff;", tokens)
         self.assertIn(b'data-dock="calendar"', body)
         self.assertIn(b'data-dock="requests"', body)
         self.assertIn(b'data-dock="group"', body)
@@ -136,7 +143,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"slot.requests", js)
         self.assertIn(b'id="exception-form"', body)
         self.assertIn(b'id="content-scroll"', body)
-        for file in ("account.js", "account.css", "dock.js"):
+        for file in ("account.js", "account.css", "dock.js", "tokens.css"):
             status, _, content = get("/api/pwa/" + file)
             self.assertEqual(status, 200)
             self.assertTrue(content)
@@ -179,7 +186,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.8"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.9"})
 
 
 if __name__ == "__main__":

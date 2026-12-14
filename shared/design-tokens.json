@@ -1,0 +1,34 @@
+{
+  "day": {
+    "bg": "#F2F3F7",
+    "surface": "#FFFFFF",
+    "surface-hover": "#E9EBF0",
+    "line": "#E0E2E8",
+    "text": "#1D2921",
+    "muted": "#536357",
+    "accent": "#C9F85C",
+    "accent-text": "#426519",
+    "on-accent": "#182014",
+    "mark-bg": "#253229"
+  },
+  "night": {
+    "bg": "#14191C",
+    "surface": "#1D2529",
+    "surface-hover": "#273137",
+    "line": "#364147",
+    "text": "#F4F6F1",
+    "muted": "#A9B5B5",
+    "accent": "#C9F85C",
+    "accent-text": "#C9F85C",
+    "on-accent": "#182014",
+    "mark-bg": "#263229"
+  },
+  "sizes": {
+    "edge": 16,
+    "panel-radius": 16,
+    "button-radius": 13,
+    "button-height": 46,
+    "slot-radius": 12,
+    "slot-height": 48
+  }
+}

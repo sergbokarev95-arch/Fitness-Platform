@@ -62,22 +62,22 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle=style,navigationBarStyle=style)
                 window.isNavigationBarContrastEnforced=false
             }
-            val bg = if (dark) Color(0xFF14191C) else Color(TrenShellLayout.dayBackground)
-            val surface = if (dark) Color(0xFF1D2529) else Color(TrenShellLayout.daySurface)
-            val ink = if (dark) Color(0xFFF4F6F1) else Color(0xFF1D2921)
-            val accent = if (dark) Color(0xFFC9F85C) else Color(0xFF426519)
-            val muted = if (dark) Color(0xFFA9B5B5) else Color(0xFF536357)
-            val line=if(dark) Color(0xFF364147) else Color(0xFFD5DDD2)
-            val lime=Color(0xFFC9F85C)
+            val bg = if (dark) Color(TrenDesignTokens.nightBg) else Color(TrenShellLayout.dayBackground)
+            val surface = if (dark) Color(TrenDesignTokens.nightSurface) else Color(TrenShellLayout.daySurface)
+            val ink = if (dark) Color(TrenDesignTokens.nightText) else Color(TrenDesignTokens.dayText)
+            val accent = if (dark) Color(TrenDesignTokens.dayAccent) else Color(TrenDesignTokens.dayAccentText)
+            val muted = if (dark) Color(TrenDesignTokens.nightMuted) else Color(TrenDesignTokens.dayMuted)
+            val line=if(dark) Color(TrenDesignTokens.nightLine) else Color(TrenDesignTokens.dayLine)
+            val lime=Color(TrenDesignTokens.dayAccent)
             MaterialTheme(colorScheme = if(dark) darkColorScheme(
                 background=bg,surface=surface,onSurface=ink,primary=accent,
                 onBackground=ink,onSurfaceVariant=muted,outline=line,
-                secondaryContainer=lime,onSecondaryContainer=Color(0xFF1D2921),
-                primaryContainer=lime,onPrimaryContainer=Color(0xFF1D2921)
+                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayText),
+                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayText)
             ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,
                 onBackground=ink,onSurfaceVariant=muted,outline=line,
-                secondaryContainer=lime,onSecondaryContainer=Color(0xFF1D2921),
-                primaryContainer=lime,onPrimaryContainer=Color(0xFF1D2921))) {
+                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayText),
+                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayText))) {
                 val toggleTheme:()->Unit={
                     dark=!dark
                     prefs.edit().putBoolean("dark",dark).apply()
@@ -116,7 +116,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
     val line=MaterialTheme.colorScheme.outline
-    val lime=Color(0xFFC9F85C)
+    val lime=Color(TrenDesignTokens.dayAccent)
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(editBusy)return
@@ -286,7 +286,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.5 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.6 · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение в веб-версии, затем обнови профиль.")}
                     }else when(selected){
@@ -320,8 +320,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                 border=BorderStroke(1.dp,if(chosen)lime else if(today)accent else line)){
                                                 Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,
                                                     verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(0xFF1D2921) else muted,fontSize=12.sp)
-                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(0xFF1D2921) else ink,
+                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(TrenDesignTokens.dayText) else muted,fontSize=12.sp)
+                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(TrenDesignTokens.dayText) else ink,
                                                         fontSize=19.sp,fontWeight=FontWeight.Bold)
                                                 }
                                             }
@@ -427,7 +427,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 
 @Composable private fun InfoCard(surface:Color,ink:Color,muted:Color,title:String,body:String){
-    Surface(color=surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),
+    Surface(color=surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth(),
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(title,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
@@ -439,7 +439,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 // Small shared components: no default purple Material selection or pill-shaped profile buttons.
 @Composable internal fun SettingsIcon(onClick:()->Unit){
     Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription="Настройки приложения"},
-        shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface,
+        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),color=MaterialTheme.colorScheme.surface,
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
             Icon(painterResource(R.drawable.ic_settings),contentDescription=null,
@@ -449,7 +449,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
     Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription=label},
-        shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface,
+        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),color=MaterialTheme.colorScheme.surface,
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
             Text(symbol,color=MaterialTheme.colorScheme.onSurface,fontSize=24.sp)
@@ -457,14 +457,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
 }
 @Composable private fun Panel(color:Color,content:@Composable ColumnScope.()->Unit){
-    Surface(color=color,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),
+    Surface(color=color,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth(),
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }
 }
 @Composable private fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false){
-    OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),
-        shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,if(danger)Color(0xFFB75E50) else MaterialTheme.colorScheme.outline),
+    OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.buttonHeight.dp),
+        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),border=BorderStroke(1.dp,if(danger)Color(0xFFB75E50) else MaterialTheme.colorScheme.outline),
         colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.onSurface),
         contentPadding=PaddingValues(horizontal=10.dp,vertical=9.dp)){
         Text(label,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
@@ -472,8 +472,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun CalendarSlotCard(slot:JSONObject,surface:Color,ink:Color,muted:Color,line:Color){
-    Surface(color=surface,shape=RoundedCornerShape(12.dp),border=BorderStroke(1.dp,line),
-        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+    Surface(color=surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,line),
+        modifier=Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.slotHeight.dp)){
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=7.dp),
             horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.width(63.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -485,8 +485,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             else FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(5.dp),
                 verticalArrangement=Arrangement.spacedBy(5.dp)){
                 people.forEach{person->
-                    Surface(color=Color(0xFFC9F85C).copy(alpha=.09f),shape=RoundedCornerShape(9.dp),
-                        border=BorderStroke(1.dp,Color(0xFFC9F85C).copy(alpha=.30f))){
+                    Surface(color=Color(TrenDesignTokens.dayAccent).copy(alpha=.09f),shape=RoundedCornerShape(9.dp),
+                        border=BorderStroke(1.dp,Color(TrenDesignTokens.dayAccent).copy(alpha=.30f))){
                         Column(Modifier.padding(horizontal=9.dp,vertical=6.dp)){
                             Text(person.getString("name"),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=ink)
                             if(person.getString("trainingType")=="personal")Text("Персональная",fontSize=10.sp,color=muted)

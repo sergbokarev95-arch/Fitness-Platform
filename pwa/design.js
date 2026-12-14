@@ -6,7 +6,7 @@ const contentScroll = document.getElementById("content-scroll");
 function applyTheme(value) {
   const theme = value === "light" ? "light" : "dark";
   root.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f4f6f1" : "#14191c";
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--bg").trim();
   document.getElementById("sun").hidden = theme === "light";
   document.getElementById("moon").hidden = theme === "dark";
   themeButton.setAttribute("aria-label", theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему");

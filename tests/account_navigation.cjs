@@ -36,10 +36,11 @@ const history={get state(){return stack[index];},replaceState(s){stack[index]=st
 const context=vm.createContext({
   document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;}},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>null,setItem(){}},
-  URLSearchParams,AbortController,setTimeout,clearTimeout,Intl,Date,console,
+  URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
+  getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
   fetch:async path=>{
     const route=path.split("?")[0];
-    const data=route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members:[],invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:"0.1.9"}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members:[],invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -61,6 +62,7 @@ function check(view,tab){
   assert.equal(elements["header-back"].hidden,true);
   dock[1].click();await settled();check("requests","requests");
   dock[2].click();await settled();check("group","group");
+  assert.equal(elements["header-back"].hidden,true);
   const button=new Element();button.dataset.go="settings";docHandlers.click({target:button});
   await settled();check("settings","group");
   elements["header-back"].click();await settled();check("group","group");
@@ -72,5 +74,9 @@ function check(view,tab){
   history.back();await settled();check("calendar","calendar");
   dock[3].click();await settled();check("profile","profile");
   assert.equal(elements["account-name"].textContent,account.name);
+  assert.equal(elements["header-back"].hidden,true);
+  elements["theme"].click();await settled();
+  assert.equal(state().activeView,"app-settings");assert.equal(elements["app-dock"].hidden,true);
+  elements["app-settings-done"].click();await settled();check("profile","profile");
   console.log("App navigation: OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

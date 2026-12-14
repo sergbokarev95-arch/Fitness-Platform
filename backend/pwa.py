@@ -18,6 +18,7 @@ ASSETS = {
     "account.js": "text/javascript",
     "dock.js": "text/javascript",
     "design.css": "text/css",
+    "tokens.css": "text/css",
     "design.js": "text/javascript",
     "app.css": "text/css",
     "app.js": "text/javascript",

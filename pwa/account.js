@@ -1,13 +1,15 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null;
+let settingsReturn="welcome";
+const ROOT_TABS=new Set(["dashboard","calendar","requests","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
-const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile"]);
+const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"]);
 function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
   if(name==="calendar"||name==="exception"){route.week=calendarData?.week||"";route.day=selectedDate||"";}
@@ -29,7 +31,10 @@ function persistRoute(name,replace=false){
 function updateShell(){
   const signed=Boolean(account)&&protectedViews.has(activeView);
   document.body.classList.toggle("signed-in",signed);
-  el("app-dock").hidden=!signed;
+  const appSettings=activeView==="app-settings";
+  document.body.classList.toggle("app-settings-open",appSettings);
+  el("app-dock").hidden=!signed||appSettings;
+  el("theme").hidden=appSettings;el("app-settings-done").hidden=!appSettings;
   el("test-banner").hidden=signed;
   el("public-footer").hidden=signed;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
@@ -37,7 +42,8 @@ function updateShell(){
     b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
     if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
   }
-  el("header-back").hidden=!signed||(!navDepth&&!["settings","work","exception","join"].includes(activeView));
+  // No redundant back on root tabs; keep explicit back for real nested web forms.
+  el("header-back").hidden=!signed||appSettings||ROOT_TABS.has(activeView);
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
@@ -51,12 +57,47 @@ function message(text="", error=false) { el("message").textContent=text; el("mes
 function theme(value) {
   const light = value === "light";
   document.documentElement.dataset.theme = light ? "light" : "dark";
-  el("theme").textContent=light?"☾":"☀";
-  document.querySelector('meta[name="theme-color"]').content=light?"#f4f6f1":"#14191c";
+  el("app-theme-switch").checked=!light;
+  el("app-theme-caption").textContent=light?"Дневной режим":"Ночной режим";
+  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
 }
 try { theme(localStorage.getItem("trenday-design-theme")); } catch { theme("dark"); }
-el("theme-profile").addEventListener("click",()=>el("theme").click());
-el("theme").addEventListener("click",()=>{const next=document.documentElement.dataset.theme==="light"?"dark":"light";theme(next);try{localStorage.setItem("trenday-design-theme",next)}catch{}});
+el("app-theme-switch").addEventListener("change",()=>{const next=el("app-theme-switch").checked?"dark":"light";theme(next);try{localStorage.setItem("trenday-design-theme",next)}catch{}});
+function refreshSettingsZone(){
+  const zone=currentGroup&&(workSettings?.timezone||(calendarData&&calendarData.timezone));
+  el("app-zone-row").hidden=!zone;el("app-zone").textContent=zone||"";
+  el("app-sync-panel").hidden=!account;
+}
+async function checkConnection(){
+  el("app-connection").textContent="Проверка соединения…";
+  try{
+    const responses=await Promise.all(["/api/health","/api/version"].map(path=>fetch(path,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(10000)})));
+    if(responses.some(r=>!r.ok))throw Error("offline");
+    const [health,version]=await Promise.all(responses.map(r=>r.json()));
+    if(health.app!=="TrenDay"||health.database!=="connected"||version.app!=="TrenDay")throw Error("offline");
+    el("app-connection").textContent="Сервер доступен · API "+version.version;
+  }catch{el("app-connection").textContent="Не удалось подтвердить связь с сервером";}
+}
+el("theme").addEventListener("click",()=>{
+  if(busy||!mayLeaveRequests())return;
+  settingsReturn=activeView;refreshSettingsZone();show("app-settings");checkConnection();
+});
+el("app-settings-done").addEventListener("click",()=>{
+  if(busy)return;
+  if(navDepth>0&&account)history.back();
+  else show(account?"profile":(settingsReturn==="app-settings"?"welcome":settingsReturn));
+});
+el("app-check").addEventListener("click",()=>checkConnection());
+el("app-sync").addEventListener("click",()=>run(async()=>{
+  const result=await api("/me");account=result.account;groups=result.groups;
+  el("account-name").textContent=account.name;el("account-email").textContent=account.email;
+  if(currentGroup&&!groups.some(g=>g.id===currentGroup.id)){currentGroup=null;calendarData=null;workSettings=null;}
+  if(currentGroup){
+    await openGroup(currentGroup.id,true,false);
+    calendarData=await api("/groups/"+encodeURIComponent(currentGroup.id)+"/calendar"+(calendarData?.week?"?week="+encodeURIComponent(calendarData.week):""));
+  }
+  refreshSettingsZone();message("Данные обновлены.");
+},el("app-sync")));
 async function api(path, body) {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),15000);
@@ -117,7 +158,9 @@ async function openGroup(id, preserve=false, render=true) {
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
-  for(const m of result.members||[]){
+  const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
+  if(currentGroup.role==="trainer"&&!clients.length)el("members").append(label("p","Пока нет клиентов."));
+  for(const m of clients){
     const row=label("div","","member-row");const info=label("div","","role-text");
     info.append(label("strong",m.name),label("small",m.role==="trainer"?"Тренер":m.status==="blocked"?"Заблокирован":m.status==="removed"?"Исключён":"Клиент"));
     row.append(info);
@@ -225,10 +268,9 @@ async function loadCalendar(week="",selected=""){
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
 }
-function renderCalendar(){
+function renderCalendar(navigate=true){
   const data=calendarData,day=data.days.find(d=>d.date===selectedDate);
   el("week-label").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(data.days[6].date,{day:"numeric",month:"short",year:"numeric"});
-  el("calendar-zone").textContent=data.timezone;
   el("week-days").replaceChildren();
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
@@ -266,7 +308,7 @@ function renderCalendar(){
     for(const r of day.unavailableRequests)warning.append(label("div",r.start+" · "+r.name,"request-times"));
     list.append(warning);
   }
-  show("calendar");
+  if(navigate)show("calendar");
 }
 el("week-prev").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,-7)),el("week-prev")));
 el("week-next").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,7)),el("week-next")));
@@ -398,7 +440,28 @@ el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadR
 el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
 el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
 
-el("calendar-refresh").addEventListener("click",()=>run(()=>loadCalendar(calendarData.week,selectedDate),el("calendar-refresh")));
+// No background polling and never overwrite a form or an unsaved request.
+async function autoSync(){
+  if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
+     !["calendar","group"].includes(activeView)||el("member-dialog").open)return;
+  const id=currentGroup.id,view=activeView;
+  busy=true;
+  try{
+    if(view==="calendar"){
+      const data=await api("/groups/"+encodeURIComponent(id)+"/calendar"+(calendarData?.week?"?week="+encodeURIComponent(calendarData.week):""));
+      if(currentGroup?.id!==id||activeView!==view)return;
+      calendarData=data;
+      if(!data.days.some(d=>d.date===selectedDate))selectedDate=data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
+      renderCalendar(false);
+    }else await openGroup(id,true,false);
+  }catch(error){
+    if(error.status===401){account=null;groups=[];currentGroup=null;calendarData=null;show("login");message("Сессия истекла.",true);}
+    else if(error.status===404){currentGroup=null;calendarData=null;workSettings=null;try{await refreshMe();}catch{dashboard();}message("Группа недоступна.",true);}
+    else message("Не удалось обновить данные. Повторим автоматически.",true);
+  }finally{busy=false;}
+}
+setInterval(autoSync,30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="hidden")autoSync();});
 function mayLeaveRequests(){
   if(activeView==="requests"&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return false;}
   return true;
@@ -431,6 +494,7 @@ async function restoreRoute(route){
     }else currentGroup=null;
     if(requested==="dashboard"){await refreshMe();return;}
     if(requested==="profile"){show("profile");return;}
+    if(requested==="app-settings"){refreshSettingsZone();show("app-settings");checkConnection();return;}
     if(requested==="join"){show("join");return;}
     if(!currentGroup){dashboard();return;}
     if(requested==="calendar"||requested==="exception"){
@@ -455,6 +519,7 @@ function appBack(){
   if(busy||!mayLeaveRequests())return;
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(navDepth>0){history.back();return;}
+  if(activeView==="app-settings"){show(account?"profile":settingsReturn);return;}
   if(activeView==="settings")run(()=>openGroup(currentGroup.id));
   else if(activeView==="work")openSettings();
   else if(activeView==="exception")renderCalendar();
