@@ -76,6 +76,9 @@ internal object NativeApi {
     fun me(token:String)=parseAccount(call("/me",token))
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)
+    fun setException(token:String,id:String,body:JSONObject){
+        check(call("/groups/"+groupId(id)+"/calendar/exception",token,body).getBoolean("ok"))
+    }
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
         call("/groups/"+groupId(id)+"/calendar"+(week?.let{"?week="+it.toString()}?:""),token)
 }

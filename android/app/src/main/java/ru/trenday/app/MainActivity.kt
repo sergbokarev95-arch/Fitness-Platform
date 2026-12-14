@@ -8,6 +8,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +40,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,9 +63,17 @@ class MainActivity : ComponentActivity() {
             val ink = if (dark) Color(0xFFF4F6F1) else Color(0xFF1D2921)
             val accent = if (dark) Color(0xFFC9F85C) else Color(0xFF426519)
             val muted = if (dark) Color(0xFFA9B5B5) else Color(0xFF536357)
+            val line=if(dark) Color(0xFF364147) else Color(0xFFD5DDD2)
+            val lime=Color(0xFFC9F85C)
             MaterialTheme(colorScheme = if(dark) darkColorScheme(
-                background=bg,surface=surface,onSurface=ink,primary=accent
-            ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent)) {
+                background=bg,surface=surface,onSurface=ink,primary=accent,
+                onBackground=ink,onSurfaceVariant=muted,outline=line,
+                secondaryContainer=lime,onSecondaryContainer=Color(0xFF1D2921),
+                primaryContainer=lime,onPrimaryContainer=Color(0xFF1D2921)
+            ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,
+                onBackground=ink,onSurfaceVariant=muted,outline=line,
+                secondaryContainer=lime,onSecondaryContainer=Color(0xFF1D2921),
+                primaryContainer=lime,onPrimaryContainer=Color(0xFF1D2921))) {
                 val toggleTheme:()->Unit={
                     dark=!dark
                     prefs.edit().putBoolean("dark",dark).apply()
@@ -81,6 +102,44 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var detail by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var dataRefresh by remember{mutableIntStateOf(0)}
+    var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var confirmLogout by remember{mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    var editBusy by remember{mutableStateOf(false)}
+    var editError by remember{mutableStateOf<String?>(null)}
+    val line=MaterialTheme.colorScheme.outline
+    val lime=Color(0xFFC9F85C)
+    fun saveException(body:JSONObject){
+        val id=group?.id?:return
+        if(editBusy)return
+        editBusy=true;editError=null
+        scope.launch{
+            try{
+                withContext(Dispatchers.IO){NativeApi.setException(token,id,body)}
+                editDay=null;dataRefresh++
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if((e as? NativeFailure)?.status==401)onReload()
+                editError=when((e as? NativeFailure)?.status){
+                    400->"Проверь интервалы: ЧЧ:ММ, внутри рабочего дня, без пересечений."
+                    409->"Изменение недоступно: сбор заявок открыт или график не настроен."
+                    404->"Группа недоступна."
+                    else->"Не удалось сохранить. Проверь соединение и актуальный календарь."
+                }
+            }finally{editBusy=false}
+        }
+    }
+    editDay?.let{day->
+        key(day.getString("date")){
+            DayExceptionDialog(day,editBusy,editError,onDismiss={if(!editBusy)editDay=null},onSave=::saveException)
+        }
+    }
+    if(confirmLogout){
+        AlertDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
+            confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти")}},
+            dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
+    }
     LaunchedEffect(group?.id,requestedWeek,dataRefresh,token){
         calendar=null;detail=null;dataError=null
         val id=group?.id?:return@LaunchedEffect
@@ -112,15 +171,20 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         connection=withContext(Dispatchers.IO){ServerProbe.check()}
     }
     fun navigate(i:Int){
+        diagnostics=false
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
             selected=i
         }
     }
-    BackHandler(history.isNotEmpty()){
-        selected=history.last()
-        history=history.copyOf(history.size-1)
+    fun goBack(){
+        if(diagnostics){diagnostics=false;return}
+        if(history.isNotEmpty()){
+            selected=history.last()
+            history=history.copyOf(history.size-1)
+        }
     }
+    BackHandler(diagnostics||history.isNotEmpty()){goBack()}
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=if(Build.VERSION.SDK_INT>=33) rememberLayerBackdrop() else null
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -128,23 +192,32 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
     Box(Modifier.fillMaxSize().background(bg)){
         Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=24.sp)
-                Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=24.sp)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick=onTheme){Text(if(dark) "День" else "Ночь",color=ink)}
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
+                if(diagnostics||history.isNotEmpty()) ShellIcon("‹","Назад",::goBack)
+                Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
+                    modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
+                    Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
+                    Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
+                }
+                ShellIcon(if(dark)"☀" else "☾","Переключить тему",onTheme)
             }
-            HorizontalDivider(color=muted.copy(alpha=.20f))
-            key(selected){
+            HorizontalDivider(color=line)
+            key(selected,diagnostics){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,bottom=maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
-                        Text(TrenLiquidDockTabs.items[selected].label,color=ink,fontSize=27.sp,fontWeight=FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text(if(diagnostics)"Диагностика" else TrenLiquidDockTabs.items[selected].label,
+                                color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                            if(selected==0&&group!=null)ShellIcon("↻","Обновить календарь",{dataRefresh++})
+                        }
                     }
-                    if(group!=null && selected!=3){
+                    if(group!=null && selected==1){
                         item{Text(group.name,color=muted,fontSize=13.sp)}
                     }
                     if(selected!=3&&group==null){
@@ -159,46 +232,75 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
                                 item{
-                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                        TextButton(onClick={requestedWeek=LocalDate.parse(cal.getString("week")).minusWeeks(1);dayIndex=0}){Text("‹")}
-                                        Text(cal.getString("week"),modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                                        TextButton(onClick={requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0}){Text("›")}
-                                        TextButton(onClick={requestedWeek=null;dayIndex=-1;dataRefresh++}){Text("Сегодня")}
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                        ShellIcon("‹","Предыдущая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).minusWeeks(1);dayIndex=0})
+                                        Text(TrenCalendarText.week(LocalDate.parse(cal.getString("week"))),
+                                            modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp,textAlign=TextAlign.Center)
+                                        ShellIcon("›","Следующая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0})
                                     }
                                 }
                                 item{
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                        Text(cal.getString("timezone"),color=muted,fontSize=13.sp,modifier=Modifier.weight(1f))
+                                        TextButton(onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
+                                            contentPadding=PaddingValues(horizontal=4.dp)){Text("Сегодня",fontWeight=FontWeight.SemiBold)}
+                                    }
+                                }
+                                item{
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                         days.forEachIndexed{index,d->
                                             val date=LocalDate.parse(d.getString("date"))
-                                            FilterChip(selected=dayIndex==index,onClick={dayIndex=index},
-                                                label={Text(date.dayOfMonth.toString(),fontSize=12.sp)},modifier=Modifier.weight(1f))
+                                            val chosen=dayIndex==index
+                                            val today=d.getString("date")==cal.getString("today")
+                                            Surface(onClick={dayIndex=index},modifier=Modifier.weight(1f).heightIn(min=55.dp)
+                                                .semantics{contentDescription=TrenCalendarText.day(date)},
+                                                color=if(chosen)lime else surface,
+                                                shape=RoundedCornerShape(11.dp),
+                                                border=BorderStroke(1.dp,if(chosen)lime else if(today)accent else line)){
+                                                Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                                                    verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(0xFF1D2921) else muted,fontSize=12.sp)
+                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(0xFF1D2921) else ink,
+                                                        fontSize=19.sp,fontWeight=FontWeight.Bold)
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                                item{
+                                if(current!=null)item{
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                        Text(cal.getString("timezone"),color=muted,fontSize=12.sp,modifier=Modifier.weight(1f))
-                                        TextButton(onClick={dataRefresh++}){Text("Обновить")}
+                                        Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))),
+                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                                        if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
+                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy,
+                                                contentPadding=PaddingValues(horizontal=4.dp)){
+                                                Text("Изменить день",fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                                            }
                                     }
                                 }
                                 if(cal.getString("role")=="client"){
-                                    item{InfoCard(surface,ink,muted,"Мои тренировки","Утверждённых занятий пока нет. Чужие заявки и график тренера недоступны.")}
+                                    item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(surface,ink,muted,"Рабочий график","Настрой график в веб-версии.")}
                                 }else if(current==null||!current.optBoolean("working")){
-                                    item{InfoCard(surface,ink,muted,"Нерабочий день","Нет доступных начал.")}
+                                    item{InfoCard(surface,ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
                                     val slots=current.optJSONArray("slots")?.objects().orEmpty()
+                                    item{
+                                        Surface(color=surface,shape=RoundedCornerShape(11.dp),modifier=Modifier.fillMaxWidth()){
+                                            Text(current.getString("start")+" — "+current.getString("end")+" · "+TrenCalendarText.slotCount(slots.size),
+                                                color=muted,fontSize=13.sp,modifier=Modifier.padding(12.dp))
+                                        }
+                                    }
+                                    items(current.optJSONArray("breaks")?.objects().orEmpty()){interval->
+                                        Surface(color=surface,shape=RoundedCornerShape(11.dp),modifier=Modifier.fillMaxWidth()){
+                                            Text(interval.getString("start")+" — "+interval.getString("end")+" · Перерыв",
+                                                color=muted,fontSize=13.sp,modifier=Modifier.padding(10.dp))
+                                        }
+                                    }
                                     items(slots){slot->
-                                        val names=slot.optJSONArray("requests")?.objects().orEmpty().joinToString(", "){
-                                            it.getString("name")+if(it.getString("trainingType")=="personal")" (персональная)" else ""
-                                        }
-                                        Surface(color=surface,shape=RoundedCornerShape(14.dp)){
-                                            Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-                                                Text(slot.getString("start"),color=ink,fontWeight=FontWeight.SemiBold,modifier=Modifier.width(68.dp))
-                                                Text(names.ifEmpty{"—"},color=if(names.isEmpty())muted else ink,fontSize=14.sp)
-                                            }
-                                        }
+                                        CalendarSlotCard(slot,surface,ink,muted,line)
                                     }
                                     if(slots.isEmpty())item{Text("Нет доступных начал.",color=muted)}
                                 }
@@ -207,7 +309,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)}
                                     items(conflicts){request->Text(request.getString("start")+" · "+request.getString("name"),color=ink)}
                                 }
-                                if(cal.getString("role")=="trainer")item{Text("Альтернативы заявок, не утверждённые тренировки.",color=muted,fontSize=12.sp)}
+                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))item{
+                                    Text("Заявки — альтернативы, не утверждённые тренировки. "+cal.getInt("duration")+" мин · шаг "+cal.getInt("step")+" мин.",
+                                        color=muted,fontSize=12.sp)
+                                }
                             }
                         }
                         1 -> item{InfoCard(surface,ink,muted,"Заявки","Подача и управление сбором пока доступны в PWA.")}
@@ -229,18 +334,36 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             item{OutlinedButton(onClick={onReload();dataRefresh++},enabled=!busy){Text("Обновить группы")}}
                         }
                         else -> {
-                            item{InfoCard(surface,ink,muted,account.name,account.email)}
-                            item{OutlinedButton(onClick=onReload,enabled=!busy){Text("Обновить профиль")}}
-                            item{OutlinedButton(onClick=onLogout,enabled=!busy){Text("Выйти")}}
+                            if(!diagnostics){
+                                item{
+                                    Panel(surface){
+                                        Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                                        Text(account.email,color=muted,fontSize=15.sp)
+                                        ShellButton("Мои группы",{navigate(2)})
+                                        ShellButton("Сменить тему",onTheme)
+                                    }
+                                }
+                                item{
+                                    Panel(surface){
+                                        Text("Тест 0.0.4 · только вымышленные данные",color=muted,fontSize=13.sp)
+                                        ShellButton("Диагностика и уведомления",{diagnostics=true;refresh++})
+                                        ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
+                                    }
+                                }
+                            }else{
+                                item{
+                                    InfoCard(surface,ink,muted,"Подключение к trenday.ru",when(val state=connection){
+                                        ProbeStatus.Loading -> "Проверка HTTPS…"
+                                        is ProbeStatus.Online -> "Сервер доступен · API "+state.version
+                                        ProbeStatus.Offline -> "Не удалось подтвердить связь с сервером"
+                                    })
+                                }
+                                item{ShellButton("Проверить соединение",{refresh++})}
+                                item{ShellButton("Обновить профиль",onReload,enabled=!busy)}
+                                item{InfoCard(surface,ink,muted,"Android Preview 0.0.4","Нативные уведомления и OTA пока не подключены.")}
+                            }
                             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
-                            item{InfoCard(surface,ink,muted,"Подключение к trenday.ru",when(val state=connection){
-                                ProbeStatus.Loading -> "Проверка HTTPS…"
-                                is ProbeStatus.Online -> "Сервер доступен · API "+state.version
-                                ProbeStatus.Offline -> "Не удалось подтвердить связь с сервером"
-                            })}
-                            item{OutlinedButton(onClick={refresh++}){Text("Проверить соединение")}}
-                            item{InfoCard(surface,ink,muted,"Android Preview 0.0.3","Закрытый тест. Запись заявок, настройки, приглашения, push и OTA пока не подключены.")}
                         }
                     }
                 }
@@ -257,10 +380,106 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 
 @Composable private fun InfoCard(surface:Color,ink:Color,muted:Color,title:String,body:String){
-    Surface(color=surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+    Surface(color=surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(title,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
             Text(body,color=muted,fontSize=14.sp)
         }
     }
+}
+
+// Small shared components: no default purple Material selection or pill-shaped profile buttons.
+@Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
+    Surface(onClick=onClick,modifier=Modifier.size(40.dp).semantics{contentDescription=label},
+        shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface,
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+            Text(symbol,color=MaterialTheme.colorScheme.onSurface,fontSize=24.sp)
+        }
+    }
+}
+@Composable private fun Panel(color:Color,content:@Composable ColumnScope.()->Unit){
+    Surface(color=color,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+    }
+}
+@Composable private fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false){
+    OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),
+        shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,if(danger)Color(0xFFB75E50) else MaterialTheme.colorScheme.outline),
+        colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.onSurface),
+        contentPadding=PaddingValues(horizontal=10.dp,vertical=9.dp)){
+        Text(label,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
+    }
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun CalendarSlotCard(slot:JSONObject,surface:Color,ink:Color,muted:Color,line:Color){
+    Surface(color=surface,shape=RoundedCornerShape(12.dp),border=BorderStroke(1.dp,line),
+        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=7.dp),
+            horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.width(63.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(slot.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp,color=ink)
+                Text(slot.getString("end"),fontSize=11.sp,color=muted)
+            }
+            val people=slot.optJSONArray("requests")?.objects().orEmpty()
+            if(people.isEmpty())Text("—",color=muted,fontSize=13.sp)
+            else FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(5.dp),
+                verticalArrangement=Arrangement.spacedBy(5.dp)){
+                people.forEach{person->
+                    Surface(color=Color(0xFFC9F85C).copy(alpha=.09f),shape=RoundedCornerShape(9.dp),
+                        border=BorderStroke(1.dp,Color(0xFFC9F85C).copy(alpha=.30f))){
+                        Column(Modifier.padding(horizontal=9.dp,vertical=6.dp)){
+                            Text(person.getString("name"),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                            if(person.getString("trainingType")=="personal")Text("Персональная",fontSize=10.sp,color=muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun DayExceptionDialog(day:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
+    val exception=day.optJSONObject("exception")
+    var closed by remember{mutableStateOf(exception?.optBoolean("closed")==true)}
+    var intervals by remember{mutableStateOf(exception?.optJSONArray("breaks")?.objects()
+        ?.map{it.getString("start") to it.getString("end")}.orEmpty())}
+    val date=day.getString("date")
+    val valid=closed||(intervals.isNotEmpty()&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second})
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Изменить день")},
+        text={
+            Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=closed,onCheckedChange={closed=it},enabled=!busy)
+                    Text("Выходной на эту дату")
+                }
+                if(!closed){
+                    Text("Дополнительные перерывы",fontWeight=FontWeight.SemiBold)
+                    intervals.forEachIndexed{index,pair->
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            OutlinedTextField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},
+                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,label={Text("С")})
+                            OutlinedTextField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},
+                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,label={Text("До")})
+                            TextButton(onClick={intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy,
+                                contentPadding=PaddingValues(0.dp)){Text("×")}
+                        }
+                    }
+                    TextButton(onClick={intervals=intervals+("" to "")},enabled=!busy&&intervals.size<6){Text("+ Перерыв")}
+                }
+                if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                ShellButton("Вернуть обычный график",{onSave(JSONObject().put("date",date).put("reset",true))},!busy)
+            }
+        },
+        confirmButton={TextButton(enabled=valid&&!busy,onClick={
+            val breaks=org.json.JSONArray()
+            if(!closed)intervals.forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
+            onSave(JSONObject().put("date",date).put("closed",closed).put("breaks",breaks))
+        }){Text("Сохранить")}},
+        dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }

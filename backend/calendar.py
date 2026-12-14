@@ -6,7 +6,7 @@ import re
 
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import native_router, router, account_of, member_group, json_body, fail, reply, minutes, ensure_no_open_requests
+from backend.accounts import native_router, router, account_of, member_group, json_body, native_json_body, fail, reply, minutes, ensure_no_open_requests
 from backend.accounts_db import db
 
 
@@ -133,6 +133,11 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
                             d["unavailableRequests"].append({**person,"start":t})
         return reply({**base,"duration":settings["duration"],"step":settings["step"],
                       "requestState":state,"days":days})
+
+
+@native_router.post("/groups/{group_id}/calendar/exception")
+def native_set_exception(group_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return set_exception(group_id, request, data)
 
 
 @router.post("/groups/{group_id}/calendar/exception")

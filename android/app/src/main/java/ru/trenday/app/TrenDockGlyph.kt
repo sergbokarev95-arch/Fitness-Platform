@@ -1,50 +1,45 @@
 package ru.trenday.app
-
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 
-/** TrenDay glyphs, with transparent cut-outs as in NavTasks dock. */
+/** Outline glyphs match the PWA SVG paths; dock optics and motion stay native. */
 @Composable
-internal fun TrenDockGlyph(kind: String, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        val u = size.minDimension / 30f
-        fun p(x: Float, y: Float) = Offset(x*u,y*u)
-        fun cut(x: Float,y: Float,xx: Float,yy: Float,w: Float=1.8f) =
-            drawLine(Color.Transparent,p(x,y),p(xx,yy),w*u,cap=StrokeCap.Round,blendMode=BlendMode.Clear)
-        fun block(x: Float,y: Float,w: Float,h: Float,r: Float=3f) =
-            drawRoundRect(color,p(x,y),Size(w*u,h*u),CornerRadius(r*u))
-        when(kind) {
-            "calendar" -> {
-                block(3f,6f,24f,22f)
-                block(7f,2f,3f,8f,1.5f); block(20f,2f,3f,8f,1.5f)
-                cut(4f,12f,26f,12f,1.5f)
-                for(x in listOf(9f,15f,21f)) for(y in listOf(17f,23f))
-                    drawCircle(Color.Transparent,1.55f*u,p(x,y),blendMode=BlendMode.Clear)
+internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
+    Canvas(modifier){
+        val u=size.minDimension/24f
+        fun p(x:Float,y:Float)=Offset(x*u,y*u)
+        val stroke=Stroke(width=1.7f*u,cap=StrokeCap.Round,join=StrokeJoin.Round)
+        fun line(x:Float,y:Float,a:Float,b:Float)=drawLine(color,p(x,y),p(a,b),stroke.width,StrokeCap.Round)
+        fun rect(x:Float,y:Float,w:Float,h:Float,r:Float)=drawRoundRect(color,p(x,y),Size(w*u,h*u),CornerRadius(r*u),style=stroke)
+        fun circle(x:Float,y:Float,r:Float)=drawCircle(color,r*u,p(x,y),style=stroke)
+        fun curve(path:Path)=drawPath(path,color,style=stroke)
+        when(kind){
+            "calendar"->{
+                rect(3f,5f,18f,16f,3f)
+                line(7f,3f,7f,7f);line(17f,3f,17f,7f);line(3f,10f,21f,10f)
+                line(8f,15f,10f,15f);line(14f,15f,16f,15f)
             }
-            "requests" -> {
-                block(5f,4f,20f,24f); block(10f,2f,10f,5f,2f)
-                for(y in listOf(12f,18f,24f)){
-                    cut(9f,y,10.5f,y+1.4f,1.4f);cut(10.5f,y+1.4f,13f,y-1.6f,1.4f)
-                    cut(16f,y,21f,y,1.4f)
-                }
+            "requests"->{
+                rect(5f,4f,14f,17f,3f);line(9f,4f,9f,3f);line(9f,3f,15f,3f);line(15f,3f,15f,4f)
+                for(y in listOf(10f,15f)){line(9f,y,10f,y+1f);line(10f,y+1f,12f,y-1f);line(14f,y,16f,y)}
             }
-            "group" -> {
-                drawCircle(color,4.7f*u,p(10f,8f));drawCircle(color,4f*u,p(22f,9f))
-                block(2f,15f,16f,12f,5f);block(20f,15f,8f,12f,4f)
+            "group"->{
+                circle(9f,8f,3f)
+                curve(Path().apply{moveTo(3*u,20*u);lineTo(3*u,18*u);cubicTo(3*u,10*u,15*u,10*u,15*u,18*u);lineTo(15*u,20*u)})
+                curve(Path().apply{moveTo(16*u,5*u);cubicTo(20*u,5*u,20*u,11*u,16*u,11*u);moveTo(18*u,14*u);cubicTo(20*u,15*u,21*u,16*u,21*u,18*u);lineTo(21*u,20*u)})
             }
-            else -> {
-                drawCircle(color,6f*u,p(15f,9f))
-                block(4f,17f,22f,11f,5f)
+            else->{
+                circle(12f,8f,4f)
+                curve(Path().apply{moveTo(4*u,21*u);lineTo(4*u,19*u);cubicTo(4*u,8.5f*u,20*u,8.5f*u,20*u,19*u);lineTo(20*u,21*u)})
             }
         }
     }

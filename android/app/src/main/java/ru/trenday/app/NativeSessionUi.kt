@@ -141,7 +141,7 @@ internal fun NativeSessionGate(
                 }){Text("Войти")}
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        Text("Android Preview 0.0.3 · регистрация и приглашения пока через PWA",
+        Text("Android Preview 0.0.4 · регистрация и приглашения пока через PWA",
             style=MaterialTheme.typography.bodySmall)
     }
 }

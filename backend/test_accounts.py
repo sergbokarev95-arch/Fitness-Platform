@@ -398,6 +398,27 @@ class AccountTests(unittest.TestCase):
         native("GET", "/groups/"+gid, token=ot, expected=404)
         native("GET", "/groups/"+gid+"/calendar", token=ot, expected=404)
         self.call("POST", "/groups", {"name":"Forbidden"}, bearer=ct, expected=401)
+        from datetime import date, timedelta
+        monday = date.today()-timedelta(days=date.today().weekday())+timedelta(days=7)
+        day = monday.isoformat()
+        base = "/groups/"+gid
+        work = {"timezone":"UTC","duration":60,"step":30,
+                "days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]} for _ in range(7)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        path=base+"/calendar/exception"
+        change={"date":day,"closed":False,"breaks":[{"start":"12:00","end":"13:00"}]}
+        native("POST",path,change,ct,404)
+        native("POST",path,change,ot,404)
+        native("POST",path,change,token,403,origin="https://trenday.ru")
+        native("POST",path,change,token,403,cookie=trainer)
+        self.call("POST",path,change,bearer=token,expected=401)
+        native("POST",path,change,token)
+        _, browser = self.call("GET",base+"/calendar?week="+day,cookie=trainer)
+        self.assertEqual(len(browser["days"][0]["slots"]),16)
+        native("POST",path,{"date":day,"reset":True},token)
+        self.assertEqual(len(native("GET",base+"/calendar?week="+day,token=token)["days"][0]["slots"]),19)
+        self.call("POST",base+"/requests/open",{"week":day},trainer,201)
+        native("POST",path,change,token,409)
         with db() as c:
             stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
                                (accounts.digest(token),)).fetchone()
