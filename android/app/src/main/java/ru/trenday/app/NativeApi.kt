@@ -8,7 +8,7 @@ import javax.net.ssl.HttpsURLConnection
 
 internal data class NativeGroup(val id:String,val name:String,val role:String)
 internal data class NativeAccount(val id:String,val name:String,val email:String,val groups:List<NativeGroup>)
-internal data class NativeLogin(val token:String)
+internal class NativeLogin(val token:String)
 internal class NativeFailure(val status:Int): Exception()
 internal fun JSONArray.objects():List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 

@@ -95,6 +95,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
+            if((e as? NativeFailure)?.status==401)onReload()
             dataError=when((e as? NativeFailure)?.status){
                 401->"Сессия истекла. Обнови профиль."
                 404->"Группа недоступна. Обнови профиль."
@@ -174,7 +175,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         }
                                     }
                                 }
-                                item{Text(cal.getString("timezone"),color=muted,fontSize=12.sp)}
+                                item{
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                        Text(cal.getString("timezone"),color=muted,fontSize=12.sp,modifier=Modifier.weight(1f))
+                                        TextButton(onClick={dataRefresh++}){Text("Обновить")}
+                                    }
+                                }
                                 if(cal.getString("role")=="client"){
                                     item{InfoCard(surface,ink,muted,"Мои тренировки","Утверждённых занятий пока нет. Чужие заявки и график тренера недоступны.")}
                                 }else if(!cal.getBoolean("configured")){
@@ -220,7 +226,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
-                            item{OutlinedButton(onClick=onReload,enabled=!busy){Text("Обновить группы")}}
+                            item{OutlinedButton(onClick={onReload();dataRefresh++},enabled=!busy){Text("Обновить группы")}}
                         }
                         else -> {
                             item{InfoCard(surface,ink,muted,account.name,account.email)}

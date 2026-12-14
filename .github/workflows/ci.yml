@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trenday-ci-main
+  group: trenday-ci-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
