@@ -18,6 +18,7 @@ from backend.accounts_db import db
 from backend.push_probe import valid_code
 
 router = APIRouter(prefix="/api/accounts", include_in_schema=False)
+native_router = APIRouter(prefix="/api/native/v1", include_in_schema=False)
 COOKIE = "__Host-trenday_session"
 ORIGINS = {"https://trenday.ru", "https://www.trenday.ru"}
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -37,6 +38,10 @@ def reply(data, status=200):
 async def json_body(request: Request):
     if request.headers.get("origin") not in ORIGINS:
         fail(403, "Недопустимый источник запроса.")
+    return await read_json(request)
+
+
+async def read_json(request: Request):
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         fail(415, "Требуется JSON.")
     limit = 32768 if request.url.path.endswith("/requests/submit") else 8192
@@ -131,7 +136,38 @@ def token_of(value):
     return value
 
 
+def native_transport(request):
+    # Native tokens are never accepted as cookies or on browser-origin requests.
+    if "origin" in request.headers or "cookie" in request.headers:
+        fail(403, "Недопустимый источник запроса.")
+
+
+def native_token(request):
+    native_transport(request)
+    headers = request.headers.getlist("authorization")
+    if len(headers) != 1 or not headers[0].startswith("Bearer "):
+        fail(401, "Войди в аккаунт.")
+    token = headers[0][7:]
+    if not TOKEN.fullmatch(token):
+        fail(401, "Войди в аккаунт.")
+    return token
+
+
+def native_account_of(c, request):
+    token = native_token(request)
+    account = c.execute("""SELECT a.id,a.email,a.display_name,a.can_create_group
+        FROM td_auth.native_sessions s JOIN td_auth.accounts a ON a.id=s.account_id
+        WHERE s.token_hash=%s AND s.expires_at>now()""", (digest(token),)).fetchone()
+    if account is None:
+        fail(401, "Сессия истекла. Войди снова.")
+    return account
+
+
 def account_of(c, request):
+    # Explicit native routes reuse the very same membership/role checks.
+    # Existing web endpoints still use cookie sessions only.
+    if request.url.path.startswith("/api/native/v1/"):
+        return native_account_of(c, request)
     token = request.cookies.get(COOKIE, "")
     if not TOKEN.fullmatch(token):
         fail(401, "Войди в аккаунт.")
@@ -238,16 +274,60 @@ def register(request: Request, data: dict = Depends(json_body)):
         return issue_session(c, a, request)
 
 
-@router.post("/login")
-def login(request: Request, data: dict = Depends(json_body)):
+def login_fields(data):
     email = email_of(data.get("email"))
     password = password_of(data.get("password"))
     rate(("login:global", 60), ("login:" + digest(email), 8))
+    return email, password
+
+
+def verified_account(c, email, password):
+    a = c.execute("SELECT * FROM td_auth.accounts WHERE email=%s", (email,)).fetchone()
+    if not password_matches(password, a["password_hash"] if a else None):
+        fail(401, "Неверная почта или пароль.")
+    return a
+
+
+@router.post("/login")
+def login(request: Request, data: dict = Depends(json_body)):
+    email, password = login_fields(data)
     with db() as c:
-        a = c.execute("SELECT * FROM td_auth.accounts WHERE email=%s", (email,)).fetchone()
-        if not password_matches(password, a["password_hash"] if a else None):
-            fail(401, "Неверная почта или пароль.")
-        return issue_session(c, a, request)
+        return issue_session(c, verified_account(c, email, password), request)
+
+
+async def native_json_body(request: Request):
+    native_transport(request)
+    return await read_json(request)
+
+
+@native_router.post("/login")
+def native_login(request: Request, data: dict = Depends(native_json_body)):
+    # Password re-authentication creates a fresh opaque session; no web cookies.
+    email, password = login_fields(data)
+    previous = native_token(request) if "authorization" in request.headers else None
+    with db() as c:
+        a = verified_account(c, email, password)
+        c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (a["id"],))
+        if previous:
+            c.execute("DELETE FROM td_auth.native_sessions WHERE token_hash=%s AND account_id=%s",
+                      (digest(previous), a["id"]))
+        c.execute("DELETE FROM td_auth.native_sessions WHERE expires_at<=now()")
+        c.execute("""DELETE FROM td_auth.native_sessions WHERE token_hash IN (
+            SELECT token_hash FROM td_auth.native_sessions WHERE account_id=%s
+            ORDER BY expires_at DESC,token_hash OFFSET 4)""", (a["id"],))
+        token = secrets.token_urlsafe(32)
+        c.execute("INSERT INTO td_auth.native_sessions VALUES (%s,%s,now()+interval '24 hours')",
+                  (digest(token), a["id"]))
+        return reply({"accessToken": token, "expiresIn": 86400,
+                      "account": public_account(a)})
+
+
+@native_router.post("/logout")
+def native_logout(request: Request, data: dict = Depends(native_json_body)):
+    token = native_token(request)
+    with db() as c:
+        c.execute("DELETE FROM td_auth.native_sessions WHERE token_hash=%s", (digest(token),))
+    return reply({"ok": True})
 
 
 @router.post("/logout")
@@ -261,6 +341,7 @@ def logout(request: Request, data: dict = Depends(json_body)):
     return response
 
 
+@native_router.get("/me")
 @router.get("/me")
 def me(request: Request):
     with db() as c:
@@ -288,6 +369,7 @@ def create_group(request: Request, data: dict = Depends(json_body)):
         return reply({"group": public_group({"id":gid,"name":name,"role":"trainer"})}, 201)
 
 
+@native_router.get("/groups/{group_id}")
 @router.get("/groups/{group_id}")
 def group_detail(group_id: UUID, request: Request):
     with db() as c:

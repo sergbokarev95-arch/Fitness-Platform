@@ -1,14 +1,14 @@
 name: TrenDay backend CI
 on:
   push:
-    branches: [main]
+    branches: [main, "prepare/android-0.0.3"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: trenday-ci-main
+  group: trenday-ci-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

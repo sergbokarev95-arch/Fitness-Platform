@@ -15,14 +15,17 @@ PASSWORD = "synthetic-only-password"
 CODE = "0123456789abcdef"
 
 
-def request(method, path, body=None, cookie=None, origin="https://trenday.ru", raw=None):
+def request(method, path, body=None, cookie=None, origin="https://trenday.ru", raw=None, bearer=None):
     route, _, query = path.partition("?")
     async def perform():
         messages = []
         sent = False
         payload = raw if raw is not None else (json.dumps(body).encode() if body is not None else b"")
-        headers = [(b"host", b"trenday.ru"), (b"origin", origin.encode()),
-                   (b"content-type", b"application/json")]
+        headers = [(b"host", b"trenday.ru"), (b"content-type", b"application/json")]
+        if origin is not None:
+            headers.append((b"origin", origin.encode()))
+        if bearer is not None:
+            headers.append((b"authorization", ("Bearer " + bearer).encode()))
         if cookie:
             headers.append((b"cookie", (accounts.COOKIE + "=" + cookie).encode()))
         async def receive():
@@ -349,6 +352,69 @@ class AccountTests(unittest.TestCase):
             self.call("POST","/register",{**data,"kind":"owner"},expected=400)
             self.call("POST","/register",{**data,"kind":"client"},expected=400)
         self.call("POST","/register",expected=413,raw=b"x"*9000)
+
+    def test_native_sessions_and_privacy(self):
+        trainer_data = self.registration("trainer")
+        trainer, a = self.register(trainer_data)
+        outsider_data = self.registration("trainer")
+        outsider, _ = self.register(outsider_data)
+        _, group = self.call("POST", "/groups", {"name":"Native test"}, trainer, 201)
+        gid = group["group"]["id"]
+        _, inv = self.call("POST", "/groups/"+gid+"/invitations", {}, trainer, 201)
+        client_data = self.registration("client", inv["token"])
+        client, _ = self.register(client_data)
+        def native(method, path, body=None, token=None, expected=200, **kw):
+            status, headers, result = request(method, "/api/native/v1"+path, body,
+                                              origin=kw.pop("origin", None), bearer=token, **kw)
+            self.assertEqual(status, expected, result)
+            self.assertEqual(headers.get(b"cache-control"), b"no-store")
+            self.assertNotIn(b"set-cookie", headers)
+            return result
+        def credentials(data):
+            return {"email":data["email"],"password":PASSWORD}
+        native("POST", "/login", credentials(trainer_data), expected=403, origin="https://trenday.ru")
+        native("POST", "/login", credentials(trainer_data), expected=403, cookie=trainer)
+        native("POST", "/login", {**credentials(trainer_data),"password":"incorrect-password"}, expected=401)
+        token = native("POST", "/login", credentials(trainer_data))["accessToken"]
+        self.assertEqual(native("GET", "/me", token=token)["account"]["id"], a["id"])
+        self.assertEqual(native("GET", "/me", token=token)["groups"], [group["group"]])
+        native("GET", "/me", token=token, expected=403, origin="https://trenday.ru")
+        native("GET", "/me", token=token, expected=403, cookie=trainer)
+        native("GET", "/me", token=trainer, expected=401)
+        self.call("GET", "/me", cookie=token, expected=401)
+        self.call("GET", "/me", bearer=token, expected=401)
+        self.call("GET", "/me", cookie=trainer)
+        native("GET", "/groups/"+gid, token=token)
+        native("GET", "/groups/"+gid+"/calendar", token=token)
+        ct = native("POST", "/login", credentials(client_data))["accessToken"]
+        detail = native("GET", "/groups/"+gid, token=ct)
+        self.assertNotIn("members", detail)
+        self.assertNotIn("workSettings", detail)
+        self.assertNotIn("invitations", detail)
+        cal = native("GET", "/groups/"+gid+"/calendar", token=ct)
+        self.assertEqual(cal["role"], "client")
+        self.assertTrue(all(set(d)=={"date","sessions"} for d in cal["days"]))
+        ot = native("POST", "/login", credentials(outsider_data))["accessToken"]
+        native("GET", "/groups/"+gid, token=ot, expected=404)
+        native("GET", "/groups/"+gid+"/calendar", token=ot, expected=404)
+        self.call("POST", "/groups", {"name":"Forbidden"}, bearer=ct, expected=401)
+        with db() as c:
+            stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
+                               (accounts.digest(token),)).fetchone()
+            self.assertEqual(stored["token_hash"], accounts.digest(token))
+            self.assertNotEqual(stored["token_hash"], token)
+        rotated = native("POST", "/login", credentials(trainer_data), token=token)["accessToken"]
+        self.assertNotEqual(rotated, token)
+        native("GET", "/me", token=token, expected=401)
+        native("GET", "/me", token=rotated)
+        with db() as c:
+            c.execute("UPDATE td_auth.native_sessions SET expires_at=now() WHERE token_hash=%s",
+                      (accounts.digest(ct),))
+        native("GET", "/me", token=ct, expected=401)
+        native("POST", "/logout", {}, token=rotated)
+        native("POST", "/logout", {}, token=rotated)
+        native("GET", "/me", token=rotated, expected=401)
+        self.call("GET", "/me", cookie=trainer)
 
     def test_persistent_rate_limit(self):
         bucket = "test:"+uuid4().hex

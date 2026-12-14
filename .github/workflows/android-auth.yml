@@ -1,0 +1,41 @@
+name: TrenDay Android auth integration
+on:
+  push:
+    branches: ['prepare/android-0.0.3']
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-auth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trenday-android-auth-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'platforms;android-36-ext19' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test and assemble (no publication before durable signing and API deployment)
+        working-directory: android
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+      - name: Verify debug package and signature
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.trenday.app.preview' versionCode='3' versionName='0.0.3-preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --min-sdk-version 31 "$APK"
+          test -s android/app/build/outputs/apk/release/app-release-unsigned.apk
