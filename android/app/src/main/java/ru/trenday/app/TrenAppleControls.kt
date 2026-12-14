@@ -24,13 +24,13 @@ import androidx.compose.ui.unit.sp
 
 /** TrenDay's own Apple-inspired controls; geometry and icon paths shared with PWA. */
 @Composable
-internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit){
-    Surface(onClick=onClick,modifier=Modifier.size(TrenDesignTokens.iconHit.dp)
+internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:Boolean=true){
+    Surface(onClick=onClick,enabled=enabled,modifier=Modifier.size(TrenDesignTokens.iconHit.dp)
         .semantics{contentDescription=label},shape=CircleShape,
         color=MaterialTheme.colorScheme.surface){
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
             Icon(painterResource(drawable),contentDescription=null,
-                tint=MaterialTheme.colorScheme.onSurface,modifier=Modifier.size(TrenDesignTokens.iconSize.dp))
+                tint=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .38f),modifier=Modifier.size(TrenDesignTokens.iconSize.dp))
         }
     }
 }

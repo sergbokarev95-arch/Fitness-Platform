@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,9 +46,8 @@ private fun RequestSummary(response:JSONObject?){
 }
 
 @Composable
-internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,
+internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,scope:CoroutineScope,
     onAuthFailure:()->Unit,onChanged:()->Unit){
-    val scope=rememberCoroutineScope()
     val scheme=MaterialTheme.colorScheme
     val lime=Color(TrenDesignTokens.dayAccent)
     val onLime=Color(TrenDesignTokens.dayOnAccent)
@@ -73,6 +73,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
     }
     fun load(week:LocalDate?=state.week,discard:Boolean=false){
         if(state.busy||state.dirty&&!discard)return
+        if(discard)state.draft=state.initial
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{fetch(week)}catch(e:CancellationException){throw e}
@@ -86,8 +87,12 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             try{
                 action()
                 onChanged()
-                fetch(state.week)
                 state.note=message
+                try{fetch(state.week)}catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    failure(e)
+                    if(state.data!=null)state.error="Изменение принято сервером, но не удалось обновить экран. Нажми «Обновить»."
+                }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}finally{state.busy=false}
         }
@@ -108,9 +113,9 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             val collection=data.getString("state")
             val trainer=data.getString("role")=="trainer"
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                TextButton(onClick={load(week.minusWeeks(1))},enabled=!state.busy&&!state.dirty){Text("‹",fontSize=24.sp)}
+                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!state.dirty)
                 Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                TextButton(onClick={load(week.plusWeeks(1))},enabled=!state.busy&&!state.dirty){Text("›",fontSize=24.sp)}
+                TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!state.dirty)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
@@ -219,7 +224,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         val response=withContext(Dispatchers.IO){NativeApi.submitRequest(token,groupId,body)}
                         // Retain the acknowledged revision even if the follow-up GET fails.
                         state.initial=RequestDraft.from(response);state.draft=state.initial
-                        state.data=data.apply{put("response",response)}
+                        state.data=JSONObject(data.toString()).put("response",response)
                     }
                 },enabled=!state.busy&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
                 if(state.dirty)ShellButton("Отменить несохранённые изменения",{load(discard=true)},enabled=!state.busy)

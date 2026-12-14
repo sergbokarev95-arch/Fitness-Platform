@@ -432,7 +432,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         1 -> if(group!=null){
-                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,onReload,{dataRefresh++})}
+                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++})}
                         }
                         2 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
