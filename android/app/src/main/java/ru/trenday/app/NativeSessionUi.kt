@@ -17,6 +17,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
 
 private fun errorText(e:Exception)=when((e as? NativeFailure)?.status){
     400 -> "Проверь тестовую почту и пароль."
@@ -100,6 +107,10 @@ internal fun NativeSessionGate(
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var appearanceOpen by remember{mutableStateOf(false)}
+    var registration by remember{mutableStateOf<String?>(null)}
+    var name by remember{mutableStateOf("")}
+    var invite by remember{mutableStateOf("")}
+    var testCode by remember{mutableStateOf("")}
     when(SessionEntry.resolve(initialized,a!=null,t!=null,busy)){
         SessionEntry.LOADING -> { TrenStartupScreen(); return }
         SessionEntry.RETRY -> {
@@ -108,6 +119,8 @@ internal fun NativeSessionGate(
         }
         else -> Unit
     }
+    fun cancelRegistration(){registration=null;password="";testCode="";invite="";message=null}
+    BackHandler(registration!=null&&!busy){cancelRegistration()}
     if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -118,14 +131,21 @@ internal fun NativeSessionGate(
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("TrenDay",style=MaterialTheme.typography.headlineMedium)
+            Image(painterResource(R.drawable.ic_trenday),contentDescription=null,modifier=Modifier.size(34.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Tren",fontSize=24.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onBackground)
+            Text("Day",fontSize=24.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
             SettingsIcon{appearanceOpen=true}
         }
-        Text("Вход в TrenDay",style=MaterialTheme.typography.headlineSmall)
-        Text("Закрытый тест. Используй существующий тестовый аккаунт .test из веб-версии. Не вводи реальные данные.")
+        val kind=registration
+        if(kind!=null)TextButton(onClick=::cancelRegistration,enabled=!busy){Text("‹ Вход")}
+        Text(when(kind){"trainer"->"Аккаунт тренера";"client"->"Аккаунт клиента";else->"Вход в TrenDay"},style=MaterialTheme.typography.headlineSmall)
+        Text("Закрытый тест. Только вымышленные имена, адреса .test и тестовые пароли.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         run {
+            if(kind!=null)OutlinedTextField(name,{name=it},label={Text("Тестовое имя")},singleLine=true,
+                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
             OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,
                 enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
@@ -133,14 +153,20 @@ internal fun NativeSessionGate(
                 enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
                 visualTransformation=PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-            ShellButton("Войти",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128,
+            if(kind=="client")OutlinedTextField(invite,{invite=it},label={Text("Код приглашения")},singleLine=true,
+                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+            if(kind!=null)OutlinedTextField(testCode,{testCode=it},label={Text("Код тестирования")},singleLine=true,
+                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),visualTransformation=PasswordVisualTransformation())
+            val valid=if(kind==null)true else name.trim().length in 1..60&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
+            ShellButton(if(kind==null)"Войти" else "Создать аккаунт",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128&&valid,
                 primary=true,onClick={
                     val inputEmail=email.trim();val inputPassword=password
-                    password="";busy=true;message=null
+                    val body=if(kind==null)null else JSONObject().put("kind",kind).put("name",name.trim()).put("email",inputEmail).put("password",inputPassword).put("testCode",testCode).apply{if(kind=="client")put("invite",invite.trim())}
+                    password="";testCode="";busy=true;message=null
                     scope.launch{
                         try{
                             val issued=withContext(Dispatchers.IO){
-                                val result=NativeApi.login(inputEmail,inputPassword)
+                                val result=if(body==null)NativeApi.login(inputEmail,inputPassword) else NativeApi.register(body)
                                 try{store.save(result.token)}
                                 catch(e:Exception){try{NativeApi.logout(result.token)}catch(_:Exception){};throw e}
                                 result.token
@@ -148,13 +174,22 @@ internal fun NativeSessionGate(
                             token=issued
                             readSession(issued)
                         }catch(e:CancellationException){throw e}
-                        catch(e:Exception){message=errorText(e)}
+                        catch(e:Exception){message=if(body==null)errorText(e) else when((e as? NativeFailure)?.status){
+                            400->"Проверь данные и код приглашения."
+                            403->"Проверь тестовый код или доступ к группе."
+                            409->"Аккаунт уже существует. Войди в него."
+                            else->"Регистрация не подтверждена. Проверь соединение или попробуй войти в созданный аккаунт."
+                        }}
                         finally{busy=false}
                     }
                 })
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        Text("Android Preview 0.0.8 · регистрация и приглашения пока через PWA",
+        if(kind==null){
+            ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy)
+            ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy)
+        }
+        Text("Android Preview 0.0.9 · закрытый тест",
             style=MaterialTheme.typography.bodySmall)
     }
 }

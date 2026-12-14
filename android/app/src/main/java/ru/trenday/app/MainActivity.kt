@@ -116,11 +116,34 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var history by rememberSaveable { mutableStateOf(intArrayOf()) }
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
+    var groupAction by remember{mutableStateOf<String?>(null)}
+    var groupBusy by remember{mutableStateOf(false)}
+    var groupError by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
     val line=MaterialTheme.colorScheme.outline
     val lime=Color(TrenDesignTokens.dayAccent)
+    fun openGroupAction(action:String){if(!busy&&!groupBusy){groupError=null;groupAction=action}}
+    fun changeGroup(action:String,value:String){
+        if(groupBusy||busy)return
+        groupBusy=true;groupError=null
+        scope.launch{
+            try{
+                val id=withContext(Dispatchers.IO){if(action=="create")NativeApi.createGroup(token,value) else NativeApi.joinGroup(token,value)}
+                groupId=id;groupAction=null;selected=2;onReload();dataRefresh++
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if((e as? NativeFailure)?.status==401)onReload()
+                groupError=groupOperationError(e,action)
+            }finally{groupBusy=false}
+        }
+    }
+    groupAction?.let{action->
+        if(action=="invite"){
+            group?.let{g->key(g.id){NativeInvitationDialog(token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
+        }else GroupActionDialog(action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
+    }
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(editBusy)return
@@ -290,9 +313,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.8 · закрытый тест. Уведомления и OTA пока не подключены.")}
-                    }else if(selected!=3&&group==null){
-                        item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение в веб-версии, затем обнови профиль.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.9 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                    }else if(selected!=3&&selected!=2&&group==null){
+                        item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
+                        item{ShellButton("Мои группы",{navigate(2)},primary=true)}
                     }else when(selected){
                         0 -> {
                             val cal=calendar
@@ -382,6 +406,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         1 -> item{InfoCard(surface,ink,muted,"Заявки","Подача и управление сбором пока доступны в PWA.")}
                         2 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
+                            if(account.groups.isEmpty())item{Text("Пока нет групп.",color=muted)}
                             items(account.groups){g->
                                 val chosen=group?.id==g.id
                                 Surface(onClick={groupId=g.id},shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),
@@ -396,6 +421,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }
                             }
+                            item{
+                                Panel(surface){
+                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy,primary=true)
+                                    ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy)
+                                    if(group?.role=="trainer")ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
+                                }
+                            }
+                            if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+                            sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
                             val d=detail
                             if(group?.role=="trainer"&&d!=null){
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)

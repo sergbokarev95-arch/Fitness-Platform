@@ -7,7 +7,7 @@ import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 internal data class NativeGroup(val id:String,val name:String,val role:String)
-internal data class NativeAccount(val id:String,val name:String,val email:String,val groups:List<NativeGroup>)
+internal data class NativeAccount(val id:String,val name:String,val email:String,val groups:List<NativeGroup>,val canCreateGroup:Boolean=false)
 internal class NativeLogin(val token:String)
 internal class NativeFailure(val status:Int): Exception()
 internal fun JSONArray.objects():List<JSONObject> = (0 until length()).map { getJSONObject(it) }
@@ -71,7 +71,18 @@ internal object NativeApi {
             NativeGroup(groupId(it.getString("id")),it.getString("name"),role)
         }
         check(groups.map{it.id}.distinct().size==groups.size)
-        return NativeAccount(groupId(a.getString("id")),a.getString("name"),a.getString("email"),groups)
+        return NativeAccount(groupId(a.getString("id")),a.getString("name"),a.getString("email"),groups,a.getBoolean("canCreateGroup"))
+    }
+    fun register(body:JSONObject):NativeLogin {
+        val token=call("/register",body=body).getString("accessToken")
+        check(validToken(token))
+        return NativeLogin(token)
+    }
+    fun createGroup(token:String,name:String):String=groupId(call("/groups",token,JSONObject().put("name",name)).getJSONObject("group").getString("id"))
+    fun joinGroup(token:String,invite:String):String=groupId(call("/join",token,JSONObject().put("invite",invite)).getString("groupId"))
+    fun makeInvitation(token:String,id:String):JSONObject=call("/groups/"+groupId(id)+"/invitations",token,JSONObject())
+    fun revokeInvitation(token:String,id:String,inviteId:String){
+        check(call("/groups/"+groupId(id)+"/invitations/"+groupId(inviteId)+"/revoke",token,JSONObject()).getBoolean("ok"))
     }
     fun me(token:String)=parseAccount(call("/me",token))
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
