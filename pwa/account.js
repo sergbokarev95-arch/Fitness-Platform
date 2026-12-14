@@ -71,7 +71,9 @@ function refreshSettingsZone(){
 async function checkConnection(){
   el("app-connection").textContent="Проверка соединения…";
   try{
-    const responses=await Promise.all(["/api/health","/api/version"].map(path=>fetch(path,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(10000)})));
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),10000);
+    const responses=await Promise.all(["/api/health","/api/version"].map(path=>fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal}))).finally(()=>clearTimeout(timer));
     if(responses.some(r=>!r.ok))throw Error("offline");
     const [health,version]=await Promise.all(responses.map(r=>r.json()));
     if(health.app!=="TrenDay"||health.database!=="connected"||version.app!=="TrenDay")throw Error("offline");
@@ -79,7 +81,7 @@ async function checkConnection(){
   }catch{el("app-connection").textContent="Не удалось подтвердить связь с сервером";}
 }
 el("theme").addEventListener("click",()=>{
-  if(busy||!mayLeaveRequests())return;
+  if(!navReady||busy||!mayLeaveRequests())return;
   settingsReturn=activeView;refreshSettingsZone();show("app-settings");checkConnection();
 });
 el("app-settings-done").addEventListener("click",()=>{
@@ -153,6 +155,7 @@ async function refreshMe() {
 }
 async function openGroup(id, preserve=false, render=true) {
   const result=await api("/groups/"+encodeURIComponent(id));
+  if(currentGroup?.id!==result.group.id){calendarData=null;selectedDate="";}
   currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
@@ -454,9 +457,14 @@ async function autoSync(){
       if(!data.days.some(d=>d.date===selectedDate))selectedDate=data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
       renderCalendar(false);
     }else await openGroup(id,true,false);
+    if(el("message").textContent==="Не удалось обновить данные. Повторим автоматически.")message();
   }catch(error){
     if(error.status===401){account=null;groups=[];currentGroup=null;calendarData=null;show("login");message("Сессия истекла.",true);}
-    else if(error.status===404){currentGroup=null;calendarData=null;workSettings=null;try{await refreshMe();}catch{dashboard();}message("Группа недоступна.",true);}
+    else if(error.status===404){
+      currentGroup=null;calendarData=null;workSettings=null;
+      try{await refreshMe();}catch(e){if(e.status===401){account=null;groups=[];show("login");}else{groups=[];dashboard();}}
+      message("Группа недоступна.",true);
+    }
     else message("Не удалось обновить данные. Повторим автоматически.",true);
   }finally{busy=false;}
 }

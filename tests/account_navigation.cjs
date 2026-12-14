@@ -28,6 +28,8 @@ const group={id:"g1",name:"Test group",role:"trainer"};
 const account={id:"u1",name:"Synthetic Trainer",email:"trainer@example.test",canCreateGroup:true};
 const days=Array.from({length:7},(_,i)=>({date:"2026-12-"+(14+i),working:true,start:"08:00",end:"18:00",breaks:[],slots:[{start:"08:00",end:"09:00",requests:[{name:"Synthetic Client",trainingType:"regular"}]}]}));
 const calendar={week:"2026-12-14",today:"2026-12-14",timezone:"UTC",role:"trainer",configured:true,duration:60,step:30,days};
+const members=[{id:"u1",role:"trainer",name:"Synthetic Trainer",status:"active"},{id:"u2",role:"client",name:"Synthetic Client",status:"active"}];
+let callCount=0;
 const req={week:calendar.week,timezone:"UTC",role:"trainer",state:"open",clients:[],configured:true};
 let stack=[null], index=0;
 const history={get state(){return stack[index];},replaceState(s){stack[index]=structuredClone(s);},
@@ -39,8 +41,9 @@ const context=vm.createContext({
   URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
   fetch:async path=>{
+    callCount++;
     const route=path.split("?")[0];
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:"0.1.9"}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members:[],invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:"0.1.9"}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -63,15 +66,22 @@ function check(view,tab){
   dock[1].click();await settled();check("requests","requests");
   dock[2].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
+  assert.equal(elements["members"].children.length,1);
+  assert.equal(elements["members"].children[0].children[0].children[0].textContent,"Synthetic Client");
   const button=new Element();button.dataset.go="settings";docHandlers.click({target:button});
   await settled();check("settings","group");
   elements["header-back"].click();await settled();check("group","group");
   history.back();await settled();check("requests","requests");
   vm.runInContext("requestDirty=true",context);
+  const before=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,before);
   history.back();await settled();check("requests","requests");
   assert.match(elements["requests-feedback"].textContent,/сохрани/);
   vm.runInContext("requestDirty=false",context);
   history.back();await settled();check("calendar","calendar");
+  elements["content-scroll"].scrollTop=123;
+  await vm.runInContext("autoSync()",context);check("calendar","calendar");
+  assert.equal(elements["content-scroll"].scrollTop,123);
+  doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
   dock[3].click();await settled();check("profile","profile");
   assert.equal(elements["account-name"].textContent,account.name);
   assert.equal(elements["header-back"].hidden,true);

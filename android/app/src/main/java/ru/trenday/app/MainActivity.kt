@@ -72,12 +72,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if(dark) darkColorScheme(
                 background=bg,surface=surface,onSurface=ink,primary=accent,
                 onBackground=ink,onSurfaceVariant=muted,outline=line,
-                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayText),
-                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayText)
+                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
+                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent)
             ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,
                 onBackground=ink,onSurfaceVariant=muted,outline=line,
-                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayText),
-                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayText))) {
+                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
+                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent))) {
                 val toggleTheme:()->Unit={
                     dark=!dark
                     prefs.edit().putBoolean("dark",dark).apply()
@@ -213,7 +213,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
     Box(Modifier.fillMaxSize().background(bg)){
         Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
                 Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
                     modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
@@ -229,7 +229,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             key(selected,settingsOpen){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
-                    contentPadding=PaddingValues(start=16.dp,end=16.dp,top=14.dp,
+                    contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
@@ -320,8 +320,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                 border=BorderStroke(1.dp,if(chosen)lime else if(today)accent else line)){
                                                 Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,
                                                     verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(TrenDesignTokens.dayText) else muted,fontSize=12.sp)
-                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(TrenDesignTokens.dayText) else ink,
+                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(TrenDesignTokens.dayOnAccent) else muted,fontSize=12.sp)
+                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(TrenDesignTokens.dayOnAccent) else ink,
                                                         fontSize=19.sp,fontWeight=FontWeight.Bold)
                                                 }
                                             }
