@@ -18,6 +18,14 @@ class NativeShellTest {
         assertEquals(0,TrenLiquidDockTabs.destinationForDrag(-2f))
         assertEquals(2,TrenLiquidDockTabs.destinationForDrag(1.6f))
     }
+    @Test fun whiteCanvasAndGestureAwareDockPlacement(){
+        assertEquals(0xFFFFFFFF,TrenShellLayout.dayBackground)
+        assertEquals(0xFFF5F5F5,TrenShellLayout.daySurface)
+        assertEquals(16f,TrenShellLayout.dockBottomDp(24f,0f),0f)
+        assertEquals(52f,TrenShellLayout.dockBottomDp(48f,48f),0f)
+        assertEquals(4f,TrenShellLayout.dockBottomDp(0f,0f),0f)
+        assertEquals(4f,TrenShellLayout.dockBottomDp(6f,0f),0f)
+    }
     @Test fun probeRequiresExpectedServerAndDatabase(){
         val h="""{"app":"TrenDay","status":"online","database":"connected"}"""
         val v="""{"app":"TrenDay","version":"0.1.6"}"""
