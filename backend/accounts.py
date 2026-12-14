@@ -470,6 +470,11 @@ def join_existing(request: Request, data: dict = Depends(json_body)):
 
 
 
+@native_router.post("/groups/{group_id}/rename")
+def native_rename_group(group_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return rename_group(group_id, request, data)
+
+
 @router.post("/groups/{group_id}/rename")
 def rename_group(group_id: UUID, request: Request, data: dict = Depends(json_body)):
     name = text_of(data.get("name"), 80, "Укажи название до 80 символов.")
@@ -478,6 +483,11 @@ def rename_group(group_id: UUID, request: Request, data: dict = Depends(json_bod
         member_group(c, a, group_id, True)
         c.execute("UPDATE td_auth.groups SET name=%s WHERE id=%s", (name,group_id))
         return reply({"ok": True})
+
+
+@native_router.post("/groups/{group_id}/members/{member_id}/status")
+def native_change_member_status(group_id: UUID, member_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return change_member_status(group_id, member_id, request, data)
 
 
 @router.post("/groups/{group_id}/members/{member_id}/status")
@@ -583,6 +593,11 @@ def ensure_no_open_requests(c, group_id, day=None):
     if any(day is None or r["week"] <= day <= r["week"] + timedelta(days=6)
            for r in rows):
         fail(409,"Сначала закрой открытый сбор заявок, чтобы не изменить уже предложенное время.")
+
+
+@native_router.post("/groups/{group_id}/work-settings")
+def native_save_work_settings(group_id: UUID, request: Request, data: dict = Depends(native_json_body)):
+    return save_work_settings(group_id, request, data)
 
 
 @router.post("/groups/{group_id}/work-settings")

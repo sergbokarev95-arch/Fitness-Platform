@@ -404,7 +404,38 @@ class AccountTests(unittest.TestCase):
         base = "/groups/"+gid
         work = {"timezone":"UTC","duration":60,"step":30,
                 "days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]} for _ in range(7)]}
-        self.call("POST",base+"/work-settings",work,trainer)
+        # Native mutations reuse the web authorization, validation and storage.
+        for denied in (ct, ot):
+            native("POST",base+"/rename",{"name":"Forbidden"},denied,404)
+            native("POST",base+"/work-settings",work,denied,404)
+        native("POST",base+"/rename",{"name":"Native renamed"},token)
+        _, browser_group = self.call("GET",base,cookie=trainer)
+        self.assertEqual(browser_group["group"]["name"],"Native renamed")
+        native("POST",base+"/rename",{"name":"Mixed"},token,403,cookie=trainer)
+        native("POST",base+"/work-settings",{**work,"timezone":"not/a/zone"},token,400)
+        invalid_day = {"enabled":True,"start":"08:00","end":"18:00",
+                       "breaks":[{"start":"12:00","end":"13:00"},{"start":"12:30","end":"14:00"}]}
+        native("POST",base+"/work-settings",{**work,"days":[invalid_day]+work["days"][1:]},token,400)
+        native("POST",base+"/work-settings",work,token,403,origin="https://trenday.ru")
+        native("POST",base+"/work-settings",work,token)
+        _, browser_group = self.call("GET",base,cookie=trainer)
+        self.assertEqual(browser_group["workSettings"],work)
+        client_id = native("GET","/me",token=ct)["account"]["id"]
+        member = base+"/members/"+client_id+"/status"
+        for denied in (ct, ot):
+            native("POST",member,{"action":"block"},denied,404)
+        native("POST",base+"/members/"+a["id"]+"/status",{"action":"block"},token,403)
+        native("POST",member,{"action":"block"},token)
+        native("GET",base,token=ct,expected=404)
+        self.call("GET",base,cookie=client,expected=404)
+        _, fresh = self.call("POST",base+"/invitations",{},trainer,201)
+        native("POST","/join",{"invite":fresh["token"]},ct,403)
+        native("POST",member,{"action":"unblock"},token)
+        native("GET",base,token=ct)
+        native("POST",member,{"action":"remove"},token)
+        native("GET",base,token=ct,expected=404)
+        native("POST","/join",{"invite":fresh["token"]},ct)
+        native("GET",base,token=ct)
         path=base+"/calendar/exception"
         change={"date":day,"closed":False,"breaks":[{"start":"12:00","end":"13:00"}]}
         native("POST",path,change,ct,404)
@@ -419,6 +450,8 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(len(native("GET",base+"/calendar?week="+day,token=token)["days"][0]["slots"]),19)
         self.call("POST",base+"/requests/open",{"week":day},trainer,201)
         native("POST",path,change,token,409)
+        native("POST",base+"/work-settings",work,token,409)
+        self.call("POST",base+"/work-settings",work,trainer,409)
         with db() as c:
             stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
                                (accounts.digest(token),)).fetchone()
