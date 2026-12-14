@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import router, account_of, member_group, json_body, fail, reply
+from backend.accounts import router, native_router, account_of, member_group, json_body, native_json_body, fail, reply
 from backend.accounts_db import db
 from backend.calendar import parse_day, settings_for, day_availability, valid_local
 
@@ -77,6 +77,7 @@ def future_slots(snapshot):
     return result
 
 
+@native_router.get("/groups/{group_id}/requests")
 @router.get("/groups/{group_id}/requests")
 def requests_view(group_id: UUID, request: Request, week: str=""):
     with db() as c:
@@ -119,6 +120,11 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
         return reply(result)
 
 
+@native_router.post("/groups/{group_id}/requests/open")
+def native_open_requests(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return open_requests(group_id, request, data)
+
+
 @router.post("/groups/{group_id}/requests/open")
 def open_requests(group_id: UUID, request: Request, data: dict=Depends(json_body)):
     with db() as c:
@@ -155,6 +161,11 @@ def open_requests(group_id: UUID, request: Request, data: dict=Depends(json_body
         return reply({"ok":True},201)
 
 
+@native_router.post("/groups/{group_id}/requests/close")
+def native_close_requests(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return close_requests(group_id, request, data)
+
+
 @router.post("/groups/{group_id}/requests/close")
 def close_requests(group_id: UUID, request: Request, data: dict=Depends(json_body)):
     with db() as c:
@@ -167,6 +178,11 @@ def close_requests(group_id: UUID, request: Request, data: dict=Depends(json_bod
         c.execute("""UPDATE td_auth.request_weeks SET closed_at=now()
             WHERE group_id=%s AND week=%s AND closed_at IS NULL""",(group_id,week))
         return reply({"ok":True})
+
+
+@native_router.post("/groups/{group_id}/requests/submit")
+def native_submit_request(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return submit_request(group_id, request, data)
 
 
 @router.post("/groups/{group_id}/requests/submit")
@@ -210,6 +226,11 @@ def submit_request(group_id: UUID, request: Request, data: dict=Depends(json_bod
             RETURNING revision,training_type,no_training,selections,submitted_at""",
             (group_id,week,a["id"],revision+1,training_type,no_training,Jsonb(clean))).fetchone()
         return reply({"response":public_request(result)})
+
+
+@native_router.post("/groups/{group_id}/members/{member_id}/training-type")
+def native_set_training_type(group_id: UUID, member_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return set_training_type(group_id, member_id, request, data)
 
 
 @router.post("/groups/{group_id}/members/{member_id}/training-type")
