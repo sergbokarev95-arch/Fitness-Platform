@@ -1,0 +1,232 @@
+package ru.trenday.app
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.LocalDate
+
+private fun trainingLabel(value:String)=if(value=="personal")"Персональная" else "Обычная"
+
+@Composable
+private fun RequestCard(content:@Composable ColumnScope.()->Unit){
+    Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    }
+}
+
+@Composable
+private fun RequestSummary(response:JSONObject?){
+    val muted=MaterialTheme.colorScheme.onSurfaceVariant
+    if(response==null){Text("Не ответил",color=muted,fontSize=13.sp);return}
+    if(response.getBoolean("noTraining")){Text("Не тренируется на этой неделе",color=muted,fontSize=13.sp);return}
+    val selections=response.getJSONObject("selections")
+    Text(trainingLabel(response.getString("trainingType"))+" · "+selections.length()+" дн.",color=muted,fontSize=13.sp)
+    selections.keys().asSequence().sorted().forEach{date->
+        val times=selections.getJSONArray(date)
+        Text(TrenCalendarText.day(LocalDate.parse(date))+": "+(0 until times.length()).joinToString(", "){times.getString(it)},fontSize=14.sp)
+    }
+}
+
+@Composable
+internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,
+    onAuthFailure:()->Unit,onChanged:()->Unit){
+    val scope=rememberCoroutineScope()
+    val scheme=MaterialTheme.colorScheme
+    val lime=Color(TrenDesignTokens.dayAccent)
+    val onLime=Color(TrenDesignTokens.dayOnAccent)
+    var closeConfirm by remember{mutableStateOf(false)}
+    // No background polling or replacement of a dirty draft.
+    fun failure(e:Exception){
+        val status=(e as? NativeFailure)?.status
+        if(status==401||status==403||status==404){
+            state.clear();onAuthFailure()
+        }
+        state.error=when(status){
+            400->"Проверь выбранные дни и время. Некоторые варианты могли стать недоступны."
+            401->"Сессия истекла."
+            403,404->"Группа или действие недоступны."
+            409->"Сбор завершён, заявка изменена на другом устройстве или операция недоступна. Обнови данные."
+            429->"Достигнут лимит изменений."
+            else->"Сервер не подтвердил операцию. Проверь интернет и актуальные данные перед повтором."
+        }
+    }
+    suspend fun fetch(week:LocalDate?){
+        val data=withContext(Dispatchers.IO){NativeApi.requests(token,groupId,week)}
+        state.accept(data)
+    }
+    fun load(week:LocalDate?=state.week,discard:Boolean=false){
+        if(state.busy||state.dirty&&!discard)return
+        state.busy=true;state.error=null;state.note=null
+        scope.launch{
+            try{fetch(week)}catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}finally{state.busy=false}
+        }
+    }
+    fun mutate(message:String,action:suspend ()->Unit){
+        if(state.busy)return
+        state.busy=true;state.error=null;state.note=null
+        scope.launch{
+            try{
+                action()
+                onChanged()
+                fetch(state.week)
+                state.note=message
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}finally{state.busy=false}
+        }
+    }
+    LaunchedEffect(foreground,token,groupId){
+        if(foreground&&!state.dirty&&!state.busy)load()
+    }
+    val data=state.data
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        if(data==null){
+            RequestCard{
+                Text(if(state.busy)"Загрузка заявок…" else "Заявки не загружены")
+                if(!state.busy)ShellButton("Повторить",{load()},primary=true)
+            }
+        }else{
+            val week=LocalDate.parse(data.getString("week"))
+            val weekText=data.getString("week")
+            val collection=data.getString("state")
+            val trainer=data.getString("role")=="trainer"
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                TextButton(onClick={load(week.minusWeeks(1))},enabled=!state.busy&&!state.dirty){Text("‹",fontSize=24.sp)}
+                Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                TextButton(onClick={load(week.plusWeeks(1))},enabled=!state.busy&&!state.dirty){Text("›",fontSize=24.sp)}
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(when(collection){"open"->"Сбор открыт";"closed"->"Сбор завершён";else->"Сбор не открыт"},
+                        color=if(collection=="open")scheme.primary else scheme.onSurface,fontWeight=FontWeight.SemiBold)
+                    Text(data.getString("timezone"),color=scheme.onSurfaceVariant,fontSize=12.sp)
+                }
+                TextButton(onClick={load()},enabled=!state.busy&&!state.dirty){Text("Обновить")}
+            }
+            if(trainer){
+                val clients=data.getJSONArray("clients").objects()
+                val answered=clients.count{it.optJSONObject("response")!=null}
+                RequestCard{
+                    Text("Ответили "+answered+" из "+clients.size,fontWeight=FontWeight.SemiBold)
+                    if(collection=="not_open"){
+                        if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=!state.busy,primary=true)
+                        else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
+                        Text("Перед открытием назначь формат занятий клиентам при необходимости.",color=scheme.onSurfaceVariant,fontSize=12.sp)
+                    }else if(collection=="open")ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy,danger=true)
+                }
+                if(closeConfirm)AlertDialog(onDismissRequest={closeConfirm=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+                    containerColor=scheme.surface,title={Text("Закрыть сбор заявок?")},
+                    text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
+                    confirmButton={TextButton(enabled=!state.busy,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
+                    dismissButton={TextButton(onClick={closeConfirm=false}){Text("Отмена")}})
+                clients.forEach{client->
+                    RequestCard{
+                        Text(client.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+                        RequestSummary(client.optJSONObject("response"))
+                        if(collection=="not_open"){
+                            val personal=client.getString("trainingType")=="personal"
+                            Text("Формат: "+trainingLabel(client.getString("trainingType")),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                            ShellButton(if(personal)"Назначить обычный формат" else "Назначить персональный формат",
+                                {mutate("Формат сохранён."){withContext(Dispatchers.IO){NativeApi.setTrainingType(token,groupId,client.getString("id"),if(personal)"regular" else "personal")}}},enabled=!state.busy)
+                        }
+                    }
+                }
+                if(clients.isEmpty())Text("В группе пока нет клиентов.",color=scheme.onSurfaceVariant)
+            }else if(collection!="open"){
+                RequestCard{
+                    Text(if(collection=="closed")"Приём заявок завершён." else "Тренер ещё не открыл сбор на эту неделю.")
+                    data.optJSONObject("response")?.let{RequestSummary(it)}
+                }
+            }else{
+                Text(trainingLabel(data.getString("trainingType"))+" тренировка · "+data.getInt("duration")+" мин",fontWeight=FontWeight.SemiBold)
+                Text("Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка.",color=scheme.onSurfaceVariant,fontSize=13.sp)
+                RequestCard{
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("Не тренируюсь на этой неделе",modifier=Modifier.weight(1f),fontSize=14.sp)
+                        TrenSwitch(state.draft.skip,dark,{state.draft=state.draft.copy(skip=it)},enabled=!state.busy,label="Не тренируюсь на этой неделе")
+                    }
+                }
+                if(!state.draft.skip){
+                    val days=data.getJSONArray("days").objects()
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        days.forEach{d->
+                            val date=d.getString("date")
+                            val local=LocalDate.parse(date)
+                            val chosen=date==state.day
+                            Surface(onClick={state.day=date},enabled=!state.busy,modifier=Modifier.weight(1f).semantics{selected=chosen},
+                                color=if(chosen)lime else scheme.surface,shape=RoundedCornerShape(11.dp),
+                                border=BorderStroke(1.dp,if(chosen)lime else scheme.outline)){
+                                Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                    Text(TrenCalendarText.shortDay(local),fontSize=12.sp,color=if(chosen)onLime else scheme.onSurfaceVariant)
+                                    Text(local.dayOfMonth.toString(),fontWeight=FontWeight.Bold,fontSize=19.sp,color=if(chosen)onLime else scheme.onSurface)
+                                    Text(if(state.draft.choices[date].orEmpty().isNotEmpty())"✓" else " ",fontSize=11.sp,color=if(chosen)onLime else scheme.primary)
+                                }
+                            }
+                        }
+                    }
+                    val current=days.firstOrNull{it.getString("date")==state.day}?:days.firstOrNull()
+                    if(current!=null){
+                        val date=current.getString("date")
+                        val available=current.getJSONArray("slots").objects().map{it.getString("start")}.toSet()
+                        val selected=state.draft.choices[date].orEmpty()
+                        val all=(available+selected).sorted()
+                        Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.SemiBold)
+                        if(all.isEmpty())Text("Нет доступных вариантов.",color=scheme.onSurfaceVariant)
+                        all.chunked(4).forEach{row->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                row.forEach{time->
+                                    val checked=time in selected
+                                    val outdated=time !in available
+                                    Surface(onClick={state.draft=state.draft.toggle(date,time,!outdated)},enabled=!state.busy,
+                                        modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{this.selected=checked},
+                                        color=if(checked&&!outdated)lime else scheme.surface,
+                                        border=BorderStroke(1.dp,if(outdated)scheme.error else if(checked)lime else scheme.outline),
+                                        shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp)){
+                                        Column(Modifier.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                            Text(time,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=if(outdated)scheme.error else if(checked)onLime else scheme.onSurface)
+                                            if(outdated)Text("Убрать",fontSize=10.sp,color=scheme.error)
+                                        }
+                                    }
+                                }
+                                repeat(4-row.size){Spacer(Modifier.weight(1f))}
+                            }
+                        }
+                    }
+                    Text("Выбрано дней: "+state.draft.choices.count{it.value.isNotEmpty()},color=scheme.onSurfaceVariant,fontSize=13.sp)
+                }
+                val existing=data.optJSONObject("response")!=null
+                if(existing||state.dirty)Text(if(state.dirty)"Есть несохранённые изменения." else "Заявка отправлена. Можно изменить до закрытия сбора.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                ShellButton(if(existing)"Сохранить изменения" else "Отправить заявку",{
+                    val body=state.draft.body(weekText)
+                    mutate("Заявка сохранена.") {
+                        val response=withContext(Dispatchers.IO){NativeApi.submitRequest(token,groupId,body)}
+                        // Retain the acknowledged revision even if the follow-up GET fails.
+                        state.initial=RequestDraft.from(response);state.draft=state.initial
+                        state.data=data.apply{put("response",response)}
+                    }
+                },enabled=!state.busy&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
+                if(state.dirty)ShellButton("Отменить несохранённые изменения",{load(discard=true)},enabled=!state.busy)
+            }
+        }
+        if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
+        state.note?.let{Text(it,color=scheme.primary,fontSize=13.sp)}
+    }
+}

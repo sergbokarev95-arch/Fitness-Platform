@@ -114,6 +114,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var history by rememberSaveable { mutableStateOf(intArrayOf()) }
+    val requestState=remember(group?.id,token){NativeRequestsState()}
+    var requestGuard by remember{mutableStateOf(false)}
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
     var groupAction by remember{mutableStateOf<String?>(null)}
@@ -232,7 +234,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         connection=ProbeStatus.Loading
         connection=withContext(Dispatchers.IO){ServerProbe.check()}
     }
+    fun mayLeaveRequests():Boolean {
+        if(selected==1&&!settingsOpen&&(requestState.dirty||requestState.busy)){
+            requestGuard=true;return false
+        }
+        return true
+    }
     fun navigate(i:Int){
+        if(i!=selected&&!mayLeaveRequests())return
         settingsOpen=false
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
@@ -240,13 +249,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
     }
     fun goBack(){
+        if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
         if(history.isNotEmpty()){
             selected=history.last()
             history=history.copyOf(history.size-1)
         }
     }
-    BackHandler(settingsOpen||history.isNotEmpty()){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()||(selected==1&&(requestState.dirty||requestState.busy))){goBack()}
+    if(requestGuard)AlertDialog(onDismissRequest={requestGuard=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=surface,
+        title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
+        confirmButton={TextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=if(Build.VERSION.SDK_INT>=33) rememberLayerBackdrop() else null
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -264,7 +277,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
                 if(settingsOpen){
                     TextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
-                }else SettingsIcon{settingsOpen=true}
+                }else SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
             }
             HorizontalDivider(color=line)
             key(selected,settingsOpen){
@@ -327,7 +340,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.10 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.11 · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&selected!=2&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{ShellButton("Мои группы",{navigate(2)},primary=true)}
@@ -418,7 +431,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                         }
-                        1 -> item{InfoCard(surface,ink,muted,"Заявки","Подача и управление сбором пока доступны в PWA.")}
+                        1 -> if(group!=null){
+                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,onReload,{dataRefresh++})}
+                        }
                         2 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
                             if(account.groups.isEmpty())item{Text("Пока нет групп.",color=muted)}

@@ -32,7 +32,7 @@ internal object NativeApi {
             }
             if(body!=null){
                 val bytes=body.toString().toByteArray(Charsets.UTF_8)
-                require(bytes.size<=8192)
+                require(bytes.size<=if(path.endsWith("/requests/submit"))32768 else 8192)
                 connection.requestMethod="POST"
                 connection.doOutput=true
                 connection.setRequestProperty("Content-Type","application/json")
@@ -91,6 +91,15 @@ internal object NativeApi {
         check(call("/groups/"+groupId(id)+"/members/"+groupId(memberId)+"/status",token,JSONObject().put("action",action)).getBoolean("ok"))
     }
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
+    fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token)
+    fun changeCollection(token:String,id:String,week:String,open:Boolean){
+        check(call("/groups/"+groupId(id)+"/requests/"+(if(open)"open" else "close"),token,JSONObject().put("week",week)).getBoolean("ok"))
+    }
+    fun submitRequest(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/requests/submit",token,body).getJSONObject("response")
+    fun setTrainingType(token:String,id:String,clientId:String,kind:String){
+        require(kind=="regular"||kind=="personal")
+        check(call("/groups/"+groupId(id)+"/members/"+groupId(clientId)+"/training-type",token,JSONObject().put("trainingType",kind)).getBoolean("ok"))
+    }
     fun me(token:String)=parseAccount(call("/me",token))
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)
