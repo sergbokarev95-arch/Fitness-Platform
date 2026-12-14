@@ -1,0 +1,81 @@
+package ru.trenday.app
+
+import org.json.JSONObject
+import org.json.JSONArray
+import java.net.URL
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+
+internal data class NativeGroup(val id:String,val name:String,val role:String)
+internal data class NativeAccount(val id:String,val name:String,val email:String,val groups:List<NativeGroup>)
+internal data class NativeLogin(val token:String)
+internal class NativeFailure(val status:Int): Exception()
+internal fun JSONArray.objects():List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+internal object NativeApi {
+    private const val base="https://trenday.ru/api/native/v1"
+    private const val maxResponse=8*1024*1024
+    private val tokenPattern=Regex("[A-Za-z0-9_-]{43}")
+    fun validToken(value:String)=tokenPattern.matches(value)
+    private fun groupId(value:String):String=UUID.fromString(value).toString()
+    private fun call(path:String,token:String?=null,body:JSONObject?=null):JSONObject {
+        val connection=URL(base+path).openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects=false
+            connection.connectTimeout=10000
+            connection.readTimeout=10000
+            connection.useCaches=false
+            connection.setRequestProperty("Accept","application/json")
+            if(token!=null){
+                require(validToken(token))
+                connection.setRequestProperty("Authorization","Bearer "+token)
+            }
+            if(body!=null){
+                val bytes=body.toString().toByteArray(Charsets.UTF_8)
+                require(bytes.size<=8192)
+                connection.requestMethod="POST"
+                connection.doOutput=true
+                connection.setRequestProperty("Content-Type","application/json")
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+            }else connection.requestMethod="GET"
+            val code=connection.responseCode
+            if(code !in 200..299) throw NativeFailure(code)
+            check(connection.contentType?.substringBefore(';')?.trim()?.equals("application/json",true)==true)
+            check(connection.getHeaderField("Set-Cookie")==null)
+            val bytes=connection.inputStream.use { input ->
+                val out=java.io.ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                while(true){
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    check(out.size()+n<=maxResponse)
+                    out.write(buffer,0,n)
+                }
+                out.toByteArray()
+            }
+            return JSONObject(String(bytes,Charsets.UTF_8))
+        }finally{connection.disconnect()}
+    }
+    fun login(email:String,password:String):NativeLogin {
+        val data=call("/login",body=JSONObject().put("email",email).put("password",password))
+        val token=data.getString("accessToken")
+        check(validToken(token))
+        return NativeLogin(token)
+    }
+    internal fun parseAccount(data:JSONObject):NativeAccount {
+        val a=data.getJSONObject("account")
+        val groups=data.getJSONArray("groups").objects().map {
+            val role=it.getString("role")
+            check(role=="trainer"||role=="client")
+            NativeGroup(groupId(it.getString("id")),it.getString("name"),role)
+        }
+        check(groups.map{it.id}.distinct().size==groups.size)
+        return NativeAccount(groupId(a.getString("id")),a.getString("name"),a.getString("email"),groups)
+    }
+    fun me(token:String)=parseAccount(call("/me",token))
+    fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
+    fun group(token:String,id:String)=call("/groups/"+groupId(id),token)
+    fun calendar(token:String,id:String,week:java.time.LocalDate?)=
+        call("/groups/"+groupId(id)+"/calendar"+(week?.let{"?week="+it.toString()}?:""),token)
+}
