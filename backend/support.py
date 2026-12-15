@@ -7,6 +7,7 @@ from backend.accounts import router,native_router,account_of,json_body,native_js
 from backend.accounts_db import db
 from backend.owner import router as owner_router,owner_of
 from backend.payments import parse_id
+from backend.support_push import enqueue
 
 STATUSES=("new","in_progress","resolved","closed")
 CATEGORIES=("login","schedule","notifications","application","other")
@@ -146,6 +147,8 @@ def append(c,tid,data,aid=None):
     c.execute("UPDATE td_auth.support_tickets SET revision=%s,status=%s,updated_at=now() WHERE id=%s",(revision+1,status,tid))
     c.execute("""INSERT INTO td_auth.support_events(ticket_id,revision,operation_id,actor,kind,body,status)
         VALUES (%s,%s,%s,%s,%s,%s,%s)""",(tid,revision+1,op,actor,action,body,status))
+    if actor=="owner":
+        enqueue(c,tid,revision+1)
     return reply(detail(c,tid,aid))
 
 @native_router.post("/support/{tid}")

@@ -141,7 +141,7 @@ def deliver(registration,binding,kind,job_id):
     cfg=config()
     if not cfg:return 0,False
     client,creds=cfg;project=client["projectId"]
-    category="chat" if kind=="chat_message" else ("test" if kind is None else "schedule")
+    category="support" if kind=="support_update" else ("chat" if kind=="chat_message" else ("test" if kind is None else "schedule"))
     # Data-only generic event, rendered locally only when binding still matches
     # the active opt-in session. No names, content, dates or account IDs.
     payload={"message":{"token":registration,

@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 internal object NativeSystemNotifications {
     const val CHAT="trenday_chat"
     const val SCHEDULE="trenday_schedule"
+    const val SUPPORT="trenday_support"
     const val TEST="trenday_test"
     private const val TEST_ID=27001
 
@@ -37,6 +38,9 @@ internal object NativeSystemNotifications {
             },
             NotificationChannel(SCHEDULE,"Расписание и заявки",NotificationManager.IMPORTANCE_HIGH).apply{
                 description="Публикации, переносы, отмены и напоминания";lockscreenVisibility=Notification.VISIBILITY_PRIVATE
+            },
+            NotificationChannel(SUPPORT,"Техническая поддержка",NotificationManager.IMPORTANCE_DEFAULT).apply{
+                description="Ответы и изменение статуса обращения";lockscreenVisibility=Notification.VISIBILITY_PRIVATE
             },
             NotificationChannel(TEST,"Тестовые уведомления",NotificationManager.IMPORTANCE_HIGH).apply{
                 description="Проверка системных уведомлений TrenDay";lockscreenVisibility=Notification.VISIBILITY_PRIVATE
@@ -53,19 +57,19 @@ internal object NativeSystemNotifications {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))
     }
     fun postRemote(context:Context,category:String,job:String):Boolean{
-        val channel=when(category){"chat"->CHAT;"schedule","reminder"->SCHEDULE;"test"->TEST;else->return false}
+        val channel=when(category){"chat"->CHAT;"schedule","reminder"->SCHEDULE;"support"->SUPPORT;"test"->TEST;else->return false}
         if(!enabled(context)||manager(context).getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return false
         if(!job.matches(Regex("[0-9]{1,18}")))return false
         val open=PendingIntent.getActivity(context,TEST_ID,
             Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text=when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
+        val text=when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";"support"->"Новое событие технической поддержки TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
         val message=NotificationCompat.Builder(context,channel)
             .setSmallIcon(R.drawable.ic_notification_trenday)
             .setContentTitle("TrenDay").setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true).setContentIntent(open).build()
-        return try{manager(context).notify("td-fcm-"+job,27002,message);true}catch(_:SecurityException){false}
+        return try{manager(context).notify((if(category=="support")"td-fcm-support-" else "td-fcm-")+job,27002,message);true}catch(_:SecurityException){false}
     }
 
     fun postTest(context:Context):Boolean{

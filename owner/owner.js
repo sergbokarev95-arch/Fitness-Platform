@@ -1,12 +1,12 @@
 "use strict";
 const el=id=>document.getElementById(id);
-let busy=false,next=null,expiryTimer=null;
+let busy=false,next=null,expiryTimer=null,supportPollBusy=false,ownerEpoch=0;
 async function api(path,body){
   const res=await fetch("/api/owner/"+path,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:body===undefined?{}:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
   const data=await res.json();if(!res.ok){const e=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");e.status=res.status;throw e;}return data;
 }
 function text(tag,value,cls){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;}
-function loggedOut(){clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("support").replaceChildren();el("support-heading").textContent="Техническая поддержка";el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
+function loggedOut(){ownerEpoch++;clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("support").replaceChildren();el("support-heading").textContent="Техническая поддержка";el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
 async function run(fn){
   if(busy)return;busy=true;el("status").textContent="";
   document.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -63,7 +63,18 @@ async function supportDetail(id,result=null){
   send.addEventListener("click",()=>run(async()=>{const body=message.value.trim();if(!body||!confirm.checked)throw Error("Напиши ответ и подтверди отсутствие чужих данных.");if(!pending||pending.body!==body)pending={operationId:crypto.randomUUID(),revision:t.revision,action:"message",body,status:null,privacyConfirmed:true};const r=await api("support/"+id,pending);await supportDetail(id,r);}));
   box.append(message,wrap,send);
 }
+async function pollSupport(){
+  if(busy||supportPollBusy||document.hidden||el("panel").hidden)return;
+  supportPollBusy=true;const epoch=ownerEpoch;
+  try{
+    const result=await api("support-unread");
+    if(epoch!==ownerEpoch||busy||el("panel").hidden)return;
+    el("support-heading").textContent="Техническая поддержка"+(result.unread?" · Новых событий: "+result.unread:"");
+  }catch(e){if(epoch===ownerEpoch&&!busy&&!el("panel").hidden){loggedOut();el("status").textContent="Не удалось проверить сессию. Войди снова.";}}
+  finally{supportPollBusy=false;}
+}
 async function overview(){
+  ownerEpoch++;
   const data=await api("overview");
   const names={accounts:"Аккаунты",trainer_accounts:"Регистрации тренеров",client_accounts:"Регистрации клиентов",groups:"Группы",blocked_accounts:"Заблокированы",web_sessions:"Web-сессии",native_sessions:"Android-сессии",web_devices:"Web Push регистрации",android_devices:"Android Push регистрации",web_pending:"Web Push очередь",android_pending:"Android Push очередь"};
   el("metrics").replaceChildren();
@@ -79,3 +90,7 @@ el("more").addEventListener("click",()=>run(()=>list(next)));
 el("logout").addEventListener("click",()=>run(async()=>{await api("logout",{});loggedOut();}));
 window.addEventListener("pagehide",loggedOut);
 window.addEventListener("pageshow",()=>run(overview));
+
+el("support-heading").setAttribute("aria-live","polite");
+window.setInterval(pollSupport,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)pollSupport();});

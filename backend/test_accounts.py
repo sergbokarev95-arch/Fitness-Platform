@@ -756,8 +756,21 @@ class AccountTests(unittest.TestCase):
     def test_isolated_trainer_support(self):
         from backend.owner import COOKIE,ROUNDS,totp
         import base64,hashlib,time
-        trainer,ta=self.register(self.registration("trainer"))
-        outsider,_=self.register(self.registration("trainer"))
+        from backend import support_push
+        from psycopg.types.json import Jsonb
+        trainer_data=self.registration("trainer")
+        trainer,ta=self.register(trainer_data)
+        outsider,oa=self.register(self.registration("trainer"))
+        status,_,native=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        endpoint="https://synthetic.example.test/"+str(uuid4())
+        unrelated="https://synthetic.example.test/"+str(uuid4())
+        registration="synthetic-"+str(uuid4())
+        binding=uuid4()
+        with db() as c:
+            c.execute("INSERT INTO td_auth.web_push_devices(endpoint,session_hash,account_id,subscription) VALUES (%s,%s,%s,%s)",(endpoint,accounts.digest(trainer),ta["id"],Jsonb({"synthetic":True})))
+            c.execute("INSERT INTO td_auth.web_push_devices(endpoint,session_hash,account_id,subscription) VALUES (%s,%s,%s,%s)",(unrelated,accounts.digest(outsider),oa["id"],Jsonb({})))
+            c.execute("INSERT INTO td_auth.android_push_devices(registration_token,session_hash,account_id,binding) VALUES (%s,%s,%s,%s)",(registration,accounts.digest(native["accessToken"]),ta["id"],binding))
         _,created=self.call("POST","/groups",{"name":"Synthetic support group"},trainer,201)
         _,inv=self.call("POST","/groups/"+created["group"]["id"]+"/invitations",{},trainer,201)
         client,_=self.register(self.registration("client",inv["token"]))
@@ -780,6 +793,9 @@ class AccountTests(unittest.TestCase):
         _,two=self.call("POST",path,event,trainer)
         _,repeat=self.call("POST",path,event,trainer);self.assertEqual(two,repeat)
         self.call("POST",path,{**event,"operationId":str(uuid4())},trainer,409)
+        with db() as c:
+            for platform in ("web","android"):
+                self.assertEqual(c.execute(f"SELECT count(*) AS n FROM td_auth.support_{platform}_push_jobs WHERE ticket_id=%s",(tid,)).fetchone()["n"],0)
         password="synthetic-support-passphrase"
         key=b"synthetic-owner-key!";salt=b"synthetic-salt!!"
         encoded=salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",password.encode(),salt,ROUNDS).hex()
@@ -797,8 +813,10 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(result["diagnostics"],body["diagnostics"])
                 status,_,before=request("GET","/api/owner/support-unread",cookie=token);self.assertEqual(status,200);self.assertGreaterEqual(before["unread"],2)
                 status,_,after=request("POST","/api/owner"+path+"/seen",{"revision":2},cookie=token);self.assertEqual(status,200);self.assertEqual(after["unread"],before["unread"]-2)
-                status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":2,"body":"Synthetic reply"},cookie=token)
+                answer={**event,"operationId":str(uuid4()),"revision":2,"body":"Synthetic reply"}
+                status,_,result=request("POST","/api/owner"+path,answer,cookie=token)
                 self.assertEqual(status,200);self.assertEqual(result["events"][-1]["actor"],"owner")
+                self.assertEqual(request("POST","/api/owner"+path,answer,cookie=token)[0],200)
                 status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":3,"action":"status","body":"","status":"closed"},cookie=token)
                 self.assertEqual(status,200);self.assertEqual(result["ticket"]["status"],"closed")
         _,closed=self.call("GET",path,cookie=trainer)
@@ -806,9 +824,30 @@ class AccountTests(unittest.TestCase):
         _,unread=self.call("GET","/support-unread",cookie=trainer);self.assertEqual(unread["unread"],2)
         self.call("POST",path+"/seen",{"revision":4},outsider,404)
         self.call("POST",path+"/seen",{"revision":5},trainer,409)
+        with db() as c:
+            web=c.execute("SELECT endpoint,revision FROM td_auth.support_web_push_jobs WHERE ticket_id=%s ORDER BY revision",(tid,)).fetchall()
+            android=c.execute("SELECT registration_token,revision FROM td_auth.support_android_push_jobs WHERE ticket_id=%s ORDER BY revision",(tid,)).fetchall()
+            self.assertEqual(web,[{"endpoint":endpoint,"revision":3},{"endpoint":endpoint,"revision":4}])
+            self.assertEqual(android,[{"registration_token":registration,"revision":3},{"registration_token":registration,"revision":4}])
         _,seen=self.call("POST",path+"/seen",{"revision":3},trainer);self.assertEqual(seen["unread"],1)
+        web_calls=[];android_calls=[]
+        self.assertTrue(support_push.process_one("web",lambda sub,kind,job:(web_calls.append((sub,kind,job)),201)[1]))
+        self.assertTrue(support_push.process_one("android",lambda reg,b,kind,job:(android_calls.append((reg,b,kind,job)),(200,False))[1]))
+        self.assertEqual(web_calls[0][:2],({"synthetic":True},"support_update"))
+        self.assertEqual(android_calls[0][:3],(registration,binding,"support_update"))
+        with db() as c:
+            for platform in ("web","android"):
+                sent=c.execute(f"SELECT revision FROM td_auth.support_{platform}_push_jobs WHERE ticket_id=%s AND finished_at IS NOT NULL",(tid,)).fetchall()
+                self.assertEqual(sent,[{"revision":4}])
         _,seen=self.call("POST",path+"/seen",{"revision":4},trainer);self.assertEqual(seen["unread"],0)
+        self.assertFalse(support_push.process_one("web",lambda *args:self.fail("Read support event must not be sent")))
+        self.assertFalse(support_push.process_one("android",lambda *args:self.fail("Read support event must not be sent")))
         self.call("POST",path,{**event,"operationId":str(uuid4()),"revision":4},trainer,409)
+        self.call("POST","/logout",{},trainer)
+        self.assertEqual(request("POST","/api/native/v1/logout",{},origin=None,bearer=native["accessToken"])[0],200)
+        with db() as c:
+            for platform in ("web","android"):
+                self.assertEqual(c.execute(f"SELECT count(*) AS n FROM td_auth.support_{platform}_push_jobs WHERE ticket_id=%s",(tid,)).fetchone()["n"],0)
 
     def test_owner_separate_two_factor_and_minimal_overview(self):
         import base64,hashlib,time

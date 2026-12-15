@@ -26,12 +26,14 @@ from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop
 from backend.owner import router as owner_router
 import backend.support  # isolated trainer-owner support routes
+from backend.support_push import loop as support_push_loop
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    tasks=[asyncio.create_task(delivery_loop()),asyncio.create_task(android_delivery_loop()),asyncio.create_task(reminder_loop())]
+    tasks=[asyncio.create_task(delivery_loop()),asyncio.create_task(android_delivery_loop()),asyncio.create_task(reminder_loop()),
+           asyncio.create_task(support_push_loop("web")),asyncio.create_task(support_push_loop("android"))]
     try:
         yield
     finally:

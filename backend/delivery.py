@@ -122,9 +122,11 @@ def claim():
 def deliver(subscription,kind,job_id):
     path,_=key_material()
     body="Новое сообщение в TrenDay." if kind=="chat_message" else ("Тестовое уведомление TrenDay." if kind is None else ("Скоро тренировка в TrenDay." if kind=="session_reminder" else "Обновление расписания или заявок в TrenDay."))
+    if kind=="support_update":body="Новое событие технической поддержки TrenDay."
+    tag=("td-support-" if kind=="support_update" else "td-")+str(job_id)
     with NoRedirectSession() as session:
         try:
-            response=webpush(subscription_info=subscription,data=json.dumps({"title":"TrenDay","body":body,"tag":"td-"+str(job_id)},ensure_ascii=False),
+            response=webpush(subscription_info=subscription,data=json.dumps({"title":"TrenDay","body":body,"tag":tag},ensure_ascii=False),
                 vapid_private_key=str(path),vapid_claims={"sub":"https://trenday.ru"},ttl=60,timeout=8,
                 headers={"Urgency":"normal"},requests_session=session)
             return response.status_code
