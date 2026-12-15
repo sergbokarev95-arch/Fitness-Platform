@@ -125,7 +125,7 @@ async function api(path, body) {
     }
     if(path==="/me")await offlineStore?.me(data,epoch);
     else if(path==="/logout"){await offlineStore?.clear();offlineStore?.signedOut();}
-    else if(body===undefined){const match=path.match(/^\\/groups\\/([^/]+)\\/(calendar|requests)(?:\\?|$)/);if(match)await offlineStore?.put(match[1],match[2],data,epoch,uid);}
+    else if(body===undefined){const parts=path.split("?")[0].split("/");if(parts.length===4&&parts[1]==="groups"&&["calendar","requests"].includes(parts[3]))await offlineStore?.put(parts[2],parts[3],data,epoch,uid);}
     return data;
   } finally {clearTimeout(timer);}
 }
