@@ -862,7 +862,7 @@ class AccountTests(unittest.TestCase):
         aid=str(uuid4())
         body={"id":aid,"title":"Synthetic maintenance","body":"<test>","privacyConfirmed":True}
         self.call("GET","/announcements",expected=401)
-        self.call("POST","/announcements",body,trainer,405)
+        self.assertEqual(request("POST","/api/accounts/announcements",body,cookie=trainer)[0],405)
         password="synthetic-announcement-passphrase"
         key=b"synthetic-owner-key!";salt=b"synthetic-salt!!"
         encoded=salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",password.encode(),salt,ROUNDS).hex()
