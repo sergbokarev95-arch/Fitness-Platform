@@ -427,7 +427,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))),
                                             color=ink,fontSize=14.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
-                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
+                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline&&cal.optJSONObject("publication")?.optString("state")!="published",
                                                 contentPadding=PaddingValues(horizontal=4.dp)){
                                                 Text("Изменить день",fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                                             }
@@ -436,19 +436,28 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val draft=cal.optJSONObject("draft")
                                 if(draft!=null&&cal.getString("role")=="trainer")item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                        DraftOption("Черновик",!showAlternatives,false){showAlternatives=false}
+                                        DraftOption(if(cal.optJSONObject("publication")?.optString("state")=="published")"Расписание" else "Черновик",!showAlternatives,false){showAlternatives=false}
                                         DraftOption("Заявки",showAlternatives,false){showAlternatives=true}
                                     }
                                 }
                                 if(draft!=null&&!showAlternatives&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload){updated->
+                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,onPublicationChanged={result->
+                                            val updated=JSONObject(cal.toString()).put("publication",result.getJSONObject("publication")).put("publishedSessions",result.getJSONArray("publishedSessions"))
+                                            calendar=updated;dataRefresh++
+                                            scope.launch(Dispatchers.IO){NativeOfflineCache.put(token,group.id,"calendar",updated)}
+                                        }){updated->
                                             calendar=JSONObject(cal.toString()).put("draft",updated)
                                             dataRefresh++
                                         }
                                     }
                                 }else if(cal.getString("role")=="client"){
-                                    item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
+                                    val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()
+                                    if(sessions.isEmpty())item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
+                                    else{
+                                        item{Text("Мои тренировки · "+cal.getString("timezone"),fontSize=13.sp,color=muted)}
+                                        items(sessions){session->NativePublishedSessionCard(session)}
+                                    }
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
                                     item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline,primary=true)}

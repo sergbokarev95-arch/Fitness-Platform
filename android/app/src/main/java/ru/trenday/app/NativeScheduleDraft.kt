@@ -30,6 +30,10 @@ internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onCli
 @Composable
 internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,busy:Boolean,onGenerate:(JSONObject)->Unit){
     val draft=data.optJSONObject("draft")
+    if(data.optJSONObject("publication")?.optString("state")=="published"){
+        Text("Расписание опубликовано. Посмотреть его можно в календаре.",fontWeight=FontWeight.SemiBold)
+        return
+    }
     var capacity by remember{mutableIntStateOf(draft?.optInt("capacity",3)?:3)}
     var duration by remember{mutableIntStateOf(draft?.optInt("windowDuration",60)?:60)}
     var personal by remember{mutableStateOf(draft?.optJSONArray("personalDays")?.let{a->(0 until a.length()).map{a.getInt(it)}.toSet()}.orEmpty())}

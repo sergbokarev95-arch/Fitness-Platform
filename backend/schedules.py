@@ -235,6 +235,10 @@ def publication_summary(pub):
     return {k:pub[k] for k in ("state","revision","draftRevision","timezone","publishedAt")} | {"canWithdraw":can_withdraw(pub)}
 
 
+def publication_result(pub):
+    return {"publication":publication_summary(pub),"publishedSessions":pub["sessions"] if pub["state"]=="published" else []}
+
+
 def require_unpublished(c,gid,week):
     pub=publication_for(c,gid,week)
     if pub and pub["state"]=="published":
@@ -272,7 +276,7 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         current=pub["revision"] if pub else 0
         if pub and pub["state"]=="published":
             if pub["draftRevision"]==revision and expected in (current-1,current):
-                return reply({"publication":publication_summary(pub)})
+                return reply(publication_result(pub))
             fail(409,"Расписание уже опубликовано.")
         if expected!=current:fail(409,"Состояние публикации изменилось. Обнови данные.")
         prev=draft_for(c,group_id,week)
@@ -285,6 +289,8 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             fail(409,"Часовой пояс или длительность изменились после сбора.")
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
         checked=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),"validate",None,None,None,None,[])
+        if {(v["id"],v["date"]) for v in checked["unassigned"]}!={(v["id"],v["date"]) for v in prev["unassigned"]} or checked["missingWindows"]!=prev["missingWindows"]:
+            fail(409,"Состав заявок изменился. Пересчитай черновик перед публикацией.")
         if (checked["unassigned"] or checked["missingWindows"]) and not data["acceptIncomplete"]:
             fail(409,"Остались нераспределённые заявки или личные окна. Подтверди неполное расписание.")
         sessions=[{**s,"id":str(uuid4())} for s in checked["sessions"]]
@@ -292,7 +298,7 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                  "publishedAt":datetime.now(timezone.utc).isoformat()}
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
                   (group_id,week,current+1,revision,Jsonb(payload)))
-        return reply({"publication":publication_summary({**payload,"revision":current+1,"draftRevision":revision})})
+        return reply(publication_result({**payload,"revision":current+1,"draftRevision":revision}))
 
 
 @native_router.post("/groups/{group_id}/schedule/withdraw")
@@ -315,7 +321,7 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if not pub:fail(409,"Расписание ещё не опубликовано.")
         current=pub["revision"]
         if pub["state"]=="withdrawn" and expected in (current-1,current):
-            return reply({"publication":publication_summary(pub)})
+            return reply(publication_result(pub))
         if current!=expected or pub["state"]!="published":
             fail(409,"Публикация изменилась. Обнови данные.")
         if not can_withdraw(pub):
@@ -324,4 +330,4 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         payload.update(state="withdrawn",withdrawnAt=datetime.now(timezone.utc).isoformat())
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
                   (group_id,week,current+1,pub["draftRevision"],Jsonb(payload)))
-        return reply({"publication":publication_summary({**payload,"revision":current+1,"draftRevision":pub["draftRevision"]})})
+        return reply(publication_result({**payload,"revision":current+1,"draftRevision":pub["draftRevision"]}))

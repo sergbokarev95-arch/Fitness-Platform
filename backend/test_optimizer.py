@@ -77,3 +77,20 @@ class ManualDraftTests(unittest.TestCase):
                 self.change(**kwargs)
             self.assertEqual(ctx.exception.status_code,409)
         self.assertEqual(self.change(time="10:00",kind="personal",members=["c"])["assigned"],2)
+
+
+class PublicationProjectionTests(unittest.TestCase):
+    def test_only_own_sessions_and_partner_names(self):
+        from backend.schedules import client_sessions,can_withdraw
+        def s(id,a,kind,ids):
+            return {"id":id,"date":DAY,"start":"08:00","end":"09:00","a":a,"b":a+60,"trainingType":kind,"members":[{"id":i,"name":i.upper()} for i in ids]}
+        pub={"state":"published","sessions":[s("s1",480,"regular",["a","b"]),s("s2",540,"personal",["c"]),s("s3",600,"window",[])]}
+        mine=client_sessions(pub,"a",{"a","b","c"})
+        self.assertEqual(mine,[{"id":"s1","date":DAY,"start":"08:00","end":"09:00","trainingType":"regular","partners":["B"]}])
+        self.assertEqual(client_sessions(pub,"b",{"a","b","c"})[0]["partners"],["A"])
+        self.assertEqual(client_sessions(pub,"a",{"a","c"})[0]["partners"],[])
+        self.assertEqual(client_sessions(pub,"c",{"a","b","c"})[0]["partners"],[])
+        self.assertEqual(client_sessions(pub,"d",{"a","b","c","d"}),[])
+        self.assertEqual(client_sessions({**pub,"state":"withdrawn"},"a",{"a","b"}),[])
+        self.assertTrue(can_withdraw(pub,479))
+        self.assertFalse(can_withdraw(pub,480))

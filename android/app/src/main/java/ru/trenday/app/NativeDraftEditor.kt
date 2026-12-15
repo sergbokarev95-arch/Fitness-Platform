@@ -27,17 +27,20 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,onPublicationChanged:(JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
+    val publication=calendar.optJSONObject("publication")
+    val published=publication?.optString("state")=="published"
     val date=day.getString("date")
     val scheme=MaterialTheme.colorScheme
     var target by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var clearConfirm by remember{mutableStateOf(false)}
+    var publicationConfirm by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(offline){if(offline){target=null;clearConfirm=false}}
+    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};publicationConfirm=false}
     fun save(body:JSONObject){
-        if(offline||busy)return
+        if(offline||busy||published)return
         busy=true;error=null
         scope.launch{
             try{
@@ -55,13 +58,31 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }finally{busy=false}
         }
     }
+    fun changePublication(withdraw:Boolean){
+        if(offline||busy)return
+        busy=true;error=null
+        val body=JSONObject().put("week",calendar.getString("week")).put("publicationRevision",publication?.optInt("revision")?:0)
+        if(!withdraw)body.put("revision",draft.getInt("revision")).put("acceptIncomplete",draft.getJSONArray("unassigned").length()>0||draft.getJSONArray("missingWindows").length()>0)
+        scope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){if(withdraw)NativeApi.withdrawSchedule(token,groupId,body) else NativeApi.publishSchedule(token,groupId,body)}
+                publicationConfirm=false;onPublicationChanged(result)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                val failure=e as? NativeFailure
+                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Публикация не подтверждена сервером. Обнови календарь."
+                if(failure?.status in listOf(401,403,404)||e is java.io.IOException||failure?.status?.let{it>=500}==true)onAuthFailure()
+            }finally{busy=false}
+        }
+    }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("Черновик · не опубликован",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=15.sp)
+        Text(if(published)"Расписание опубликовано" else "Черновик · не опубликован",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=15.sp)
         Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" · версия "+draft.getInt("revision"),fontSize=12.sp,color=scheme.onSurfaceVariant)
-        val rows=draft.getJSONArray("sessions").objects().withIndex().filter{it.value.getString("date")==date}
+        val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
+        val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
         if(rows.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         for((index,s) in rows){
-            Surface(onClick={error=null;target=EditTarget(calendar,index,date)},enabled=!offline&&!busy,
+            Surface(onClick={error=null;target=EditTarget(calendar,index,date)},enabled=!offline&&!busy&&!published,
                 color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.outline),modifier=Modifier.fillMaxWidth()){
                 Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Column(Modifier.width(62.dp)){
@@ -72,7 +93,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                         Text(titleFor(s.getString("trainingType")),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                         if(s.getString("trainingType")!="window")Text(sessionNames(s),fontSize=14.sp)
                     }
-                    if(!offline)Text("›",color=scheme.primary,fontSize=20.sp)
+                    if(!offline&&!published)Text("›",color=scheme.primary,fontSize=20.sp)
                 }
             }
         }
@@ -83,11 +104,29 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         }
         if(draft.getJSONArray("missingWindows").let{a->(0 until a.length()).any{a.getString(it)==date}})
             Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)
-        ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy,primary=true)
-        TextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
-        if(error!=null&&target==null&&!clearConfirm)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(published){
+            Text("Клиенты видят только собственные занятия. Время: "+publication?.optString("timezone").orEmpty(),fontSize=12.sp,color=scheme.onSurfaceVariant)
+            if(publication?.optBoolean("canWithdraw")==true)ShellButton("Снять публикацию",{error=null;publicationConfirm=true},enabled=!offline&&!busy,danger=true)
+            else Text("Занятия начались. Изменение опубликованного расписания пока недоступно.",fontSize=12.sp,color=scheme.onSurfaceVariant)
+        }else{
+            ShellButton("Утвердить расписание",{error=null;publicationConfirm=true},enabled=!offline&&!busy,primary=true)
+            ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
+            TextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
+        }
+        if(error!=null&&target==null&&!clearConfirm&&!publicationConfirm)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
-    target?.takeUnless{offline}?.let{edit->
+    if(publicationConfirm&&!offline)AlertDialog(onDismissRequest={if(!busy)publicationConfirm=false},title={Text(if(published)"Снять публикацию?" else "Утвердить расписание?")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(published)Text("До начала занятий можно вернуть неделю в черновик. Клиенты больше не увидят назначения, история сохранится.")
+            else{
+                Text("Клиенты увидят свои тренировки за всю неделю. Списаний и оплат не будет.")
+                val missing=draft.getJSONArray("unassigned").length();val windows=draft.getJSONArray("missingWindows").length()
+                if(missing+windows>0)Text("Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.",color=scheme.error)
+            }
+            error?.let{Text(it,color=scheme.error)}
+        }},confirmButton={TextButton(enabled=!busy,onClick={changePublication(published)}){Text(if(busy)"Сохранение…" else if(published)"Снять" else "Утвердить")}},
+        dismissButton={TextButton(enabled=!busy,onClick={publicationConfirm=false}){Text("Отмена")}})
+    target?.takeUnless{offline||published}?.let{edit->
         DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},::save)
     }
     if(clearConfirm&&!offline)AlertDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
@@ -165,4 +204,23 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
         },
         confirmButton={TextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}},
         dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
+}
+
+
+@Composable
+internal fun NativePublishedSessionCard(session:JSONObject){
+    val scheme=MaterialTheme.colorScheme
+    val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
+    Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.outline),modifier=Modifier.fillMaxWidth()){
+        Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.width(62.dp)){
+                Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
+                Text(session.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=13.sp,color=scheme.onSurfaceVariant)
+            }
+        }
+    }
 }
