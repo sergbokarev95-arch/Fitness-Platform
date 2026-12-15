@@ -54,7 +54,7 @@ const context=vm.createContext({
     if(offline)throw Error("offline");
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -112,6 +112,12 @@ function check(view,tab){
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
   dock[4].click();await settled();check("profile","profile");
+  elements["announcements-open"].click();await settled();
+  assert.equal(elements["announcements-dialog"].open,true);
+  assert.equal(elements["announcements-body"].children[1].children[1].textContent,"<test>");
+  elements["announcements-close"].click();
+  assert.equal(elements["announcements-dialog"].open,false);
+  assert.equal(elements["announcements-body"].children.length,0);
   assert.equal(elements["account-name"].textContent,account.name);
   assert.equal(elements["header-back"].hidden,true);
   elements["theme"].click();await settled();

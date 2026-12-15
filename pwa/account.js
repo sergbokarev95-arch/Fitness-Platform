@@ -47,6 +47,7 @@ function updateShell(){
   el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
   el("notifications-open").hidden=!signed||appSettings;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
+  el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
@@ -75,7 +76,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView)closeNotifications();
+  if(name!==activeView){closeNotifications();closeAnnouncements();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
@@ -258,7 +259,8 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("support-dialog").open)el("support-note").textContent=errorText;
+    if(el("announcements-dialog").open)el("announcements-note").textContent=errorText;
+    else if(el("support-dialog").open)el("support-note").textContent=errorText;
     else if(el("exercise-dialog").open)el("exercise-note").textContent=errorText;
     else if(el("payments-dialog").open)el("payments-note").textContent=errorText;
     else if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
@@ -438,6 +440,24 @@ async function saveExercise(p,fields){
 el("exercise-open").addEventListener("click",()=>run(openExercises,el("exercise-open")));
 el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
 el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
+function closeAnnouncements(){
+  el("announcements-body").replaceChildren();el("announcements-note").textContent="";
+  if(el("announcements-dialog").open)el("announcements-dialog").close();
+}
+async function openAnnouncements(){
+  if(!account||offlineSnapshot)return;
+  const uid=account.id;
+  const result=await api("/announcements");
+  if(account?.id!==uid||offlineSnapshot)return;
+  const body=el("announcements-body");body.replaceChildren(actionButton("Обновить",openAnnouncements));
+  for(const a of result.announcements){const card=label("div","","form-card");card.append(label("strong",a.title),label("p",a.body),label("p",new Date(a.createdAt).toLocaleString("ru-RU"),"hint"));body.append(card);}
+  if(!result.announcements.length)body.append(label("p","Активных объявлений нет."));
+  el("announcements-note").textContent="";
+  if(!el("announcements-dialog").open)el("announcements-dialog").showModal();
+}
+el("announcements-open").addEventListener("click",()=>run(openAnnouncements,el("announcements-open")));
+el("announcements-close").addEventListener("click",()=>{if(!busy)closeAnnouncements();});
+el("announcements-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeAnnouncements();});
 const supportCategories={login:"Вход",schedule:"Расписание",notifications:"Уведомления",application:"Приложение",other:"Другое"};
 const supportStatuses={new:"Новое",in_progress:"В работе",resolved:"Решено",closed:"Закрыто"};
 const supportWarning="Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.";
@@ -506,7 +526,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null;
 function closePayments(){
-  closeSupport();
+  closeAnnouncements();closeSupport();
   progressPage=null;
   programPage=null;
   closeExercises();
@@ -1730,6 +1750,7 @@ function appBack(){
   if(busy||!mayLeaveRequests())return;
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
+  if(el("announcements-dialog").open){closeAnnouncements();return;}
   if(el("support-dialog").open){closeSupport();return;}
   if(el("exercise-dialog").open){closeExercises();return;}
   if(el("payments-dialog").open){closePayments();return;}

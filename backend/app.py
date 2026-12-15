@@ -26,6 +26,7 @@ from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop
 from backend.owner import router as owner_router
 import backend.support  # isolated trainer-owner support routes
+import backend.announcements  # platform-wide notices, independent of groups
 from backend.support_push import loop as support_push_loop
 
 

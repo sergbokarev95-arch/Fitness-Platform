@@ -849,6 +849,60 @@ class AccountTests(unittest.TestCase):
             for platform in ("web","android"):
                 self.assertEqual(c.execute(f"SELECT count(*) AS n FROM td_auth.support_{platform}_push_jobs WHERE ticket_id=%s",(tid,)).fetchone()["n"],0)
 
+    def test_platform_announcements_owner_only_and_shared_read(self):
+        import base64,hashlib,time
+        from backend.owner import COOKIE,ROUNDS,totp
+        trainer_data=self.registration("trainer")
+        trainer,_=self.register(trainer_data)
+        _,g=self.call("POST","/groups",{"name":"Synthetic announcements"},trainer,201)
+        _,invite=self.call("POST","/groups/"+g["group"]["id"]+"/invitations",{},trainer,201)
+        client,_=self.register(self.registration("client",invite["token"]))
+        status,_,native=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        aid=str(uuid4())
+        body={"id":aid,"title":"Synthetic maintenance","body":"<test>","privacyConfirmed":True}
+        self.call("GET","/announcements",expected=401)
+        self.call("POST","/announcements",body,trainer,405)
+        password="synthetic-announcement-passphrase"
+        key=b"synthetic-owner-key!";salt=b"synthetic-salt!!"
+        encoded=salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",password.encode(),salt,ROUNDS).hex()
+        with patch.dict(os.environ,{"TRENDAY_OWNER_PASSWORD_HASH":encoded,"TRENDAY_OWNER_TOTP_SECRET":base64.b32encode(key).decode()}):
+            with db() as c:
+                c.execute("DELETE FROM td_auth.rate_limits WHERE bucket IN ('owner-login:global','owner-announcements:global')")
+                c.execute("DELETE FROM td_auth.owner_totp");c.execute("DELETE FROM td_auth.owner_sessions")
+            self.assertEqual(request("POST","/api/owner/announcements",body,cookie=trainer)[0],401)
+            status,headers,_=request("POST","/api/owner/login",{"password":password,"code":totp(key,int(time.time())//30)})
+            self.assertEqual(status,200)
+            cookies=SimpleCookie();cookies.load(headers[b"set-cookie"].decode());token=cookies[COOKIE].value
+            with patch.object(accounts,"COOKIE",COOKIE):
+                def owner_call(method,path,body=None,expected=200,**kw):
+                    status,headers,result=request(method,"/api/owner"+path,body,cookie=token,**kw)
+                    self.assertEqual(status,expected,result)
+                    if expected==200:self.assertEqual(headers.get(b"cache-control"),b"no-store")
+                    return result
+                owner_call("POST","/announcements",body,403,origin="https://evil.example")
+                owner_call("POST","/announcements",{**body,"privacyConfirmed":False},400)
+                owner_call("POST","/announcements",{**body,"groupId":g["group"]["id"]},400)
+                created=owner_call("POST","/announcements",body)
+                self.assertEqual(owner_call("POST","/announcements",body),created)
+                owner_call("POST","/announcements",{**body,"title":"Different"},409)
+            _,a=self.call("GET","/announcements",cookie=trainer)
+            _,b=self.call("GET","/announcements",cookie=client)
+            self.assertEqual(a,b)
+            row=next(x for x in a["announcements"] if x["id"]==aid)
+            self.assertEqual(set(row),{"id","title","body","createdAt"})
+            self.assertEqual(row["body"],"<test>")
+            status,_,n=request("GET","/api/native/v1/announcements",bearer=native["accessToken"],origin=None)
+            self.assertEqual(status,200);self.assertEqual(n,a)
+            with patch.object(accounts,"COOKIE",COOKIE):
+                removed=owner_call("POST","/announcements/"+aid+"/withdraw",{})
+                self.assertEqual(owner_call("POST","/announcements/"+aid+"/withdraw",{}),removed)
+                self.assertIsNotNone(removed["announcement"]["withdrawnAt"])
+                history=owner_call("GET","/announcements")
+                self.assertIn(removed["announcement"],history["announcements"])
+            _,after=self.call("GET","/announcements",cookie=client)
+            self.assertNotIn(aid,[x["id"] for x in after["announcements"]])
+
     def test_owner_separate_two_factor_and_minimal_overview(self):
         import base64,hashlib,time
         from backend.owner import COOKIE,ROUNDS,totp

@@ -6,7 +6,7 @@ async function api(path,body){
   const data=await res.json();if(!res.ok){const e=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");e.status=res.status;throw e;}return data;
 }
 function text(tag,value,cls){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;}
-function loggedOut(){ownerEpoch++;clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("support").replaceChildren();el("support-heading").textContent="Техническая поддержка";el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
+function loggedOut(){ownerEpoch++;clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("support").replaceChildren();el("announcements").replaceChildren();el("support-heading").textContent="Техническая поддержка";el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
 async function run(fn){
   if(busy)return;busy=true;el("status").textContent="";
   document.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -73,6 +73,27 @@ async function pollSupport(){
   }catch(e){if(epoch===ownerEpoch&&!busy&&!el("panel").hidden){loggedOut();el("status").textContent="Не удалось проверить сессию. Войди снова.";}}
   finally{supportPollBusy=false;}
 }
+async function announcementList(){
+  const result=await api("announcements"),box=el("announcements");box.replaceChildren();
+  const title=document.createElement("input");title.maxLength=100;title.placeholder="Заголовок";title.setAttribute("aria-label","Заголовок объявления");
+  const body=document.createElement("textarea");body.maxLength=1000;body.rows=3;body.placeholder="Текст объявления (один абзац)";body.setAttribute("aria-label","Текст объявления");
+  const privacy=document.createElement("input");privacy.type="checkbox";const wrap=text("label","");wrap.append(privacy,document.createTextNode(" Нет личных данных, паролей и токенов"));
+  const publish=text("button","Опубликовать для всех");publish.type="button";let pending=null;
+  publish.addEventListener("click",()=>run(async()=>{
+    const t=title.value.trim(),b=body.value.trim();
+    if(!t||!b||!privacy.checked||/[\x00-\x1f\x7f]/.test(t+b)){el("status").textContent="Заполни оба поля одним абзацем и подтверди отсутствие личных данных.";return;}
+    if(!window.confirm("Опубликовать объявление для всех пользователей TrenDay?"))return;
+    if(!pending||pending.title!==t||pending.body!==b)pending={id:crypto.randomUUID(),title:t,body:b,privacyConfirmed:true};
+    await api("announcements",pending);await announcementList();el("status").textContent="Объявление опубликовано.";
+  }));
+  box.append(title,body,wrap,publish);
+  for(const a of result.announcements){
+    const row=text("div","","account");row.append(text("strong",a.title),text("p",a.body),text("p",new Date(a.createdAt).toLocaleString("ru-RU")+(a.withdrawnAt?" · Снято":" · Опубликовано"),"muted"));
+    if(!a.withdrawnAt){const b=text("button","Снять с публикации");b.type="button";b.addEventListener("click",()=>run(async()=>{if(!window.confirm("Снять объявление?"))return;await api("announcements/"+encodeURIComponent(a.id)+"/withdraw",{});await announcementList();}));row.append(b);}
+    box.append(row);
+  }
+  if(result.hasOlder)box.append(text("p","Показаны все активные и последние архивные объявления (до 100)."));
+}
 async function overview(){
   ownerEpoch++;
   const data=await api("overview");
@@ -81,7 +102,7 @@ async function overview(){
   for(const [label,value] of [["Версия",data.version],["API","Доступен"],["База данных","Подключена"],...Object.entries(names).map(([k,v])=>[v,data.counts[k]])]){
     const tile=text("div","","tile");tile.append(text("span",label),text("strong",String(value)));el("metrics").append(tile);
   }
-  await list();await supportList();el("login").hidden=true;el("panel").hidden=false;
+  await list();await supportList();await announcementList();el("login").hidden=true;el("panel").hidden=false;
   clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{loggedOut();el("status").textContent="Сессия истекла.";},Math.max(0,data.sessionExpiresIn-2)*1000);
 }
 el("form").addEventListener("submit",e=>{e.preventDefault();run(async()=>{const password=el("password").value,code=el("code").value;el("password").value="";el("code").value="";await api("login",{password,code});await overview();});});
