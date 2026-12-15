@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const vm=require("node:vm");
-const {M,destination,peak,spring,envelope,flight}=require("../pwa/dock.js");
+const {M,destination,peak,spring,envelope,flight,webkitFlight}=require("../pwa/dock.js");
 assert.equal(destination(-3,4),0);
 assert.equal(destination(8,4),3);
 assert.equal(destination(8,5),4);
@@ -24,6 +24,8 @@ for(const hz of [30,60,120]){
   assert.ok(Math.abs(s.velocity)<.01);
 }
 assert.equal(M.stiffness,350);
+assert.equal(envelope(webkitFlight(1,2),80),1.16);
+assert.equal(envelope(webkitFlight(1,2),230),1);
 class Node {
   constructor(){this.handlers={};this.style={setProperty(k,v){this[k]=v}};this.dataset={};this.hidden=false;this.disabled=false;this.active=false;}
   addEventListener(k,f){(this.handlers[k]||=[]).push(f);}
@@ -38,6 +40,7 @@ dock.setPointerCapture=id=>{capture=id;};dock.hasPointerCapture=id=>capture===id
 dock.releasePointerCapture=()=>{capture=null;};
 let context;
 tabs.forEach((b,i)=>b.click=()=>{clicked.push(i);tabs.forEach((n,j)=>n.active=j===i);context.TrenDayDock.sync();});
+tabs.forEach((b,i)=>b.dataset.dock=["calendar","requests","group","profile"][i]);
 tabs[0].active=true;
 const reduced={matches:false,addEventListener(){}};
 context=vm.createContext({document:{getElementById:id=>({"app-dock":dock,"dock-lens-track":track,"dock-lens":lens}[id])},
@@ -82,6 +85,20 @@ dock.emit("pointerup",event(135,tabs[2]));
 advance(700);
 assert.equal(clicked.at(-1),"refused");
 assert.equal(track.style.transform,"translateX(200%)");
+// Accepted asynchronous navigation moves the lens immediately, without changing aria-current.
+tabs[1].click=()=>{clicked.push("pending");context.TrenDayDock.beginNavigation("requests");};
+dock.emit("pointerdown",event(225,tabs[2]));
+dock.emit("pointermove",event(135,tabs[2]));
+dock.emit("pointerup",event(135,tabs[2]));
+advance(700);
+assert.equal(track.style.transform,"translateX(100%)");
+assert.equal(tabs[2].active,true);
+context.TrenDayDock.finishNavigation();advance(700);
+assert.equal(track.style.transform,"translateX(200%)");
+context.TrenDayDock.beginNavigation("requests");advance(700);
+tabs.forEach((b,i)=>b.active=i===1);context.TrenDayDock.sync();context.TrenDayDock.finishNavigation();advance(700);
+assert.equal(track.style.transform,"translateX(100%)");
+assert.equal(lens.style["--lens-matte"],undefined);
 reduced.matches=true;
 tabs.forEach((b,i)=>b.active=i===1);
 context.TrenDayDock.sync();

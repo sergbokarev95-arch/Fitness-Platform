@@ -21,7 +21,11 @@ class NativeShellTest {
     @Test fun grayCanvasWhiteCardsAndGestureAwareDockPlacement(){
         assertEquals(0xFFF2F3F7,TrenShellLayout.dayBackground)
         assertEquals(0xFFFFFFFF,TrenShellLayout.daySurface)
-        assertEquals(16f,TrenShellLayout.dockBottomDp(24f,0f),0f)
+        assertEquals(10f,TrenShellLayout.dockBottomDp(24f,0f),0f)
+        assertEquals(20f,TrenShellLayout.dockBottomDp(34f,0f),0f)
+        assertEquals(18f,TrenShellLayout.dockSideDp(0f,0f),0f)
+        assertEquals(28f,TrenShellLayout.dockSideDp(28f,0f),0f)
+        assertEquals(28f,TrenShellLayout.dockSideDp(0f,28f),0f)
         assertEquals(52f,TrenShellLayout.dockBottomDp(48f,48f),0f)
         assertEquals(4f,TrenShellLayout.dockBottomDp(0f,0f),0f)
         assertEquals(4f,TrenShellLayout.dockBottomDp(6f,0f),0f)

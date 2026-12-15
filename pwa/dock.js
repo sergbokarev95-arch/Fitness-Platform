@@ -28,7 +28,8 @@
     return rapid?[[0,scale],[50,peak(distance,true)],[176,1]]:
       [[0,scale],[120,peak(distance,false)],[275,1],[351,.85],[471,1]];
   }
-  if(typeof module!=="undefined"&&module.exports)module.exports={M,clamp,destination,peak,spring,envelope,flight};
+  function webkitFlight(scale,distance){return [[0,scale],[80,Math.min(1.16,peak(distance,false))],[230,1]];}
+  if(typeof module!=="undefined"&&module.exports)module.exports={M,clamp,destination,peak,spring,envelope,flight,webkitFlight};
   if(typeof document==="undefined")return;
   const dock=document.getElementById("app-dock"),track=document.getElementById("dock-lens-track"),lens=document.getElementById("dock-lens");
   if(!dock||!track||!lens)return;
@@ -41,11 +42,13 @@
   const webkit=!android&&/AppleWebKit|Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg\//i.test(navigator.userAgent);
   if(webkit)dock.dataset.optics="webkit";
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
-  let committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0,releaseTarget=-1,releaseTime=-Infinity;
+  let pending=-1,committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0,releaseTarget=-1,releaseTime=-Infinity;
   function paint(){
-    track.style.transform="translateX("+position*100+"%)";
-    lens.style.transform="scale("+scale+")";
-    if(!android)lens.style.setProperty("--lens-matte",String(1-.7*clamp((scale-1)/.30,0,1)));
+    const x="translateX("+position*100+"%)",s="scale("+scale+")";
+    if(track.style.transform!==x)track.style.transform=x;
+    if(lens.style.transform!==s)lens.style.transform=s;
+    // WebKit animates transform only, not a per-frame filter/background repaint.
+    if(!android&&!webkit)lens.style.setProperty("--lens-matte",String(1-.7*clamp((scale-1)/.30,0,1)));
   }
   function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
   function snap(i){stop();position=target=i;velocity=0;scale=1;paint();}
@@ -64,16 +67,21 @@
     if(Math.abs(position-target)>.001||Math.abs(velocity)>.01||now-motionStart<points.at(-1)[0])frame=requestAnimationFrame(tick);
   }
   function sync(){
-    if(dock.hidden){stop();const old=drag;drag=null;if(old&&dock.hasPointerCapture(old.id))dock.releasePointerCapture(old.id);committed=-1;releaseTarget=-1;return;}
+    if(dock.hidden){stop();const old=drag;drag=null;if(old&&dock.hasPointerCapture(old.id))dock.releasePointerCapture(old.id);committed=-1;pending=-1;releaseTarget=-1;return;}
     const i=tabs.findIndex(b=>b.getAttribute("aria-current")==="page");
     if(i<0){track.hidden=true;return;}track.hidden=false;
-    if(committed<0||reduced.matches){committed=i;snap(i);return;}
+    if(committed<0||reduced.matches){pending=-1;committed=i;snap(i);return;}
+    if(pending>=0){
+      if(i===pending){committed=i;pending=-1;releaseTarget=-1;return;}
+      if(i===committed)return;
+      pending=-1;
+    }
     if(drag?.moving)return;
     if(i===committed&&Math.abs(target-i)<.001)return;
     const now=performance.now(),distance=Math.abs(position-i),rapid=now-lastFlight<M.rapidWindow;
     const released=i===releaseTarget&&now-releaseTime<16000;
     releaseTarget=-1;committed=i;target=i;lastFlight=now;
-    start(released||distance<=.01?[[0,scale],[M.release,1]]:flight(scale,distance,rapid),now);
+    start(released||distance<=.01?[[0,scale],[M.release,1]]:webkit?webkitFlight(scale,distance):flight(scale,distance,rapid),now);
   }
   function release(ev,cancel){
     if(!drag||drag.id!==ev.pointerId)return;
@@ -86,16 +94,16 @@
     if(!cancel&&!tabs[i].disabled&&i!==committed){releaseTarget=i;releaseTime=performance.now();tabs[i].click();}
     // A real navigation may fail or be refused by the unsaved-request guard.
     // The lens tracks the committed view, never an unconfirmed selection.
-    target=committed;
+    target=pending>=0?pending:committed;
     if(reduced.matches)snap(committed);else start([[0,scale],[M.release,1]]);
   }
   dock.addEventListener("pointerdown",e=>{
     // A fresh pointer press is not a synthetic click from the previous drag.
     suppressUntil=0;
-    if(dock.hidden||committed<0||!e.isPrimary||e.button!==0||drag||reduced.matches)return;
+    if(dock.hidden||pending>=0||committed<0||!e.isPrimary||e.button!==0||drag||reduced.matches)return;
     const b=e.target.closest("[data-dock]");
     if(!b||b.disabled||tabs.indexOf(b)!==committed)return;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:position,moving:false};
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:position,cellWidth:dock.getBoundingClientRect().width/tabs.length,moving:false};
     // Capture only when dragging starts: a normal tap must still reach its button.
   });
   dock.addEventListener("pointermove",e=>{
@@ -105,9 +113,9 @@
       if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){drag=null;return;}
       if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.3)return;
       drag.moving=true;try{dock.setPointerCapture(e.pointerId);}catch{}stop();velocity=0;
-      start([[0,scale],[140,M.maxScale]]);
+      start([[0,scale],[webkit?90:140,webkit?1.16:M.maxScale]]);
     }
-    const width=dock.getBoundingClientRect().width/tabs.length;
+    const width=drag.cellWidth;
     position=target=clamp(drag.start+dx/Math.max(1,width),0,tabs.length-1);paint();
     if(e.cancelable)e.preventDefault();
   });
@@ -123,8 +131,22 @@
     if(!b||b.disabled||reduced.matches||tabs.indexOf(b)!==committed||drag?.moving||frame)return;
     start([[0,1],[85,M.repeat],[240,1]]);
   },true);
-  reduced.addEventListener?.("change",()=>{drag=null;if(committed>=0)snap(committed);});
-  root.TrenDayDock={sync};
+  reduced.addEventListener?.("change",()=>{drag=null;pending=-1;if(committed>=0)snap(committed);});
+  // Give immediate visual feedback for an accepted navigation while the
+  // server loads. aria-current remains committed until the real view opens.
+  function beginNavigation(tab){
+    if(!webkit||dock.hidden||committed<0||reduced.matches)return;
+    const i=tabs.findIndex(b=>b.dataset.dock===tab);
+    if(i<0||i===committed||tabs[i].disabled)return;
+    pending=i;target=i;
+    start(webkitFlight(scale,Math.abs(position-i)));
+  }
+  function finishNavigation(){
+    if(pending<0)return;
+    pending=-1;releaseTarget=-1;
+    if(committed>=0){target=committed;start([[0,scale],[M.release,1]]);}
+  }
+  root.TrenDayDock={sync,beginNavigation,finishNavigation};
   // SVG backdrop displacement is an enhancement only. UA gate avoids
   // engines that parse url() but do not render SVG backdrop filters.
   const chromium=/(?:Chrome|Chromium|Edg|OPR)\//.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);

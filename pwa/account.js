@@ -517,14 +517,16 @@ async function restoreRoute(route){
     else show("group");
   }finally{restoring=false;}
 }
-document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",()=>{
+document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
   if(busy||!account||!mayLeaveRequests())return;
   const tab=b.dataset.dock;
-  if(tab===activeView)return;
-  if(tab==="profile")show("profile");
-  else if(tab==="group")run(()=>currentGroup?openGroup(currentGroup.id):refreshMe(),b);
-  else if(tab==="calendar"&&currentGroup)run(()=>loadCalendar(),b);
-  else if(tab==="requests"&&currentGroup)run(()=>loadRequests(),b);
+  if(tab===activeView||b.disabled)return;
+  const action=tab==="group"?()=>currentGroup?openGroup(currentGroup.id):refreshMe():
+    tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="requests"&&currentGroup?()=>loadRequests():null;
+  if(tab==="profile"){show("profile");return;}
+  if(!action)return;
+  globalThis.TrenDayDock?.beginNavigation?.(tab);
+  try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
 function appBack(){
   if(busy||!mayLeaveRequests())return;

@@ -4,7 +4,9 @@ package ru.trenday.app
 internal object TrenShellLayout {
     const val dayBackground = TrenDesignTokens.dayBg
     const val daySurface = TrenDesignTokens.daySurface
+    const val dockSideInsetDp = 18f
+    fun dockSideDp(leftSafe: Float, rightSafe: Float): Float = maxOf(dockSideInsetDp, leftSafe, rightSafe)
     fun dockBottomDp(navigationBottom: Float, tappableBottom: Float): Float =
         if (tappableBottom > 0f) maxOf(navigationBottom, tappableBottom) + 4f
-        else maxOf(4f, navigationBottom - 8f)
+        else maxOf(4f, navigationBottom - 14f)
 }

@@ -209,7 +209,7 @@ class PwaTests(unittest.TestCase):
         _, _, css = get("/api/pwa/account.css")
         for rule in (b"--dock-height:64px", b"left:var(--dock-inset);right:var(--dock-inset)",
                      b"repeat(var(--dock-count),minmax(0,1fr))", b"width:calc(100% / var(--dock-count))",
-                     b"touch-action:none", b".dock[data-optics=webkit]"):
+                     b"touch-action:none", b".dock[data-optics=webkit]", b"backdrop-filter:none;-webkit-backdrop-filter:none"):
             self.assertIn(rule, css)
         _, _, manifest = get("/api/pwa/manifest.webmanifest")
         self.assertEqual(json.loads(manifest)["id"], "/api/pwa/")
@@ -222,7 +222,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'.dock[data-optics=android-lite] .dock-lens', css)
         _, _, js = get("/api/pwa/dock.js")
         self.assertIn(b"if(!android&&chromium", js)
-        self.assertIn(b'if(!android)lens.style.setProperty', js)
+        self.assertIn(b'if(!android&&!webkit)lens.style.setProperty', js)
 
     def test_no_arbitrary_file_access(self):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)

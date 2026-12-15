@@ -28,6 +28,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -265,6 +266,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tappableBottom=WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
+    val safeSides=WindowInsets.safeDrawing.asPaddingValues()
+    val direction=LocalLayoutDirection.current
+    val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
         Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
@@ -284,7 +288,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
-                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+56.dp)+16.dp),
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+TrenLiquidDockTabs.dockHeightDp.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
@@ -508,8 +512,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!settingsOpen)TrenLiquidGlassBottomBar(
             dark=dark,selected=selected,backdrop=backdrop,
             modifier=Modifier.align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal=15.dp).padding(top=8.dp,bottom=dockBottom),
+                .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
             onSelect=::navigate
         )
     }
