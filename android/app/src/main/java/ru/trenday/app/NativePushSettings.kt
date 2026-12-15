@@ -64,6 +64,6 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
     },enabled=editable)
     if(!loaded&&!busy&&!offline)ShellButton("Повторить",{retry++},enabled=foreground)
     NativeSystemNotificationSettings(foreground)
-    Text("Доставка с сервера при закрытом Android-приложении пока не подключена. Локальный тест проверяет только разрешение устройства, не FCM.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+    NativeFcmSettings(token,foreground,offline,onReload)
     if(note.isNotBlank())Text(note,fontSize=12.sp,color=scheme.onSurfaceVariant)
 }

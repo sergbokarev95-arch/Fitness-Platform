@@ -37,6 +37,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -90,6 +93,7 @@ fun TrenLiquidGlassBottomBar(
     selected: Int,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    chatUnread: Int = 0,
     onSelect: (Int) -> Unit
 ) {
     val density = LocalDensity.current
@@ -406,14 +410,19 @@ fun TrenLiquidGlassBottomBar(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    TrenDockGlyph(
-                        kind = item.glyph,
-                        color = iconInk,
-                        modifier = Modifier.size(24.dp).graphicsLayer {
-                            scaleX = pressScale
-                            scaleY = pressScale
+                    Box(Modifier.size(24.dp)){
+                        TrenDockGlyph(
+                            kind = item.glyph,
+                            color = iconInk,
+                            modifier = Modifier.size(24.dp).graphicsLayer {
+                                scaleX = pressScale
+                                scaleY = pressScale
+                            }
+                        )
+                        if(item.glyph=="chat"&&chatUnread>0){
+                            TrenUnreadBadge(chatUnread,Modifier.align(Alignment.TopEnd).offset(x=9.dp,y=(-3).dp))
                         }
-                    )
+                    }
                     Spacer(Modifier.height(1.dp))
                     Text(
                         text = item.label,
@@ -425,5 +434,17 @@ fun TrenLiquidGlassBottomBar(
                 }
             }
         }
+    }
+}
+
+
+/** Overlay only: no change in glass geometry or dock touch handling. */
+@Composable
+internal fun TrenUnreadBadge(count:Int,modifier:Modifier=Modifier){
+    if(count<=0)return
+    Box(modifier.height(16.dp).widthIn(min=16.dp).background(Color(TrenDesignTokens.dayAccent),RoundedCornerShape(12.dp))
+        .semantics{contentDescription="$count непрочитанных сообщений"},contentAlignment=Alignment.Center){
+        Text(if(count>99)"99+" else count.toString(),color=Color(TrenDesignTokens.dayOnAccent),
+            fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1,modifier=Modifier.padding(horizontal=3.dp))
     }
 }

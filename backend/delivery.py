@@ -39,6 +39,9 @@ def set_preferences(request:Request,data:dict=Depends(json_body)):
         c.execute("""DELETE FROM td_auth.web_push_jobs j USING td_auth.notifications n
           WHERE j.notification_id=n.id AND n.account_id=%s AND j.finished_at IS NULL
           AND NOT CASE WHEN n.kind='chat_message' THEN %s ELSE %s END""",(aid,data["chat"],data["schedule"]))
+        c.execute("""DELETE FROM td_auth.android_push_jobs j USING td_auth.notifications n
+          WHERE j.notification_id=n.id AND n.account_id=%s AND j.finished_at IS NULL
+          AND NOT CASE WHEN n.kind='chat_message' THEN %s ELSE %s END""",(aid,data["chat"],data["schedule"]))
         return reply(data)
 
 @router.get("/notifications/web-push")

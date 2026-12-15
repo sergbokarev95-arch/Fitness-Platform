@@ -52,6 +52,22 @@ internal object NativeSystemNotifications {
     fun settings(context:Context){
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))
     }
+    fun postRemote(context:Context,category:String,job:String):Boolean{
+        val channel=when(category){"chat"->CHAT;"schedule"->SCHEDULE;"test"->TEST;else->return false}
+        if(!enabled(context)||manager(context).getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return false
+        if(!job.matches(Regex("[0-9]{1,18}")))return false
+        val open=PendingIntent.getActivity(context,TEST_ID,
+            Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val text=when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
+        val message=NotificationCompat.Builder(context,channel)
+            .setSmallIcon(R.drawable.ic_notification_trenday)
+            .setContentTitle("TrenDay").setContentText(text)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true).setContentIntent(open).build()
+        return try{manager(context).notify("td-fcm-"+job,27002,message);true}catch(_:SecurityException){false}
+    }
+
     fun postTest(context:Context):Boolean{
         if(!testEnabled(context))return false
         val open=PendingIntent.getActivity(context,TEST_ID,

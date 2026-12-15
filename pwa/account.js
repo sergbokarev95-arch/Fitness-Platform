@@ -47,7 +47,8 @@ function updateShell(){
   el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
   el("notifications-open").hidden=!signed||appSettings;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
-  if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);}
+  if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);setChatUnread({});}
+  renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
   el("public-footer").hidden=!navReady||signed;
   document.body.classList.toggle("offline-mode",signed&&Boolean(offlineSnapshot));
@@ -280,7 +281,8 @@ function dashboard() {
   for(const g of groups){
     const button=actionButton("",()=>selectGroup(g.id),"role-card",true);
     const text=label("span","","role-text");text.append(label("strong",g.name),label("small",g.role==="trainer"?"Тренер":"Клиент"));
-    button.append(text,label("span","›","arrow"));el("group-list").append(button);
+    const badge=label("span","","group-chat-badge");badge.dataset.chatGroup=g.id;badge.hidden=true;
+    button.append(text,badge,label("span","›","arrow"));el("group-list").append(button);
   }
   show("dashboard");
 }
@@ -926,7 +928,25 @@ el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadR
 el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
 
 // In-app notification history is live, account-scoped and never cached offline.
-let notificationsPage=null,notificationBefore=0,notificationCount=0;
+let notificationsPage=null,notificationBefore=0,notificationCount=0,chatUnread={};
+function badgeValue(n){return n>99?"99+":String(n);}
+function renderChatUnread(){
+  const total=Object.values(chatUnread).reduce((a,b)=>a+b,0);
+  const badge=el("chat-dock-badge");
+  badge.hidden=!total;badge.textContent=total?badgeValue(total):"";
+  for(const tab of document.querySelectorAll("[data-dock]"))if(tab.dataset.dock==="chat")
+    tab.setAttribute("aria-label",total?"Чат: "+total+" непрочитанных сообщений":"Чат");
+  for(const node of document.querySelectorAll("[data-chat-group]")){
+    const count=chatUnread[node.dataset.chatGroup]||0;
+    node.hidden=!count;node.textContent=count?badgeValue(count):"";
+  }
+}
+function setChatUnread(values){
+  chatUnread=Object.fromEntries(Object.entries(values||{}).filter(([id,count])=>
+    groups.some(g=>g.id===id)&&Number.isSafeInteger(count)&&count>0));
+  renderChatUnread();
+}
+function updateChatUnread(id,count){setChatUnread({...chatUnread,[id]:count});}
 function setNotificationCount(count){
   notificationCount=Number.isSafeInteger(count)&&count>0?count:0;
   const badge=el("notifications-badge");
@@ -973,7 +993,7 @@ async function loadNotifications(before=0){
   const uid=account.id;
   const data=await api("/notifications"+(before?"?before="+before:""));
   if(account?.id!==uid||offlineSnapshot||!el("notifications-dialog").open)return;
-  notificationsPage=data;notificationBefore=before;setNotificationCount(data.unread);renderNotifications();
+  notificationsPage=data;notificationBefore=before;setNotificationCount(data.unread);setChatUnread(data.chatUnread);renderNotifications();
 }
 async function notificationPoll(){
   if(!navReady||busy||offlineSnapshot||document.visibilityState==="hidden"||!account)return;
@@ -982,10 +1002,12 @@ async function notificationPoll(){
     if(el("notifications-dialog").open)await loadNotifications(notificationBefore);
     else{
       const data=await api("/notifications?summary=true");
-      if(account?.id===uid&&!offlineSnapshot)setNotificationCount(data.unread);
+      if(account?.id===uid&&!offlineSnapshot&&document.visibilityState!=="hidden"){
+        setNotificationCount(data.unread);setChatUnread(data.chatUnread);
+      }
     }
   }catch(error){
-    closeNotifications();setNotificationCount(0);
+    closeNotifications();setNotificationCount(0);setChatUnread({});
     if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
     else if(isNetworkError(error))await enterOffline();
   }finally{busy=false;updateShell();}
@@ -1004,7 +1026,7 @@ el("notifications-read").addEventListener("click",()=>{
   const id=notificationsPage.notifications[0].id;
   run(async()=>{await api("/notifications/read",{id});await loadNotifications();});
 });
-setInterval(notificationPoll,30000);
+setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
 let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="";
 function clearChat(){
@@ -1048,18 +1070,18 @@ async function loadChat(before=0,navigate=true){
   try{
     const data=await api("/groups/"+encodeURIComponent(id)+"/chat"+(before?"?before="+before:""));
     if(currentGroup?.id!==id||account?.id!==uid)return;
-    chatBefore=before;chatPage=data;renderChat();
+    chatBefore=before;chatPage=data;updateChatUnread(id,data.unread);renderChat();
     if(navigate)show("chat");
     if(!before&&activeView==="chat"&&document.visibilityState!=="hidden"&&data.messages.length&&data.unread){
       const seen=data.messages[data.messages.length-1].id;
       const read=await api("/groups/"+encodeURIComponent(id)+"/chat/read",{id:seen});
       if(currentGroup?.id===id&&account?.id===uid&&activeView==="chat"&&chatPage===data){
-        chatPage={...data,...read};el("chat-note").textContent=read.unread?"Непрочитанных: "+read.unread:"";
+        chatPage={...data,...read};updateChatUnread(id,read.unread);el("chat-note").textContent=read.unread?"Непрочитанных: "+read.unread:"";
       }
     }
   }catch(error){
     if([401,403,404].includes(error.status)){
-      clearChat();renderChat();
+      updateChatUnread(id,0);clearChat();renderChat();
       if(error.status===404){currentGroup=null;await refreshMe();}
       else{account=null;groups=[];currentGroup=null;show("login");}
     }else if(isNetworkError(error)){clearChat();renderChat();}
@@ -1126,8 +1148,8 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){closeNotifications();setNotificationCount(0);return;}
-  if(activeView==="chat"&&!offlineSnapshot)chatPoll();else autoSync();
+  if(document.visibilityState==="hidden"){closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
   if(activeView==="requests"&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return false;}

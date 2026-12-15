@@ -49,7 +49,7 @@ internal fun NativeSessionGate(
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
     suspend fun forget(){
-        withContext(Dispatchers.IO){store.clear()}
+        withContext(Dispatchers.IO){NativeFcm.clearLocal(context);store.clear()}
         token=null
         account=null;offline=null
     }
@@ -130,6 +130,11 @@ internal fun NativeSessionGate(
     val a=account
     val t=token
     if(a!=null&&t!=null){
+        LaunchedEffect(t,foreground,snapshot!=null){
+            if(foreground&&snapshot==null&&NativeFcm.hasBinding(context)){
+                withContext(Dispatchers.IO){runCatching{NativeFcm.refreshExisting(context,t)}}
+            }
+        }
         content(a,t,::reload,::logout,busy,message,snapshot)
         return
     }

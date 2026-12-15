@@ -562,6 +562,55 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_devices WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],0)
             self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_jobs WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],0)
 
+    def test_android_push_registration_delivery_and_revocation(self):
+        from backend import android_delivery as fcm
+        trainer,_=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic Android push"},trainer,201)
+        base="/groups/"+group["group"]["id"]
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        data=self.registration("client",invite["token"])
+        client,ca=self.register(data)
+        status,_,login=request("POST","/api/native/v1/login",{"email":data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        token=login["accessToken"]
+        route="/api/native/v1/notifications/android-push"
+        def native(method,suffix="",body=None,expected=200):
+            status,headers,result=request(method,route+suffix,body,origin=None,bearer=token)
+            self.assertEqual(status,expected,result)
+            self.assertEqual(headers.get(b"cache-control"),b"no-store")
+            return result
+        registration="synthetic-fcm:"+uuid4().hex
+        body={"enabled":True,"registrationToken":registration}
+        with patch.object(fcm,"config",return_value=None):
+            self.assertFalse(native("GET")["configured"])
+            native("POST",body=body,expected=503)
+        public={"projectId":"synthetic-fcm","senderId":"123456789","appId":"1:123456789:android:12345678","apiKey":"synthetic-public-key"}
+        with patch.object(fcm,"config",return_value=(public,object())):
+            self.assertEqual(native("GET")["config"],public)
+            native("POST",body={"enabled":True,"registrationToken":"bad"},expected=400)
+            self.call("POST","/notifications/preferences",{"chat":False,"schedule":True},client)
+            registered=native("POST",body=body)
+            self.assertEqual(native("POST",body=body),registered)
+            self.assertEqual(native("GET")["binding"],registered["binding"])
+            self.call("POST",base+"/chat/send",{"text":"Muted synthetic","clientId":str(uuid4())},trainer)
+            with db() as c:
+                self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
+            self.call("POST","/notifications/preferences",{"chat":True,"schedule":True},client)
+            msg={"text":"Synthetic native push","clientId":str(uuid4())}
+            self.call("POST",base+"/chat/send",msg,trainer)
+            self.call("POST",base+"/chat/send",msg,trainer)
+            with db() as c:
+                self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],1)
+            sent=[]
+            self.assertTrue(fcm.process_one(lambda reg,binding,kind,job:(sent.append((reg,str(binding),kind)),(200,False))[1]))
+            self.assertEqual(sent,[(registration,registered["binding"],"chat_message")])
+            native("POST","/test",{},202)
+            status,_,_=request("POST","/api/native/v1/logout",{},origin=None,bearer=token)
+            self.assertEqual(status,200)
+            with db() as c:
+                self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
+                self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
+
     def test_group_chat_membership_and_moderation(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))
@@ -595,17 +644,23 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(notice["unread"],1)
             self.assertEqual([n["kind"] for n in notice["notifications"]],["chat_message"])
             self.assertEqual(notice["notifications"][0]["data"],{})
+            self.assertEqual(notice["chatUnread"],{group["group"]["id"]:1})
             self.assertNotIn("<synthetic>",json.dumps(notice))
         for recipient in (client,outsider):
             _,notice=self.call("GET","/notifications",cookie=recipient)
             self.assertEqual(notice["notifications"],[])
         self.call("GET",base+"/chat",cookie=outsider,expected=404)
+        _,notice=self.call("GET","/notifications",cookie=partner)
+        self.call("POST","/notifications/read",{"id":notice["notifications"][0]["id"]},partner)
+        _,summary=self.call("GET","/notifications?summary=true",cookie=partner)
+        self.assertEqual(summary,{"unread":0,"chatUnread":{group["group"]["id"]:1}})
         self.call("POST",base+"/chat/remove",{"id":mid},client,404)
         self.call("POST",base+"/chat/read",{"id":mid+9999},partner,404)
         _,read=self.call("POST",base+"/chat/read",{"id":mid},partner)
         self.assertEqual(read,{"lastRead":mid,"unread":0})
         _,notice=self.call("GET","/notifications?summary=true",cookie=partner)
         self.assertEqual(notice["unread"],0)
+        self.assertEqual(notice["chatUnread"],{})
         status,_,login=request("POST","/api/native/v1/login",{"email":data["email"],"password":PASSWORD},origin=None)
         self.assertEqual(status,200)
         token=login["accessToken"]
@@ -628,9 +683,11 @@ class AccountTests(unittest.TestCase):
         _,notice=self.call("GET","/notifications",cookie=trainer)
         self.assertEqual(len(notice["notifications"]),1)
         self.assertEqual(notice["notifications"][0]["kind"],"chat_message")
+        self.assertEqual(notice["chatUnread"],{group["group"]["id"]:1})
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
         _,notice=self.call("GET","/notifications",cookie=client)
         self.assertEqual(notice["notifications"],[])
+        self.assertEqual(notice["chatUnread"],{})
         self.call("GET",base+"/chat",cookie=client,expected=404)
         self.call("POST",base+"/chat/send",body,client,404)
         self.assertEqual(request("GET","/api/native/v1"+base+"/chat",origin=None,bearer=token)[0],404)

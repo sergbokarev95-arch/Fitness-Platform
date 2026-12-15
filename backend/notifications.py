@@ -39,6 +39,16 @@ def count_unread(c,aid):
         JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
         WHERE n.account_id=%s AND n.read_at IS NULL""",(aid,)).fetchone()["n"]
 
+def unread_chats(c,aid):
+    # Actual chat cursor, independent of the notification inbox read state.
+    rows=c.execute("""SELECT m.group_id,count(gm.id) AS n
+        FROM td_auth.memberships m
+        LEFT JOIN td_auth.group_message_reads r ON r.group_id=m.group_id AND r.account_id=m.account_id
+        JOIN td_auth.group_messages gm ON gm.group_id=m.group_id
+          AND gm.id>COALESCE(r.last_id,0) AND gm.author_id<>m.account_id AND gm.removed_at IS NULL
+        WHERE m.account_id=%s GROUP BY m.group_id""",(aid,)).fetchall()
+    return {str(row["group_id"]):row["n"] for row in rows}
+
 def public_notification(row):
     # No participant names/IDs, requests, balances or raw schedule snapshots.
     data={k:row["payload"][k] for k in ("date","start","previousDate","previousStart","timezone") if k in row["payload"]}
@@ -64,7 +74,8 @@ def notifications(request:Request,before:str="",summary:bool=False):
         # membership row locks so an already revoked membership cannot be read.
         c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s ORDER BY group_id FOR SHARE",(aid,)).fetchall()
         unread=count_unread(c,aid)
-        if summary:return reply({"unread":unread})
+        chat_unread=unread_chats(c,aid)
+        if summary:return reply({"unread":unread,"chatUnread":chat_unread})
         if before and not c.execute("SELECT 1 FROM td_auth.notifications WHERE id=%s AND account_id=%s",(bound,aid)).fetchone():
             fail(404,"Уведомление не найдено.")
         rows=c.execute("""SELECT n.*,g.name FROM td_auth.notifications n
@@ -72,7 +83,7 @@ def notifications(request:Request,before:str="",summary:bool=False):
             JOIN td_auth.groups g ON g.id=n.group_id
             WHERE n.account_id=%s AND n.id<%s ORDER BY n.id DESC LIMIT %s""",(aid,bound,PAGE+1)).fetchall()
         return reply({"notifications":[public_notification(row) for row in rows[:PAGE]],
-                      "unread":unread,"hasOlder":len(rows)>PAGE})
+                      "unread":unread,"chatUnread":chat_unread,"hasOlder":len(rows)>PAGE})
 
 @native_router.post("/notifications/read")
 def native_read(request:Request,data:dict=Depends(native_json_body)):

@@ -114,6 +114,10 @@ class MainActivity : ComponentActivity() {
 private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,themeMode:String,onTheme:(String)->Unit,
     foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?,offline:JSONObject?) {
     val isOffline=offline!=null
+    var chatUnread by remember(token){mutableStateOf<Map<String,Int>>(emptyMap())}
+    var chatRefresh by remember(token){mutableIntStateOf(0)}
+    val activeChatUnread=if(isOffline||!foreground)emptyMap() else chatUnread.filterKeys{id->account.groups.any{it.id==id}}
+    LaunchedEffect(isOffline,foreground){if(isOffline||!foreground)chatUnread=emptyMap()}
     var groupId by remember(account.id){mutableStateOf(offline?.optString("lastGroup")?.takeIf{id->account.groups.any{it.id==id}}?:account.groups.firstOrNull()?.id)}
     val group=account.groups.firstOrNull{it.id==groupId}?:account.groups.firstOrNull()
     val savedGroup=offline?.optJSONObject("entries")?.optJSONObject(group?.id.orEmpty())
@@ -313,7 +317,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(settingsOpen){
                     TextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
                 }else {
-                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload)}
+                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
                     SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
                 }
             }
@@ -510,7 +514,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline)}
                         }
                         2 -> if(group!=null){
-                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload)}}
+                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload){count,read->
+                                chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
+                                if(read)chatRefresh++
+                            }}}
                         }
                         3 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
@@ -525,6 +532,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             Text(g.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else ink)
                                             Text(if(g.role=="trainer")"Тренер" else "Клиент",fontSize=12.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else muted)
                                         }
+                                        val unread=activeChatUnread[g.id]?:0
+                                        if(unread>0)TrenUnreadBadge(unread,Modifier.padding(end=8.dp))
                                         if(chosen)Text("✓",fontWeight=FontWeight.SemiBold,color=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))
                                     }
                                 }
@@ -585,7 +594,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
         if(!settingsOpen)TrenLiquidGlassBottomBar(
-            dark=dark,selected=selected,backdrop=backdrop,
+            dark=dark,selected=selected,backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             modifier=Modifier.align(Alignment.BottomCenter)
                 .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
             onSelect=::navigate

@@ -16,18 +16,18 @@ import backend.schedules  # trainer-only schedule drafts
 import backend.chat  # group-only message routes
 import backend.notifications  # recipient-only notification history
 from backend.delivery import delivery_loop
+from backend.android_delivery import android_delivery_loop
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    task=asyncio.create_task(delivery_loop())
+    tasks=[asyncio.create_task(delivery_loop()),asyncio.create_task(android_delivery_loop())]
     try:
         yield
     finally:
-        task.cancel()
-        try:await task
-        except asyncio.CancelledError:pass
+        for task in tasks:task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.include_router(pwa_router)

@@ -25,7 +25,8 @@ import java.util.UUID
 
 /** Messages and unsent text live only in this active composition, not in saved state or the offline store. */
 @Composable
-internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit){
+internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,
+    onUnread:(Int,Boolean)->Unit={_,_->}){
     val scheme=MaterialTheme.colorScheme
     val scope=rememberCoroutineScope()
     var page by remember(group.id,token){mutableStateOf<JSONObject?>(null)}
@@ -38,13 +39,15 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var error by remember{mutableStateOf<String?>(null)}
     var removeId by remember{mutableStateOf<Long?>(null)}
     val scroll=rememberScrollState()
+    val updateUnread by rememberUpdatedState(onUnread)
+    val connected by rememberUpdatedState(foreground&&!offline)
     fun clear(){
         page=null;before=0L;text="";nonce=null;nonceText="";removeId=null
     }
     fun failure(e:Exception){
         val status=(e as? NativeFailure)?.status
         if(status in listOf(401,403,404)||status==null||status>=500){
-            clear();onAuthFailure()
+            clear();updateUnread(0,true);onAuthFailure()
         }
         error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:when(status){
             401,403,404->"Доступ к чату изменился."
@@ -57,13 +60,17 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         fetching=true
         try{
             val data=withContext(Dispatchers.IO){NativeApi.chat(token,group.id,target)}
+            if(!connected)return
             before=target;page=data;error=null
             val messages=data.getJSONArray("messages")
             if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
                 val last=messages.getJSONObject(messages.length()-1).getLong("id")
                 val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,last)}
-                page=JSONObject(data.toString()).put("lastRead",read.getLong("lastRead")).put("unread",read.getInt("unread"))
-            }
+                if(connected){
+                    page=JSONObject(data.toString()).put("lastRead",read.getLong("lastRead")).put("unread",read.getInt("unread"))
+                    updateUnread(read.getInt("unread"),true)
+                }
+            }else if(connected)updateUnread(data.optInt("unread"),false)
         }catch(e:CancellationException){throw e}
         catch(e:Exception){failure(e)}
         finally{fetching=false}

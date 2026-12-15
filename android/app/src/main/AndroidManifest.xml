@@ -2,9 +2,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:allowBackup="false" android:label="TrenDay Preview"
+    <application android:name=".TrenDayApplication" android:allowBackup="false" android:label="TrenDay Preview"
         android:icon="@drawable/ic_trenday" android:theme="@style/Theme.TrenDay"
         android:usesCleartextTraffic="false" android:supportsRtl="true">
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <service android:name=".TrenFirebaseService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
         <activity android:name=".MainActivity" android:exported="true"
             android:enableOnBackInvokedCallback="true">
             <intent-filter>

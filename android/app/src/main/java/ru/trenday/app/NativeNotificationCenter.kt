@@ -49,7 +49,8 @@ internal object NotificationText {
 
 /** Live inbox across active memberships. No persistence of notification text or badges. */
 @Composable
-internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit){
+internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,
+    chatRefresh:Int=0,onChatUnread:(Map<String,Int>)->Unit={}){
     val scheme=MaterialTheme.colorScheme
     val scope=rememberCoroutineScope()
     var open by remember(token){mutableStateOf(false)}
@@ -62,17 +63,18 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
     var error by remember(token){mutableStateOf<String?>(null)}
     val connected by rememberUpdatedState(foreground&&!offline)
     val reload by rememberUpdatedState(onAuthFailure)
+    val updateChatUnread by rememberUpdatedState(onChatUnread)
     fun close(){open=false;page=null;before=0L;error=null}
     fun failure(e:Exception){
         val status=(e as? NativeFailure)?.status
         if(status==401||status==403||status==null||status>=500){
-            close();count=0;reload()
+            close();count=0;updateChatUnread(emptyMap());reload()
         }else{
             page=null;error="Не удалось обновить уведомления."
         }
     }
-    LaunchedEffect(token,foreground,offline,open,before,refresh){
-        if(!foreground||offline){close();count=0;return@LaunchedEffect}
+    LaunchedEffect(token,foreground,offline,open,before,refresh,chatRefresh){
+        if(!foreground||offline){close();count=0;updateChatUnread(emptyMap());return@LaunchedEffect}
         while(true){
             if(!marking){
                 loading=true
@@ -80,6 +82,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                     val data=withContext(Dispatchers.IO){NativeApi.notifications(token,before,summary=!open)}
                     if(connected){
                         count=data.optInt("unread").coerceAtLeast(0)
+                        updateChatUnread(ChatUnreadCounts.parse(data))
                         if(open)page=data
                         error=null
                     }
@@ -87,7 +90,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 catch(e:Exception){failure(e)}
                 finally{loading=false}
             }
-            delay(30000)
+            delay(15000)
         }
     }
     Box(contentAlignment=Alignment.Center,modifier=Modifier.size(44.dp)){
