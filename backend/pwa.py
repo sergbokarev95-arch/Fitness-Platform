@@ -1,4 +1,5 @@
 """Isolated installability probe; no accounts, user data or push subscriptions."""
+import json
 import math
 import struct
 import zlib
@@ -50,8 +51,9 @@ def index():
 @lru_cache(maxsize=3)
 def icon_png(size):
     # Opaque, safe-zone centered temporary mark. Standard library only.
-    bg = bytes((20, 25, 28))
-    accent = bytes((201, 248, 92))
+    palette = json.loads((STATIC.parent / "shared/design-tokens.json").read_text(encoding="utf-8"))["night"]
+    bg = bytes.fromhex(palette["mark-bg"][1:])
+    accent = bytes.fromhex(palette["accent"][1:])
     raw = bytearray()
     for y in range(size):
         raw.append(0)

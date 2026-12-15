@@ -38,6 +38,22 @@ def outputs():
             f'    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="{stroke}" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{path}"/>\n'
             '</vector>\n'
         )
+    files["android/app/src/main/res/drawable/ic_trenday.xml"] = (
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
+        f'    <path android:fillColor="{TOKENS["night"]["mark-bg"]}" android:pathData="M0,0h108v108h-108z"/>\n'
+        f'    <path android:fillColor="{TOKENS["night"]["accent"]}" android:pathData="M26,31h56v12h-22v36h-12v-36h-22z M65,56h17v12h-17z"/>\n'
+        '</vector>\n'
+    )
+    files["android/app/src/main/res/values/styles.xml"] = (
+        '<resources>\n'
+        '    <style name="Theme.TrenDay" parent="android:style/Theme.Material.NoActionBar">\n'
+        f'        <item name="android:windowBackground">{TOKENS["night"]["bg"]}</item>\n'
+        f'        <item name="android:colorAccent">{TOKENS["night"]["accent"]}</item>\n'
+        '        <item name="android:windowLightStatusBar">false</item>\n'
+        '        <item name="android:windowLightNavigationBar">false</item>\n'
+        '    </style>\n</resources>\n'
+    )
     return files
 
 if __name__ == "__main__":
