@@ -52,6 +52,8 @@ function advance(ms){const end=clock+ms;while(clock<end){clock+=Math.min(16,end-
 function event(x,target=tabs[0]){return {pointerId:1,clientX:x,clientY:20,button:0,isPrimary:true,target,cancelable:true,preventDefault(){},stopImmediatePropagation(){}};}
 dock.emit("pointerdown",event(45));
 dock.emit("pointermove",event(225));
+// iOS implicit capture transfer from the original button bubbles here.
+dock.emit("lostpointercapture",event(225,tabs[0]));
 assert.equal(track.style.transform,"translateX(200%)");
 assert.deepEqual(clicked,[]);
 dock.emit("pointerup",event(225));

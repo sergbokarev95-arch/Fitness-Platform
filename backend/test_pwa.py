@@ -205,6 +205,17 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(pixels[1+45*3+26*271:4+45*3+26*271], b"\x80\x80\x80")
         self.assertNotEqual(pixels[1+45*3:4+45*3], b"\x80\x80\x80")
 
+    def test_safari_dock_geometry(self):
+        _, _, css = get("/api/pwa/account.css")
+        for rule in (b"--dock-height:64px", b"left:var(--dock-inset);right:var(--dock-inset)",
+                     b"repeat(var(--dock-count),minmax(0,1fr))", b"width:calc(100% / var(--dock-count))",
+                     b"touch-action:none", b".dock[data-optics=webkit]"):
+            self.assertIn(rule, css)
+        _, _, manifest = get("/api/pwa/manifest.webmanifest")
+        self.assertEqual(json.loads(manifest)["id"], "/api/pwa/")
+        _, _, design = get("/api/pwa/design.html")
+        self.assertIn(b'rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"', design)
+
     def test_android_dock_lightweight_path(self):
         _, _, css = get("/api/pwa/account.css")
         self.assertIn(b"bottom:max(3px,env(safe-area-inset-bottom,0px))", css)

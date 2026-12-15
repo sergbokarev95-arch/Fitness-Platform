@@ -97,7 +97,6 @@
     if(!b||b.disabled||tabs.indexOf(b)!==committed)return;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:position,moving:false};
     // Capture only when dragging starts: a normal tap must still reach its button.
-    suppressUntil=0;
   });
   dock.addEventListener("pointermove",e=>{
     if(!drag||drag.id!==e.pointerId)return;
@@ -115,7 +114,9 @@
   dock.addEventListener("pointerup",e=>release(e,false));
   dock.addEventListener("pointercancel",e=>release(e,true));
   dock.addEventListener("pointerleave",e=>{if(drag?.id===e.pointerId&&!drag.moving)drag=null;});
-  dock.addEventListener("lostpointercapture",e=>release(e,true));
+  // On touch, implicit button capture is transferred to the dock. Its
+  // bubbled lostpointercapture must not cancel the new dock capture.
+  dock.addEventListener("lostpointercapture",e=>{if(e.target===dock)release(e,true);});
   dock.addEventListener("click",e=>{
     if(e.isTrusted&&e.detail!==0&&performance.now()<suppressUntil){suppressUntil=0;e.stopImmediatePropagation();e.preventDefault();return;}
     const b=e.target.closest("[data-dock]");
