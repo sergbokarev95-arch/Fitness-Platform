@@ -74,7 +74,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         }
     }
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null&&connected){photoUri=uri;photoPending=null}
+        if(uri!=null&&!offline){photoUri=uri;photoPending=null}
     }
     suspend fun load(target:Long){
         if(!foreground||offline||fetching)return
@@ -151,7 +151,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                 val bitmap=withContext(Dispatchers.IO){NativeChatPhotos.decode(NativeApi.chatPhoto(token,group.id,id).getString("jpeg"))}
                 if(connected){photoId=id;photoBitmap=bitmap}else bitmap.recycle()
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){if(e is NativeFailure)failure(e) else error="Не удалось открыть фотографию."}
+            catch(e:Exception){if(e is NativeFailure&&e.status!=404)failure(e) else error="Фотография недоступна."}
             finally{sending=false}
         }
     }

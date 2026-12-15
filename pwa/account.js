@@ -242,7 +242,7 @@ async function api(path, body) {
     const data=await response.json().catch(()=>({}));
     if (!response.ok) {
       if(response.status===401||response.status===403)await offlineStore?.clear();
-      else if(response.status===404&&path.startsWith("/groups/"))await offlineStore?.forgetGroup(path.split("/")[2],epoch);
+      else if(response.status===404&&path.startsWith("/groups/")&&!path.includes("/chat/photo?"))await offlineStore?.forgetGroup(path.split("/")[2],epoch);
       const error=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");error.status=response.status;throw error;
     }
     if(path==="/me")await offlineStore?.me(data,epoch);

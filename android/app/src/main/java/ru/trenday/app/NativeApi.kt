@@ -44,7 +44,7 @@ internal object NativeApi {
             if(code !in 200..299){
                 if(token!=null){
                     if(code==401||code==403)NativeOfflineCache.clear(token)
-                    else if(code==404&&path.startsWith("/groups/"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
+                    else if(code==404&&path.startsWith("/groups/")&&!path.contains("/chat/photo?"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
                 val detail=if((path.contains("/schedule/")||path.contains("/chat/"))&&code in listOf(400,409,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
