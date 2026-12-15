@@ -106,13 +106,22 @@ function check(view,tab){
   assert.ok(saved?.entries.g1.calendar);
   offline=true;
   vm.runInContext("navReady=false;account=null;startSession()",context);await settled();
-  assert.equal(state().activeView,"offline");assert.equal(elements["app-dock"].hidden,true);
-  assert.equal(elements["offline-content"].children[0].children[0].textContent,"Нет подключения к серверу");
+  check("calendar","calendar");assert.equal(elements["connection-banner"].hidden,false);
+  assert.equal(elements["week-prev"].disabled,true);
+  assert.equal(elements["week-days"].children.length,7);
+  assert.ok(elements["day-calendar"].children.length>0);
+  elements["week-days"].children[2].click();await settled();
+  assert.equal(vm.runInContext("selectedDate",context),"2026-12-16");
+  dock[1].click();await settled();check("requests","requests");
+  assert.equal(elements["connection-banner"].hidden,false);
+  dock[0].click();await settled();check("calendar","calendar");
   const offlineCalls=callCount;
   await assert.rejects(vm.runInContext("api('/groups/g1/requests/submit',{})",context),/только чтение/);
   assert.equal(callCount,offlineCalls);
   offline=false;await vm.runInContext("retryOffline()",context);await settled();
   assert.equal(state().activeView,"calendar");
+  assert.equal(elements["connection-banner"].hidden,true);
+  assert.equal(elements["week-prev"].disabled,false);
   // A verified 401 opens the actual login screen, never a connection error.
   rejectSession=true;
   vm.runInContext("navReady=false;account=null;startSession()",context);

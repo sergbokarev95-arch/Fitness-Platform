@@ -89,7 +89,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.7", body)
+        self.assertIn(b"trenday-probe-v0.0.8", body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
         self.assertIn(b"showNotification", body)
@@ -186,6 +186,8 @@ class PwaTests(unittest.TestCase):
         self.assertNotIn(b"/api/accounts", worker)
         self.assertIn(b"/api/pwa/account.html", worker)
         self.assertIn(b"/api/pwa/offline.js", worker)
+        self.assertIn(b'id="connection-banner"', body)
+        self.assertNotIn(b'id="offline-content"', body)
         self.assertIn(b"SHELL.includes(url.pathname)",worker)
         self.assertEqual(get("/api/pwa/offline.js")[0],200)
 

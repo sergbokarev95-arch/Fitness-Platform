@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["offline","loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
@@ -9,7 +9,7 @@ let settingsReturn="welcome";
 const ROOT_TABS=new Set(["dashboard","calendar","requests","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
-let startupBusy=false, offlineSnapshot=null, offlineGroup="", offlineKind="calendar", offlineChecking=false;
+let startupBusy=false, offlineSnapshot=null, offlineChecking=false;
 const offlineStore=globalThis.TrenOffline;
 const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
 const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"]);
@@ -39,9 +39,20 @@ function updateShell(){
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
-  el("theme").hidden=!navReady||appSettings||activeView==="offline";el("app-settings-done").hidden=!navReady||!appSettings;
-  el("test-banner").hidden=!navReady||signed||activeView==="offline";
-  el("public-footer").hidden=!navReady||signed||activeView==="offline";
+  el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
+  el("test-banner").hidden=!navReady||signed;
+  el("public-footer").hidden=!navReady||signed;
+  document.body.classList.toggle("offline-mode",signed&&Boolean(offlineSnapshot));
+  el("connection-banner").hidden=!signed||!offlineSnapshot;
+  if(offlineSnapshot){
+    const entry=offlineSnapshot.entries[currentGroup?.id];
+    const at=entry?.[activeView]?.at||offlineSnapshot.verifiedAt;
+    el("connection-saved").textContent="Сохранено: "+new Date(at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  }
+  el("connection-retry").disabled=offlineChecking;
+  el("connection-retry").textContent=offlineChecking?"Проверяем…":"Обновить";
+  for(const id of ["week-prev","week-next","calendar-today","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
+  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
     b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
@@ -97,7 +108,7 @@ el("app-settings-done").addEventListener("click",()=>{
 el("app-check").addEventListener("click",()=>checkConnection());
 el("app-sync").addEventListener("click",()=>run(async()=>{
   const result=await api("/me");account=result.account;groups=result.groups;
-  el("account-name").textContent=account.name;el("account-email").textContent=account.email;
+  el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
   if(currentGroup&&!groups.some(g=>g.id===currentGroup.id)){currentGroup=null;calendarData=null;workSettings=null;}
   if(currentGroup){
     await openGroup(currentGroup.id,true,false);
@@ -106,7 +117,8 @@ el("app-sync").addEventListener("click",()=>run(async()=>{
   refreshSettingsZone();message("Данные обновлены.");
 },el("app-sync")));
 async function api(path, body) {
-  if(activeView==="offline"&&body!==undefined&&path!=="/logout")throw Error("Офлайн доступно только чтение.");
+  if(offlineSnapshot&&body!==undefined)throw Error("Офлайн доступно только чтение.");
+  if(offlineSnapshot&&!offlineChecking)throw Error("Нет соединения. Нажми «Обновить».");
   if(navigator.onLine===false){const error=Error("Нет подключения.");error.networkFailure=true;throw error;}
   if(path==="/login"||path==="/register")await offlineStore?.clear();
   const epoch=offlineStore?.epoch(), uid=account?.id;
@@ -130,17 +142,17 @@ async function api(path, body) {
   } finally {clearTimeout(timer);}
 }
 async function run(action, button) {
-  if(busy||activeView==="offline")return;
+  if(busy)return;
   busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
   try {await action();}
   catch(error) {
     if(error.status===401 && account){account=null;groups=[];currentGroup=null;show("login");}
-    else if(account&&isNetworkError(error)&&!requestDirty&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
+    else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
     if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
     else message(errorText,true);
-  } finally {busy=false;if(button)button.disabled=false;}
+  } finally {busy=false;if(button)button.disabled=Boolean(offlineSnapshot)&&button.dataset.onlineOnly==="true";updateShell();}
 }
 function registration(role) {
   kind=role;el("reg-title").textContent=role==="trainer"?"Аккаунт тренера":"Аккаунт клиента";
@@ -153,34 +165,37 @@ function bindForm(id, fn) {
   form.addEventListener("submit",event=>{event.preventDefault();const button=form.querySelector('button[type="submit"]');run(()=>fn(formData(form),form),button);});
 }
 function label(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
-function actionButton(text,fn,cls="secondary"){const b=label("button",text,cls);b.type="button";b.addEventListener("click",()=>run(fn,b));return b;}
+function actionButton(text,fn,cls="secondary",local=false){const b=label("button",text,cls);b.type="button";b.dataset.onlineOnly=String(!local);b.disabled=Boolean(offlineSnapshot)&&!local;b.addEventListener("click",()=>{if(!offlineSnapshot||local)run(fn,b);});return b;}
 function dashboard() {
-  el("account-name").textContent=account.name;el("account-email").textContent=account.email;
-  el("create-form").hidden=!account.canCreateGroup;el("group-list").replaceChildren();
+  el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
+  el("create-form").hidden=Boolean(offlineSnapshot)||!account.canCreateGroup;el("group-list").replaceChildren();
   if(!groups.length)el("group-list").append(label("p","Пока нет групп."));
   for(const g of groups){
-    const button=actionButton("",()=>selectGroup(g.id),"role-card");
+    const button=actionButton("",()=>selectGroup(g.id),"role-card",true);
     const text=label("span","","role-text");text.append(label("strong",g.name),label("small",g.role==="trainer"?"Тренер":"Клиент"));
     button.append(text,label("span","›","arrow"));el("group-list").append(button);
   }
   show("dashboard");
 }
 async function refreshMe() {
+  if(offlineSnapshot&&!offlineChecking){dashboard();return;}
   const result=await api("/me");account=result.account;groups=result.groups;
   if(currentGroup&&!groups.some(g=>g.id===currentGroup.id))currentGroup=null;
   dashboard();
   if(invite){el("join-token").value=invite;show("join");}
 }
 async function openGroup(id, preserve=false, render=true) {
-  const result=await api("/groups/"+encodeURIComponent(id));
-  if(currentGroup?.id!==result.group.id){calendarData=null;selectedDate="";}
+  const local=offlineSnapshot&&!offlineChecking;
+  const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
+  if(!result.group)throw Error("Группа недоступна.");
+  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
   currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
   const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
-  if(currentGroup.role==="trainer"&&!clients.length)el("members").append(label("p","Пока нет клиентов."));
+  if(currentGroup.role==="trainer"&&!clients.length)el("members").append(label("p",local?"Сведения об участниках обновятся после подключения.":"Пока нет клиентов."));
   for(const m of clients){
     const row=label("div","","member-row");const info=label("div","","role-text");
     info.append(label("strong",m.name),label("small",m.role==="trainer"?"Тренер":m.status==="blocked"?"Заблокирован":m.status==="removed"?"Исключён":"Клиент"));
@@ -198,6 +213,7 @@ async function openGroup(id, preserve=false, render=true) {
 document.addEventListener("click",event=>{
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
+  if(offlineSnapshot&&!["dashboard","group","calendar","calendar-back","requests"].includes(target))return;
   if(!mayLeaveRequests())return;
   if(target==="trainer"||target==="client")registration(target);
   else if(target==="dashboard"&&account)run(refreshMe,button);
@@ -214,7 +230,13 @@ bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/regis
 bindForm("login-form",async(data,form)=>{try{await api("/login",data);await enterApp();}finally{form.elements.password.value="";}});
 bindForm("create-form",async(data,form)=>{const result=await api("/groups",data);form.reset();await refreshMe();await openGroup(result.group.id);message("Группа создана.");});
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
-el("logout").addEventListener("click",()=>run(async()=>{await offlineStore?.clear();await api("/logout",{});account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
+el("logout").addEventListener("click",()=>run(async()=>{
+  if(offlineSnapshot){
+    if(!window.confirm("Удалить сохранённые данные? Серверный выход будет подтверждён после подключения."))return;
+    if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
+    offlineSnapshot=null;
+  }else{await offlineStore?.clear();await api("/logout",{});}
+  calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
 el("make-invite").addEventListener("click",()=>run(async()=>{
   const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true);message("Приглашение создано. Передай код клиенту.");
 },el("make-invite")));
@@ -238,6 +260,7 @@ function memberDialog(m) {
 }
 el("member-cancel").addEventListener("click",()=>{if(!busy)el("member-dialog").close();});
 function openSettings(){
+  if(offlineSnapshot)return;
   el("rename-name").value=currentGroup.name;
   el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
   show("settings");
@@ -254,6 +277,7 @@ function addBreak(container,interval={start:"12:00",end:"13:00"}){
   const remove=label("button","×","icon-button");remove.type="button";remove.setAttribute("aria-label","Удалить перерыв");remove.addEventListener("click",()=>row.remove());row.append(remove);container.append(row);
 }
 function openWork(){
+  if(offlineSnapshot)return;
   const s=workSettings;
   el("work-timezone").value=s?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
   el("work-duration").value=s?.duration||60;el("work-step").value=s?.step||30;
@@ -285,7 +309,10 @@ const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
 async function loadCalendar(week="",selected=""){
-  const data=await api("/groups/"+currentGroup.id+"/calendar"+(week?"?week="+encodeURIComponent(week):""));
+  const local=offlineSnapshot&&!offlineChecking;
+  const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar"+(week?"?week="+encodeURIComponent(week):""));
+  if(!data){calendarData=null;selectedDate="";el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";show("calendar");return;}
+  if(local&&week&&week!==data.week){message("Эта неделя не сохранена.",true);return;}
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
 }
@@ -302,6 +329,7 @@ function renderCalendar(navigate=true){
   el("day-label").textContent=displayDate(day.date,{weekday:"long",day:"numeric",month:"long"});
   const list=el("day-calendar");list.replaceChildren();
   el("exception-open").hidden=data.role!=="trainer"||!data.configured;
+  el("exception-open").disabled=Boolean(offlineSnapshot);
   if(data.role==="client"){
     list.append(label("p","Нет утверждённых тренировок.","calendar-empty"));
     el("calendar-note").textContent="Здесь появятся только твои опубликованные тренировки.";
@@ -339,6 +367,7 @@ function toggleException(){
   el("exception-fields").hidden=closed;el("exception-fields").querySelectorAll("input").forEach(i=>i.disabled=closed);
 }
 function openException(){
+  if(offlineSnapshot)return;
   const day=calendarData.days.find(d=>d.date===selectedDate);
   el("exception-date").textContent=displayDate(selectedDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   el("exception-closed").checked=Boolean(day.exception?.closed);
@@ -365,10 +394,13 @@ const trainingLabel=t=>t==="personal"?"Персональная":"Обычная
 function reqNote(text,error=false){el("requests-feedback").textContent=text;el("requests-feedback").dataset.error=String(error);}
 function reqDirty(value){
   requestDirty=value;
-  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=value;
+  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=value||Boolean(offlineSnapshot);
 }
 async function loadRequests(week=""){
-  const data=await api(requestPath()+(week?"?week="+encodeURIComponent(week):""));
+  const local=offlineSnapshot&&!offlineChecking;
+  const data=local?offlineSnapshot.entries[currentGroup?.id]?.requests?.data:await api(requestPath()+(week?"?week="+encodeURIComponent(week):""));
+  if(!data){requestData=null;reqDirty(false);el("requests-week").textContent="";el("requests-zone").textContent="";el("requests-state").textContent="";el("requests-body").replaceChildren(label("p","Нет сохранённых заявок.","calendar-empty"));show("requests");return;}
+  if(local&&week&&data.week!==week){reqNote("Эта неделя не сохранена.",true);return;}
   requestData=data;requestChoices=JSON.parse(JSON.stringify(data.response?.selections||{}));requestSkip=Boolean(data.response?.noTraining);
   requestDay=(data.days||[]).find(d=>d.slots.length)?.date||data.week;
   reqDirty(false);renderRequests();show("requests");
@@ -385,7 +417,7 @@ function requestSummary(r){
 function scheduleDraftPanel(data){
   const card=label("div","","form-card"), draft=data.draft;
   card.append(label("h2","Расписание · черновик"),label("p","Только для тренера. Клиенты пока не видят назначения.","hint"));
-  const controls=label("div","","form-card");controls.hidden=Boolean(draft);
+  const controls=label("div","","form-card");controls.hidden=Boolean(draft)||Boolean(offlineSnapshot);
   function selectField(title,values,selected){
     const wrapper=label("label","","field"),select=document.createElement("select");
     for(const [value,name] of values){const option=label("option",name);option.value=String(value);select.append(option);}
@@ -409,7 +441,7 @@ function scheduleDraftPanel(data){
   days.forEach(c=>c.addEventListener("change",updateLabel));updateLabel();
   controls.append(generate);card.append(controls);
   if(draft){
-    const edit=label("button","Пересчитать расписание","secondary");edit.type="button";edit.addEventListener("click",()=>{controls.hidden=false;edit.hidden=true;});card.append(edit);
+    const edit=label("button","Пересчитать расписание","secondary");edit.disabled=Boolean(offlineSnapshot);edit.type="button";edit.addEventListener("click",()=>{if(!offlineSnapshot){controls.hidden=false;edit.hidden=true;}});card.append(edit);
     card.append(label("strong","Распределено "+draft.assigned+" из "+draft.requested+" посещений"),
       label("small","Версия "+draft.revision+" · "+(draft.status==="optimal"?"Оптимум подтверждён":"Допустимый вариант, оптимум не доказан")));
     for(const d of draft.missingWindows)card.append(label("p","Не помещается личное окно: "+displayDate(d,{weekday:"long",day:"numeric",month:"long"}),"hint"));
@@ -440,9 +472,9 @@ function renderRequests(){
       else body.append(label("p",data.configured?"Выбери текущую или будущую неделю.":"Сначала настрой рабочий график.","calendar-empty"));
       body.append(label("p","Перед открытием назначь формат занятий клиентам при необходимости.","hint"));
     }else if(data.state==="open"){
-      const close=label("button","Закрыть сбор заявок","secondary");close.type="button";
+      const close=label("button","Закрыть сбор заявок","secondary");close.type="button";close.disabled=Boolean(offlineSnapshot);
       close.addEventListener("click",()=>{
-        if(busy)return;
+        if(busy||offlineSnapshot)return;
         const panel=label("div","","form-card");
         panel.append(label("p",pending?"Не ответили: "+pending+". После закрытия изменить заявки будет нельзя.":"Все ответили. После закрытия изменить заявки будет нельзя."));
         panel.append(actionButton("Подтвердить закрытие",async()=>{await api(requestPath()+"/close",{week:data.week});await loadRequests(data.week);reqNote("Сбор закрыт.");},"danger-button"));
@@ -470,8 +502,8 @@ function renderRequests(){
   }
   body.append(label("p",trainingLabel(data.trainingType)+" тренировка · "+data.duration+" мин","hint"));
   body.append(label("p","Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка, а не несколько.","hint"));
-  const skip=label("label","","day-toggle");const input=document.createElement("input");input.type="checkbox";input.checked=requestSkip;
-  input.addEventListener("change",()=>{requestSkip=input.checked;reqDirty(true);renderRequests();});
+  const skip=label("label","","day-toggle");const input=document.createElement("input");input.type="checkbox";input.checked=requestSkip;input.disabled=Boolean(offlineSnapshot);
+  input.addEventListener("change",()=>{if(offlineSnapshot)return;requestSkip=input.checked;reqDirty(true);renderRequests();});
   skip.append(input,label("strong","Не тренируюсь на этой неделе"));body.append(skip);
   if(!requestSkip){
     const week=label("div","","week-days");
@@ -487,8 +519,8 @@ function renderRequests(){
     const all=[...new Set([...available,...chosen])].sort();
     for(const t of all){
       const checked=chosen.includes(t), outdated=!available.has(t);
-      const b=label("button",t+(outdated?" · убрать":""),"request-slot");b.type="button";b.classList.toggle("selected",checked);b.classList.toggle("outdated",outdated);b.setAttribute("aria-pressed",String(checked));
-      b.addEventListener("click",()=>{if(busy)return;const set=new Set(requestChoices[day.date]||[]);if(set.has(t))set.delete(t);else if(!outdated)set.add(t);requestChoices[day.date]=[...set].sort();reqDirty(true);renderRequests();});times.append(b);
+      const b=label("button",t+(outdated?" · убрать":""),"request-slot");b.type="button";b.disabled=Boolean(offlineSnapshot);b.classList.toggle("selected",checked);b.classList.toggle("outdated",outdated);b.setAttribute("aria-pressed",String(checked));
+      b.addEventListener("click",()=>{if(busy||offlineSnapshot)return;const set=new Set(requestChoices[day.date]||[]);if(set.has(t))set.delete(t);else if(!outdated)set.add(t);requestChoices[day.date]=[...set].sort();reqDirty(true);renderRequests();});times.append(b);
     }
     if(!all.length)body.append(label("p","Нет доступных вариантов.","calendar-empty"));else body.append(times);
     const count=Object.values(requestChoices).filter(v=>v.length).length;
@@ -499,7 +531,7 @@ function renderRequests(){
     await api(requestPath()+"/submit",{week:data.week,revision:data.response?.revision||0,noTraining:requestSkip,selections:requestSkip?{}:requestChoices});
     await loadRequests(data.week);reqNote("Заявка сохранена.");
   },"primary"));
-  if(requestDirty)body.append(actionButton("Отменить несохранённые изменения",()=>loadRequests(data.week),"text-button"));
+  if(requestDirty)body.append(actionButton("Отменить несохранённые изменения",()=>{if(offlineSnapshot){requestChoices=JSON.parse(JSON.stringify(data.response?.selections||{}));requestSkip=Boolean(data.response?.noTraining);reqDirty(false);renderRequests();}else return loadRequests(data.week);},"text-button",true));
 }
 el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,-7)),el("requests-prev"));});
 el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
@@ -507,7 +539,7 @@ el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>lo
 
 // No background polling and never overwrite a form or an unsaved request.
 async function autoSync(){
-  if(activeView==="offline"){await retryOffline();return;}
+  if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
      !["calendar","group"].includes(activeView)||el("member-dialog").open)return;
   const id=currentGroup.id,view=activeView;
@@ -545,7 +577,7 @@ async function enterApp(){
   if(offlineStore?.pending()){try{await api("/logout",{});}catch(error){if(error.status!==401)throw error;}offlineStore.signedOut();}
   const result=await api("/me");account=result.account;groups=result.groups;
   if(currentGroup&&!groups.some(g=>g.id===currentGroup.id))currentGroup=null;
-  el("account-name").textContent=account.name;el("account-email").textContent=account.email;
+  el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
   if(invite){dashboard();el("join-token").value=invite;show("join");return;}
   if(groups.length===1)await selectGroup(groups[0].id);
   else dashboard();
@@ -564,6 +596,7 @@ async function restoreRoute(route){
       if(!groups.some(g=>g.id===route.groupId)){await refreshMe();return;}
       await openGroup(route.groupId,false,false);
     }else currentGroup=null;
+    if(offlineSnapshot&&!offlineChecking&&["join","settings","work"].includes(requested)){if(currentGroup)show("group");else dashboard();return;}
     if(requested==="dashboard"){await refreshMe();return;}
     if(requested==="profile"){show("profile");return;}
     if(requested==="app-settings"){refreshSettingsZone();show("app-settings");checkConnection();return;}
@@ -571,7 +604,7 @@ async function restoreRoute(route){
     if(!currentGroup){dashboard();return;}
     if(requested==="calendar"||requested==="exception"){
       await loadCalendar(route.week||"",route.day||"");
-      if(requested==="exception"&&currentGroup.role==="trainer"&&calendarData.configured)openException();
+      if(requested==="exception"&&!offlineSnapshot&&currentGroup.role==="trainer"&&calendarData?.configured)openException();
     }else if(requested==="requests")await loadRequests(route.week||"");
     else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
     else if(requested==="work"&&currentGroup.role==="trainer")openWork();
@@ -602,7 +635,6 @@ function appBack(){
 el("header-back").addEventListener("click",appBack);
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
-  if(activeView==="offline"){history.replaceState(routeFor("offline"),"");return;}
   if(busy||!mayLeaveRequests()){
     if(activeRoute)history.pushState(activeRoute,"");
     return;
@@ -643,101 +675,86 @@ if(navigator.standalone===true){
   },{passive:true});
   document.addEventListener("touchcancel",()=>{edge=null;},{passive:true});
 }
-function renderOffline(){
-  const v=offlineSnapshot, container=el("offline-content");container.replaceChildren();
-  if(!v)return;
-  const panel=label("div","","form-card");
-  panel.append(label("h2","Нет подключения к серверу"),label("p","Только чтение · данные могут устареть","hint"),label("small","Проверка сессии: "+new Date(v.verifiedAt).toLocaleString("ru-RU")),label("strong",v.name));
-  const refresh=label("button",offlineChecking?"Проверяем связь…":"Обновить","primary");refresh.type="button";refresh.disabled=offlineChecking;refresh.addEventListener("click",()=>retryOffline());panel.append(refresh);container.append(panel);
-  const available=v.groups.filter(g=>v.entries[g.id]);
-  const group=available.find(g=>g.id===offlineGroup)||available[0];
-  if(!group)container.append(label("p","Расписание ещё не сохранено на устройстве. Открой календарь при подключении к интернету.","hint"));
-  else{
-    offlineGroup=group.id;
-    const controls=label("div","","form-card");
-    if(available.length>1)for(const g of available){
-      const b=label("button",(g.id===group.id?"✓ ":"")+g.name,"secondary");b.type="button";b.addEventListener("click",()=>{offlineGroup=g.id;renderOffline();});controls.append(b);
-    }
-    controls.append(label("h2",group.name));
-    const entry=v.entries[group.id];
-    const actual=entry[offlineKind]?offlineKind:entry.calendar?"calendar":"requests";
-    offlineKind=actual;
-    for(const [kind,name] of [["calendar","Календарь"],["requests","Заявки"]]){
-      const b=label("button",name+(actual===kind?" ✓":""),"secondary");b.type="button";b.disabled=!entry[kind];b.addEventListener("click",()=>{offlineKind=kind;renderOffline();});controls.append(b);
-    }
-    const cached=entry[actual],data=cached.data;
-    controls.append(label("strong","Неделя "+data.week+" · "+data.timezone),label("small","Сохранено: "+new Date(cached.at).toLocaleString("ru-RU")));
-    container.append(controls);
-    const names=items=>(items||[]).map(m=>m.name).join(", ");
-    if(actual==="calendar"){
-      for(const day of data.days||[]){
-        const card=label("div","","form-card");card.append(label("strong",day.date));
-        if(!day.sessions?.length&&!day.slots?.length)card.append(label("p","Нет сохранённых тренировок","hint"));
-        for(const s of day.sessions||[])card.append(label("p",s.start+"–"+s.end+" · "+names(s.members)));
-        for(const s of day.slots||[])card.append(label("p",s.start+"–"+s.end+" · "+(names(s.requests)||"—")));
-        if(day.slots?.length)card.append(label("small","Варианты заявок, не утверждённые тренировки"));
-        container.append(card);
-      }
-    }else{
-      const card=label("div","","form-card");card.append(label("strong",data.state==="open"?"Сбор открыт (на момент сохранения)":data.state==="closed"?"Сбор завершён":"Сбор не открыт"));
-      for(const c of data.clients||[data]){
-        card.append(label("strong",c.name||"Моя заявка"));
-        if(!c.response)card.append(label("small","Не ответил"));
-        else if(c.response.noTraining)card.append(label("small","Не тренируется"));
-        else for(const [date,times] of Object.entries(c.response.selections||{}).sort())card.append(label("p",date+": "+times.join(", ")));
-      }
-      if(data.draft){
-        card.append(label("strong","Черновик · не опубликован"),label("small","Распределено "+data.draft.assigned+" из "+data.draft.requested));
-        for(const s of data.draft.sessions||[])card.append(label("p",s.date+" "+s.start+"–"+s.end+" · "+(s.trainingType==="window"?"Личная тренировка тренера":names(s.members))));
-      }
-      container.append(card);
-    }
-  }
-  const exit=label("button","Выйти из аккаунта","danger-button");exit.type="button";exit.disabled=offlineChecking;
-  exit.addEventListener("click",async()=>{
-    if(offlineChecking||!window.confirm("Удалить сохранённые данные? Серверный выход будет подтверждён после подключения."))return;
-    if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
-    offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");
-    el("startup-loading").hidden=true;el("startup-error").hidden=false;
-    startSession();
-  });container.append(exit);
-}
 async function enterOffline(){
   const snapshot=await offlineStore?.load();
   if(!snapshot||account&&snapshot.uid!==account.id||invite)return false;
-  offlineSnapshot=snapshot;offlineGroup=snapshot.lastGroup||"";
-  offlineKind=activeView==="requests"?"requests":"calendar";
-  account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;workSettings=null;
-  navReady=true;navDepth=0;
+  const previousView=activeView, previousGroup=currentGroup, previousDay=selectedDate;
+  const previousScroll=el("content-scroll").scrollTop;
+  const same=previousGroup&&snapshot.groups.some(g=>g.id===previousGroup.id&&g.role===previousGroup.role);
+  const desired=previousView==="loading"&&startupSaved?.uid===snapshot.uid?startupSaved.view:previousView;
+  const preferred=previousView==="loading"&&startupSaved?.uid===snapshot.uid?startupSaved.groupId:null;
+  offlineSnapshot=snapshot;
+  account={id:snapshot.uid,name:snapshot.name,email:"",canCreateGroup:false};
+  groups=snapshot.groups;
+  el("account-name").textContent=account.name;el("account-email").textContent="";
+  navReady=true;
   if(el("member-dialog").open)el("member-dialog").close();
-  show("offline");renderOffline();return true;
+  const group=(same?groups.find(g=>g.id===previousGroup.id):null)||groups.find(g=>g.id===preferred)||groups.find(g=>g.id===snapshot.lastGroup)||groups[0];
+  if(!group){currentGroup=null;calendarData=null;requestData=null;dashboard();return true;}
+  await openGroup(group.id,false,false);
+  if(desired==="requests"&&same&&requestDirty&&requestData){
+    renderRequests();show("requests");
+  }else if(desired==="requests")await loadRequests();
+  else if(desired==="profile")show("profile");
+  else if(desired==="app-settings"){refreshSettingsZone();show("app-settings");}
+  else if(desired==="dashboard")dashboard();
+  else if(["group","settings","work","join"].includes(desired))show("group");
+  else await loadCalendar("",same?previousDay:startupSaved?.day||"");
+  if(activeView===previousView)el("content-scroll").scrollTop=previousScroll;
+  updateShell();return true;
 }
 async function retryOffline(){
-  if(offlineChecking||busy||document.visibilityState==="hidden"||activeView!=="offline")return;
-  const snapshot=await offlineStore?.load();
-  if(!snapshot){offlineSnapshot=null;navReady=false;show("loading");startSession();return;}
-  offlineSnapshot=snapshot;offlineChecking=true;busy=true;renderOffline();
+  if(offlineChecking||busy||document.visibilityState==="hidden"||!offlineSnapshot)return;
+  offlineChecking=true;busy=true;updateShell();
+  const previousView=activeView, group=currentGroup, day=selectedDate, scroll=el("content-scroll").scrollTop;
+  const week=calendarData?.week||offlineSnapshot.entries[group?.id]?.calendar?.data.week||"";
+  const requestWeek=requestData?.week||offlineSnapshot.entries[group?.id]?.requests?.data.week||"";
+  const uid=account?.id;
   try{
-    await enterApp();
-    if(offlineGroup&&groups.some(g=>g.id===offlineGroup)){
-      await openGroup(offlineGroup,false,false);
-      if(offlineKind==="requests")await loadRequests(snapshot.entries[offlineGroup]?.requests?.data.week||"");
-      else await loadCalendar(snapshot.entries[offlineGroup]?.calendar?.data.week||"");
+    const local=await offlineStore?.load();
+    if(!local||local.uid!==uid){
+      offlineSnapshot=null;account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);
+      navReady=false;show("loading");return;
     }
+    const result=await api("/me");
+    const sameAccount=result.account.id===uid;
+    account=result.account;groups=result.groups;
+    const valid=sameAccount&&group&&groups.some(g=>g.id===group.id&&g.role===group.role);
+    if(!valid){currentGroup=null;calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
     offlineSnapshot=null;
+    el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
+    if(valid){
+      await openGroup(group.id,false,false);
+      if(previousView==="requests"){
+        if(requestDirty){renderRequests();show("requests");}
+        else await loadRequests(requestWeek);
+      }else if(previousView==="calendar")await loadCalendar(week,day);
+      else if(previousView==="profile")show("profile");
+      else if(previousView==="app-settings"){refreshSettingsZone();show("app-settings");}
+      else if(previousView==="dashboard")dashboard();
+      else show("group");
+    }else if(groups.length===1)await selectGroup(groups[0].id);
+    else dashboard();
+    if(activeView===previousView)el("content-scroll").scrollTop=scroll;
+    message();
   }catch(error){
     if(error.status===401||error.status===403||error.status===404){
-      offlineSnapshot=null;account=null;groups=[];currentGroup=null;show("login");message("Проверь доступ к аккаунту.",true);
-    }else if(isNetworkError(error)&&await enterOffline()){
-      message("Нет связи с сервером.",true);
-    }else{offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");el("startup-loading").hidden=true;el("startup-error").hidden=false;}
-  }finally{offlineChecking=false;busy=false;if(activeView==="offline")renderOffline();}
+      offlineSnapshot=null;account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);show("login");message("Проверь доступ к аккаунту.",true);
+    }else if(isNetworkError(error)){
+      offlineChecking=false;
+      if(!await enterOffline()){offlineSnapshot=null;account=null;navReady=false;show("loading");}
+    }else{offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");}
+  }finally{
+    offlineChecking=false;busy=false;updateShell();
+    if(!navReady&&!startupBusy)startSession();
+  }
 }
-window.addEventListener("online",()=>{if(activeView==="offline")retryOffline();else if(!navReady)startSession();else autoSync();});
-window.addEventListener("offline",async()=>{if(navReady&&account&&!busy&&!requestDirty){busy=true;try{await enterOffline();}finally{busy=false;}}});
+el("connection-retry").addEventListener("click",()=>retryOffline());
+window.addEventListener("online",()=>{if(offlineSnapshot)retryOffline();else if(!navReady)startSession();else autoSync();});
+window.addEventListener("offline",async()=>{if(navReady&&account&&!busy){busy=true;try{await enterOffline();}finally{busy=false;updateShell();}}});
 window.addEventListener("storage",event=>{
-  if(event.key===offlineStore?.marker&&activeView==="offline"){
-    offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");startSession();
+  if(event.key===offlineStore?.marker&&offlineSnapshot){
+    offlineSnapshot=null;account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);navReady=false;show("loading");startSession();
   }
 });
 if(navigator.serviceWorker)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
@@ -748,6 +765,7 @@ async function startSession(){
   el("startup-loading").hidden=false;el("startup-error").hidden=true;
   updateShell();
   try{
+    offlineSnapshot=null;
     await enterApp();
     if(!invite&&startupSaved?.tdNav===NAV_VERSION&&startupSaved.uid===account?.id&&protectedViews.has(startupSaved.view)){
       navDepth=Math.max(0,Number(startupSaved.depth)||0);
