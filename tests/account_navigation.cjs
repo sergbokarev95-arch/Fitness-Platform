@@ -113,6 +113,25 @@ function check(view,tab){
   elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
+  // A move candidate keeps the original participants and excludes the source slot.
+  calendar.days[0].slots.push({start:"09:00",end:"10:00",requests:[{id:"u2",name:"Synthetic Client",trainingType:"regular"}]});
+  calendar.days[0].slots.push({start:"10:00",end:"11:00",requests:[]});
+  await vm.runInContext("loadCalendar()",context);await settled();
+  assert.equal(vm.runInContext('scheduleMoveSlots(calendarData,0,calendarData.week).map(s=>s.start).join(",")',context),"09:00");
+  const sourceCard=elements["day-calendar"].children[2];
+  sourceCard.handlers.pointerdown[0]({button:0,pointerId:7,clientX:10,clientY:10});
+  await new Promise(resolve=>setTimeout(resolve,480));
+  assert.equal(elements["draft-dialog"].open,true);
+  assert.equal(vm.runInContext("draftEditor.moveOnly",context),true);
+  const panel=elements["draft-dialog-body"],handle=panel.children[2],slot=panel.children[3].children[0];
+  const beforeMove=callCount;
+  doc.elementFromPoint=()=>slot;
+  handle.handlers.pointerdown[0]({button:0,pointerId:8,clientX:0,clientY:0});
+  handle.handlers.pointermove[0]({pointerId:8,clientX:30,clientY:40});
+  handle.handlers.pointerup[0]({pointerId:8,clientX:30,clientY:40});
+  assert.equal(vm.runInContext("draftEditor.start",context),"09:00");
+  assert.equal(callCount,beforeMove,"drag does not send mutation");
+  elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   elements["calendar-requests-mode"].click();assert.equal(vm.runInContext("showAlternatives",context),true);
   calendar.publication={state:"published",revision:1,draftRevision:1,timezone:"UTC",canWithdraw:true};
   calendar.publishedSessions=sampleDraft.sessions.map(s=>({...s,id:"session-1",a:Math.ceil(Date.now()/60000)+120}));

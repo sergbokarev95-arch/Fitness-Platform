@@ -89,7 +89,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.11", body)
+        self.assertIn(b"trenday-probe-v0.0.12", body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
         self.assertIn(b"showNotification", body)

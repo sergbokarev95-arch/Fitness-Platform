@@ -331,11 +331,13 @@ function renderDraftDay(list,cal,day){
     const info=label("div","","draft-slot-info");info.append(label("strong",draftKind(s.trainingType)));
     if(s.trainingType!=="window")info.append(label("span",s.members.map(m=>m.name).join(", ")));
     if(s.changes?.length){const old=s.changes[s.changes.length-1];info.append(label("small","Перенесено: "+old.date+" · "+old.start));}
-    row.append(time,info,label("span",row.disabled?"":"›"));row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&!row.disabled)openDraftEditor(cal,index,day.date);});list.append(row);
+    row.append(time,info,label("span",row.disabled?"":"›"));
+    bindScheduleCard(row,cal,index,day.date);list.append(row);
   }
   if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
     list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
   }
+  if(!offlineSnapshot&&rows.some(({session:s})=>!published||s.id&&s.a>Date.now()/60000))list.append(label("small","Удерживай карточку для переноса.","hint"));
   const missing=draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", "),"hint"));}
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
@@ -393,18 +395,113 @@ async function saveDraftEdit(cal,fields){
     if(isNetworkError(error))await enterOffline();
   }
 }
-function openDraftEditor(cal,index,date){
-  if(offlineSnapshot||busy)return;
+function openDraftEditor(cal,index,date,moveOnly=false){
+  if(offlineSnapshot||busy||draftEditor)return;
   const published=cal.publication?.state==="published";
   const original=index>=0?(published?cal.publishedSessions:cal.draft.sessions)?.[index]:null;
   if(published&&(!original?.id||!(original.a>Date.now()/60000)))return;
-  draftEditor={cal,index,published,original,date:original?.date||date,kind:original?.trainingType||"regular",start:original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
-  el("draft-dialog-title").textContent=published?"Перенос или отмена":index<0?"Добавить тренировку":"Изменить тренировку";
+  if(moveOnly&&!original)return;
+  draftEditor={cal,index,published,original,moveOnly,date:original?.date||date,kind:original?.trainingType||"regular",start:moveOnly?"":original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
+  el("draft-dialog-title").textContent=moveOnly?"Перенос тренировки":published?"Перенос или отмена":index<0?"Добавить тренировку":"Изменить тренировку";
   el("draft-dialog-note").textContent="";
   renderDraftEditor();el("draft-dialog").showModal();
 }
+// Candidate filtering is only a UI aid; the existing revisioned server endpoints
+// make the final decision (UTC, DST, cross-group conflicts and personal windows).
+function scheduleMoveSlots(cal,index,date){
+  const source=cal.publication?.state==="published"?cal.publishedSessions:cal.draft?.sessions;
+  const original=source?.[index],day=cal.days.find(d=>d.date===date);
+  if(!original||!day||(cal.today&&date<cal.today))return [];
+  const kind=original.trainingType,ids=new Set(original.members.map(m=>m.id));
+  const others=source.filter((s,i)=>i!==index&&s.date===date);
+  if(others.some(s=>kind==="window"&&s.trainingType==="window"||s.members.some(m=>ids.has(m.id))))return [];
+  return (kind==="window"?day.windowSlots||[]:day.slots||[]).filter(s=>
+    !(date===original.date&&s.start===original.start)&&
+    (kind==="window"||[...ids].every(id=>s.requests?.some(p=>p.id===id&&p.trainingType===kind)))&&
+    !others.some(o=>s.start<o.end&&o.start<s.end));
+}
+function bindScheduleCard(row,cal,index,date){
+  let timer=null,down=null,suppress=false;
+  const stop=()=>{if(timer!==null)clearTimeout(timer);timer=null;down=null;};
+  row.addEventListener("pointerdown",e=>{
+    stop();suppress=false;
+    if(row.disabled||busy||offlineSnapshot||e.button!==0||e.isPrimary===false)return;
+    down={x:e.clientX,y:e.clientY,id:e.pointerId};
+    timer=setTimeout(()=>{
+      timer=null;
+      if(!down||row.isConnected===false||calendarData!==cal||selectedDate!==date||busy||offlineSnapshot||draftEditor)return;
+      suppress=true;openDraftEditor(cal,index,date,true);
+    },450);
+  });
+  row.addEventListener("pointermove",e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)stop();});
+  for(const name of ["pointerup","pointercancel","pointerleave"])row.addEventListener(name,stop);
+  row.addEventListener("contextmenu",e=>{if(!row.disabled)e.preventDefault();});
+  row.addEventListener("click",()=>{if(suppress){suppress=false;return;}if(!busy&&!offlineSnapshot&&!row.disabled)openDraftEditor(cal,index,date);});
+}
+function renderScheduleMove(){
+  const e=draftEditor;
+  if(!e?.moveOnly)return;
+  const body=el("draft-dialog-body");body.replaceChildren();
+  body.append(label("p","Выбери день, перетащи карточку на время или нажми на слот. Затем подтверди перенос.","hint"));
+  const days=label("div","","move-days");
+  e.cal.days.forEach(d=>{
+    const button=label("button",displayDate(d.date,{weekday:"short",day:"numeric",month:"short"}),"secondary move-day");
+    button.type="button";button.disabled=busy;button.setAttribute("aria-pressed",String(d.date===e.date));
+    button.classList.toggle("move-chosen",d.date===e.date);
+    button.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.date=d.date;e.start="";renderScheduleMove();}});days.append(button);
+  });
+  body.append(days);
+  const original=e.original;
+  const handle=label("div",original.start+" — "+original.end+" · "+draftKind(e.kind)+(original.members.length?" · "+original.members.map(m=>m.name).join(", "):""),"move-handle");
+  handle.setAttribute("aria-label","Карточка для перетаскивания");body.append(handle);
+  const slots=scheduleMoveSlots(e.cal,e.index,e.date);
+  const targets=label("div","","move-targets");body.append(targets);
+  const buttons=new Map();
+  if(!slots.length)targets.append(label("p","Нет подходящего времени на этот день.","hint"));
+  for(const s of slots){
+    const button=label("button",s.start+" — "+s.end,"secondary move-target");
+    button.type="button";button.disabled=busy;button.dataset.moveTime=s.start;
+    button.classList.toggle("move-chosen",e.start===s.start);
+    button.setAttribute("aria-pressed",String(e.start===s.start));
+    button.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.start=s.start;renderScheduleMove();}});
+    buttons.set(s.start,button);targets.append(button);
+  }
+  let pointer=null,hover="";
+  const hit=event=>{
+    const target=document.elementFromPoint?.(event.clientX,event.clientY)?.closest?.("[data-move-time]");
+    const time=target?.dataset?.moveTime;
+    return time&&buttons.get(time)===target?time:"";
+  };
+  const paint=time=>{hover=time;for(const [id,b] of buttons)b.classList.toggle("move-hover",id===time);};
+  handle.addEventListener("pointerdown",event=>{
+    if(busy||offlineSnapshot||event.button!==0||event.isPrimary===false||!slots.length)return;
+    pointer=event.pointerId;handle.setPointerCapture?.(pointer);handle.classList.toggle("move-dragging",true);
+    event.preventDefault?.();paint(hit(event));
+  });
+  handle.addEventListener("pointermove",event=>{if(event.pointerId===pointer){event.preventDefault?.();paint(hit(event));}});
+  const finish=(event,commit)=>{
+    if(pointer===null||event.pointerId!==pointer)return;
+    const time=commit?hit(event):"";const id=pointer;pointer=null;
+    if(handle.hasPointerCapture?.(id))handle.releasePointerCapture(id);
+    handle.classList.toggle("move-dragging",false);paint("");
+    if(time&&!busy&&!offlineSnapshot&&draftEditor===e){e.start=time;renderScheduleMove();}
+  };
+  handle.addEventListener("pointerup",event=>finish(event,true));
+  handle.addEventListener("pointercancel",event=>finish(event,false));
+  handle.addEventListener("lostpointercapture",event=>finish(event,false));
+  const selected=label("p",e.start?"Выбрано: "+displayDate(e.date,{weekday:"short",day:"numeric",month:"short"})+" · "+e.start:"Время не выбрано.","hint");body.append(selected);
+  const save=label("button","Подтвердить перенос","primary");save.type="button";
+  save.disabled=busy||!slots.some(s=>s.start===e.start);
+  save.addEventListener("click",()=>{
+    if(save.disabled||busy||offlineSnapshot||draftEditor!==e)return;
+    const fields=e.published?{operation:"move",sessionId:original.id,date:e.date,start:e.start}:
+      {operation:"replace",index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]};
+    submitDraftEditor(fields);
+  });body.append(save);
+}
 function renderDraftEditor(){
   const e=draftEditor;if(!e)return;
+  if(e.moveOnly){renderScheduleMove();return;}
   const body=el("draft-dialog-body");body.replaceChildren();
   const day=e.cal.days.find(d=>d.date===e.date);
   function options(title,items,value,change){
