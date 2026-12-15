@@ -107,6 +107,7 @@ el("app-sync").addEventListener("click",()=>run(async()=>{
 },el("app-sync")));
 async function api(path, body) {
   if(activeView==="offline"&&body!==undefined&&path!=="/logout")throw Error("Офлайн доступно только чтение.");
+  if(navigator.onLine===false){const error=Error("Нет подключения.");error.networkFailure=true;throw error;}
   if(path==="/login"||path==="/register")await offlineStore?.clear();
   const epoch=offlineStore?.epoch(), uid=account?.id;
   const controller = new AbortController();
@@ -732,7 +733,8 @@ async function retryOffline(){
     }else{offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");el("startup-loading").hidden=true;el("startup-error").hidden=false;}
   }finally{offlineChecking=false;busy=false;if(activeView==="offline")renderOffline();}
 }
-window.addEventListener("online",()=>{if(activeView==="offline")retryOffline();else autoSync();});
+window.addEventListener("online",()=>{if(activeView==="offline")retryOffline();else if(!navReady)startSession();else autoSync();});
+window.addEventListener("offline",async()=>{if(navReady&&account&&!busy&&!requestDirty){busy=true;try{await enterOffline();}finally{busy=false;}}});
 window.addEventListener("storage",event=>{
   if(event.key===offlineStore?.marker&&activeView==="offline"){
     offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");startSession();

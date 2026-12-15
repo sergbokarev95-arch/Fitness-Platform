@@ -76,12 +76,14 @@
     if(!r||r.epoch!==expected||epoch()!==expected)return null;
     const bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:r.iv,additionalData:new TextEncoder().encode(expected)},r.key,r.cipher);
     if(epoch()!==expected)return null;
-    return prune(JSON.parse(new TextDecoder().decode(bytes)));
+    const value=prune(JSON.parse(new TextDecoder().decode(bytes)));
+    if(!value)await write(null,expected);
+    return value;
   }
   async function save(value,expected){
     if(!value||!expected||epoch()!==expected)return;
     const bytes=new TextEncoder().encode(JSON.stringify(value));
-    if(bytes.length>MAX_BYTES)return;
+    if(bytes.length>MAX_BYTES){await write(null,expected);return;}
     const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(expected)},key,bytes);

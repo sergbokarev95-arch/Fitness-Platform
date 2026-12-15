@@ -19,6 +19,7 @@ internal object NativeApi {
     fun validToken(value:String)=tokenPattern.matches(value)
     private fun groupId(value:String):String=UUID.fromString(value).toString()
     private fun call(path:String,token:String?=null,body:JSONObject?=null):JSONObject {
+        if(NativeOfflineCache.disconnected())throw java.io.IOException("No active network")
         val connection=URL(base+path).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects=false

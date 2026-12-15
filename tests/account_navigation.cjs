@@ -5,6 +5,9 @@ const vm=require("node:vm");
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const source=fs.readFileSync("pwa/account.js","utf8");
+const snapshots=require("../pwa/offline.js");
+let saved=null,epoch="e1",pending=false;
+const offlineStore={epoch:()=>epoch,marker:"test-epoch",clear:async()=>{saved=null;epoch+="x";},pending:()=>pending,signedOut:()=>{pending=false;},signOut:async()=>{pending=true;await offlineStore.clear();return true;},load:async()=>saved?structuredClone(saved):null,me:async(data,e)=>{if(e===epoch)saved=snapshots.verify(saved,data);},put:async(id,kind,data,e,uid)=>{if(e===epoch&&saved?.uid===uid)saved=snapshots.put(saved,id,kind,structuredClone(data));},forgetGroup:async(id)=>{if(saved)delete saved.entries[id];}};
 const html=fs.readFileSync("pwa/account.html","utf8");
 class Element {
   constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){}};this.value="";this.disabled=false;}
@@ -37,7 +40,7 @@ const history={get state(){return stack[index];},replaceState(s){stack[index]=st
   pushState(s){stack=stack.slice(0,index+1);stack.push(structuredClone(s));index++;},
   back(){if(index>0){index--;winHandlers.popstate({state:stack[index]});}}};
 const context=vm.createContext({
-  document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;}},navigator:{standalone:false},
+  TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>null,setItem(){}},
   URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
@@ -99,11 +102,23 @@ function check(view,tab){
   elements["theme"].click();await settled();
   assert.equal(state().activeView,"app-settings");assert.equal(elements["app-dock"].hidden,true);
   elements["app-settings-done"].click();await settled();check("profile","profile");
+  // Offline cold launch opens the saved snapshot; read-only navigation cannot send a mutation.
+  assert.ok(saved?.entries.g1.calendar);
+  offline=true;
+  vm.runInContext("navReady=false;account=null;startSession()",context);await settled();
+  assert.equal(state().activeView,"offline");assert.equal(elements["app-dock"].hidden,true);
+  assert.equal(elements["offline-content"].children[0].children[0].textContent,"Нет подключения к серверу");
+  const offlineCalls=callCount;
+  await assert.rejects(vm.runInContext("api('/groups/g1/requests/submit',{})",context),/только чтение/);
+  assert.equal(callCount,offlineCalls);
+  offline=false;await vm.runInContext("retryOffline()",context);await settled();
+  assert.equal(state().activeView,"calendar");
   // A verified 401 opens the actual login screen, never a connection error.
   rejectSession=true;
   vm.runInContext("navReady=false;account=null;startSession()",context);
   await settled();
   assert.equal(state().activeView,"welcome");
   assert.equal(elements["startup-screen"].hidden,true);
-  console.log("App navigation and startup: OK");
+  assert.equal(saved,null);
+  console.log("App navigation, startup and offline recovery: OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

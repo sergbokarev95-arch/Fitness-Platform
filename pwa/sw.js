@@ -13,7 +13,9 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin || !SHELL.includes(url.pathname) || url.search) return;
   event.respondWith((async () => {
     try {
-      const response = await fetch(event.request);
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),4000);
+      const response = await fetch(event.request,{signal:controller.signal}).finally(()=>clearTimeout(timer));
       if (response.ok) return response;
       throw new Error("Network response unavailable");
     } catch {

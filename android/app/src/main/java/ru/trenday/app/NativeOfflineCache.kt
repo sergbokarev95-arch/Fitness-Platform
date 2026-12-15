@@ -1,5 +1,6 @@
 package ru.trenday.app
 import android.content.Context
+import android.net.ConnectivityManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -7,7 +8,9 @@ import org.json.JSONObject
 internal object NativeOfflineCache {
     const val maxAge=24*60*60*1000L
     private var store:NativeTokenStore?=null
-    @Synchronized fun init(context:Context){store=NativeTokenStore(context.applicationContext)}
+    private var network:ConnectivityManager?=null
+    @Synchronized fun init(context:Context){store=NativeTokenStore(context.applicationContext);network=context.getSystemService(ConnectivityManager::class.java)}
+    fun disconnected():Boolean=try{network?.let{it.activeNetwork==null}?:false}catch(_:Exception){false}
     fun fresh(at:Long,now:Long)=at>0&&now>=at&&now-at<maxAge
     private fun read(token:String)=store?.loadOffline(token)?.let{JSONObject(it)}
     @Synchronized fun load(token:String):JSONObject?=try{
@@ -34,7 +37,7 @@ internal object NativeOfflineCache {
             val value=JSONObject().put("uid",account.id).put("name",account.name).put("verifiedAt",System.currentTimeMillis()).put("groups",groups).put("entries",entries)
             value.put("lastGroup",old?.optString("lastGroup")?:"")
             store?.saveOffline(token,value.toString())
-        }catch(_:Exception){}
+        }catch(_:Exception){clear(token)}
     }
     @Synchronized fun put(token:String,id:String,kind:String,data:JSONObject){
         try{

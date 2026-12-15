@@ -106,13 +106,13 @@ internal fun NativeSessionGate(
     LaunchedEffect(snapshot!=null,foreground,token){
         if(snapshot==null||!foreground)return@LaunchedEffect
         while(true){
+            kotlinx.coroutines.delay(30000)
             val value=token?:break
             if(!busy){
                 val local=withContext(Dispatchers.IO){NativeOfflineCache.load(value)}
                 if(local==null){offline=null;break}
                 offline=local;reload()
             }
-            kotlinx.coroutines.delay(30000)
         }
     }
     if(snapshot!=null&&token!=null){
