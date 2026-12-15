@@ -5,6 +5,8 @@ const vm=require("node:vm");
 const {M,destination,peak,spring,envelope,flight}=require("../pwa/dock.js");
 assert.equal(destination(-3,4),0);
 assert.equal(destination(8,4),3);
+assert.equal(destination(8,5),4);
+assert.equal(destination(2.1,5),2);
 assert.equal(destination(1.51,4),2);
 assert.equal(peak(1,false),1.27);
 assert.equal(peak(2,false),1.30);
@@ -43,6 +45,8 @@ context=vm.createContext({document:{getElementById:id=>({"app-dock":dock,"dock-l
   performance:{now:()=>clock},requestAnimationFrame:f=>{frames.set(++seq,f);return seq;},cancelAnimationFrame:i=>frames.delete(i)});
 vm.runInContext(fs.readFileSync("pwa/dock.js","utf8"),context);
 context.TrenDayDock.sync();
+assert.equal(dock.style["--dock-count"],"4");
+assert.equal(dock.dataset.optics,"webkit");
 assert.equal(track.style.transform,"translateX(0%)");
 function advance(ms){const end=clock+ms;while(clock<end){clock+=Math.min(16,end-clock);const pending=[...frames];frames.clear();for(const [,f]of pending)f(clock);}}
 function event(x,target=tabs[0]){return {pointerId:1,clientX:x,clientY:20,button:0,isPrimary:true,target,cancelable:true,preventDefault(){},stopImmediatePropagation(){}};}
@@ -67,6 +71,14 @@ dock.emit("pointermove",event(315,tabs[2]));
 dock.emit("pointerup",event(315,tabs[2]));
 advance(700);
 assert.deepEqual(clicked,[2]);
+assert.equal(track.style.transform,"translateX(200%)");
+// Refused navigation must return to the committed tab.
+tabs[1].click=()=>clicked.push("refused");
+dock.emit("pointerdown",event(225,tabs[2]));
+dock.emit("pointermove",event(135,tabs[2]));
+dock.emit("pointerup",event(135,tabs[2]));
+advance(700);
+assert.equal(clicked.at(-1),"refused");
 assert.equal(track.style.transform,"translateX(200%)");
 reduced.matches=true;
 tabs.forEach((b,i)=>b.active=i===1);

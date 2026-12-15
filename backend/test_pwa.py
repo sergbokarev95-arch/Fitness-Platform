@@ -43,6 +43,7 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn(b"text/html", headers[b"content-type"])
         self.assertIn(b"manifest.webmanifest", body)
+        self.assertIn(b'rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"./apple-touch-icon-red.png\"', body)
         self.assertIn(b"./app.js", body)
         self.assertIn(b"TrenDay", body)
         self.assertEqual(headers[b"cache-control"], b"no-cache")
@@ -60,6 +61,7 @@ class PwaTests(unittest.TestCase):
             expected = int(icon["sizes"].split("x")[0])
             self.assert_icon("/api/pwa/" + icon["src"].removeprefix("./"), expected)
         self.assert_icon("/api/pwa/apple-touch-icon.png", 180)
+        self.assert_icon("/api/pwa/apple-touch-icon-red.png", 180)
 
     def assert_icon(self, path, expected):
         code, headers, body = get(path)
@@ -86,7 +88,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.5", body)
+        self.assertIn(b"trenday-probe-v0.0.6", body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
         self.assertIn(b"showNotification", body)
@@ -136,6 +138,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="calendar"', body)
         self.assertIn(b'id="requests"', body)
         self.assertIn(b'id="app-dock"', body)
+        self.assertIn(b'rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"', body)
         self.assertIn(b'id="profile"', body)
         self.assertIn(b'class="booting"', body)
         self.assertIn(b'id="startup-screen"', body)

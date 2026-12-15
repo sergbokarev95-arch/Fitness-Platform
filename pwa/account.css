@@ -13,7 +13,7 @@
 .signed-in .brand{font-size:23px;letter-spacing:-.9px;margin-right:auto}
 .signed-in .brand .mark{width:34px;height:34px;border-radius:10px}
 .header-back{font-size:28px!important;flex:none}
-.signed-in .content-inner{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.signed-in .content-inner{padding-bottom:calc(84px + max(8px,env(safe-area-inset-bottom) - 12px))}
 .signed-in .view{gap:10px}
 .signed-in .view .hero{margin:8px 0 12px}
 .signed-in .view h1{font-size:clamp(25px,6.8vw,32px);letter-spacing:-.8px;line-height:1.15;margin:5px 0 12px}
@@ -29,25 +29,25 @@
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .section-heading h1{margin-bottom:5px!important}
 .diagnostic-link{display:grid;place-items:center;text-align:center}
-/* NavTasks Beta21 geometry; the refracting shell and mobile lens are siblings. */
-.dock{position:absolute;z-index:5;bottom:calc(8px + env(safe-area-inset-bottom));left:max(15px,env(safe-area-inset-left));right:max(15px,env(safe-area-inset-right));height:56px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;border:0;border-radius:30px;background:transparent;overflow:visible;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+/* App Store-inspired web dock; equal safe-area margins and a full capsule. */
+.dock{position:absolute;z-index:5;--dock-count:4;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
 .dock-filters{position:absolute;pointer-events:none}
 .dock-glass,.dock-lens{position:absolute;inset:0;border-radius:999px;pointer-events:none}
 .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.84);border:.75px solid #ffffff38;box-shadow:0 6px 22px #00000038,inset 0 1px 0 #ffffff32,inset 0 -1px 0 #ffffff13}
-.dock-lens-track{position:absolute;left:0;top:2px;width:25%;height:52px;pointer-events:none;z-index:1;will-change:transform}
+.dock-lens-track{position:absolute;left:0;top:3px;width:calc(100% / var(--dock-count));height:calc(var(--dock-height) - 6px);pointer-events:none;z-index:1;will-change:transform}
 .dock-lens{left:2px;right:2px;--lens-matte:1;background:linear-gradient(155deg,#ffffff2b,#ffffff0a 43%,#00000012 80%,#ffffff18),rgba(65,65,68,.62);border:.75px solid #ffffff4a;box-shadow:0 2px 8px #0003,inset 0 1px 1px #ffffff42,inset 0 -1px 2px #ffffff1b;will-change:transform}
 :root[data-theme=light] .dock-glass{background:linear-gradient(180deg,#ffffff30,#ffffff09,#a8a8ad09),rgba(242,243,247,.88);border-color:#ffffffd0;box-shadow:0 5px 20px #24242830,inset 0 1px 1px #fff,inset 0 -1px 0 #8d8d9340}
 :root[data-theme=light] .dock-lens{background:linear-gradient(145deg,#fff9,#fff2 45%,#99999f1c 95%),rgba(211,211,216,.65);border-color:#fff;box-shadow:0 2px 8px #33333824,inset 0 1px 1px #fff,inset 0 -1px 1px #97979d55}
 @supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
- .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.15);backdrop-filter:blur(2px) saturate(140%);-webkit-backdrop-filter:blur(2px) saturate(140%)}
- .dock-lens{background:linear-gradient(155deg,#ffffff2b,#ffffff0a 43%,#00000012 80%,#ffffff18),rgba(65,65,68,calc(.38 * var(--lens-matte)));backdrop-filter:blur(1.5px) saturate(150%);-webkit-backdrop-filter:blur(1.5px) saturate(150%)}
- :root[data-theme=light] .dock-glass{background:linear-gradient(180deg,#ffffff30,#ffffff09,#a8a8ad09),rgba(255,255,255,.12)}
- :root[data-theme=light] .dock-lens{background:linear-gradient(145deg,#fff9,#fff2 45%,#99999f1c 95%),rgba(211,211,216,calc(.48 * var(--lens-matte)))}
+ .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.20);backdrop-filter:blur(9px) saturate(145%);-webkit-backdrop-filter:blur(9px) saturate(145%)}
+ .dock-lens{background:linear-gradient(155deg,#ffffff2b,#ffffff0a 43%,#00000012 80%,#ffffff18),rgba(65,65,68,calc(.46 * var(--lens-matte)));backdrop-filter:blur(3px) saturate(150%);-webkit-backdrop-filter:blur(3px) saturate(150%)}
+ :root[data-theme=light] .dock-glass{background:linear-gradient(180deg,#ffffff30,#ffffff09,#a8a8ad09),rgba(255,255,255,.30)}
+ :root[data-theme=light] .dock-lens{background:linear-gradient(145deg,#fff9,#fff2 45%,#99999f1c 95%),rgba(211,211,216,calc(.52 * var(--lens-matte)))}
 }
 .dock[data-optics=svg] .dock-glass{backdrop-filter:blur(2px) saturate(140%) url(#td-bar-refraction)}
 .dock[data-optics=svg] .dock-lens{backdrop-filter:blur(1.5px) saturate(150%) url(#td-lens-refraction)}
-.dock-item{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;min-height:44px;padding:3px 1px;color:#edeef1;background:transparent;border:0;border-radius:28px;font-size:10px;font-weight:650;white-space:nowrap;line-height:1.15;text-shadow:0 1px 3px #0008}
-.dock-item svg{width:22px;height:22px;flex:none}
+.dock-item{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:var(--dock-height);min-height:44px;padding:4px 1px;color:#edeef1;background:transparent;border:0;border-radius:999px;font-size:11px;font-weight:650;white-space:nowrap;line-height:1.15;text-shadow:0 1px 3px #0008}
+.dock-item svg{width:25px;height:25px;flex:none}
 .dock-item span{color:#b8bac0}
 .dock-item[aria-current=page],.dock-item[aria-current=page] span{color:var(--accent-text)}
 :root[data-theme=light] .dock-item{color:#292c31;text-shadow:0 1px 2px #fff9}
@@ -146,3 +146,13 @@
 .startup-error .primary{min-height:var(--td-button-height);border-radius:var(--td-button-radius);font-size:14px;font-weight:600}
 @keyframes td-startup-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.startup-spinner{animation:none}}
+
+/* WebKit glass: preserve one translucent bar and a separate traveling lens.
+   No SVG backdrop displacement on Safari; genuine native iOS refraction is unavailable here. */
+.dock[data-optics=webkit] .dock-glass{border-color:#ffffff30;box-shadow:0 4px 16px #00000028,inset 0 1px 0 #ffffff38,inset 0 -1px 0 #ffffff20}
+:root[data-theme=light] .dock[data-optics=webkit] .dock-glass{border-color:#ffffffdc;box-shadow:0 4px 16px #25252818,inset 0 1px 1px #fff,inset 0 -1px 0 #96969a30}
+.dock[data-optics=webkit] .dock-lens{border-color:#ffffff36;box-shadow:inset 0 1px 1px #ffffff38,inset 0 -1px 1px #ffffff18}
+:root[data-theme=light] .dock[data-optics=webkit] .dock-lens{border-color:#ffffffd8;background:linear-gradient(145deg,#fff8,#fff2 50%,#99999f16),rgba(211,211,216,calc(.52 * var(--lens-matte)))}
+@media(max-width:350px){.dock{--dock-inset:max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}.dock-item{font-size:10px}.dock-item svg{width:23px;height:23px}}
+/* Keep legacy Android browser fallback compact. Native APK is unchanged. */
+:root[data-dock-platform=android] .dock{--dock-height:56px}

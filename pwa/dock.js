@@ -37,6 +37,9 @@
   const android=/Android/i.test(navigator.userAgent);
   if(android){dock.dataset.optics="android-lite";if(document.documentElement)document.documentElement.dataset.dockPlatform="android";}
   const tabs=[...dock.querySelectorAll("[data-dock]")];
+  dock.style.setProperty("--dock-count",String(tabs.length));
+  const webkit=!android&&/AppleWebKit|Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg\//i.test(navigator.userAgent);
+  if(webkit)dock.dataset.optics="webkit";
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   let committed=-1,target=0,position=0,velocity=0,scale=1,frame=0,last=0,motionStart=0,lastFlight=-Infinity,points=[[0,1],[1,1]],drag=null,suppressUntil=0,releaseTarget=-1,releaseTime=-Infinity;
   function paint(){
@@ -61,7 +64,7 @@
     if(Math.abs(position-target)>.001||Math.abs(velocity)>.01||now-motionStart<points.at(-1)[0])frame=requestAnimationFrame(tick);
   }
   function sync(){
-    if(dock.hidden){stop();drag=null;committed=-1;releaseTarget=-1;return;}
+    if(dock.hidden){stop();const old=drag;drag=null;if(old&&dock.hasPointerCapture(old.id))dock.releasePointerCapture(old.id);committed=-1;releaseTarget=-1;return;}
     const i=tabs.findIndex(b=>b.getAttribute("aria-current")==="page");
     if(i<0){track.hidden=true;return;}track.hidden=false;
     if(committed<0||reduced.matches){committed=i;snap(i);return;}
@@ -75,8 +78,8 @@
   function release(ev,cancel){
     if(!drag||drag.id!==ev.pointerId)return;
     const moving=drag.moving;drag=null;
-    if(!moving)return;
     if(dock.hasPointerCapture(ev.pointerId))dock.releasePointerCapture(ev.pointerId);
+    if(!moving)return;
     suppressUntil=performance.now()+250;
     const i=destination(position,tabs.length);
     target=committed;
@@ -87,10 +90,14 @@
     if(reduced.matches)snap(committed);else start([[0,scale],[M.release,1]]);
   }
   dock.addEventListener("pointerdown",e=>{
+    // A fresh pointer press is not a synthetic click from the previous drag.
+    suppressUntil=0;
     if(dock.hidden||committed<0||!e.isPrimary||e.button!==0||drag||reduced.matches)return;
     const b=e.target.closest("[data-dock]");
     if(!b||b.disabled||tabs.indexOf(b)!==committed)return;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:position,moving:false};
+    // Capture only when dragging starts: a normal tap must still reach its button.
+    suppressUntil=0;
   });
   dock.addEventListener("pointermove",e=>{
     if(!drag||drag.id!==e.pointerId)return;
@@ -98,7 +105,7 @@
     if(!drag.moving){
       if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){drag=null;return;}
       if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.3)return;
-      drag.moving=true;dock.setPointerCapture(e.pointerId);stop();velocity=0;
+      drag.moving=true;try{dock.setPointerCapture(e.pointerId);}catch{}stop();velocity=0;
       start([[0,scale],[140,M.maxScale]]);
     }
     const width=dock.getBoundingClientRect().width/tabs.length;
@@ -110,7 +117,7 @@
   dock.addEventListener("pointerleave",e=>{if(drag?.id===e.pointerId&&!drag.moving)drag=null;});
   dock.addEventListener("lostpointercapture",e=>release(e,true));
   dock.addEventListener("click",e=>{
-    if(e.isTrusted&&performance.now()<suppressUntil){suppressUntil=0;e.stopImmediatePropagation();e.preventDefault();return;}
+    if(e.isTrusted&&e.detail!==0&&performance.now()<suppressUntil){suppressUntil=0;e.stopImmediatePropagation();e.preventDefault();return;}
     const b=e.target.closest("[data-dock]");
     if(!b||b.disabled||reduced.matches||tabs.indexOf(b)!==committed||drag?.moving||frame)return;
     start([[0,1],[85,M.repeat],[240,1]]);

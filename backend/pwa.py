@@ -102,7 +102,8 @@ def public_asset(name: str):
     maps = {"dock-bar-map.png": (360,56,12), "dock-lens-map.png": (90,52,10)}
     if name in maps:
         return Response(dock_map_png(*maps[name]), media_type="image/png", headers=HEADERS)
-    icons = {"icon-192.png": 192, "icon-512.png": 512, "apple-touch-icon.png": 180}
+    icons = {"icon-192.png": 192, "icon-512.png": 512, "apple-touch-icon.png": 180,
+             "icon-red-192.png": 192, "icon-red-512.png": 512, "apple-touch-icon-red.png": 180}
     if name in icons:
         return Response(icon_png(icons[name]), media_type="image/png", headers=HEADERS)
     return asset(name)
