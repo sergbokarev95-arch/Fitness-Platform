@@ -201,3 +201,5 @@
 .chat-dock-badge[hidden],.group-chat-badge[hidden]{display:none!important}
 
 .chat-reactions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.chat-reactions select,.chat-reaction-chip{font:inherit;font-size:12px;min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);padding:3px 6px}.chat-reaction-chip[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+
+.chat-pinned{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--td-slot-radius);background:var(--surface);padding:10px 12px;max-height:180px;overflow:auto;overflow-wrap:anywhere;display:grid;gap:4px}.chat-pinned p{margin:0}.chat-pinned[hidden]{display:none}

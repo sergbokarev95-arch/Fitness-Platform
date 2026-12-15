@@ -1573,7 +1573,7 @@ setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
 let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null;
 function clearChat(){
-  chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();
+  chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();renderChatPin(null);
   el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";
 }
 function renderChatReply(){
@@ -1600,9 +1600,20 @@ function reactionControls(m){
   }
   box.append(select);return box;
 }
+function renderChatPin(data){
+  const box=el("chat-pinned");box.replaceChildren();box.hidden=true;
+  const pin=data?.pinned;
+  if(!pin)return;
+  box.hidden=false;box.append(label("strong","Закреплённое сообщение"),label("p",pin.author,"hint"),label("p",pin.text,"chat-content"));
+  if(data.canModerate){
+    const unpin=label("button","Открепить","text-button");unpin.type="button";
+    unpin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Открепить сообщение?"))run(()=>chatMutation("pin",{id:null,expectedId:pin.id}),unpin);});box.append(unpin);
+  }
+}
 function renderChat(){
   renderChatReply();
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
+  renderChatPin(data);
   el("chat-group").textContent=currentGroup?.name||"";
   el("chat-text").disabled=local||!data;
   el("chat-send").disabled=local||!data||chatBefore!==0;
@@ -1627,6 +1638,11 @@ function renderChat(){
       respond.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){chatReplyId=m.id;renderChatReply();}});meta.append(respond);
     }
     if(data.canModerate&&!m.removed){
+      if(data.pinned?.id!==m.id){
+        const pin=label("button","Закрепить","text-button");pin.type="button";
+        pin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm(data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))run(()=>chatMutation("pin",{id:m.id,expectedId:data.pinned?.id??null}),pin);});
+        meta.append(pin);
+      }
       const del=label("button","Удалить","text-button");del.type="button";
       del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
       meta.append(del);

@@ -185,6 +185,10 @@ DDL = (
         FOREIGN KEY(group_id,account_id) REFERENCES td_auth.memberships(group_id,account_id) ON DELETE CASCADE
     )""",
     "CREATE INDEX IF NOT EXISTS group_message_reactions_member ON td_auth.group_message_reactions(group_id,account_id)",
+    """CREATE TABLE IF NOT EXISTS td_auth.group_chat_pins (
+        group_id uuid PRIMARY KEY, message_id bigint NOT NULL,
+        FOREIGN KEY(group_id,message_id) REFERENCES td_auth.group_messages(group_id,id) ON DELETE CASCADE
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.group_message_reads (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,

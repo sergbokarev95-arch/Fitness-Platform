@@ -47,6 +47,12 @@ def add_reactions(c,gid,aid,messages):
             m["reactions"]=sorted(grouped[m["id"]],key=lambda r:REACTIONS.index(r["kind"]))
     return messages
 
+def pinned_message(c,gid):
+    row=c.execute("""SELECT m.id,m.author_name,m.body FROM td_auth.group_chat_pins p
+        JOIN td_auth.group_messages m ON m.group_id=p.group_id AND m.id=p.message_id
+        WHERE p.group_id=%s AND m.removed_at IS NULL""",(gid,)).fetchone()
+    return {"id":row["id"],"author":row["author_name"],"text":row["body"]} if row else None
+
 def cursor(c,gid,aid):
     row=c.execute("SELECT last_id FROM td_auth.group_message_reads WHERE group_id=%s AND account_id=%s",(gid,aid)).fetchone()
     return row["last_id"] if row else 0
@@ -76,7 +82,7 @@ def history(group_id:UUID,request:Request,before:str=""):
         last=cursor(c,group_id,a["id"])
         return reply({"messages":add_reactions(c,group_id,a["id"],[public_message(row,a["id"]) for row in reversed(rows[:PAGE])]),
                       "hasOlder":len(rows)>PAGE,"unread":unread(c,group_id,a["id"],last),"lastRead":last,
-                      "canModerate":g["role"]=="trainer"})
+                      "canModerate":g["role"]=="trainer","pinned":pinned_message(c,group_id)})
 
 def parse_send(data):
     if set(data) not in ({"text","clientId"},{"text","clientId","replyToId"}):fail(400,"Неизвестные поля сообщения.")
@@ -138,6 +144,33 @@ def set_reaction(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 DO UPDATE SET reaction=EXCLUDED.reaction""",(group_id,mid,a["id"],kind))
         return reply({"id":mid,"reaction":kind})
 
+@native_router.post("/groups/{group_id}/chat/pin")
+def native_pin(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return set_pin(group_id,request,data)
+
+@router.post("/groups/{group_id}/chat/pin")
+def set_pin(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    if set(data)!={"id","expectedId"}:fail(400,"Неизвестные поля закрепления.")
+    target=message_id(data["id"]) if data["id"] is not None else None
+    expected=message_id(data["expectedId"]) if data["expectedId"] is not None else None
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        rate(("chat-pin:"+str(a["id"]),60))
+        current=pinned_message(c,group_id)
+        current_id=current["id"] if current else None
+        if current_id==target:return reply({"pinned":current})
+        if current_id!=expected:fail(409,"Закрепление изменилось. Обнови чат.")
+        if target is None:
+            c.execute("DELETE FROM td_auth.group_chat_pins WHERE group_id=%s",(group_id,))
+        else:
+            if not c.execute("""SELECT 1 FROM td_auth.group_messages
+                WHERE group_id=%s AND id=%s AND removed_at IS NULL""",(group_id,target)).fetchone():
+                fail(409,"Сообщение для закрепления недоступно.")
+            c.execute("""INSERT INTO td_auth.group_chat_pins(group_id,message_id)
+                VALUES (%s,%s) ON CONFLICT(group_id) DO UPDATE SET message_id=EXCLUDED.message_id""",(group_id,target))
+        return reply({"pinned":pinned_message(c,group_id)})
+
 @native_router.post("/groups/{group_id}/chat/read")
 def native_read(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
     return read(group_id,request,data)
@@ -171,5 +204,6 @@ def remove(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             WHERE group_id=%s AND id=%s RETURNING *""",(group_id,mid)).fetchone()
         if not row:fail(404,"Сообщение не найдено.")
         c.execute("DELETE FROM td_auth.group_message_reactions WHERE group_id=%s AND message_id=%s",(group_id,mid))
+        c.execute("DELETE FROM td_auth.group_chat_pins WHERE group_id=%s AND message_id=%s",(group_id,mid))
         remove_chat_notifications(c,group_id,mid)
         return reply({"message":public_message(row,a["id"])})

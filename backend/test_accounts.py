@@ -1382,6 +1382,43 @@ class AccountTests(unittest.TestCase):
             publish(c,4,{**payload,"state":"withdrawn","sessions":[moved]})
             self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
 
+    def test_chat_pin_permissions_and_replacement(self):
+        trainer,tr=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,g=self.call("POST","/groups",{"name":"Synthetic pin"},trainer,201)
+        base="/groups/"+g["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,_=self.register(self.registration("client",inv["token"]))
+        def send(body):
+            _,r=self.call("POST",base+"/chat/send",{"text":body,"clientId":str(uuid4())},trainer)
+            return r["message"]["id"]
+        first=send("First <synthetic>");second=send("Second")
+        path=base+"/chat/pin";pin={"id":first,"expectedId":None}
+        self.call("POST",path,pin,client,404)
+        self.call("POST",path,pin,outsider,404)
+        self.call("POST",path,pin,trainer,403,origin="https://invalid.example")
+        self.call("POST",path,{**pin,"id":True},trainer,400)
+        _,g2=self.call("POST","/groups",{"name":"Synthetic foreign pin"},outsider,201)
+        self.call("POST","/groups/"+g2["group"]["id"]+"/chat/pin",pin,outsider,409)
+        _,a=self.call("POST",path,pin,trainer)
+        self.assertEqual(a["pinned"]["id"],first)
+        self.assertEqual(a["pinned"]["text"],"First <synthetic>")
+        _,retry=self.call("POST",path,pin,trainer);self.assertEqual(a,retry)
+        _,h=self.call("GET",base+"/chat",cookie=client);self.assertEqual(h["pinned"],a["pinned"])
+        self.call("POST",path,{"id":second,"expectedId":None},trainer,409)
+        self.call("POST",path,{"id":second,"expectedId":first},trainer)
+        _,h=self.call("GET",base+"/chat?before="+str(second),cookie=client)
+        self.assertEqual(h["pinned"]["id"],second)
+        self.call("POST",path,{"id":None,"expectedId":first},trainer,409)
+        _,r=self.call("POST",path,{"id":None,"expectedId":second},trainer);self.assertIsNone(r["pinned"])
+        _,r=self.call("POST",path,{"id":None,"expectedId":second},trainer);self.assertIsNone(r["pinned"])
+        self.call("POST",path,pin,trainer)
+        self.call("POST",base+"/chat/remove",{"id":first},trainer)
+        _,h=self.call("GET",base+"/chat",cookie=client);self.assertIsNone(h["pinned"])
+        self.call("POST",path,pin,trainer,409)
+        _,h=self.call("GET",base+"/chat",cookie=trainer);self.assertIsNone(h["pinned"])
+        _,notice=self.call("GET","/notifications",cookie=trainer);self.assertEqual(notice["notifications"],[])
+
     def test_chat_reactions_group_scope_and_idempotence(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

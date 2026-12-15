@@ -152,6 +152,13 @@ function check(view,tab){
   assert.equal(reactionPicker.attrs["aria-label"],"Реакция на сообщение");
   assert.equal(reactionPicker.children.length,6);
   assert.equal(reactionPicker.value,"");
+  assert.equal(elements["chat-pinned"].hidden,true);
+  vm.runInContext('renderChatPin({pinned:{id:1,author:"Synthetic",text:"<pin>"},canModerate:false})',context);
+  assert.equal(elements["chat-pinned"].hidden,false);
+  assert.equal(elements["chat-pinned"].children[2].textContent,"<pin>");
+  assert.equal(elements["chat-pinned"].children.length,3);
+  vm.runInContext('renderChatPin(null)',context);
+  assert.equal(elements["chat-pinned"].hidden,true);
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(saved?.entries.g1.chat,undefined);
   elements["notifications-open"].click();await settled();

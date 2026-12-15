@@ -41,11 +41,12 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var sending by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     var removeId by remember{mutableStateOf<Long?>(null)}
+    var pinConfirm by remember(group.id,token){mutableStateOf<Pair<Long?,Long?>?>(null)}
     val scroll=rememberScrollState()
     val updateUnread by rememberUpdatedState(onUnread)
     val connected by rememberUpdatedState(foreground&&!offline)
     fun clear(){
-        page=null;before=0L;text="";nonce=null;nonceText="";removeId=null;replyId=null
+        page=null;before=0L;text="";nonce=null;nonceText="";removeId=null;replyId=null;pinConfirm=null
     }
     fun failure(e:Exception){
         val status=(e as? NativeFailure)?.status
@@ -120,6 +121,18 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             finally{sending=false}
         }
     }
+    fun pin(target:Long?,expected:Long?){
+        if(!connected||sending||fetching||page?.optBoolean("canModerate")!=true)return
+        sending=true;error=null
+        scope.launch{
+            try{
+                withContext(Dispatchers.IO){NativeApi.pinChat(token,group.id,target,expected)}
+                pinConfirm=null;load(before)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){pinConfirm=null;failure(e);if((e as? NativeFailure)?.status==409)load(before)}
+            finally{sending=false}
+        }
+    }
     fun remove(id:Long){
         if(offline||!foreground||sending||fetching||page?.optBoolean("canModerate")!=true)return
         sending=true;error=null
@@ -140,6 +153,16 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         if(offline||!foreground){
             Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
         }else{
+            page?.optJSONObject("pinned")?.let{pinned->
+                Surface(shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.primary),modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text("Закреплённое сообщение",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=13.sp)
+                        Text(pinned.optString("author"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                        Column(Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState())){Text(pinned.optString("text"),fontSize=14.sp)}
+                        if(page?.optBoolean("canModerate")==true)TextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,pinned.getLong("id"))}){Text("Открепить")}
+                    }
+                }
+            }
             if(page?.optBoolean("hasOlder")==true||before!=0L)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 if(page?.optBoolean("hasOlder")==true&&messages.isNotEmpty())
                     DraftOption("Ранее",false,fetching||sending){scope.launch{load(messages.first().getLong("id"))}}
@@ -190,6 +213,8 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                                 if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed"))
                                     TextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
                             }
+                            if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed")&&page?.optJSONObject("pinned")?.optLong("id")!=m.getLong("id"))
+                                TextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(m.getLong("id"),page?.optJSONObject("pinned")?.getLong("id"))}){Text("Закрепить",fontSize=12.sp)}
                         }
                     }
                 }
@@ -207,6 +232,13 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             }
         }
         error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
+    }
+    pinConfirm?.takeUnless{offline||!foreground}?.let{(target,expected)->
+        AlertDialog(onDismissRequest={if(!sending)pinConfirm=null},
+            title={Text(if(target==null)"Открепить сообщение?" else if(expected!=null)"Заменить закрепление?" else "Закрепить сообщение?")},
+            text={Text("Изменение увидят все участники этой группы.")},
+            confirmButton={TextButton(enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
+            dismissButton={TextButton(enabled=!sending,onClick={pinConfirm=null}){Text("Отмена")}})
     }
     removeId?.takeUnless{offline||!foreground}?.let{id->
         AlertDialog(onDismissRequest={if(!sending)removeId=null},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Удалить сообщение?")},
