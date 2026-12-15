@@ -19,6 +19,8 @@ class Element {
   replaceChildren(...nodes){this.children=nodes;}
   querySelectorAll(){return [];}
   querySelector(){return new Element();}
+  showModal(){this.open=true;}
+  close(){this.open=false;}
   closest(){return this;}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
@@ -102,6 +104,18 @@ function check(view,tab){
   elements["theme"].click();await settled();
   assert.equal(state().activeView,"app-settings");assert.equal(elements["app-dock"].hidden,true);
   elements["app-settings-done"].click();await settled();check("profile","profile");
+  // Draft mode uses the regular calendar, separately from availability alternatives.
+  const sampleDraft={revision:1,assigned:1,requested:1,capacity:3,status:"optimal",sessions:[{date:calendar.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"u2",name:"Synthetic Client"}]}],unassigned:[],missingWindows:[]};
+  calendar.draft=sampleDraft;calendar.days[0].slots[0].requests[0].id="u2";
+  dock[0].click();await settled();check("calendar","calendar");
+  assert.equal(elements["calendar-mode"].hidden,false);
+  assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
+  elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
+  assert.equal(vm.runInContext("draftEditor.index",context),0);
+  elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
+  elements["calendar-requests-mode"].click();assert.equal(vm.runInContext("showAlternatives",context),true);
+  delete calendar.draft;
+  await vm.runInContext("loadCalendar()",context);await settled();
   // Offline cold launch opens the saved snapshot; read-only navigation cannot send a mutation.
   assert.ok(saved?.entries.g1.calendar);
   offline=true;

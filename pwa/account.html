@@ -62,6 +62,7 @@
 
 <div id="week-days" class="week-days"></div>
 <div class="calendar-nav"><strong id="day-label"></strong><button type="button" class="text-button" id="exception-open" hidden>Изменить день</button></div>
+<div id="calendar-mode" class="calendar-mode" hidden><button type="button" class="secondary" id="calendar-draft-mode">Черновик</button><button type="button" class="secondary" id="calendar-requests-mode">Заявки</button></div>
 <div id="day-calendar" class="day-calendar"></div>
 <p class="hint" id="calendar-note"></p>
 </section>
@@ -75,6 +76,7 @@
 <p class="request-state" id="requests-state" role="status"></p><div id="requests-body" class="field"></div>
 <p id="requests-feedback" class="account-message" role="status" aria-live="polite"></p>
 </section>
+<dialog id="draft-dialog" class="member-dialog"><h2 id="draft-dialog-title"></h2><div id="draft-dialog-body" class="field"></div><p id="draft-dialog-note" class="account-message" role="status"></p><button id="draft-dialog-cancel" class="secondary" type="button">Отмена</button></dialog>
 <dialog id="member-dialog" class="member-dialog"><h2 id="member-dialog-name"></h2><p id="member-dialog-note"></p><div id="member-actions" class="field"></div><button type="button" class="secondary" id="member-cancel">Отмена</button></dialog>
 <footer id="public-footer"><span>TrenDay · __TRENDAY_VERSION__</span><a href="./?diagnostics=1">Технический тест</a></footer>
 </div></div><nav class="dock" id="app-dock" aria-label="Основные разделы" hidden><svg class="dock-filters" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
