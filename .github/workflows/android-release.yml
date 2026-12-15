@@ -4,8 +4,15 @@ on:
   push:
     branches: [main]
     paths:
+      # All functional changes are coordinated with the deployed API and PWA.
       - 'android/**'
-      - 'shared/version.txt'
+      - 'backend/**'
+      - 'pwa/**'
+      - 'requirements.txt'
+      - 'shared/**'
+      - 'tests/**'
+      - '.github/workflows/ci.yml'
+      - 'ops/**'
       - '.github/workflows/android-release.yml'
 permissions:
   contents: read
@@ -106,4 +113,4 @@ jobs:
           fi
           cd "$RUNNER_TEMP/trenday-signed"
           sha256sum -c SHA256SUMS.txt
-          gh release create "$TAG" "TrenDay_Android_${TRENDAY_VERSION}-preview.apk" SHA256SUMS.txt SOURCE_SHA.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android ${TRENDAY_VERSION} Preview" --notes "Closed synthetic-account test. Unified release numbering, Safari dock and iPhone home-screen icon improvements. No real data; no optimizer, push or OTA yet."
+          gh release create "$TAG" "TrenDay_Android_${TRENDAY_VERSION}-preview.apk" SHA256SUMS.txt SOURCE_SHA.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android ${TRENDAY_VERSION} Preview" --notes "Closed synthetic-account test. Unified release numbering. Offline read-only snapshots and schedule draft optimizer; no publication of schedules or production push/OTA yet."
