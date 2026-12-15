@@ -35,10 +35,10 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     val scheme=MaterialTheme.colorScheme
     var target by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var clearConfirm by remember{mutableStateOf(false)}
-    var publicationConfirm by remember{mutableStateOf(false)}
+    var publicationTarget by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};publicationConfirm=false}
+    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};publicationTarget=null}
     fun save(body:JSONObject){
         if(offline||busy||published)return
         busy=true;error=null
@@ -58,15 +58,17 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }finally{busy=false}
         }
     }
-    fun changePublication(withdraw:Boolean){
+    fun changePublication(snapshot:JSONObject,withdraw:Boolean){
         if(offline||busy)return
+        val confirmedDraft=snapshot.getJSONObject("draft")
+        val confirmedPublication=snapshot.optJSONObject("publication")
         busy=true;error=null
-        val body=JSONObject().put("week",calendar.getString("week")).put("publicationRevision",publication?.optInt("revision")?:0)
-        if(!withdraw)body.put("revision",draft.getInt("revision")).put("acceptIncomplete",draft.getJSONArray("unassigned").length()>0||draft.getJSONArray("missingWindows").length()>0)
+        val body=JSONObject().put("week",snapshot.getString("week")).put("publicationRevision",confirmedPublication?.optInt("revision")?:0)
+        if(!withdraw)body.put("revision",confirmedDraft.getInt("revision")).put("acceptIncomplete",confirmedDraft.getJSONArray("unassigned").length()>0||confirmedDraft.getJSONArray("missingWindows").length()>0)
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){if(withdraw)NativeApi.withdrawSchedule(token,groupId,body) else NativeApi.publishSchedule(token,groupId,body)}
-                publicationConfirm=false;onPublicationChanged(result)
+                publicationTarget=null;onPublicationChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -106,26 +108,30 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)
         if(published){
             Text("Клиенты видят только собственные занятия. Время: "+publication?.optString("timezone").orEmpty(),fontSize=12.sp,color=scheme.onSurfaceVariant)
-            if(publication?.optBoolean("canWithdraw")==true)ShellButton("Снять публикацию",{error=null;publicationConfirm=true},enabled=!offline&&!busy,danger=true)
+            if(publication?.optBoolean("canWithdraw")==true)ShellButton("Снять публикацию",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,danger=true)
             else Text("Занятия начались. Изменение опубликованного расписания пока недоступно.",fontSize=12.sp,color=scheme.onSurfaceVariant)
         }else{
-            ShellButton("Утвердить расписание",{error=null;publicationConfirm=true},enabled=!offline&&!busy,primary=true)
+            ShellButton("Утвердить расписание",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
             ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             TextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
-        if(error!=null&&target==null&&!clearConfirm&&!publicationConfirm)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
-    if(publicationConfirm&&!offline)AlertDialog(onDismissRequest={if(!busy)publicationConfirm=false},title={Text(if(published)"Снять публикацию?" else "Утвердить расписание?")},
+    publicationTarget?.takeUnless{offline}?.let{confirmed->
+    val confirmedDraft=confirmed.getJSONObject("draft")
+    val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
+    AlertDialog(onDismissRequest={if(!busy)publicationTarget=null},title={Text(if(withdrawing)"Снять публикацию?" else "Утвердить расписание?")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(published)Text("До начала занятий можно вернуть неделю в черновик. Клиенты больше не увидят назначения, история сохранится.")
+            if(withdrawing)Text("До начала занятий можно вернуть неделю в черновик. Клиенты больше не увидят назначения, история сохранится.")
             else{
                 Text("Клиенты увидят свои тренировки за всю неделю. Списаний и оплат не будет.")
-                val missing=draft.getJSONArray("unassigned").length();val windows=draft.getJSONArray("missingWindows").length()
+                val missing=confirmedDraft.getJSONArray("unassigned").length();val windows=confirmedDraft.getJSONArray("missingWindows").length()
                 if(missing+windows>0)Text("Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.",color=scheme.error)
             }
             error?.let{Text(it,color=scheme.error)}
-        }},confirmButton={TextButton(enabled=!busy,onClick={changePublication(published)}){Text(if(busy)"Сохранение…" else if(published)"Снять" else "Утвердить")}},
-        dismissButton={TextButton(enabled=!busy,onClick={publicationConfirm=false}){Text("Отмена")}})
+        }},confirmButton={TextButton(enabled=!busy,onClick={changePublication(confirmed,withdrawing)}){Text(if(busy)"Сохранение…" else if(withdrawing)"Снять" else "Утвердить")}},
+        dismissButton={TextButton(enabled=!busy,onClick={publicationTarget=null}){Text("Отмена")}})
+    }
     target?.takeUnless{offline||published}?.let{edit->
         DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},::save)
     }

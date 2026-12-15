@@ -245,7 +245,7 @@ class AccountTests(unittest.TestCase):
         _, invite = self.call("POST",base+"/invitations",{},trainer,201)
         client, ca = self.register(self.registration("client",invite["token"]))
         _, invite2 = self.call("POST",base+"/invitations",{},trainer,201)
-        client2, cb = self.register(self.registration("client",invite2["token"]))
+        client2, cb = self.register({**self.registration("client",invite2["token"]),"name":"Synthetic Partner"})
         today = date.today()
         monday = today-timedelta(days=today.weekday())+timedelta(days=14)
         week = monday.isoformat()
@@ -416,7 +416,29 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/schedule/withdraw",{**body,"publicationRevision":empty_pub["publication"]["revision"]},trainer)
         self.assertEqual(conflict["days"][0]["unavailableRequests"],
                          [{**person,"start":"08:30"},{**person,"start":"09:00"}])
+        # Reuse the same three actors for a real paired publication in a separate week.
+        next_week=(monday+timedelta(days=7)).isoformat()
+        next_body={"week":next_week}
+        self.call("POST",personal,{"trainingType":"regular"},trainer)
+        self.call("POST",base+"/requests/open",next_body,trainer,201)
+        pair_request={**next_body,"revision":0,"noTraining":False,"selections":{next_week:["08:00"]}}
+        self.call("POST",base+"/requests/submit",pair_request,client)
+        self.call("POST",base+"/requests/submit",pair_request,client2)
+        self.call("POST",base+"/requests/close",next_body,trainer)
+        _, paired=self.call("POST",base+"/schedule/generate",{**generation,**next_body},trainer)
+        self.assertEqual(paired["draft"]["assigned"],2)
+        self.assertEqual(len(paired["draft"]["sessions"]),1)
+        self.call("POST",base+"/schedule/publish",{**next_body,"revision":paired["draft"]["revision"],"publicationRevision":0,"acceptIncomplete":False},trainer)
+        pair_calendar=base+"/calendar?week="+next_week
+        _, one=self.call("GET",pair_calendar,cookie=client)
+        _, two=self.call("GET",pair_calendar,cookie=client2)
+        self.assertEqual(one["days"][0]["sessions"][0]["partners"],[cb["name"]])
+        self.assertEqual(two["days"][0]["sessions"][0]["partners"],[ca["name"]])
+        self.assertEqual(one["days"][0]["sessions"][0]["id"],two["days"][0]["sessions"][0]["id"])
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        _, after_block=self.call("GET",pair_calendar,cookie=client2)
+        self.assertEqual(after_block["days"][0]["sessions"][0]["partners"],[])
+        self.call("GET",pair_calendar,cookie=client,expected=404)
         _, blocked_overlay = self.call("GET",calendar_path,cookie=trainer)
         self.assertEqual(blocked_overlay["days"][0]["unavailableRequests"],[])
         self.call("GET",query,cookie=client,expected=404)
