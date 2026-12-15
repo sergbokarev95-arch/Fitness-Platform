@@ -22,6 +22,12 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     val revision=profile.optInt("revision")
     val kind=card.optString("trainingType")
     val storedDays=profile.optJSONArray("preferredDays")?.let{a->(0 until a.length()).map{a.getInt(it)}.toSet()}.orEmpty()
+    fun optionalText(key:String)=if(profile.isNull(key))"" else profile.optString(key)
+    var fullName by remember(revision,card.optString("name")){mutableStateOf(optionalText("fullName"))}
+    var age by remember(revision,card.optString("name")){mutableStateOf(optionalText("age"))}
+    var height by remember(revision,card.optString("name")){mutableStateOf(optionalText("heightCm"))}
+    val ageValid=age.isBlank()||age.toIntOrNull()?.let{it in 1..120}==true
+    val heightValid=height.isBlank()||height.toIntOrNull()?.let{it in 30..250}==true
     var goal by remember(revision,card.optString("name")){mutableStateOf(profile.optString("goal"))}
     var experience by remember(revision,card.optString("name")){mutableStateOf(profile.optString("experience"))}
     var days by remember(revision,card.optString("name")){mutableStateOf(storedDays)}
@@ -30,6 +36,11 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     Text(card.optString("name"),fontWeight=FontWeight.SemiBold)
     Text("Формат: "+format(kind))
     if(trainer){
+        OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth())
+        if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+        Text("Вес записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
         CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
         CardChoice("Опыт тренировок",experienceOptions,experience,enabled){experience=it}
         Text("Предпочтительные дни",fontWeight=FontWeight.Medium)
@@ -41,13 +52,16 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
                 }
             }
         }
-        ShellButton("Сохранить анкету",{onSave(JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())))},enabled=enabled,primary=true)
+        ShellButton("Сохранить анкету",{onSave(JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL))},enabled=enabled&&ageValid&&heightValid,primary=true)
         ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
         if(formatConfirm)AlertDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
             confirmButton={TextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
             dismissButton={TextButton(onClick={formatConfirm=false}){Text("Отмена")}})
     }else{
+        Text("ФИО: "+fullName.ifEmpty{"Не указано"})
+        Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")
+        Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
         Text("Цель: "+(goals[goal]?:"Не указана"))
         Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
         Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})

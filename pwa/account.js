@@ -558,6 +558,12 @@ function renderClientCard(p,body){
     const select=(options,value)=>{const s=document.createElement("select");for(const [v,t] of options){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
     const goal=select(cardGoals,profile.goal),experience=select(cardExperience,profile.experience);
     const chosen=new Set(profile.preferredDays);
+    const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else input.maxLength=max;wrap.append(input);body.append(wrap);return input;};
+    const fullName=field("ФИО (необязательно)",profile.fullName,"text",120);
+    const age=field("Возраст, лет (необязательно)",profile.age,"number",120,1);
+    const height=field("Рост, см (необязательно)",profile.heightCm,"number",250,30);
+    const optionalInt=(input,min,max)=>{const raw=input.value.trim();if(!raw)return null;const n=Number(raw);if(!/^\d+$/.test(raw)||!Number.isInteger(n)||n<min||n>max)throw Error("Допустимое значение: "+min+"–"+max+".");return n;};
+    body.append(label("p","Вес записывается в разделе замеров; медицинские данные здесь не вводятся.","hint"));
     body.append(label("label","Цель тренировок"),goal,label("label","Опыт тренировок"),experience,label("label","Предпочтительные дни"));
     for(let i=0;i<7;i++){
       const n=i+1,wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(n);
@@ -565,7 +571,7 @@ function renderClientCard(p,body){
     }
     body.append(actionButton("Сохранить анкету",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
-      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b)});
+      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250)});
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Карточка сохранена.";
     },"primary"));
     body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
@@ -575,7 +581,7 @@ function renderClientCard(p,body){
       const next=await api(p.path+"?clientId="+encodeURIComponent(p.member.id));
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Формат изменён.";
     }));
-  }else body.append(label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
+  }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
   const history=document.createElement("details");history.append(label("summary","История тренировок · "+c.history.length));body.append(history);
   if(!c.history.length)history.append(label("p","Нет завершённых или отменённых занятий.","hint"));
   for(const s of c.history){

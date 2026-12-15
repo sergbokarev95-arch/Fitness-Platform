@@ -1,7 +1,7 @@
 """Group-scoped non-medical card, trainer-owned edits and private client history."""
 from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
-from backend.accounts import account_of,fail,reply,rate
+from backend.accounts import account_of,fail,reply,rate,text_of
 from backend.accounts_db import db
 from backend.requests import lock_group,format_for
 
@@ -11,7 +11,8 @@ EXPERIENCE=("","beginner","some","regular")
 def card_profile(c,gid,aid):
     row=c.execute("""SELECT revision,profile FROM td_auth.client_card_revisions
         WHERE group_id=%s AND account_id=%s ORDER BY revision DESC LIMIT 1""",(gid,aid)).fetchone()
-    return {"revision":row["revision"],**row["profile"]} if row else {"revision":0,"goal":"","experience":"","preferredDays":[]}
+    defaults={"fullName":"","age":None,"heightCm":None}
+    return {**defaults,"revision":row["revision"],**row["profile"]} if row else {**defaults,"revision":0,"goal":"","experience":"","preferredDays":[]}
 
 def card_view(c,gid,aid):
     name=c.execute("SELECT display_name FROM td_auth.accounts WHERE id=%s",(aid,)).fetchone()["display_name"]
@@ -59,15 +60,30 @@ def save_profile(group_id,request,data):
     aid=parse_id(data.get("clientId"))
     revision=data.get("revision")
     goal=data.get("goal");experience=data.get("experience");days=data.get("preferredDays")
-    if set(data)!={"action","clientId","revision","goal","experience","preferredDays"}:
+    legacy={"action","clientId","revision","goal","experience","preferredDays"}
+    extended={"fullName","age","heightCm"}
+    if set(data) not in (legacy,legacy|extended):
         fail(400,"Неизвестные поля карточки.")
     if type(revision) is not int or revision<0 or goal not in GOALS or experience not in EXPERIENCE or not isinstance(days,list) or len(days)>7 or any(type(d) is not int or not 1<=d<=7 for d in days) or len(set(days))!=len(days):
         fail(400,"Проверь данные карточки.")
+    extra=None
+    if extended.issubset(data):
+        full_name=data["fullName"];age=data["age"];height=data["heightCm"]
+        if not isinstance(full_name,str):
+            fail(400,"Проверь ФИО.")
+        full_name=text_of(full_name,120,"ФИО — до 120 символов.") if full_name else ""
+        if age is not None and (type(age) is not int or not 1<=age<=120):
+            fail(400,"Возраст — целое число от 1 до 120 лет.")
+        if height is not None and (type(height) is not int or not 30<=height<=250):
+            fail(400,"Рост — целое число от 30 до 250 см.")
+        extra={"fullName":full_name,"age":age,"heightCm":height}
     profile={"goal":goal,"experience":experience,"preferredDays":sorted(days)}
     with db() as c:
         account=account_of(c,request);lock_group(c,group_id,account,True)
         client_access(c,group_id,aid);rate(("card:"+str(account["id"]),60))
         old=card_profile(c,group_id,aid);current=old.pop("revision")
+        # Previous app versions do not send the extended fields. Preserve them.
+        profile.update(extra if extra is not None else {key:old[key] for key in extended})
         if old==profile and revision in (current,current-1):return reply(receipt_view(c,group_id,aid,True))
         if current!=revision:fail(409,"Карточка изменилась. Обнови данные.")
         c.execute("""INSERT INTO td_auth.client_card_revisions(group_id,account_id,revision,profile,actor_id)
