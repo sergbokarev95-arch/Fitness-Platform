@@ -438,6 +438,7 @@ el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
 el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
 let paymentPage=null;
 function closePayments(){
+  programPage=null;
   closeExercises();
   paymentPage=null;el("payments-body").replaceChildren();el("payments-note").textContent="";
   if(el("payments-dialog").open)el("payments-dialog").close();
@@ -494,10 +495,80 @@ function renderClientCard(p,body){
   }
   if(c.hasOlderHistory)history.append(label("p","Показаны последние 100 занятий.","hint"));
 }
+let programPage=null;
+async function openPrograms(p){
+  if(paymentPage!==p||p.pending||offlineSnapshot)return;
+  const path="/groups/"+p.gid+"/programs";
+  const q=p.trainer?"?clientId="+encodeURIComponent(p.member.id):"";
+  const data=await api(path+q);
+  if(paymentPage!==p)return;
+  programPage={p,path,data,mode:"view",rows:[]};renderPrograms();
+}
+function programQuery(e,day){return e.path+"?"+(e.p.trainer?"clientId="+encodeURIComponent(e.p.member.id)+"&":"")+"day="+encodeURIComponent(day);}
+function programFields(row){return {sets:row.sets,amount:row.amount,load:row.load,note:row.note};}
+function planFields(row){return {exerciseId:row.exerciseId,exerciseRevision:row.exerciseRevision,...programFields(row)};}
+function programAmount(unit){return unit==="seconds"?"Секунд":unit==="minutes"?"Минут":"Повторений";}
+function programLine(row,unit){return row.sets===0?"Не выполнено":row.sets+" × "+row.amount+" "+programAmount(unit).toLowerCase()+(row.load===null?"":" · "+row.load+" "+exerciseUnits[unit]);}
+function renderPrograms(){
+  const e=programPage;if(!e||paymentPage!==e.p)return;
+  const p=e.p,d=e.data,body=el("payments-body");body.replaceChildren();
+  el("payments-title").textContent="Программа тренировок";
+  body.append(actionButton("Назад в карточку",async()=>{if(e.mode!=="view"&&!window.confirm("Выйти без сохранения?"))return;programPage=null;el("payments-title").textContent=p.trainer?p.member.name+" · Карточка":"Моя карточка";renderPayments();},"secondary",true));
+  const day=document.createElement("input");day.type="date";day.value=d.date;day.disabled=e.mode!=="view";
+  body.append(label("label","Дата тренировки"),day);
+  day.addEventListener("change",()=>{if(day.value)run(async()=>{const next=await api(programQuery(e,day.value));if(programPage!==e)return;e.data=next;renderPrograms();});});
+  if(e.mode==="view"){
+    const history=document.createElement("select"),none=label("option","Выбрать дату из истории");none.value="";history.append(none);
+    for(const date of d.dates){const opt=label("option",date);opt.value=date;history.append(opt);}
+    history.addEventListener("change",()=>{if(history.value)run(async()=>{const next=await api(programQuery(e,history.value));if(programPage!==e)return;e.data=next;renderPrograms();});});body.append(history);
+    if(d.hasOlder)body.append(label("p","Последние 100 дат. Другие даты можно выбрать в календаре.","hint"));
+    if(!d.plan.length)body.append(label("p","На эту дату программа не составлена.","hint"));
+    else for(let i=0;i<d.plan.length;i++){
+      const row=d.plan[i],card=label("div","","form-card");card.append(label("strong",row.name),label("p","План: "+programLine(row,row.unit)));
+      if(row.note)card.append(label("p",row.note,"hint"));
+      if(d.actual){const a=d.actual[i];card.append(label("p","Факт: "+programLine(a,row.unit)));if(a.note)card.append(label("p",a.note,"hint"));}
+      body.append(card);
+    }
+    if(p.trainer){
+      if(!d.actual)body.append(actionButton(d.plan.length?"Изменить план":"Создать план",async()=>{e.mode="plan";e.rows=d.plan.map(x=>({...x}));renderPrograms();},"primary",true));
+      if(!d.plan.length&&d.dates.some(date=>date<d.date))body.append(actionButton("Копировать предыдущую тренировку",async()=>{
+        const prev=d.dates.find(date=>date<d.date),source=await api(programQuery(e,prev));if(programPage!==e)return;
+        const active=new Map(d.exercises.filter(x=>!x.archived).map(x=>[x.id,x]));
+        e.rows=source.plan.filter(x=>active.get(x.exerciseId)?.revision===x.exerciseRevision).map(x=>({...x}));e.mode="plan";renderPrograms();
+        if(e.rows.length!==source.plan.length)el("payments-note").textContent="Изменённые или архивные упражнения пропущены. Добавь их заново.";
+      }));
+      if(d.plan.length&&d.date<=d.today)body.append(actionButton(d.actual?"Исправить выполнение":"Записать выполнение",async()=>{e.mode="actual";e.rows=d.plan.map((x,i)=>({...x,...(d.actual?d.actual[i]:{sets:0,amount:0,load:null,note:""})}));renderPrograms();},"primary",true));
+    }
+    return;
+  }
+  body.append(label("h3",e.mode==="plan"?"План тренировки":"Фактическое выполнение"));
+  if(e.mode==="actual")body.append(label("p","Ноль подходов означает, что упражнение не выполнено. План останется неизменным.","hint"));
+  for(let i=0;i<e.rows.length;i++){
+    const row=e.rows[i],card=label("div","","form-card");card.append(label("strong",row.name));
+    const input=(key,title,step,min,max)=>{const x=document.createElement("input");x.type="number";x.step=step;x.min=min;x.max=max;x.value=row[key]??"";x.addEventListener("input",()=>{row[key]=x.value===""?null:Number(x.value);});card.append(label("label",title),x);};
+    input("sets","Подходов","1",e.mode==="actual"?0:1,100);input("amount",programAmount(row.unit),"1",e.mode==="actual"?0:1,3600);
+    if(["kg","machine"].includes(row.unit))input("load",exerciseUnits[row.unit],"any",0,10000);
+    const note=document.createElement("input");note.maxLength=300;note.value=row.note;note.placeholder="Комментарий";note.addEventListener("input",()=>{row.note=note.value;});card.append(note);
+    if(e.mode==="plan")card.append(actionButton("Убрать упражнение",async()=>{e.rows.splice(i,1);renderPrograms();},"secondary",true));
+    body.append(card);
+  }
+  if(e.mode==="plan"&&e.rows.length<30){
+    const select=document.createElement("select");
+    for(const x of d.exercises.filter(x=>!x.archived)){const opt=label("option",x.name);opt.value=x.id;select.append(opt);}
+    body.append(select,actionButton("Добавить упражнение",async()=>{const x=d.exercises.find(x=>x.id===select.value&&!x.archived);if(!x)return;e.rows.push({exerciseId:x.id,exerciseRevision:x.revision,name:x.name,unit:x.unit,sets:1,amount:1,load:["kg","machine"].includes(x.unit)?0:null,note:""});renderPrograms();},"secondary",true));
+  }
+  body.append(actionButton("Сохранить",async()=>{
+    if(!e.rows.length)throw Error("Добавь хотя бы одно упражнение.");
+    const rows=e.rows.map(x=>{const r=e.mode==="plan"?planFields(x):programFields(x);if(e.mode==="actual"&&r.sets===0){r.amount=0;r.load=null;}return r;});
+    const result=await api(e.path,{action:e.mode,clientId:p.member.id,date:d.date,revision:d.revision,rows});
+    if(programPage!==e)return;e.data=result;e.mode="view";e.rows=[];renderPrograms();el("payments-note").textContent="Сохранено.";
+  },"primary"),actionButton("Отмена",async()=>{e.mode="view";e.rows=[];renderPrograms();},"secondary",true));
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
   renderClientCard(p,body);
+  body.append(actionButton("Программа тренировок",async()=>{await openPrograms(p); }));
   body.append(label("h3","Оплаты и баланс"));
   body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
   if(Number.isInteger(d.remainingUnits)){

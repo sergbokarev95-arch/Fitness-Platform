@@ -753,6 +753,48 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_individual_training_program_and_actual(self):
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic program"},trainer,201)
+        gid=created["group"]["id"];base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        other,oa=self.register(self.registration("client",inv["token"]))
+        path=base+"/programs"
+        _,empty=self.call("GET",path+"?clientId="+ca["id"],cookie=trainer)
+        day=empty["today"];eid=str(uuid4())
+        exercise={"id":eid,"revision":0,"name":"Synthetic row","category":"back","unit":"kg","archived":False}
+        self.call("POST",base+"/exercises",exercise,trainer)
+        planned={"exerciseId":eid,"exerciseRevision":1,"sets":3,"amount":12,"load":20,"note":"Synthetic plan"}
+        body={"action":"plan","clientId":ca["id"],"date":day,"revision":0,"rows":[planned]}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,outsider,404)
+        self.call("GET",path+"?clientId="+oa["id"],cookie=client,expected=404)
+        self.call("POST",path,{**body,"rows":[{**planned,"sets":0}]},trainer,400)
+        _,one=self.call("POST",path,body,trainer)
+        self.assertEqual(one["plan"][0]["name"],"Synthetic row")
+        _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
+        self.call("POST",base+"/exercises",{**exercise,"revision":1,"name":"Renamed row","archived":True},trainer)
+        _,mine=self.call("GET",path,cookie=client)
+        self.assertEqual(mine["plan"],one["plan"]);self.assertEqual(mine["exercises"],[])
+        _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["plan"],[])
+        actual={"action":"actual","clientId":ca["id"],"date":day,"revision":1,
+            "rows":[{"sets":2,"amount":10,"load":18.5,"note":"Synthetic actual"}]}
+        _,two=self.call("POST",path,actual,trainer)
+        self.assertEqual(two["plan"],one["plan"]);self.assertEqual(two["actual"][0]["load"],18.5)
+        self.call("POST",path,{**body,"revision":2,"rows":[{**planned,"sets":4}]},trainer,409)
+        self.call("POST",path,{**actual,"rows":[{"sets":1,"amount":8,"load":18,"note":""}]},trainer,409)
+        _,fixed=self.call("POST",path,{**actual,"revision":2,"rows":[{"sets":0,"amount":0,"load":None,"note":""}]},trainer)
+        self.assertEqual(fixed["actual"][0]["sets"],0)
+        _,payment=self.call("GET",base+"/payments",cookie=client)
+        self.assertEqual(payment["usedUnits"],0)
+        self.assertEqual(payment["presentCount"],0)
+        with db() as c:
+            history=c.execute("SELECT revision,plan,actual FROM td_auth.program_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
+            self.assertEqual(len(history),3);self.assertIsNone(history[0]["actual"])
+
     def test_exercise_catalogue_revision_and_isolation(self):
         trainer_data=self.registration("trainer")
         trainer,_=self.register(trainer_data)
