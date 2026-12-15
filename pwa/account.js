@@ -69,16 +69,19 @@ function updateShell(){
   }
   // No redundant back on root tabs; keep explicit back for real nested web forms.
   el("header-back").hidden=!signed||appSettings||ROOT_TABS.has(activeView);
+  renderPushSettings();
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
   if(name!==activeView)closeNotifications();
   if(name!=="chat"&&activeView==="chat")clearChat();
+  if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
   persistRoute(name);
   updateShell();
+  if(name==="app-settings"&&account&&!offlineSnapshot)loadPushSettings();
 }
 function message(text="", error=false) { el("message").textContent=text; el("message").dataset.error=String(error); }
 let themeMode="dark";
@@ -96,6 +99,93 @@ for(const mode of ["light","dark","system"])el("app-theme-"+mode).addEventListen
 const followSystemTheme=()=>{if(themeMode==="system")theme("system");};
 if(themeMedia?.addEventListener)themeMedia.addEventListener("change",followSystemTheme);
 else themeMedia?.addListener?.(followSystemTheme);
+let pushPrefs=null,pushDevice=null,pushLoading=false,pushGeneration=0;
+function resetPushSettings(){
+  pushGeneration++;pushPrefs=null;pushDevice=null;pushLoading=false;
+  el("push-settings-note").textContent="";
+}
+function webPushSupported(){return Boolean(navigator.serviceWorker&&window.PushManager&&window.Notification);}
+function renderPushSettings(){
+  const show=activeView==="app-settings"&&Boolean(account);
+  el("push-settings-panel").hidden=!show;
+  if(!show)return;
+  const usable=!busy&&!pushLoading&&!offlineSnapshot&&Boolean(pushPrefs);
+  for(const id of ["push-chat","push-schedule","push-save"])el(id).disabled=!usable;
+  const state=el("push-device-note"),toggle=el("push-device-toggle"),test=el("push-device-test");
+  const supported=webPushSupported();
+  const enabled=Boolean(pushDevice?.registered&&pushDevice?.local&&window.Notification?.permission==="granted");
+  state.textContent=offlineSnapshot?"Нет соединения.":!supported?"Для push на iPhone/iPad открой TrenDay с экрана «Домой».":window.Notification.permission==="denied"?"Разреши уведомления TrenDay в настройках устройства.":enabled?"Push включён на этом устройстве.":pushDevice?.registered?"Подписка требует повторного включения.":pushLoading?"Проверяем…":"Push не включён.";
+  toggle.textContent=enabled?"Отключить push":"Включить push";
+  toggle.disabled=!usable||!supported||window.Notification?.permission==="denied"||!pushDevice;
+  test.hidden=!enabled;test.disabled=!usable;
+}
+async function pushRegistration(){
+  const existing=await navigator.serviceWorker.getRegistration("./");
+  if(existing?.active)return existing;
+  await navigator.serviceWorker.register("./sw.js",{scope:"./"});
+  let timer;
+  try{return await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Обновляется приложение. Повтори попытку.")),10000);})]);}
+  finally{clearTimeout(timer);}
+}
+async function loadPushSettings(){
+  if(!account||offlineSnapshot||activeView!=="app-settings"||pushLoading)return;
+  const uid=account.id,gen=++pushGeneration;
+  pushLoading=true;renderPushSettings();
+  try{
+    const prefs=await api("/notifications/preferences");
+    if(gen!==pushGeneration||account?.id!==uid||activeView!=="app-settings")return;
+    pushPrefs=prefs;el("push-chat").checked=prefs.chat;el("push-schedule").checked=prefs.schedule;
+    if(webPushSupported()){
+      const data=await api("/notifications/web-push");
+      const reg=await navigator.serviceWorker.getRegistration("./");
+      const sub=reg?.active?await reg.pushManager.getSubscription():null;
+      if(gen!==pushGeneration||account?.id!==uid||activeView!=="app-settings")return;
+      pushDevice={...data,local:Boolean(sub)};
+    }
+  }catch(error){if(gen===pushGeneration)el("push-settings-note").textContent=error.message||"Не удалось загрузить настройки.";}
+  finally{if(gen===pushGeneration){pushLoading=false;renderPushSettings();}}
+}
+el("push-save").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!pushPrefs||!account)return;
+  run(async()=>{
+    const result=await api("/notifications/preferences",{chat:el("push-chat").checked,schedule:el("push-schedule").checked});
+    pushPrefs=result;el("push-settings-note").textContent="Настройки сохранены.";
+  });
+});
+function vapidBytes(value){
+  const padded=value+"=".repeat((4-value.length%4)%4);
+  return Uint8Array.from(atob(padded.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+}
+el("push-device-toggle").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!pushDevice||!webPushSupported()||!account)return;
+  const enabled=pushDevice.registered&&pushDevice.local&&window.Notification.permission==="granted";
+  // Request permission within the original click, before any network await.
+  const permission=enabled?Promise.resolve("granted"):window.Notification.requestPermission();
+  run(async()=>{
+    if(await permission!=="granted"){el("push-settings-note").textContent="Разрешение не предоставлено.";return;}
+    const reg=await pushRegistration();
+    let sub=await reg.pushManager.getSubscription();
+    if(enabled){
+      await api("/notifications/web-push",{enabled:false});
+      pushDevice={...pushDevice,registered:false,local:false};
+      if(sub)await sub.unsubscribe().catch(()=>false);
+    }else{
+      const key=vapidBytes(pushDevice.publicKey);
+      if(sub?.options?.applicationServerKey){
+        const current=new Uint8Array(sub.options.applicationServerKey);
+        if(current.length!==key.length||current.some((v,i)=>v!==key[i])){await sub.unsubscribe();sub=null;}
+      }
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      await api("/notifications/web-push",{enabled:true,subscription:sub.toJSON()});
+      pushDevice={...pushDevice,registered:true,local:true};
+    }
+    el("push-settings-note").textContent=enabled?"Push отключён.":"Push включён.";
+  });
+});
+el("push-device-test").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!pushDevice?.registered)return;
+  run(async()=>{await api("/notifications/web-push/test",{});el("push-settings-note").textContent="Тест поставлен в очередь на 15 секунд. Закрой приложение для проверки."});
+});
 function refreshSettingsZone(){
   const zone=currentGroup&&(workSettings?.timezone||(calendarData&&calendarData.timezone));
   el("app-zone-row").hidden=!zone;el("app-zone").textContent=zone||"";
@@ -250,6 +340,10 @@ bindForm("join-form",async(data,form)=>{const result=await api("/join",data);inv
 el("logout").addEventListener("click",()=>run(async()=>{
   if(offlineSnapshot){
     if(!window.confirm("Удалить сохранённые данные? Серверный выход будет подтверждён после подключения."))return;
+    if(webPushSupported())try{
+      const cleanup=(async()=>{const reg=await navigator.serviceWorker.getRegistration("./");const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();})();
+      let timer;try{await Promise.race([cleanup,new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);}finally{clearTimeout(timer);}
+    }catch{}
     if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
     offlineSnapshot=null;
   }else{await offlineStore?.clear();await api("/logout",{});}

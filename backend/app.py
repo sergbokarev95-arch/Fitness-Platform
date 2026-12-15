@@ -1,5 +1,6 @@
 """Technical TrenDay backend; no real user data."""
 import os
+import asyncio
 from contextlib import closing, asynccontextmanager
 
 import psycopg
@@ -14,12 +15,19 @@ import backend.requests  # register weekly collection routes
 import backend.schedules  # trainer-only schedule drafts
 import backend.chat  # group-only message routes
 import backend.notifications  # recipient-only notification history
+from backend.delivery import delivery_loop
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    yield
+    task=asyncio.create_task(delivery_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:await task
+        except asyncio.CancelledError:pass
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.include_router(pwa_router)

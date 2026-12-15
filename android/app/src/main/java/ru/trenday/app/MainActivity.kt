@@ -360,6 +360,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         item{
                             Panel(surface){
+                                NativePushSettings(token,dark,foreground,isOffline,onReload)
+                            }
+                        }
+                        item{
+                            Panel(surface){
                                 Text("Синхронизация",fontWeight=FontWeight.Bold,fontSize=16.sp)
                                 Text("Данные обновляются автоматически при открытии календаря или группы и во время просмотра.",
                                     color=muted,fontSize=13.sp)

@@ -522,6 +522,46 @@ class AccountTests(unittest.TestCase):
             self.assertEqual([(str(row["week"]), row["n"]) for row in rows],
                              [(week, 2), (next_week, 1)])
 
+    def test_web_push_preferences_and_queue(self):
+        from backend import delivery
+        from backend.push_probe import key_material
+        from tempfile import TemporaryDirectory
+        import base64
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import serialization
+        trainer,_=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic push"},trainer,201)
+        base="/groups/"+group["group"]["id"]
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",invite["token"]))
+        _,prefs=self.call("GET","/notifications/preferences",cookie=client)
+        self.assertEqual(prefs,{"chat":True,"schedule":True})
+        self.call("POST","/notifications/preferences",{"chat":False,"schedule":True},client)
+        key=ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
+        b64=lambda x:base64.urlsafe_b64encode(x).decode().rstrip("=")
+        sub={"endpoint":"https://fcm.googleapis.com/fcm/send/"+uuid4().hex,
+             "keys":{"p256dh":b64(key),"auth":b64(b"0"*16)}}
+        self.call("POST","/notifications/web-push",{"enabled":True,"subscription":sub},client,403,origin="https://invalid.example")
+        self.call("POST","/notifications/web-push",{"enabled":True,"subscription":{**sub,"endpoint":"https://example.test/invalid"}},client,400)
+        self.call("POST","/notifications/web-push",{"enabled":True,"subscription":sub},client)
+        self.call("POST",base+"/chat/send",{"text":"Muted synthetic","clientId":str(uuid4())},trainer)
+        with db() as c:
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_jobs WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],0)
+        self.call("POST","/notifications/preferences",{"chat":True,"schedule":False},client)
+        body={"text":"Synthetic push","clientId":str(uuid4())}
+        self.call("POST",base+"/chat/send",body,trainer)
+        self.call("POST",base+"/chat/send",body,trainer)
+        with db() as c:
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_jobs WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],1)
+        calls=[]
+        self.assertTrue(delivery.process_one(lambda subscription,kind,id:(calls.append((subscription,kind)),201)[1]))
+        self.assertEqual(calls,[(sub,"chat_message")])
+        self.call("POST","/notifications/web-push/test",{},client,202)
+        self.call("POST","/logout",{},client)
+        with db() as c:
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_devices WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],0)
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_jobs WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],0)
+
     def test_group_chat_membership_and_moderation(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

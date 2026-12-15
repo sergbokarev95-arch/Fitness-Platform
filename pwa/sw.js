@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "trenday-probe-v0.0.16";
+const CACHE = "trenday-probe-v0.0.17";
 const VERSION = "__TRENDAY_VERSION__";
 const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/tokens.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png", "/api/pwa/icon-red-192.png", "/api/pwa/icon-red-512.png", "/api/pwa/apple-touch-icon-red.png", "/api/pwa/account.html", "/api/pwa/account.css", "/api/pwa/design.css", "/api/pwa/account.js", "/api/pwa/offline.js", "/api/pwa/startup-theme.js", "/api/pwa/dock.js", "/api/pwa/icon-settings.svg", "/api/pwa/icon-chevron-left.svg", "/api/pwa/icon-chevron-right.svg", "/api/pwa/dock-bar-map.png", "/api/pwa/dock-lens-map.png"];
 const ACCOUNT="/api/pwa/account.html";
@@ -60,7 +60,7 @@ self.addEventListener("push", event => {
   try { payload = event.data ? event.data.json() : {}; } catch {}
   event.waitUntil(self.registration.showNotification(
     typeof payload?.title === "string" ? payload.title : "TrenDay",
-    {body:typeof payload?.body === "string" ? payload.body : "Тестовое уведомление.", icon:"/api/pwa/icon-red-192.png", tag:"trenday-probe"}
+    {body:typeof payload?.body === "string" ? payload.body : "Тестовое уведомление.", icon:"/api/pwa/icon-red-192.png", tag:typeof payload?.tag==="string"&&/^td-\d+$/.test(payload.tag)?payload.tag:"trenday-probe"}
   ));
 });
 self.addEventListener("notificationclick", event => {
@@ -68,7 +68,10 @@ self.addEventListener("notificationclick", event => {
   event.waitUntil((async () => {
     const url = new URL("/api/pwa/", self.location.origin).href;
     const windows = await self.clients.matchAll({type:"window", includeUncontrolled:true});
-    const existing = windows.find(client => client.url === url);
+    const existing = windows.find(client => {
+      const current=new URL(client.url);
+      return current.origin===self.location.origin&&(current.pathname==="/api/pwa/"||current.pathname===ACCOUNT);
+    });
     if (existing) { await existing.focus(); return; }
     await self.clients.openWindow(url);
   })());

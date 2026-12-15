@@ -123,6 +123,8 @@ internal object NativeApi {
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun notifications(token:String,before:Long=0,summary:Boolean=false)=call("/notifications"+(if(summary)"?summary=true" else if(before>0)"?before="+before else ""),token)
     fun readNotifications(token:String,id:Long)=call("/notifications/read",token,JSONObject().put("id",id))
+    fun notificationPreferences(token:String)=call("/notifications/preferences",token)
+    fun saveNotificationPreferences(token:String,chat:Boolean,schedule:Boolean)=call("/notifications/preferences",token,JSONObject().put("chat",chat).put("schedule",schedule))
     fun me(token:String)=parseAccount(call("/me",token)).also{NativeOfflineCache.verified(token,it)}
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)
