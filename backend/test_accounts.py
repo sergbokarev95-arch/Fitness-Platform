@@ -55,6 +55,14 @@ class AccountTests(unittest.TestCase):
         initialize()
         initialize()
 
+    def setUp(self):
+        # The class is gated to an explicitly enabled disposable CI database.
+        # Keep independent scenarios from sharing the production global rate
+        # buckets; actual rate checks within each scenario remain enabled.
+        with db() as c:
+            c.execute("DELETE FROM td_auth.rate_limits WHERE bucket IN (%s,%s)",
+                      ("register:global","login:global"))
+
     def call(self, method, path, body=None, cookie=None, expected=200, **kw):
         status, headers, result = request(method, "/api/accounts"+path, body, cookie, **kw)
         self.assertEqual(status, expected, result)
