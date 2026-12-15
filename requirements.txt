@@ -3,3 +3,4 @@ fastapi==0.168.0
 uvicorn==0.56.0
 psycopg[binary]==3.3.10
 pywebpush==2.5.0
+ortools==9.14.6206

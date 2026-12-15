@@ -124,6 +124,11 @@ DDL = (
         PRIMARY KEY(group_id,week,account_id,revision),
         FOREIGN KEY(group_id,week) REFERENCES td_auth.request_weeks(group_id,week) ON DELETE CASCADE
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.schedule_drafts (
+        group_id uuid NOT NULL, week date NOT NULL, revision integer NOT NULL CHECK(revision>0),
+        payload jsonb NOT NULL, PRIMARY KEY(group_id,week,revision),
+        FOREIGN KEY(group_id,week) REFERENCES td_auth.request_weeks(group_id,week) ON DELETE CASCADE
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

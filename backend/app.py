@@ -11,6 +11,7 @@ from backend.accounts import router as accounts_router, native_router
 from backend.accounts_db import initialize
 import backend.calendar  # register calendar routes before including accounts_router
 import backend.requests  # register weekly collection routes
+import backend.schedules  # trainer-only schedule drafts
 
 
 @asynccontextmanager
