@@ -16,6 +16,11 @@ class NotificationTextTest {
             .put("data",JSONObject().put("text","private"))
         assertEquals("Новое сообщение" to "Открой чат группы.",NotificationText.display(n))
     }
+    @Test fun reminderShowsLocalStart(){
+        val n=JSONObject().put("kind","session_reminder").put("week","2026-12-14")
+            .put("data",JSONObject().put("date","2026-12-15").put("start","09:00").put("timezone","UTC"))
+        assertEquals("Скоро тренировка" to "15.12 09:00 · UTC",NotificationText.display(n))
+    }
     @Test fun collectionHasWeek(){
         val n=JSONObject().put("kind","requests_open").put("week","2026-12-14")
         assertTrue(NotificationText.display(n).second.contains("14.12.2026"))

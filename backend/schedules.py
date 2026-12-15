@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from backend.accounts import router,native_router,account_of,json_body,native_json_body,fail,reply,rate
 from backend.accounts_db import db
 from backend.notifications import emit
+from backend.reminders import invalidate
 from backend.calendar import day_availability,settings_for,valid_local,parse_day
 from backend.requests import collection_week,week_row,lock_group,future_slots
 from backend.optimizer import solve,overlap
@@ -335,6 +336,7 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         payload.update(state="withdrawn",withdrawnAt=datetime.now(timezone.utc).isoformat())
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
                   (group_id,week,current+1,pub["draftRevision"],Jsonb(payload)))
+        invalidate(c,group_id,week)
         emit(c,group_id,"schedule_withdrawn",f"publication:{week}:{current+1}",week)
         return reply(publication_result({**payload,"revision":current+1,"draftRevision":pub["draftRevision"]}))
 
@@ -445,6 +447,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
                   (group_id,week,current+1,revision,Jsonb(payload)))
         original=next(s for s in pub["sessions"] if s["id"]==session_id)
+        invalidate(c,group_id,week)
         if original["trainingType"]!="window":
             recipients=[m["id"] for m in original["members"]]
             details={"date":original["date"],"start":original["start"],"timezone":pub["timezone"]}

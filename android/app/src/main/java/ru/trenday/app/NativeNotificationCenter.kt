@@ -41,6 +41,7 @@ internal object NotificationText {
             "schedule_published"->"Расписание опубликовано" to "Неделя с $week. Проверь свои тренировки в календаре."
             "schedule_withdrawn"->"Публикация снята" to "Неделя с $week. Расписание будет уточнено."
             "session_moved"->"Тренировка перенесена" to (slot("previousDate","previousStart")+" → "+slot("date","start")+" · "+zone)
+            "session_reminder"->"Скоро тренировка" to (slot("date","start")+" · "+zone)
             "session_cancelled"->"Тренировка отменена" to (slot("date","start")+" · "+zone)
             else->"Обновление" to "Проверь календарь."
         }

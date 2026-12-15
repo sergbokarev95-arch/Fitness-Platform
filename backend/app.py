@@ -17,12 +17,13 @@ import backend.chat  # group-only message routes
 import backend.notifications  # recipient-only notification history
 from backend.delivery import delivery_loop
 from backend.android_delivery import android_delivery_loop
+from backend.reminders import reminder_loop
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    tasks=[asyncio.create_task(delivery_loop()),asyncio.create_task(android_delivery_loop())]
+    tasks=[asyncio.create_task(delivery_loop()),asyncio.create_task(android_delivery_loop()),asyncio.create_task(reminder_loop())]
     try:
         yield
     finally:

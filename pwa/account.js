@@ -969,6 +969,7 @@ function noticeText(n){
     case "schedule_published":return ["Расписание опубликовано","Неделя с "+week+". Проверь свои тренировки в календаре."];
     case "schedule_withdrawn":return ["Публикация снята","Неделя с "+week+". Расписание будет уточнено."];
     case "session_moved":return ["Тренировка перенесена",local(d.previousDate,d.previousStart)+" → "+local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_reminder":return ["Скоро тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
     case "session_cancelled":return ["Тренировка отменена",local(d.date,d.start)+" · "+(d.timezone||"")];
     default:return ["Обновление","Проверь календарь."];
   }

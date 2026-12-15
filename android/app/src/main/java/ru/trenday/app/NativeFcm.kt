@@ -103,7 +103,8 @@ internal object NativeFcm {
         val binding=binding(context)?:return
         if(data["binding"]!=binding)return
         NativeSystemNotifications.createChannels(context)
-        NativeSystemNotifications.postRemote(context,data["category"].orEmpty(),data["job"].orEmpty())
+        val category=if(data["category"]=="schedule"&&data["kind"]=="session_reminder")"reminder" else data["category"].orEmpty()
+        NativeSystemNotifications.postRemote(context,category,data["job"].orEmpty())
     }
 }
 

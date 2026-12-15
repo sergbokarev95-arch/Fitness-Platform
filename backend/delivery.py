@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from pywebpush import WebPushException, webpush
 from backend.accounts import router,native_router,account_of,json_body,native_json_body,fail,reply,rate,digest,COOKIE
 from backend.accounts_db import db
+from backend.reminders import DELIVERY_GUARD
 from backend.push_probe import subscription_of,key_material,NoRedirectSession
 
 LOG=logging.getLogger("trenday.delivery")
@@ -106,7 +107,7 @@ def eligible_sql():
       AND s.expires_at>now() AND (j.notification_id IS NULL OR
         (n.account_id=d.account_id AND n.read_at IS NULL
         AND EXISTS(SELECT 1 FROM td_auth.memberships m WHERE m.group_id=n.group_id AND m.account_id=n.account_id)
-        AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END))"""
+        AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END"""+DELIVERY_GUARD+"))"
 
 def claim():
     with db() as c:
@@ -120,7 +121,7 @@ def claim():
 
 def deliver(subscription,kind,job_id):
     path,_=key_material()
-    body="Новое сообщение в TrenDay." if kind=="chat_message" else ("Тестовое уведомление TrenDay." if kind is None else "Обновление расписания или заявок в TrenDay.")
+    body="Новое сообщение в TrenDay." if kind=="chat_message" else ("Тестовое уведомление TrenDay." if kind is None else ("Скоро тренировка в TrenDay." if kind=="session_reminder" else "Обновление расписания или заявок в TrenDay."))
     with NoRedirectSession() as session:
         try:
             response=webpush(subscription_info=subscription,data=json.dumps({"title":"TrenDay","body":body,"tag":"td-"+str(job_id)},ensure_ascii=False),

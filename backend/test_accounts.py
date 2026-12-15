@@ -611,6 +611,68 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_training_reminders_latest_publication_and_recipients(self):
+        from datetime import datetime, timezone, timedelta
+        from psycopg.types.json import Jsonb
+        from backend import reminders
+        trainer,ta=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic reminders"},trainer,201)
+        gid=group["group"]["id"]
+        base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv2=self.call("POST",base+"/invitations",{},trainer,201)
+        other,oa=self.register(self.registration("client",inv2["token"]))
+        # Test fixture only: use a real upcoming UTC minute so the delivery
+        # guard's clock agrees with the scanner. No production writes.
+        now=datetime.now(timezone.utc).replace(second=0,microsecond=0)
+        minute=int(now.timestamp()//60)
+        at=now+timedelta(minutes=40)
+        week=at.date()-timedelta(days=at.weekday())
+        sid=str(uuid4())
+        def slot(start,kind="regular",id=None):
+            date=datetime.fromtimestamp(start*60,timezone.utc)
+            return {"id":id or str(uuid4()),"a":start,"b":start+60,
+                    "date":date.date().isoformat(),"start":date.strftime("%H:%M"),
+                    "end":(date+timedelta(hours=1)).strftime("%H:%M"),"trainingType":kind,
+                    "members":[] if kind=="window" else [{"id":ca["id"],"name":ca["name"]}]}
+        initial=slot(minute+40,id=sid)
+        payload={"state":"published","timezone":"UTC","sessions":[initial,slot(minute+42,"window"),slot(minute+90),slot(minute-10),slot(minute+2)]}
+        def publish(c,revision,pub):
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,1,%s)",(gid,week,revision,Jsonb(pub)))
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb(payload)))
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
+            publish(c,1,payload)
+        reminders.scan(now)
+        with db() as c:
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
+            rows=c.execute("SELECT n.* FROM td_auth.notifications n WHERE group_id=%s AND kind='session_reminder'",(gid,)).fetchall()
+            self.assertEqual(len(rows),2)
+            self.assertEqual({str(row["account_id"]) for row in rows},{ta["id"],ca["id"]})
+            self.assertEqual({row["event_key"] for row in rows},{reminders.event_key(initial)})
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.notifications n WHERE n.group_id=%s AND n.kind='session_reminder'"+reminders.DELIVERY_GUARD,(gid,)).fetchone()["n"],2)
+        _,inbox=self.call("GET","/notifications",cookie=client)
+        self.assertEqual(inbox["notifications"][0]["kind"],"session_reminder")
+        self.assertEqual(inbox["notifications"][0]["data"],{"date":initial["date"],"start":initial["start"],"timezone":"UTC"})
+        _,unassigned=self.call("GET","/notifications",cookie=other)
+        self.assertEqual(unassigned["notifications"],[])
+        moved={**slot(minute+50,id=sid),"changes":[{"date":initial["date"],"start":initial["start"],"end":initial["end"]}]}
+        with db() as c:
+            publish(c,2,{**payload,"sessions":[moved]})
+            reminders.invalidate(c,gid,week)
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.notifications n WHERE group_id=%s AND kind='session_reminder' AND read_at IS NULL",(gid,)).fetchone()["n"],0)
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.notifications n WHERE group_id=%s AND kind='session_reminder'"+reminders.DELIVERY_GUARD,(gid,)).fetchone()["n"],0)
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),2)
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
+            publish(c,3,{**payload,"sessions":[],"cancelledSessions":[moved]})
+            reminders.invalidate(c,gid,week)
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.notifications n WHERE group_id=%s AND kind='session_reminder' AND read_at IS NULL",(gid,)).fetchone()["n"],0)
+            publish(c,4,{**payload,"state":"withdrawn","sessions":[moved]})
+            self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
+
     def test_group_chat_membership_and_moderation(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

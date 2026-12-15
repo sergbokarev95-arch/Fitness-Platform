@@ -14,6 +14,7 @@ from google.auth.transport.requests import Request as GoogleRequest
 from fastapi import Depends, Request
 from backend.accounts import native_router, account_of, native_json_body, native_token, digest, rate, fail, reply
 from backend.accounts_db import db
+from backend.reminders import DELIVERY_GUARD
 
 LOG=logging.getLogger("trenday.android_delivery")
 CONFIG_DIR=Path.home()/".trenday-fcm"
@@ -114,7 +115,7 @@ def eligible_sql():
       AND s.expires_at>now() AND (j.notification_id IS NULL OR
         (n.account_id=d.account_id AND n.read_at IS NULL
         AND EXISTS(SELECT 1 FROM td_auth.memberships m WHERE m.group_id=n.group_id AND m.account_id=n.account_id)
-        AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END))"""
+        AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END"""+DELIVERY_GUARD+"))"
 
 def claim():
     with db() as c:
@@ -144,7 +145,7 @@ def deliver(registration,binding,kind,job_id):
     # Data-only generic event, rendered locally only when binding still matches
     # the active opt-in session. No names, content, dates or account IDs.
     payload={"message":{"token":registration,
-        "data":{"category":category,"binding":str(binding),"job":str(job_id)},
+        "data":{"category":category,"kind":kind or "test","binding":str(binding),"job":str(job_id)},
         "android":{"priority":"HIGH","ttl":"60s"}}}
     with FcmSession(project) as session:
         if not creds.valid:creds.refresh(GoogleRequest(session=session))
