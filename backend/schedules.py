@@ -71,14 +71,7 @@ def inputs(c,group_id,week,settings,snapshot,personal,duration):
     tz=ZoneInfo(settings["timezone"])
     today=datetime.now(tz).date()
     if week+timedelta(days=6)<today:fail(409,"Неделя уже закончилась.")
-    requests=c.execute("""SELECT DISTINCT ON (r.account_id)
-        r.account_id,a.display_name,r.training_type,r.selections,r.no_training
-        FROM td_auth.request_revisions r JOIN td_auth.memberships m
-        ON m.group_id=r.group_id AND m.account_id=r.account_id AND m.role='client'
-        JOIN td_auth.accounts a ON a.id=r.account_id
-        WHERE r.group_id=%s AND r.week=%s ORDER BY r.account_id,r.revision DESC""",(group_id,week)).fetchall()
-    visits=[{"id":str(r["account_id"]),"name":r["display_name"],"date":d,"times":times,"trainingType":r["training_type"]}
-            for r in requests if not r["no_training"] for d,times in sorted(r["selections"].items()) if times]
+    visits=current_visits(c,group_id,week)
     overrides={r["day"]:r["settings"] for r in c.execute("""SELECT day,settings FROM td_auth.work_exceptions
         WHERE group_id=%s AND day BETWEEN %s AND %s""",(group_id,week,week+timedelta(days=6))).fetchall()}
     allowed={d["date"]:{s["start"] for s in d["slots"]} for d in future_slots(snapshot)}
@@ -180,6 +173,13 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         settings=settings_for(c,group_id)
         if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
         snapshot=row["snapshot"]
+        if operation=="clear":
+            # Always allow a trainer to release stale reservations, even after graph/timezone changes.
+            dates=[(week+timedelta(days=i)).isoformat() for i in prev["personalDays"]]
+            payload=manual_payload(prev,current_visits(c,group_id,week),[],[],dates,[],str(a["id"]),"clear",None,None,None,None,[])
+            revision=prev["revision"]+1
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",(group_id,week,revision,Jsonb(payload)))
+            return reply({"draft":{**payload,"revision":revision}})
         if not settings or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
             fail(409,"Часовой пояс или длительность изменились после сбора.")
         if week+timedelta(days=6)<datetime.now(ZoneInfo(settings["timezone"])).date():
@@ -201,3 +201,15 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         revision=prev["revision"]+1
         c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",(group_id,week,revision,Jsonb(payload)))
         return reply({"draft":{**payload,"revision":revision}})
+
+
+def current_visits(c,group_id,week):
+    requests=c.execute("""SELECT DISTINCT ON (r.account_id)
+        r.account_id,a.display_name,r.training_type,r.selections,r.no_training
+        FROM td_auth.request_revisions r JOIN td_auth.memberships m
+        ON m.group_id=r.group_id AND m.account_id=r.account_id AND m.role='client'
+        JOIN td_auth.accounts a ON a.id=r.account_id
+        WHERE r.group_id=%s AND r.week=%s ORDER BY r.account_id,r.revision DESC""",(group_id,week)).fetchall()
+    visits=[{"id":str(r["account_id"]),"name":r["display_name"],"date":d,"times":times,"trainingType":r["training_type"]}
+            for r in requests if not r["no_training"] for d,times in sorted(r["selections"].items()) if times]
+    return visits

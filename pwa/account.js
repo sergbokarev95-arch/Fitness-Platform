@@ -349,7 +349,9 @@ async function saveDraftEdit(cal,fields){
   const result=await api("/groups/"+id+"/schedule/edit",{week:cal.week,revision:cal.draft.revision,...fields});
   if(currentGroup?.id!==id)return;
   // Acknowledge the saved revision before refreshing; never treat failed refresh as a failed mutation.
-  calendarData={...calendarData,draft:result.draft};showAlternatives=false;closeDraftEditor();renderCalendar(false);
+  calendarData={...calendarData,draft:result.draft};showAlternatives=false;closeDraftEditor();
+  if(fields.date&&calendarData.days.some(d=>d.date===fields.date))selectedDate=fields.date;
+  renderCalendar(false);
   try{await loadCalendar(cal.week,fields.date||selectedDate);}catch(error){
     if(error.status===401||error.status===403||error.status===404)throw error;
     message("Черновик сохранён. Не удалось обновить календарь.",true);

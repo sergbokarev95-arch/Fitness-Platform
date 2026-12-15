@@ -375,6 +375,9 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer)
         _, conflict = self.call("GET",calendar_path,cookie=trainer)
         self.assertEqual(conflict["days"][0]["slots"],[])
+        _, cleared=self.call("POST",base+"/schedule/edit",{**body,"revision":added["draft"]["revision"],"operation":"clear"},trainer)
+        self.assertEqual(cleared["draft"]["sessions"],[])
+        self.assertEqual(cleared["draft"]["assigned"],0)
         self.assertEqual(conflict["days"][0]["unavailableRequests"],
                          [{**person,"start":"08:30"},{**person,"start":"09:00"}])
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
