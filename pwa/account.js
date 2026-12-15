@@ -47,7 +47,7 @@ function updateShell(){
   el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
   el("notifications-open").hidden=!signed||appSettings;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
-  el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);
+  el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
@@ -442,6 +442,8 @@ const supportCategories={login:"Вход",schedule:"Расписание",notifi
 const supportStatuses={new:"Новое",in_progress:"В работе",resolved:"Решено",closed:"Закрыто"};
 const supportWarning="Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.";
 let supportPage=null;
+function supportBadge(n){el("support-open").textContent="Техническая поддержка"+(n>0?" · "+n:"");}
+const supportIssues={unknown:"Не определено",network:"Связь",server:"Сервер",authentication:"Авторизация",notifications:"Уведомления",display:"Отображение"};
 function closeSupport(){
   supportPage=null;el("support-body").replaceChildren();el("support-note").textContent="";
   if(el("support-dialog").open)el("support-dialog").close();
@@ -449,15 +451,16 @@ function closeSupport(){
 async function openSupport(){
   if(!account?.canCreateGroup||offlineSnapshot)return;
   const uid=account.id,data=await api("/support");if(account?.id!==uid||offlineSnapshot)return;
-  supportPage={uid,data,detail:null,creating:false,pending:null};renderSupport();el("support-dialog").showModal();
+  supportBadge(data.unread);supportPage={uid,data,detail:null,creating:false,pending:null};renderSupport();el("support-dialog").showModal();
 }
 async function supportList(p){
   const next=await api("/support");if(supportPage!==p)return;
-  p.data=next;p.detail=null;p.creating=false;p.pending=null;renderSupport();
+  supportBadge(next.unread);p.data=next;p.detail=null;p.creating=false;p.pending=null;renderSupport();
 }
 async function supportDetail(p,id){
   const next=await api("/support/"+encodeURIComponent(id));if(supportPage!==p)return;
   p.detail=next;p.creating=false;p.pending=null;renderSupport();
+  const seen=await api("/support/"+encodeURIComponent(id)+"/seen",{revision:next.ticket.revision});if(supportPage===p)supportBadge(seen.unread);
 }
 function renderSupport(){
   const p=supportPage;if(!p)return;
@@ -466,6 +469,7 @@ function renderSupport(){
     body.append(actionButton("К обращениям",async()=>{if(p.pending&&!window.confirm("Результат отправки не подтверждён. Вернуться к списку?"))return;await supportList(p);}));
     if(p.detail){
       const t=p.detail.ticket;body.append(label("h3",supportCategories[t.category]+" · "+supportStatuses[t.status]),actionButton("Обновить",()=>supportDetail(p,t.id)));
+      if(p.detail.diagnostics){const d=p.detail.diagnostics;body.append(label("p","Диагностика: "+d.platform+" · "+d.version+" · "+supportIssues[d.issue],"hint"));}
       if(p.detail.hasOlder)body.append(label("p","Последние 200 событий.","hint"));
       for(const event of p.detail.events){
         const row=label("div","","form-card");row.append(label("strong",event.actor==="trainer"?"Ты":"Поддержка"),label("p",event.kind==="status"?supportStatuses[event.status]:event.body),label("p",new Date(event.createdAt).toLocaleString("ru-RU"),"hint"));body.append(row);
@@ -474,12 +478,18 @@ function renderSupport(){
     }
     const cat=document.createElement("select");
     if(p.creating){for(const [v,t] of Object.entries(supportCategories)){const o=label("option",t);o.value=v;cat.append(o);}body.append(label("label","Категория"),cat);}
+    const diag=document.createElement("input"),issue=document.createElement("select");diag.type="checkbox";
+    if(p.creating){
+      for(const [v,t] of Object.entries(supportIssues)){const o=label("option",t);o.value=v;issue.append(o);}
+      const dw=label("label","","hint");dw.append(diag,document.createTextNode(" Приложить диагностический отчёт (необязательно)"));
+      body.append(dw,label("p","Будут отправлены только: Web/PWA, версия "+el("support-open").dataset.version+" и выбранный тип проблемы.","hint"),issue);
+    }
     const msg=document.createElement("textarea");msg.maxLength=1000;msg.rows=3;msg.placeholder="Опиши техническую проблему";body.append(msg,label("p",supportWarning,"hint"));
     const wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";wrap.append(check,document.createTextNode(" Подтверждаю отсутствие чужих личных данных"));body.append(wrap);
     body.append(actionButton("Отправить",async()=>{
       if(!check.checked||!msg.value.trim())throw Error("Напиши сообщение и подтверди отсутствие чужих данных.");
       const text=msg.value.trim();let path=p.creating?"/support":"/support/"+p.detail.ticket.id;
-      const request=p.creating?{id:crypto.randomUUID(),category:cat.value,body:text,privacyConfirmed:true}:{operationId:crypto.randomUUID(),revision:p.detail.ticket.revision,action:"message",body:text,status:null,privacyConfirmed:true};
+      const request=p.creating?{id:crypto.randomUUID(),category:cat.value,body:text,privacyConfirmed:true,...(diag.checked?{diagnostics:{platform:"web",version:el("support-open").dataset.version,issue:issue.value}}:{})}:{operationId:crypto.randomUUID(),revision:p.detail.ticket.revision,action:"message",body:text,status:null,privacyConfirmed:true};
       const signature=JSON.stringify({...request,id:undefined,operationId:undefined});
       if(!p.pending||p.pending.signature!==signature)p.pending={signature,request};
       const next=await api(path,p.pending.request);if(supportPage!==p)return;
@@ -487,7 +497,7 @@ function renderSupport(){
     },"primary"));return;
   }
   body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true),actionButton("Обновить",()=>supportList(p)));
-  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+t.createdAt.slice(0,10),()=>supportDetail(p,t.id)));
+  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+t.createdAt.slice(0,10)+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
   if(!p.data.tickets.length)body.append(label("p","Обращений пока нет.","hint"));
   if(p.data.hasOlder)body.append(label("p","Последние 100 обращений.","hint"));
 }
@@ -1499,6 +1509,7 @@ async function notificationPoll(){
     if(el("notifications-dialog").open)await loadNotifications(notificationBefore);
     else{
       const data=await api("/notifications?summary=true");
+      if(account?.canCreateGroup&&activeView==="profile"){const support=await api("/support-unread");if(account?.id===uid&&!offlineSnapshot)supportBadge(support.unread);}
       if(account?.id===uid&&!offlineSnapshot&&document.visibilityState!=="hidden"){
         setNotificationCount(data.unread);setChatUnread(data.chatUnread);
       }

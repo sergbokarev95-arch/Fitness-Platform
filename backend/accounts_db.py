@@ -366,6 +366,9 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(ticket_id,revision), UNIQUE(ticket_id,operation_id)
     )""",
+    "ALTER TABLE td_auth.support_tickets ADD COLUMN IF NOT EXISTS diagnostics jsonb",
+    "ALTER TABLE td_auth.support_tickets ADD COLUMN IF NOT EXISTS trainer_seen integer NOT NULL DEFAULT 0",
+    "ALTER TABLE td_auth.support_tickets ADD COLUMN IF NOT EXISTS owner_seen integer NOT NULL DEFAULT 0",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

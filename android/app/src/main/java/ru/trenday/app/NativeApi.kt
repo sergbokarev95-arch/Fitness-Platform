@@ -105,6 +105,8 @@ internal object NativeApi {
     fun progress(token:String,id:String,clientId:String?,day:String?=null)=call("/groups/"+groupId(id)+"/progress?"+listOfNotNull(clientId?.let{"clientId="+groupId(it)},day?.let{"day="+java.time.LocalDate.parse(it).toString()}).joinToString("&"),token)
     fun saveProgress(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/progress",token,body)
     fun support(token:String)=call("/support",token)
+    fun supportUnread(token:String)=call("/support-unread",token).getInt("unread")
+    fun supportSeen(token:String,id:String,revision:Int)=call("/support/"+groupId(id)+"/seen",token,JSONObject().put("revision",revision))
     fun supportDetail(token:String,id:String)=call("/support/"+groupId(id),token)
     fun createSupport(token:String,body:JSONObject)=call("/support",token,body)
     fun replySupport(token:String,id:String,body:JSONObject)=call("/support/"+groupId(id),token,body)

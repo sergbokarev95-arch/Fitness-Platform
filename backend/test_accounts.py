@@ -765,8 +765,12 @@ class AccountTests(unittest.TestCase):
         body={"id":tid,"category":"application","body":"Synthetic technical issue","privacyConfirmed":True}
         self.call("GET","/support",cookie=client,expected=404)
         self.call("POST","/support",{**body,"privacyConfirmed":False},trainer,400)
+        self.call("POST","/support",{**body,"diagnostics":{"platform":"web","version":"0.0.42","issue":"network","token":"forbidden"}},trainer,400)
+        body["diagnostics"]={"platform":"web","version":"0.0.42","issue":"network"}
         _,one=self.call("POST","/support",body,trainer)
+        self.assertEqual(one["diagnostics"],body["diagnostics"])
         _,same=self.call("POST","/support",body,trainer);self.assertEqual(one,same)
+        _,unread=self.call("GET","/support-unread",cookie=trainer);self.assertEqual(unread["unread"],0)
         self.assertNotIn("accountId",one["ticket"])
         self.call("GET",path,cookie=outsider,expected=404)
         self.call("GET",path,cookie=client,expected=404)
@@ -790,12 +794,20 @@ class AccountTests(unittest.TestCase):
             with patch.object(accounts,"COOKIE",COOKIE):
                 status,_,result=request("GET","/api/owner"+path,cookie=token)
                 self.assertEqual(status,200);self.assertEqual(result["ticket"]["accountId"],ta["id"])
+                self.assertEqual(result["diagnostics"],body["diagnostics"])
+                status,_,before=request("GET","/api/owner/support-unread",cookie=token);self.assertEqual(status,200);self.assertGreaterEqual(before["unread"],2)
+                status,_,after=request("POST","/api/owner"+path+"/seen",{"revision":2},cookie=token);self.assertEqual(status,200);self.assertEqual(after["unread"],before["unread"]-2)
                 status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":2,"body":"Synthetic reply"},cookie=token)
                 self.assertEqual(status,200);self.assertEqual(result["events"][-1]["actor"],"owner")
                 status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":3,"action":"status","body":"","status":"closed"},cookie=token)
                 self.assertEqual(status,200);self.assertEqual(result["ticket"]["status"],"closed")
         _,closed=self.call("GET",path,cookie=trainer)
         self.assertEqual(closed["ticket"]["status"],"closed")
+        _,unread=self.call("GET","/support-unread",cookie=trainer);self.assertEqual(unread["unread"],2)
+        self.call("POST",path+"/seen",{"revision":4},outsider,404)
+        self.call("POST",path+"/seen",{"revision":5},trainer,409)
+        _,seen=self.call("POST",path+"/seen",{"revision":3},trainer);self.assertEqual(seen["unread"],1)
+        _,seen=self.call("POST",path+"/seen",{"revision":4},trainer);self.assertEqual(seen["unread"],0)
         self.call("POST",path,{**event,"operationId":str(uuid4()),"revision":4},trainer,409)
 
     def test_owner_separate_two_factor_and_minimal_overview(self):
