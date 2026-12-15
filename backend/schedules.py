@@ -94,8 +94,8 @@ def inputs(c,group_id,week,settings,snapshot,personal,duration):
     # Do not expose their identities or contents to this group.
     for other in c.execute("""SELECT DISTINCT ON (d.group_id,d.week) d.payload,g.owner_id
         FROM td_auth.schedule_drafts d JOIN td_auth.groups g ON g.id=d.group_id
-        WHERE d.group_id<>%s AND d.week BETWEEN %s AND %s
-        ORDER BY d.group_id,d.week,d.revision DESC""",(group_id,week-timedelta(days=8),week+timedelta(days=8))).fetchall():
+        WHERE (d.group_id<>%s OR d.week<>%s) AND d.week BETWEEN %s AND %s
+        ORDER BY d.group_id,d.week,d.revision DESC""",(group_id,week,week-timedelta(days=8),week+timedelta(days=8))).fetchall():
         for s in other["payload"]["sessions"]:
             occupied.append({"a":s["a"],"b":s["b"],"people":{str(other["owner_id"]),*(m["id"] for m in s["members"])}})
     return visits,slots,windows,personal_dates,occupied
@@ -236,7 +236,8 @@ def publication_summary(pub):
 
 
 def publication_result(pub):
-    return {"publication":publication_summary(pub),"publishedSessions":pub["sessions"] if pub["state"]=="published" else []}
+    return {"publication":publication_summary(pub),"publishedSessions":pub["sessions"] if pub["state"]=="published" else [],
+            "cancelledSessions":pub.get("cancelledSessions",[]) if pub["state"]=="published" else []}
 
 
 def require_unpublished(c,gid,week):
@@ -245,13 +246,15 @@ def require_unpublished(c,gid,week):
         fail(409,"Расписание уже опубликовано. Сначала сними публикацию, если занятия ещё не начались.")
 
 
-def client_sessions(pub,aid,active):
+def client_sessions(pub,aid,active,cancelled=False):
     # Minimal per-client projection. No IDs of other members, no unassigned visits,
     # other sessions, personal windows, draft stats, or internal UTC reservations.
     if not pub or pub["state"]!="published":return []
     return [{"id":s["id"],"date":s["date"],"start":s["start"],"end":s["end"],
-             "trainingType":s["trainingType"],"partners":[m["name"] for m in s["members"] if m["id"]!=aid and m["id"] in active]}
-            for s in pub["sessions"] if s["trainingType"]!="window" and any(m["id"]==aid for m in s["members"])]
+             "trainingType":s["trainingType"],"partners":[m["name"] for m in s["members"] if m["id"]!=aid and m["id"] in active],
+             **({"cancelled":True} if cancelled else {}),
+             **({"previous":s["changes"][-1]} if s.get("changes") else {})}
+            for s in (pub.get("cancelledSessions",[]) if cancelled else pub["sessions"]) if s["trainingType"]!="window" and any(m["id"]==aid for m in s["members"])]
 
 
 @native_router.post("/groups/{group_id}/schedule/publish")
@@ -331,3 +334,111 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
                   (group_id,week,current+1,pub["draftRevision"],Jsonb(payload)))
         return reply(publication_result({**payload,"revision":current+1,"draftRevision":pub["draftRevision"]}))
+
+
+def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,trainer,now):
+    """Only alter the selected future interval; unchanged and started sessions remain immutable."""
+    sessions=list(pub["sessions"])
+    original=next((s for s in sessions if s["id"]==session_id),None)
+    if original is None:fail(409,"Занятие уже отменено или изменилось. Обнови календарь.")
+    if original["a"]<=now:fail(409,"Начавшееся занятие нельзя переносить или отменять.")
+    rest=[s for s in sessions if s["id"]!=session_id]
+    cancelled=list(pub.get("cancelledSessions",[]))
+    affected={original["date"]}
+    if operation=="cancel":
+        cancelled.append({**original,"cancelled":True})
+    else:
+        kind=original["trainingType"]
+        chosen=next((s for s in (windows if kind=="window" else slots) if s["date"]==date and s["start"]==start),None)
+        if chosen is None or chosen["a"]<=now:fail(409,"Выбранное время вне доступного графика или уже прошло.")
+        ids={m["id"] for m in original["members"]}
+        for aid in ids:
+            if not any(v["id"]==aid and v["date"]==date and v["trainingType"]==kind and start in v["times"] for v in visits):
+                fail(409,"Не все участники выбирали это время или доступны.")
+        if any(overlap(chosen,s) for s in rest):
+            fail(409,"Тренировки пересекаются по времени.")
+        if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
+            fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
+        if any(s["date"]==date and (kind=="window" and s["trainingType"]=="window" or ids.intersection(m["id"] for m in s["members"])) for s in rest):
+            fail(409,"Участник или личное окно уже назначены на этот день.")
+        if (original["date"],original["start"],original["a"],original["b"])==(date,start,chosen["a"],chosen["b"]):
+            fail(409,"Выбери другое время.")
+        previous={k:original[k] for k in ("date","start","end")}
+        rest.append({**original,**chosen,"changes":[*original.get("changes",[]),previous]})
+        affected.add(date)
+    for s in rest:
+        if s["trainingType"]=="window" and s["date"] in affected and s["a"]>now:
+            same=[t for t in rest if t["date"]==s["date"] and t["trainingType"]!="window"]
+            if not any(t["b"]<=s["a"] for t in same) or not any(t["a"]>=s["b"] for t in same):
+                fail(409,"Личное окно должно быть между занятиями. Сначала перенеси или отмени окно.")
+    return sorted(rest,key=lambda s:(s["a"],s["id"])),sorted(cancelled,key=lambda s:(s["a"],s["id"]))
+
+
+@native_router.post("/groups/{group_id}/schedule/amend")
+def native_amend(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return amend(group_id,request,data)
+
+
+@router.post("/groups/{group_id}/schedule/amend")
+def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    week=collection_week(data.get("week"))
+    expected=data.get("publicationRevision")
+    operation=data.get("operation")
+    if type(expected) is not int or expected<1 or operation not in ("move","cancel"):
+        fail(400,"Проверь действие и версию расписания.")
+    try:session_id=str(UUID(data.get("sessionId")))
+    except (ValueError,TypeError,AttributeError):fail(400,"Некорректное занятие.")
+    date=start=None
+    if operation=="move":
+        day=parse_day(data.get("date"))
+        if not week<=day<=week+timedelta(days=6):fail(400,"Перенос возможен в пределах выбранной недели.")
+        date=day.isoformat()
+        start=data.get("start")
+        if not isinstance(start,str) or len(start)!=5:fail(400,"Выбери время.")
+    command={"operation":operation,"sessionId":session_id,"date":date,"start":start}
+    with db() as c:
+        a=account_of(c,request)
+        if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
+            fail(429,"Уже выполняется изменение расписания. Повтори позже.")
+        lock_group(c,group_id,a,True)
+        rate(("schedule-amend:"+str(a["id"]),60))
+        pub=publication_for(c,group_id,week)
+        prev=draft_for(c,group_id,week)
+        if not pub or pub["state"]!="published" or not prev:fail(409,"Расписание не опубликовано.")
+        current=pub["revision"]
+        if expected==current-1 and pub.get("lastChange")==command:
+            return reply({**publication_result(pub),"draft":prev})
+        if expected!=current:fail(409,"Расписание изменилось. Обнови календарь.")
+        if prev["revision"]>=100:fail(429,"Лимит версий расписания.")
+        now=int(datetime.now(timezone.utc).timestamp()//60)
+        visits=current_visits(c,group_id,week)
+        slots=[];windows=[];occupied=[]
+        if operation=="move":
+            row=week_row(c,group_id,week)
+            settings=settings_for(c,group_id)
+            if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
+            snapshot=row["snapshot"]
+            if not settings or settings["timezone"]!=pub["timezone"] or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
+                fail(409,"Часовой пояс или длительность изменились после сбора. Перенос недоступен.")
+            visits,slots,windows,_,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
+        sessions,cancelled=revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,str(a["id"]),now)
+        # Keep the draft reservation mirror in the same transaction. Withdrawal and later
+        # republication cannot silently revive a cancelled session or undo a move.
+        assigned={(m["id"],s["date"]) for s in sessions for m in s["members"]}
+        requested={(v["id"],v["date"]) for v in visits}
+        missing=[{"id":v["id"],"name":v["name"],"date":v["date"],"times":v["times"],"reason":"manual"} for v in visits if (v["id"],v["date"]) not in assigned]
+        window_days={s["date"] for s in sessions if s["trainingType"]=="window"}
+        timestamp=datetime.now(timezone.utc).isoformat()
+        draft_payload={**{k:v for k,v in prev.items() if k!="revision"},"status":"manual","provenLevels":0,
+            "sessions":[{k:v for k,v in s.items() if k not in ("id","changes")} for s in sessions],
+            "assigned":len(assigned.intersection(requested)),"requested":len(requested),"unassigned":missing,
+            "missingWindows":[(week+timedelta(days=i)).isoformat() for i in prev["personalDays"] if (week+timedelta(days=i)).isoformat() not in window_days],
+            "createdAt":timestamp}
+        revision=prev["revision"]+1
+        c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",
+                  (group_id,week,revision,Jsonb(draft_payload)))
+        payload={**{k:v for k,v in pub.items() if k not in ("revision","draftRevision")},
+                 "sessions":sessions,"cancelledSessions":cancelled,"lastChange":command,"changedAt":timestamp}
+        c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
+                  (group_id,week,current+1,revision,Jsonb(payload)))
+        return reply({**publication_result({**payload,"revision":current+1,"draftRevision":revision}),"draft":{**draft_payload,"revision":revision}})

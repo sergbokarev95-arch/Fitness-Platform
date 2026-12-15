@@ -114,6 +114,7 @@ internal object NativeApi {
     }
     fun publishSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/publish",token,body)
     fun withdrawSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/withdraw",token,body)
+    fun amendSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/amend",token,body)
     fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun me(token:String)=parseAccount(call("/me",token)).also{NativeOfflineCache.verified(token,it)}

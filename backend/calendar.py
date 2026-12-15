@@ -88,16 +88,19 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
         pub=publication_for(c,group_id,start)
         if group["role"] == "client":
             # Never return trainer's availability, exceptions or unpublished data.
-            sessions=[]
+            sessions=[];cancelled=[]
             if pub and pub["state"]=="published":
                 active={str(r["account_id"]) for r in c.execute("SELECT account_id FROM td_auth.memberships WHERE group_id=%s AND role='client'",(group_id,)).fetchall()}
                 sessions=client_sessions(pub,str(account["id"]),active)
+                cancelled=client_sessions(pub,str(account["id"]),active,cancelled=True)
                 base["timezone"]=pub["timezone"]
                 base["today"]=datetime.now(ZoneInfo(pub["timezone"])).date().isoformat()
-            return reply({**base,"days":[{"date":d.isoformat(),"sessions":[s for s in sessions if s["date"]==d.isoformat()]} for d in dates]})
+            return reply({**base,"days":[{"date":d.isoformat(),"sessions":[s for s in sessions if s["date"]==d.isoformat()],
+                **({"cancelledSessions":[s for s in cancelled if s["date"]==d.isoformat()]} if any(s["date"]==d.isoformat() for s in cancelled) else {})} for d in dates]})
         base["publication"]=publication_summary(pub)
         if pub and pub["state"]=="published":
             base["publishedSessions"]=pub["sessions"]
+            base["cancelledSessions"]=pub.get("cancelledSessions",[])
         if not settings:
             return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
         rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions

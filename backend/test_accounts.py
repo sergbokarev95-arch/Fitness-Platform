@@ -421,7 +421,7 @@ class AccountTests(unittest.TestCase):
         next_body={"week":next_week}
         self.call("POST",personal,{"trainingType":"regular"},trainer)
         self.call("POST",base+"/requests/open",next_body,trainer,201)
-        pair_request={**next_body,"revision":0,"noTraining":False,"selections":{next_week:["08:00"]}}
+        pair_request={**next_body,"revision":0,"noTraining":False,"selections":{next_week:["08:00","09:00"]}}
         self.call("POST",base+"/requests/submit",pair_request,client)
         self.call("POST",base+"/requests/submit",pair_request,client2)
         self.call("POST",base+"/requests/close",next_body,trainer)
@@ -435,10 +435,43 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(one["days"][0]["sessions"][0]["partners"],[cb["name"]])
         self.assertEqual(two["days"][0]["sessions"][0]["partners"],[ca["name"]])
         self.assertEqual(one["days"][0]["sessions"][0]["id"],two["days"][0]["sessions"][0]["id"])
+        sid=one["days"][0]["sessions"][0]["id"]
+        target="09:00" if one["days"][0]["sessions"][0]["start"]=="08:00" else "08:00"
+        amend={**next_body,"publicationRevision":1,"sessionId":sid,"operation":"move","date":next_week,"start":target}
+        self.call("POST",base+"/schedule/amend",amend,client,404)
+        self.call("POST",base+"/schedule/amend",amend,outsider,404)
+        self.call("POST",base+"/schedule/amend",{**amend,"start":"17:00"},trainer,409)
+        _, moved=self.call("POST",base+"/schedule/amend",amend,trainer)
+        self.assertEqual(moved["publication"]["revision"],2)
+        self.assertEqual(moved["publishedSessions"][0]["id"],sid)
+        self.assertEqual(moved["draft"]["sessions"][0]["start"],target)
+        _, duplicate=self.call("POST",base+"/schedule/amend",amend,trainer)
+        self.assertEqual(duplicate,moved)
+        self.call("POST",base+"/schedule/amend",{**amend,"operation":"cancel"},trainer,409)
+        _, moved_client=self.call("GET",pair_calendar,cookie=client2)
+        self.assertEqual(moved_client["days"][0]["sessions"][0]["start"],target)
+        self.assertEqual(moved_client["days"][0]["sessions"][0]["id"],sid)
+        self.assertEqual(moved_client["days"][0]["sessions"][0]["previous"]["start"],one["days"][0]["sessions"][0]["start"])
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
         _, after_block=self.call("GET",pair_calendar,cookie=client2)
         self.assertEqual(after_block["days"][0]["sessions"][0]["partners"],[])
         self.call("GET",pair_calendar,cookie=client,expected=404)
+        cancel={**next_body,"publicationRevision":2,"sessionId":sid,"operation":"cancel"}
+        _, cancelled=self.call("POST",base+"/schedule/amend",cancel,trainer)
+        self.assertEqual(cancelled["publishedSessions"],[])
+        self.assertEqual(cancelled["draft"]["sessions"],[])
+        self.assertEqual(cancelled["cancelledSessions"][0]["id"],sid)
+        _, repeated=self.call("POST",base+"/schedule/amend",cancel,trainer)
+        self.assertEqual(cancelled,repeated)
+        _, visible=self.call("GET",pair_calendar,cookie=client2)
+        self.assertEqual(visible["days"][0]["sessions"],[])
+        own_cancel=visible["days"][0]["cancelledSessions"][0]
+        self.assertEqual(own_cancel["id"],sid)
+        self.assertTrue(own_cancel["cancelled"])
+        self.assertEqual(own_cancel["partners"],[])
+        self.assertNotIn("members",own_cancel)
+        self.call("GET",pair_calendar,cookie=client,expected=404)
+        self.call("GET",pair_calendar,cookie=outsider,expected=404)
         _, blocked_overlay = self.call("GET",calendar_path,cookie=trainer)
         self.assertEqual(blocked_overlay["days"][0]["unavailableRequests"],[])
         self.call("GET",query,cookie=client,expected=404)

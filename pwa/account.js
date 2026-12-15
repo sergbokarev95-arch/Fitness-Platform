@@ -326,11 +326,15 @@ function renderDraftDay(list,cal,day){
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(!rows.length)list.append(label("p","Нет назначенных тренировок.","calendar-empty"));
   for(const {session:s,index} of rows){
-    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot)||published;
+    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot)||(published&&(!s.id||!(s.a>Date.now()/60000)));
     const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
     const info=label("div","","draft-slot-info");info.append(label("strong",draftKind(s.trainingType)));
     if(s.trainingType!=="window")info.append(label("span",s.members.map(m=>m.name).join(", ")));
-    row.append(time,info,label("span",published?"":"›"));row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&!published)openDraftEditor(cal,index,day.date);});list.append(row);
+    if(s.changes?.length){const old=s.changes[s.changes.length-1];info.append(label("small","Перенесено: "+old.date+" · "+old.start));}
+    row.append(time,info,label("span",row.disabled?"":"›"));row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&!row.disabled)openDraftEditor(cal,index,day.date);});list.append(row);
+  }
+  if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
+    list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
   }
   const missing=draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", "),"hint"));}
@@ -340,7 +344,7 @@ function renderDraftDay(list,cal,day){
     if(cal.publication.canWithdraw){
       const undo=label("button","Снять публикацию","danger-button");undo.type="button";undo.disabled=Boolean(offlineSnapshot);undo.dataset.onlineOnly="true";
       undo.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Вернуть неделю в черновик? Клиенты больше не увидят назначения. История сохранится."))run(()=>changePublication(cal,true),undo);});list.append(undo);
-    }else list.append(label("p","Занятия начались. Изменение опубликованного расписания пока недоступно.","hint"));
+    }else list.append(label("p","Начавшиеся занятия защищены. Будущие можно переносить или отменять.","hint"));
     return;
   }
   const approve=label("button","Утвердить расписание","primary");approve.type="button";approve.disabled=Boolean(offlineSnapshot);approve.dataset.onlineOnly="true";
@@ -361,7 +365,7 @@ async function changePublication(cal,withdraw){
   if(!withdraw){body.revision=cal.draft.revision;body.acceptIncomplete=Boolean(cal.draft.unassigned.length||cal.draft.missingWindows.length);}
   const result=await api("/groups/"+id+"/schedule/"+(withdraw?"withdraw":"publish"),body);
   if(currentGroup?.id!==id||account?.id!==uid)return;
-  calendarData={...calendarData,publication:result.publication,publishedSessions:result.publishedSessions};
+  calendarData={...calendarData,publication:result.publication,publishedSessions:result.publishedSessions,cancelledSessions:result.cancelledSessions||[]};
   await offlineStore?.put(id,"calendar",calendarData,epoch,uid);
   showAlternatives=false;renderCalendar(false);
   try{await loadCalendar(cal.week,selectedDate);}catch(error){
@@ -390,10 +394,12 @@ async function saveDraftEdit(cal,fields){
   }
 }
 function openDraftEditor(cal,index,date){
-  if(offlineSnapshot||busy||cal.publication?.state==="published")return;
-  const original=index>=0?cal.draft.sessions[index]:null;
-  draftEditor={cal,index,date:original?.date||date,kind:original?.trainingType||"regular",start:original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
-  el("draft-dialog-title").textContent=index<0?"Добавить тренировку":"Изменить тренировку";
+  if(offlineSnapshot||busy)return;
+  const published=cal.publication?.state==="published";
+  const original=index>=0?(published?cal.publishedSessions:cal.draft.sessions)?.[index]:null;
+  if(published&&(!original?.id||!(original.a>Date.now()/60000)))return;
+  draftEditor={cal,index,published,original,date:original?.date||date,kind:original?.trainingType||"regular",start:original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
+  el("draft-dialog-title").textContent=published?"Перенос или отмена":index<0?"Добавить тренировку":"Изменить тренировку";
   el("draft-dialog-note").textContent="";
   renderDraftEditor();el("draft-dialog").showModal();
 }
@@ -408,7 +414,19 @@ function renderDraftEditor(){
     select.addEventListener("change",()=>{if(!busy&&!offlineSnapshot){change(select.value);renderDraftEditor();}});
     wrap.append(label("strong",title),select);body.append(wrap);
   }
-  options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";e.members.clear();});
+  options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";if(!e.published)e.members.clear();});
+  if(e.published){
+    body.append(label("p",draftKind(e.kind)+(e.original.members.length?" · "+e.original.members.map(m=>m.name).join(", "):""),"hint"));
+    const slots=(e.kind==="window"?day.windowSlots||[]:day.slots||[]).filter(s=>e.kind==="window"||[...e.members].every(id=>s.requests?.some(p=>p.id===id&&p.trainingType===e.kind)));
+    options("Время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.start,t=>{e.start=t;});
+    const save=label("button","Подтвердить перенос","primary");save.type="button";
+    save.disabled=e.remove||!slots.some(s=>s.start===e.start)||(e.date===e.original.date&&e.start===e.original.start);
+    save.addEventListener("click",()=>submitDraftEditor({operation:"move",sessionId:e.original.id,date:e.date,start:e.start}));body.append(save);
+    const cancel=label("button",e.remove?"Подтвердить отмену":"Отменить тренировку","danger-button");cancel.type="button";
+    cancel.addEventListener("click",()=>{if(busy||offlineSnapshot)return;if(e.remove)submitDraftEditor({operation:"cancel",sessionId:e.original.id});else{e.remove=true;renderDraftEditor();}});body.append(cancel);
+    if(e.remove){body.append(label("p","Тренировка будет отменена. Списаний не будет.","hint"));const back=label("button","Назад","text-button");back.type="button";back.addEventListener("click",()=>{e.remove=false;renderDraftEditor();});body.append(back);}
+    return;
+  }
   const kinds=[["regular","Обычная"],["personal","Персональная"]];
   if(day.windowSlots?.length||e.kind==="window")kinds.push(["window","Личное окно тренера"]);
   options("Формат",kinds,e.kind,k=>{e.kind=k;e.start="";e.members.clear();});
@@ -438,7 +456,17 @@ function renderDraftEditor(){
 async function submitDraftEditor(fields){
   if(!draftEditor||busy||offlineSnapshot)return;
   const e=draftEditor;busy=true;el("draft-dialog-note").textContent="";
-  try{await saveDraftEdit(e.cal,fields);}
+  try{
+    if(e.published){
+      const id=currentGroup.id,uid=account?.id,epoch=offlineStore?.epoch();
+      const result=await api("/groups/"+id+"/schedule/amend",{week:e.cal.week,publicationRevision:e.cal.publication.revision,...fields});
+      if(currentGroup?.id!==id||account?.id!==uid||calendarData?.week!==e.cal.week){closeDraftEditor();return;}
+      calendarData={...calendarData,draft:result.draft,publication:result.publication,publishedSessions:result.publishedSessions,cancelledSessions:result.cancelledSessions};
+      closeDraftEditor();if(fields.date)selectedDate=fields.date;renderCalendar(false);
+      await offlineStore?.put(id,"calendar",calendarData,epoch,uid);
+      try{await loadCalendar(e.cal.week,selectedDate);}catch(error){if([401,403,404].includes(error.status))throw error;if(isNetworkError(error))await enterOffline();}
+    }else await saveDraftEdit(e.cal,fields);
+  }
   catch(error){
     if(error.status===401||error.status===403||error.status===404){closeDraftEditor();account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;show("login");}
     else if(isNetworkError(error)){closeDraftEditor();await enterOffline();}
@@ -469,7 +497,7 @@ function renderCalendar(navigate=true){
   el("calendar-draft-mode").setAttribute("aria-pressed",String(!showAlternatives));el("calendar-requests-mode").setAttribute("aria-pressed",String(showAlternatives));
   if(draft&&!showAlternatives){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Черновик не опубликован. Клиенты не видят назначения.";
   }else if(data.role==="client"){
-    const sessions=day.sessions||[];
+    const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
     if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
     else{
       list.append(label("strong","Мои тренировки · "+data.timezone));
@@ -477,6 +505,8 @@ function renderCalendar(navigate=true){
         const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
         const info=label("div","","draft-slot-info");info.append(label("strong",s.trainingType==="personal"?"Персональная тренировка":"Тренировка"));
         if(s.partners?.length)info.append(label("span","Вместе с: "+s.partners.join(", ")));
+        if(s.cancelled)info.append(label("strong","Отменено","draft-warning"));
+        else if(s.previous)info.append(label("small","Перенесено: "+s.previous.date+" · "+s.previous.start));
         row.append(time,info);list.append(row);
       }
     }

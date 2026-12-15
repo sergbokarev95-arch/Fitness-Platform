@@ -94,3 +94,30 @@ class PublicationProjectionTests(unittest.TestCase):
         self.assertEqual(client_sessions({**pub,"state":"withdrawn"},"a",{"a","b"}),[])
         self.assertTrue(can_withdraw(pub,479))
         self.assertFalse(can_withdraw(pub,480))
+
+
+class PublishedAmendmentTests(unittest.TestCase):
+    def test_move_cancel_and_preserve_unrelated_sessions(self):
+        from backend.schedules import revise_session
+        from fastapi import HTTPException
+        first={**slot("08:00","09:00"),"id":"first","trainingType":"regular","members":[{"id":"a","name":"A"}]}
+        second={**slot("10:00","11:00"),"id":"second","trainingType":"regular","members":[{"id":"b","name":"B"}]}
+        pub={"sessions":[first,second]}
+        visits=[visit("a",["08:00","09:00","10:00"])]
+        slots=[slot("09:00","10:00"),slot("10:00","11:00")]
+        def change(op="move",start="09:00",now=479,occupied=(),visits=visits):
+            return revise_session(pub,"first",op,DAY,start,visits,slots,[],occupied,"trainer",now)
+        active,cancelled=change()
+        self.assertEqual(active[0]["id"],"first")
+        self.assertEqual(active[0]["changes"],[{"date":DAY,"start":"08:00","end":"09:00"}])
+        self.assertEqual(active[1],second)
+        self.assertEqual(pub["sessions"][0],first)
+        self.assertEqual(cancelled,[])
+        active,cancelled=change("cancel")
+        self.assertEqual(active,[second])
+        self.assertTrue(cancelled[0]["cancelled"])
+        for kw in [{"now":480},{"start":"10:00"},{"visits":[]},{"occupied":[{"a":540,"b":600,"people":{"a"}}]}]:
+            with self.subTest(kw=kw),self.assertRaises(HTTPException):
+                change(**kw)
+        with self.assertRaises(HTTPException):
+            change("cancel",now=480)

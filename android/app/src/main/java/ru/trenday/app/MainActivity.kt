@@ -444,6 +444,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(current!=null&&group!=null)item{
                                         NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,onPublicationChanged={result->
                                             val updated=JSONObject(cal.toString()).put("publication",result.getJSONObject("publication")).put("publishedSessions",result.getJSONArray("publishedSessions"))
+                                            updated.put("cancelledSessions",result.optJSONArray("cancelledSessions")?:org.json.JSONArray())
+                                            result.optJSONObject("draft")?.let{updated.put("draft",it)}
                                             calendar=updated;dataRefresh++
                                             scope.launch(Dispatchers.IO){NativeOfflineCache.put(token,group.id,"calendar",updated)}
                                         }){updated->
@@ -452,7 +454,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         }
                                     }
                                 }else if(cal.getString("role")=="client"){
-                                    val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()
+                                    val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()+current?.optJSONArray("cancelledSessions")?.objects().orEmpty()
                                     if(sessions.isEmpty())item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
                                     else{
                                         item{Text("Мои тренировки · "+cal.getString("timezone"),fontSize=13.sp,color=muted)}
