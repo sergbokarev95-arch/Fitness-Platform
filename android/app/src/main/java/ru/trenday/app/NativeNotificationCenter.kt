@@ -35,6 +35,7 @@ internal object NotificationText {
         fun slot(d:String,t:String)=date(data.optString(d))+" "+data.optString(t)
         val zone=data.optString("timezone")
         return when(n.optString("kind")){
+            "chat_message"->"Новое сообщение" to "Открой чат группы."
             "requests_open"->"Открыт сбор заявок" to "Неделя с $week. Можно выбрать удобное время."
             "requests_closed"->"Сбор заявок завершён" to "Неделя с $week"
             "schedule_published"->"Расписание опубликовано" to "Неделя с $week. Проверь свои тренировки в календаре."

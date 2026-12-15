@@ -190,3 +190,5 @@
 .notification-row{border:1px solid var(--line);border-radius:var(--td-slot-radius);padding:11px 12px;display:grid;gap:5px;background:var(--surface);min-width:0}
 .notification-row.notification-new{border-left:3px solid var(--accent)}
 .notification-row strong{font-size:14px}.notification-row p{margin:0;font-size:13px;overflow-wrap:anywhere}.notification-row small{color:var(--muted);font-size:11px}
+
+.theme-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.theme-picker button{min-height:44px;font-size:13px;padding:5px 3px}.theme-picker button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:transparent}#app-theme-caption{margin:0}

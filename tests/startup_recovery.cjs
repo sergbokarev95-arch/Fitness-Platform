@@ -6,11 +6,12 @@ let seq=0,redirect="";
 const ids=Object.fromEntries(["startup-screen","startup-loading","startup-error","startup-error-title","startup-error-text"].map(id=>[id,{hidden:id==="startup-error"}]));
 const ctx=vm.createContext({
   document:{documentElement:{dataset:{entry:"account"}},getElementById:id=>ids[id],addEventListener:(name,fn)=>docHandlers[name]=fn},
-  window:{addEventListener:(name,fn)=>winHandlers[name]=fn},navigator:{},localStorage:{getItem:()=>null},
+  window:{addEventListener:(name,fn)=>winHandlers[name]=fn,matchMedia:()=>({matches:false})},navigator:{},localStorage:{getItem:()=>"system"},
   location:{href:"https://trenday.ru/api/pwa/account.html#join=synthetic",replace:url=>redirect=url},
   URL,Date,setTimeout:(fn,delay)=>{assert.equal(delay,45000);timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id)
 });
 vm.runInContext(source,ctx);
+assert.equal(ctx.document.documentElement.dataset.theme,"light");
 assert.equal(timers.size,1);
 winHandlers.error({filename:"https://trenday.ru/api/pwa/account.js?v=0.0.23"});
 assert.equal(ids["startup-loading"].hidden,true);

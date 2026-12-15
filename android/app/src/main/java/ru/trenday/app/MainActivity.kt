@@ -2,6 +2,8 @@ package ru.trenday.app
 
 import android.os.Build
 import android.os.Bundle
+import android.content.res.Configuration
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -52,19 +54,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NativeOfflineCache.init(applicationContext)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val storedMode=TrenThemeMode.normalize(prefs.getString("theme_mode",null)
+            ?:if(prefs.getBoolean("dark",true))"dark" else "light")
+        val initialSystemDark=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
+        val initialDark=TrenThemeMode.resolve(storedMode,initialSystemDark)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
-            (if(prefs.getBoolean("dark",true))TrenDesignTokens.nightBg else TrenDesignTokens.dayBg).toInt()))
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+            (if(initialDark)TrenDesignTokens.nightBg else TrenDesignTokens.dayBg).toInt()))
+        val initialStyle=if(initialDark)SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            else SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle=initialStyle,navigationBarStyle=initialStyle)
         setContent {
-            var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark",true)) }
+            var themeMode by rememberSaveable { mutableStateOf(storedMode) }
+            val dark=TrenThemeMode.resolve(themeMode,isSystemInDarkTheme())
             SideEffect {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle=style,navigationBarStyle=style)
                 window.isNavigationBarContrastEnforced=false
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
+                    (if(dark)TrenDesignTokens.nightBg else TrenDesignTokens.dayBg).toInt()))
             }
             val bg = if (dark) Color(TrenDesignTokens.nightBg) else Color(TrenShellLayout.dayBackground)
             val surface = if (dark) Color(TrenDesignTokens.nightSurface) else Color(TrenShellLayout.daySurface)
@@ -84,14 +92,14 @@ class MainActivity : ComponentActivity() {
                 onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
                 secondaryContainer=brand,onSecondaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent),
                 primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))) {
-                val toggleTheme:()->Unit={
-                    dark=!dark
-                    prefs.edit().putBoolean("dark",dark).apply()
+                val setTheme:(String)->Unit={mode->
+                    themeMode=TrenThemeMode.normalize(mode)
+                    prefs.edit().putString("theme_mode",themeMode).apply()
                 }
                 Surface(Modifier.fillMaxSize(),color=bg){
-                    NativeSessionGate(dark,toggleTheme,foreground){account,token,reload,logout,busy,message,offline->
+                    NativeSessionGate(dark,themeMode,setTheme,foreground){account,token,reload,logout,busy,message,offline->
                         key(account.id){
-                            NativeShell(dark,bg,surface,ink,muted,accent,toggleTheme,foreground,
+                            NativeShell(dark,bg,surface,ink,muted,accent,themeMode,setTheme,foreground,
                                 account,token,reload,logout,busy,message,offline)
                         }
                     }
@@ -102,7 +110,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,onTheme:()->Unit,
+private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,themeMode:String,onTheme:(String)->Unit,
     foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?,offline:JSONObject?) {
     val isOffline=offline!=null
     var groupId by remember(account.id){mutableStateOf(offline?.optString("lastGroup")?.takeIf{id->account.groups.any{it.id==id}}?:account.groups.firstOrNull()?.id)}
@@ -347,13 +355,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         item{
                             Panel(surface){
                                 Text("Оформление",fontWeight=FontWeight.Bold,fontSize=16.sp)
-                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f)){
-                                        Text("Тёмная тема",fontSize=15.sp,color=ink)
-                                        Text(if(dark)"Ночной режим" else "Дневной режим",fontSize=12.sp,color=muted)
-                                    }
-                                    TrenSwitch(checked=dark,dark=dark,onCheckedChange={onTheme()})
-                                }
+                                TrenThemePicker(themeMode,dark,onTheme)
                             }
                         }
                         item{

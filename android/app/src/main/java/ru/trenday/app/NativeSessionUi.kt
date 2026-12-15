@@ -36,7 +36,7 @@ private fun errorText(e:Exception)=when((e as? NativeFailure)?.status){
 
 @Composable
 internal fun NativeSessionGate(
-    dark:Boolean,onTheme:()->Unit,foreground:Boolean,
+    dark:Boolean,themeMode:String,onTheme:(String)->Unit,foreground:Boolean,
     content:@Composable (NativeAccount,String,()->Unit,()->Unit,Boolean,String?,JSONObject?)->Unit
 ){
     val context=LocalContext.current
@@ -152,10 +152,7 @@ internal fun NativeSessionGate(
     BackHandler(registration!=null&&!busy){cancelRegistration()}
     if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text("Тёмная тема",modifier=Modifier.weight(1f))
-                TrenSwitch(checked=dark,dark=dark,onCheckedChange={onTheme()})
-            }
+            TrenThemePicker(themeMode,dark,onTheme)
         },confirmButton={TextButton(onClick={appearanceOpen=false}){Text("Готово")}})
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){

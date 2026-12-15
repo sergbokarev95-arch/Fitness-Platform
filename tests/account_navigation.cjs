@@ -41,9 +41,11 @@ let stack=[null], index=0;
 const history={get state(){return stack[index];},replaceState(s){stack[index]=structuredClone(s);},
   pushState(s){stack=stack.slice(0,index+1);stack.push(structuredClone(s));index++;},
   back(){if(index>0){index--;winHandlers.popstate({state:stack[index]});}}};
+let themeChanged,storedTheme=null;
+const media={matches:false,addEventListener:(name,fn)=>{if(name==="change")themeChanged=fn;}};
 const context=vm.createContext({
-  TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true},navigator:{standalone:false},
-  location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>null,setItem(){}},
+  TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
+  location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;}},
   URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
   fetch:async path=>{
@@ -69,6 +71,16 @@ function check(view,tab){
 }
 (async()=>{
   vm.runInContext(source,context);
+  elements["app-theme-system"].click();
+  assert.equal(storedTheme,"system");
+  assert.equal(doc.documentElement.dataset.theme,"light");
+  media.matches=true;themeChanged();
+  assert.equal(doc.documentElement.dataset.theme,"dark");
+  elements["app-theme-light"].click();
+  media.matches=false;themeChanged();media.matches=true;themeChanged();
+  assert.equal(doc.documentElement.dataset.theme,"light");
+  elements["app-theme-dark"].click();assert.equal(doc.documentElement.dataset.theme,"dark");
+  assert.equal(vm.runInContext('noticeText({kind:"chat_message",week:"2026-12-14",data:{}})[0]',context),"Новое сообщение");
   for(let i=0;i<50&&state().busy;i++)await new Promise(r=>setImmediate(r));
   assert.equal(state().navReady,false);
   assert.equal(elements["startup-screen"].hidden,false);

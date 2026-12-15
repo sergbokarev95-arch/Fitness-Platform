@@ -81,15 +81,21 @@ function show(name) {
   updateShell();
 }
 function message(text="", error=false) { el("message").textContent=text; el("message").dataset.error=String(error); }
+let themeMode="dark";
+const themeMedia=window.matchMedia?.("(prefers-color-scheme: dark)");
 function theme(value) {
-  const light = value === "light";
-  document.documentElement.dataset.theme = light ? "light" : "dark";
-  el("app-theme-switch").checked=!light;
-  el("app-theme-caption").textContent=light?"Дневной режим":"Ночной режим";
+  themeMode=["light","dark","system"].includes(value)?value:"dark";
+  const dark=themeMode==="system"?(themeMedia?.matches??true):themeMode==="dark";
+  document.documentElement.dataset.theme=dark?"dark":"light";
+  for(const mode of ["light","dark","system"])el("app-theme-"+mode).setAttribute("aria-pressed",String(mode===themeMode));
+  el("app-theme-caption").textContent=themeMode==="system"?"Как в системе · "+(dark?"ночной":"дневной"):""+(dark?"Ночной режим":"Дневной режим");
   document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
 }
 try { theme(localStorage.getItem("trenday-design-theme")); } catch { theme("dark"); }
-el("app-theme-switch").addEventListener("change",()=>{const next=el("app-theme-switch").checked?"dark":"light";theme(next);try{localStorage.setItem("trenday-design-theme",next)}catch{}});
+for(const mode of ["light","dark","system"])el("app-theme-"+mode).addEventListener("click",()=>{theme(mode);try{localStorage.setItem("trenday-design-theme",mode)}catch{}});
+const followSystemTheme=()=>{if(themeMode==="system")theme("system");};
+if(themeMedia?.addEventListener)themeMedia.addEventListener("change",followSystemTheme);
+else themeMedia?.addListener?.(followSystemTheme);
 function refreshSettingsZone(){
   const zone=currentGroup&&(workSettings?.timezone||(calendarData&&calendarData.timezone));
   el("app-zone-row").hidden=!zone;el("app-zone").textContent=zone||"";
@@ -843,6 +849,7 @@ function noticeText(n){
   const local=(date,start)=>date?date.slice(8,10)+"."+date.slice(5,7)+" "+(start||""):"";
   const d=n.data||{};
   switch(n.kind){
+    case "chat_message":return ["Новое сообщение","Открой чат группы."];
     case "requests_open":return ["Открыт сбор заявок","Неделя с "+week+". Можно выбрать удобное время."];
     case "requests_closed":return ["Сбор заявок завершён","Неделя с "+week];
     case "schedule_published":return ["Расписание опубликовано","Неделя с "+week+". Проверь свои тренировки в календаре."];
@@ -1223,6 +1230,7 @@ el("connection-retry").addEventListener("click",()=>retryOffline());
 window.addEventListener("online",()=>{if(offlineSnapshot)retryOffline();else if(!navReady)startSession();else if(activeView==="chat")chatPoll();else autoSync();});
 window.addEventListener("offline",async()=>{if(navReady&&account&&!busy){busy=true;try{await enterOffline();}finally{busy=false;updateShell();}}});
 window.addEventListener("storage",event=>{
+  if(event.key==="trenday-design-theme")theme(event.newValue);
   if(event.key===offlineStore?.marker&&offlineSnapshot){
     offlineSnapshot=null;account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);navReady=false;show("loading");startSession();
   }

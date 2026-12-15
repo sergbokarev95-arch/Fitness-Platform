@@ -4,6 +4,7 @@ from fastapi import Depends, Request
 from backend.accounts import router,native_router,account_of,member_group,json_body,native_json_body,fail,reply,rate
 from backend.accounts_db import db
 from backend.requests import lock_group
+from backend.notifications import emit_chat,read_chat_notifications,remove_chat_notifications
 
 PAGE=40
 MAX_ID=9007199254740991
@@ -71,6 +72,7 @@ def send(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         rate(("chat-send:"+str(a["id"]),60))
         row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body)
             VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text)).fetchone()
+        emit_chat(c,group_id,a["id"],row["id"])
         return reply({"message":public_message(row,a["id"])})
 
 @native_router.post("/groups/{group_id}/chat/read")
@@ -88,6 +90,7 @@ def read(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         row=c.execute("""INSERT INTO td_auth.group_message_reads(group_id,account_id,last_id) VALUES (%s,%s,%s)
             ON CONFLICT(group_id,account_id) DO UPDATE SET last_id=GREATEST(td_auth.group_message_reads.last_id,EXCLUDED.last_id)
             RETURNING last_id""",(group_id,a["id"],last)).fetchone()
+        read_chat_notifications(c,group_id,a["id"],row["last_id"])
         return reply({"lastRead":row["last_id"],"unread":unread(c,group_id,a["id"],row["last_id"])})
 
 @native_router.post("/groups/{group_id}/chat/remove")
@@ -104,4 +107,5 @@ def remove(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         row=c.execute("""UPDATE td_auth.group_messages SET body=NULL,removed_at=COALESCE(removed_at,now())
             WHERE group_id=%s AND id=%s RETURNING *""",(group_id,mid)).fetchone()
         if not row:fail(404,"Сообщение не найдено.")
+        remove_chat_notifications(c,group_id,mid)
         return reply({"message":public_message(row,a["id"])})

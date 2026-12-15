@@ -90,7 +90,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.15", body)
+        self.assertIn(b"trenday-probe-v0.0.16", body)
         self.assertIn(('const VERSION = "'+VERSION+'"').encode(),body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
@@ -150,6 +150,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="startup-retry"', body)
         self.assertIn(b'./startup-theme.js', body)
         self.assertIn(b'id="app-settings"', body)
+        for mode in ("light","dark","system"):
+            self.assertIn(('id="app-theme-'+mode+'"').encode(),body)
         self.assertNotIn(b'id="calendar-refresh"', body)
         self.assertNotIn(b'id="calendar-zone"', body)
         self.assertNotIn(b'id="theme-profile"', body)

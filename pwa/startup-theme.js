@@ -2,7 +2,9 @@
 // Apply the stored theme before stylesheet rendering. The normal account
 // script still owns the live theme toggle and theme-color metadata.
 try {
-  document.documentElement.dataset.theme = localStorage.getItem("trenday-design-theme")==="light"?"light":"dark";
+  const mode=localStorage.getItem("trenday-design-theme");
+  const dark=mode==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches??true):mode!=="light";
+  document.documentElement.dataset.theme=dark?"dark":"light";
 } catch {}
 // Preserve the installed PWA identity/start URL. The technical probe remains
 // reachable explicitly with ?diagnostics=1; do not show it during normal launch.

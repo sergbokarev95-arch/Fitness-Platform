@@ -17,10 +17,27 @@ def emit(c,gid,kind,event_key,week,recipients=None,payload=None):
         ON CONFLICT(group_id,account_id,event_key) DO NOTHING""",
         (event_key,kind,week,Jsonb(payload or {}),gid,recipients is None,sorted(set(recipients or []))))
 
+def emit_chat(c,gid,author_id,message_id):
+    """Same transaction as chat send; every active member except its author."""
+    c.execute("""INSERT INTO td_auth.notifications(group_id,account_id,event_key,kind,week,payload)
+        SELECT group_id,account_id,%s,'chat_message',date_trunc('week',now() AT TIME ZONE 'UTC')::date,%s
+        FROM td_auth.memberships WHERE group_id=%s AND account_id<>%s
+        ON CONFLICT(group_id,account_id,event_key) DO NOTHING""",
+        (f"chat:{message_id}",Jsonb({"messageId":message_id}),gid,author_id))
+
+def read_chat_notifications(c,gid,aid,last):
+    c.execute("""UPDATE td_auth.notifications SET read_at=now()
+        WHERE group_id=%s AND account_id=%s AND kind='chat_message' AND read_at IS NULL
+          AND (payload->>'messageId')::bigint<=%s""",(gid,aid,last))
+
+def remove_chat_notifications(c,gid,message_id):
+    c.execute("""DELETE FROM td_auth.notifications WHERE group_id=%s AND kind='chat_message'
+        AND event_key=%s""",(gid,f"chat:{message_id}"))
+
 def count_unread(c,aid):
     return c.execute("""SELECT count(*) AS n FROM td_auth.notifications n
         JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
-        WHERE n.account_id=%s AND m.role='client' AND n.read_at IS NULL""",(aid,)).fetchone()["n"]
+        WHERE n.account_id=%s AND n.read_at IS NULL""",(aid,)).fetchone()["n"]
 
 def public_notification(row):
     # No participant names/IDs, requests, balances or raw schedule snapshots.
@@ -45,7 +62,7 @@ def notifications(request:Request,before:str="",summary:bool=False):
         aid=a["id"]
         # Membership revocation cascades to the recipient history; hold shared
         # membership row locks so an already revoked membership cannot be read.
-        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s AND role='client' ORDER BY group_id FOR SHARE",(aid,)).fetchall()
+        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s ORDER BY group_id FOR SHARE",(aid,)).fetchall()
         unread=count_unread(c,aid)
         if summary:return reply({"unread":unread})
         if before and not c.execute("SELECT 1 FROM td_auth.notifications WHERE id=%s AND account_id=%s",(bound,aid)).fetchone():
@@ -53,7 +70,7 @@ def notifications(request:Request,before:str="",summary:bool=False):
         rows=c.execute("""SELECT n.*,g.name FROM td_auth.notifications n
             JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
             JOIN td_auth.groups g ON g.id=n.group_id
-            WHERE n.account_id=%s AND m.role='client' AND n.id<%s ORDER BY n.id DESC LIMIT %s""",(aid,bound,PAGE+1)).fetchall()
+            WHERE n.account_id=%s AND n.id<%s ORDER BY n.id DESC LIMIT %s""",(aid,bound,PAGE+1)).fetchall()
         return reply({"notifications":[public_notification(row) for row in rows[:PAGE]],
                       "unread":unread,"hasOlder":len(rows)>PAGE})
 
@@ -67,12 +84,12 @@ def read(request:Request,data:dict=Depends(json_body)):
     with db() as c:
         a=account_of(c,request)
         aid=a["id"]
-        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s AND role='client' ORDER BY group_id FOR SHARE",(aid,)).fetchall()
+        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s ORDER BY group_id FOR SHARE",(aid,)).fetchall()
         if not c.execute("""SELECT 1 FROM td_auth.notifications n JOIN td_auth.memberships m
             ON m.group_id=n.group_id AND m.account_id=n.account_id
-            WHERE n.id=%s AND n.account_id=%s AND m.role='client'""",(last,aid)).fetchone():
+            WHERE n.id=%s AND n.account_id=%s""",(last,aid)).fetchone():
             fail(404,"Уведомление не найдено.")
         c.execute("""UPDATE td_auth.notifications n SET read_at=now()
             FROM td_auth.memberships m WHERE n.group_id=m.group_id AND n.account_id=m.account_id
-            AND m.role='client' AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL""",(aid,last))
+            AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL""",(aid,last))
         return reply({"unread":count_unread(c,aid)})
