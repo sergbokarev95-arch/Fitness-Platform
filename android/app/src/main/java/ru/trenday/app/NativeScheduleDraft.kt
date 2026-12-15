@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 @Composable
-private fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onClick:()->Unit){
+internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onClick:()->Unit){
     val scheme=MaterialTheme.colorScheme
     Surface(onClick=onClick,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),
         color=if(chosen)scheme.primaryContainer else scheme.surfaceVariant,
@@ -62,7 +62,7 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
             }else ShellButton("Пересчитать расписание",{configure=true},enabled=!busy)
             if(draft!=null){
                 Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" посещений",fontWeight=FontWeight.SemiBold)
-                Text("Версия "+draft.getInt("revision")+" · "+(if(draft.getString("status")=="optimal")"Оптимум подтверждён" else "Допустимый вариант, оптимум не доказан"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                Text("Версия "+draft.getInt("revision")+" · "+(when(draft.getString("status")){"optimal"->"Оптимум подтверждён";"manual"->"Изменён вручную";else->"Допустимый вариант, оптимум не доказан"}),fontSize=12.sp,color=scheme.onSurfaceVariant)
                 val missing=draft.getJSONArray("missingWindows")
                 for(i in 0 until missing.length())Text("Не помещается личное окно: "+TrenCalendarText.day(LocalDate.parse(missing.getString(i))),color=scheme.error,fontSize=13.sp)
                 val sessions=draft.getJSONArray("sessions").objects()

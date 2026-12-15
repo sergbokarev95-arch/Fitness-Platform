@@ -116,6 +116,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var detail by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var dataRefresh by remember{mutableIntStateOf(0)}
+    var showAlternatives by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("draft")!=null){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -432,7 +433,21 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             }
                                     }
                                 }
-                                if(cal.getString("role")=="client"){
+                                val draft=cal.optJSONObject("draft")
+                                if(draft!=null&&cal.getString("role")=="trainer")item{
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                        DraftOption("Черновик",!showAlternatives,false){showAlternatives=false}
+                                        DraftOption("Заявки",showAlternatives,false){showAlternatives=true}
+                                    }
+                                }
+                                if(draft!=null&&!showAlternatives&&cal.getString("role")=="trainer"){
+                                    if(current!=null&&group!=null)item{
+                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload){updated->
+                                            calendar=JSONObject(cal.toString()).put("draft",updated)
+                                            dataRefresh++
+                                        }
+                                    }
+                                }else if(cal.getString("role")=="client"){
                                     item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
@@ -459,11 +474,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(slots.isEmpty())item{Text("Нет доступных начал.",color=muted)}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
-                                if(conflicts.isNotEmpty()){
+                                if(conflicts.isNotEmpty()&&(draft==null||showAlternatives)){
                                     item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)}
                                     items(conflicts){request->Text(request.getString("start")+" · "+request.getString("name"),color=ink)}
                                 }
-                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))item{
+                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&(draft==null||showAlternatives))item{
                                     Text("Заявки — альтернативы, не утверждённые тренировки. "+cal.getInt("duration")+" мин · шаг "+cal.getInt("step")+" мин.",
                                         color=muted,fontSize=12.sp)
                                 }

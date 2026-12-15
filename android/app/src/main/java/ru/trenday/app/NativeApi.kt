@@ -9,7 +9,7 @@ import javax.net.ssl.HttpsURLConnection
 internal data class NativeGroup(val id:String,val name:String,val role:String)
 internal data class NativeAccount(val id:String,val name:String,val email:String,val groups:List<NativeGroup>,val canCreateGroup:Boolean=false)
 internal class NativeLogin(val token:String)
-internal class NativeFailure(val status:Int): Exception()
+internal class NativeFailure(val status:Int,val detail:String?=null): Exception()
 internal fun JSONArray.objects():List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 
 internal object NativeApi {
@@ -46,7 +46,10 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                throw NativeFailure(code)
+                val detail=if(path.endsWith("/schedule/edit")&&code in listOf(400,409,429))runCatching{
+                    connection.errorStream?.bufferedReader()?.use{reader->JSONObject(reader.readText().take(4096)).optString("detail").take(240)}
+                }.getOrNull() else null
+                throw NativeFailure(code,detail)
             }
             check(connection.contentType?.substringBefore(';')?.trim()?.equals("application/json",true)==true)
             check(connection.getHeaderField("Set-Cookie")==null)
@@ -107,6 +110,7 @@ internal object NativeApi {
         require(kind=="regular"||kind=="personal")
         check(call("/groups/"+groupId(id)+"/members/"+groupId(clientId)+"/training-type",token,JSONObject().put("trainingType",kind)).getBoolean("ok"))
     }
+    fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun me(token:String)=parseAccount(call("/me",token)).also{NativeOfflineCache.verified(token,it)}
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
