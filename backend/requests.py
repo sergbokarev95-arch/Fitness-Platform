@@ -109,7 +109,8 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
             result["clients"]=[{"id":str(r["id"]),"name":r["display_name"],"trainingType":r["training_type"],
                                 "response":public_request(latest(c,group_id,chosen,r["id"])) if row else None}
                                for r in rows]
-            from backend.schedules import draft_for
+            from backend.schedules import draft_for,publication_for,publication_summary
+            result["publication"]=publication_summary(publication_for(c,group_id,chosen)) if row else None
             result["draft"]=draft_for(c,group_id,chosen) if row else None
             result["canOpen"]=settings is not None and row is None and monday(today)<=chosen<=monday(today)+timedelta(weeks=12)
         else:

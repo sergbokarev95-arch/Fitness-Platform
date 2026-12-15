@@ -1,4 +1,4 @@
-"""Trainer's actual availability calendar; no published sessions yet."""
+"""Trainer availability, private drafts and filtered published client sessions."""
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -84,9 +84,20 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
         dates = [start+timedelta(days=i) for i in range(7)]
         base = {"week":start.isoformat(),"today":today.isoformat(),"timezone":tz,
                 "role":group["role"],"configured":bool(settings)}
+        from backend.schedules import publication_for,publication_summary,client_sessions
+        pub=publication_for(c,group_id,start)
         if group["role"] == "client":
             # Never return trainer's availability, exceptions or unpublished data.
-            return reply({**base,"days":[{"date":d.isoformat(),"sessions":[]} for d in dates]})
+            sessions=[]
+            if pub and pub["state"]=="published":
+                active={str(r["account_id"]) for r in c.execute("SELECT account_id FROM td_auth.memberships WHERE group_id=%s AND role='client'",(group_id,)).fetchall()}
+                sessions=client_sessions(pub,str(account["id"]),active)
+                base["timezone"]=pub["timezone"]
+                base["today"]=datetime.now(ZoneInfo(pub["timezone"])).date().isoformat()
+            return reply({**base,"days":[{"date":d.isoformat(),"sessions":[s for s in sessions if s["date"]==d.isoformat()]} for d in dates]})
+        base["publication"]=publication_summary(pub)
+        if pub and pub["state"]=="published":
+            base["publishedSessions"]=pub["sessions"]
         if not settings:
             return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
         rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions
@@ -154,6 +165,8 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
         c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
         day = parse_day(data.get("date"))
         ensure_no_open_requests(c, group_id, day)
+        from backend.schedules import require_unpublished
+        require_unpublished(c,group_id,day-timedelta(days=day.weekday()))
         if data.get("reset") is True:
             c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
             return reply({"ok":True})
