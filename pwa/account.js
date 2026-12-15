@@ -9,7 +9,7 @@ const views = ["loading","welcome","registration","login","dashboard","join","gr
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
-let newToken = "", workSettings = null;
+let newToken = "", workSettings = null, groupTariff = null;
 let settingsReturn="welcome";
 const ROOT_TABS=new Set(["dashboard","calendar","requests","chat","group","profile"]);
 const NAV_VERSION = 1;
@@ -298,7 +298,7 @@ async function openGroup(id, preserve=false, render=true) {
   const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
   if(!result.group)throw Error("Группа недоступна.");
   if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
-  currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
+  currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
@@ -376,8 +376,40 @@ function openSettings(){
   if(offlineSnapshot)return;
   el("rename-name").value=currentGroup.name;
   el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
+  renderTariff();
   show("settings");
 }
+function tariffPrice(minor){return minor==null?"":String(minor/100);}
+function parseTariffPrice(value,optional=false){
+  const s=String(value??"").trim().replace(",",".");
+  if(optional&&!s)return null;
+  if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))throw Error("Укажи стоимость в рублях, не более двух знаков после запятой.");
+  const parts=s.split("."), minor=Number(parts[0])*100+Number((parts[1]||"").padEnd(2,"0"));
+  if(!Number.isSafeInteger(minor)||minor<1||minor>1000000000)throw Error("Проверь стоимость.");
+  return minor;
+}
+function toggleTariffCount(){
+  const monthly=el("tariff-mode").value==="monthly";
+  el("tariff-count-field").hidden=!monthly;el("tariff-count").disabled=!monthly;el("tariff-count").required=monthly;
+}
+function renderTariff(){
+  el("tariff-state").textContent=groupTariff?"Текущая версия: "+groupTariff.revision:"Тарифы ещё не настроены.";
+  el("tariff-mode").value=groupTariff?.mode||"per_session";
+  el("tariff-price").value=tariffPrice(groupTariff?.priceMinor);
+  el("tariff-count").value=groupTariff?.mode==="monthly"?String(groupTariff.sessionCount):"";
+  el("tariff-personal").value=tariffPrice(groupTariff?.personalPriceMinor);
+  toggleTariffCount();
+}
+el("tariff-mode").addEventListener("change",toggleTariffCount);
+bindForm("tariff-form",async(data)=>{
+  if(offlineSnapshot||currentGroup?.role!=="trainer")return;
+  const count=data.mode==="monthly"?Number(data.count):1;
+  if(!Number.isInteger(count)||count<1||count>100)throw Error("Укажи количество занятий от 1 до 100.");
+  const result=await api("/groups/"+currentGroup.id+"/tariff",{
+    revision:groupTariff?.revision||0,mode:data.mode,currency:"RUB",
+    priceMinor:parseTariffPrice(data.price),sessionCount:count,personalPriceMinor:parseTariffPrice(data.personal,true)});
+  groupTariff=result.tariff;renderTariff();message("Тарифы сохранены.");
+});
 bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();message("Название сохранено.");});
 const weekdays=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
 function timeField(value,caption,cls){

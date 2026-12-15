@@ -51,7 +51,15 @@
 <p class="hint" id="client-hint" hidden>Ты в группе. Здесь будет доступен твой личный календарь.</p></section>
 <section class="view" id="settings" hidden><button class="back" data-go="group">‹ Группа</button><div class="hero compact"><h1>Настройки группы</h1></div>
 <form id="rename-form" class="form-card" method="post"><h2>Название</h2><label for="rename-name">Название группы</label><input id="rename-name" name="name" required maxlength="80"><button class="primary" type="submit">Сохранить название</button></form>
-<button class="secondary" data-go="work">Рабочий график ›</button><p class="hint" id="work-summary"></p></section>
+<button class="secondary" data-go="work">Рабочий график ›</button><p class="hint" id="work-summary"></p>
+<form id="tariff-form" class="form-card" method="post"><h2>Тарифы</h2>
+<p class="hint" id="tariff-state"></p>
+<label for="tariff-mode">Обычные тренировки</label><select id="tariff-mode" name="mode"><option value="per_session">За тренировку</option><option value="monthly">Месячный абонемент</option></select>
+<label for="tariff-price">Стоимость, ₽</label><input id="tariff-price" name="price" inputmode="decimal" maxlength="12" required>
+<div class="field" id="tariff-count-field" hidden><label for="tariff-count">Занятий в абонементе</label><input id="tariff-count" name="count" type="number" min="1" max="100"></div>
+<label for="tariff-personal">Персональная тренировка, ₽</label><input id="tariff-personal" name="personal" inputmode="decimal" maxlength="12" placeholder="Не задано">
+<p class="hint">Персональная тренировка оплачивается отдельно. Сохранение тарифа не начисляет и не списывает занятия.</p>
+<button class="primary" type="submit">Сохранить тарифы</button></form></section>
 <section class="view" id="work" hidden><button class="back" data-go="settings">‹ Настройки группы</button><div class="hero compact"><h1>Рабочий график</h1><p>Настрой время работы и регулярные перерывы. Они будут определять доступные начала занятий.</p></div>
 <form id="work-form" class="form-card" method="post">
 <label for="work-timezone">Часовой пояс группы</label><input id="work-timezone" name="timezone" required maxlength="80" placeholder="Asia/Vladivostok" list="timezones" autocapitalize="off"><datalist id="timezones"><option value="Asia/Vladivostok"><option value="Europe/Moscow"><option value="Asia/Yekaterinburg"><option value="Asia/Novosibirsk"><option value="Asia/Irkutsk"><option value="Europe/Berlin"><option value="UTC"></datalist>

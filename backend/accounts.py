@@ -408,6 +408,8 @@ def group_detail(group_id: UUID, request: Request):
             settings = c.execute("SELECT settings FROM td_auth.group_work_settings WHERE group_id=%s",
                                  (group_id,)).fetchone()
             result["workSettings"] = settings["settings"] if settings else None
+            from backend.tariffs import current_tariff
+            result["tariff"] = current_tariff(c,group_id)
             invites = c.execute("""SELECT id,expires_at FROM td_auth.invitations
                 WHERE group_id=%s AND expires_at>now() AND used_at IS NULL AND revoked_at IS NULL
                 ORDER BY created_at DESC""", (group_id,)).fetchall()

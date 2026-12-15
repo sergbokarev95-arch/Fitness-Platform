@@ -44,6 +44,15 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     var name by remember{mutableStateOf(detail.getJSONObject("group").getString("name"))}
     var savedName by remember{mutableStateOf(name)}
     var saved by remember{mutableStateOf(detail.optJSONObject("workSettings"))}
+    var tariff by remember{mutableStateOf(detail.optJSONObject("tariff"))}
+    fun priceText(key:String):String=tariff?.takeUnless{it.isNull(key)}?.optLong(key)?.let{java.math.BigDecimal.valueOf(it,2).stripTrailingZeros().toPlainString()}?:""
+    var tariffMode by remember{mutableStateOf(tariff?.optString("mode")?:"per_session")}
+    var price by remember{mutableStateOf(priceText("priceMinor"))}
+    var personal by remember{mutableStateOf(priceText("personalPriceMinor"))}
+    var count by remember{mutableStateOf(if(tariffMode=="monthly")tariff?.optInt("sessionCount")?.toString()?:"" else "")}
+    fun tariffDirty():Boolean=tariffMode!=(tariff?.optString("mode")?:"per_session")||
+        price!=priceText("priceMinor")||personal!=priceText("personalPriceMinor")||
+        (tariffMode=="monthly"&&count!=(tariff?.takeIf{it.optString("mode")=="monthly"}?.optInt("sessionCount")?.toString()?:""))
     var work by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -62,11 +71,38 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             finally{busy=false}
         }
     }
+    fun saveTariff(){
+        if(busy)return
+        val body=try{
+            fun minor(value:String,optional:Boolean=false):Long?{
+                val s=value.trim().replace(',','.')
+                if(optional&&s.isEmpty())return null
+                require(Regex("[0-9]{1,8}(\\.[0-9]{1,2})?").matches(s))
+                return s.toBigDecimal().movePointRight(2).longValueExact().also{require(it in 1L..1000000000L)}
+            }
+            val n=if(tariffMode=="monthly")count.toInt() else 1
+            require(n in 1..100)
+            JSONObject().put("revision",tariff?.optInt("revision")?:0).put("mode",tariffMode)
+                .put("currency","RUB").put("priceMinor",minor(price))
+                .put("sessionCount",n).put("personalPriceMinor",minor(personal,true)?:JSONObject.NULL)
+        }catch(e:Exception){error="Проверь стоимость и количество занятий.";return}
+        busy=true;error=null;success=null
+        scope.launch{
+            try{
+                tariff=withContext(Dispatchers.IO){NativeApi.saveTariff(token,groupId,body)}
+                price=priceText("priceMinor");personal=priceText("personalPriceMinor")
+                count=if(tariffMode=="monthly")tariff?.optInt("sessionCount")?.toString()?:"" else ""
+                success="Тарифы сохранены.";onChanged()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){error=if((e as? NativeFailure)?.status==409)"Тариф изменился. Открой настройки группы заново." else settingsError(e);if((e as? NativeFailure)?.status==401)onAuthFailure()}
+            finally{busy=false}
+        }
+    }
     if(work){
         NativeWorkEditor(token,groupId,saved,dark,onDismiss={work=false},onSaved={saved=it;work=false;success="Рабочий график сохранён.";onChanged()},onAuthFailure=onAuthFailure)
         return
     }
-    fun close(){if(!busy){if(name.trim()!=savedName)discard=true else onDismiss()}}
+    fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty())discard=true else onDismiss()}}
     Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
@@ -89,6 +125,18 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                             fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         ShellButton("Настроить график",{work=true;error=null;success=null},enabled=!busy)
                     }
+                    SettingsPanel{
+                        Text("Тарифы",fontWeight=FontWeight.SemiBold)
+                        Text(if(tariff==null)"Тарифы ещё не настроены." else "Текущая версия: "+tariff?.optInt("revision"),fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Обычные тренировки",fontSize=14.sp)
+                        ShellButton("За тренировку",{tariffMode="per_session"},enabled=!busy,primary=tariffMode=="per_session")
+                        ShellButton("Месячный абонемент",{tariffMode="monthly"},enabled=!busy,primary=tariffMode=="monthly")
+                        OutlinedTextField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                        if(tariffMode=="monthly")WorkField(count,{count=it},"Занятий в абонементе",!busy,Modifier.fillMaxWidth(),true)
+                        OutlinedTextField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                        Text("Персональная тренировка оплачивается отдельно. Тариф не начисляет и не списывает занятия.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        ShellButton("Сохранить тарифы",::saveTariff,enabled=!busy&&price.isNotBlank()&&(tariff==null||tariffDirty()),primary=true)
+                    }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                     success?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
@@ -96,7 +144,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             }
         }
         if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
-            shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),text={Text("Новое название не сохранено.")},
+            shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),text={Text("Изменения настроек не сохранены.")},
             confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={discard=false}){Text("Продолжить")}})
     }

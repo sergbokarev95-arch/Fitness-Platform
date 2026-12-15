@@ -102,6 +102,7 @@ internal object NativeApi {
     fun changeMemberStatus(token:String,id:String,memberId:String,action:String){
         check(call("/groups/"+groupId(id)+"/members/"+groupId(memberId)+"/status",token,JSONObject().put("action",action)).getBoolean("ok"))
     }
+    fun saveTariff(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/tariff",token,body).getJSONObject("tariff")
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
     fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"requests",it)}
     fun changeCollection(token:String,id:String,week:String,open:Boolean){

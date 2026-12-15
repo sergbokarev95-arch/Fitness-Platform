@@ -91,6 +91,49 @@ class AccountTests(unittest.TestCase):
             headers, result = self.call("POST","/register",data)
         return self.cookie(headers),result["account"]
 
+    def test_versioned_tariff_web_native_and_isolation(self):
+        trainer_data=self.registration("trainer")
+        trainer,_=self.register(trainer_data)
+        other,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic tariff group"},trainer,201)
+        gid=created["group"]["id"]
+        group="/groups/"+gid
+        _,invite=self.call("POST",group+"/invitations",{},trainer,201)
+        client,_=self.register(self.registration("client",invite["token"]))
+        _,detail=self.call("GET",group,cookie=trainer)
+        self.assertIsNone(detail["tariff"])
+        body={"revision":0,"mode":"per_session","currency":"RUB","priceMinor":100000,
+              "sessionCount":1,"personalPriceMinor":250000}
+        self.call("POST",group+"/tariff",body,client,404)
+        self.call("POST",group+"/tariff",body,other,404)
+        self.call("POST",group+"/tariff",body,trainer,403,origin="https://evil.example")
+        for patch_body in ({"priceMinor":True},{"priceMinor":1000.5},{"priceMinor":0},
+                           {"sessionCount":2},{"currency":"USD"},{"personalPriceMinor":-1}):
+            self.call("POST",group+"/tariff",{**body,**patch_body},trainer,400)
+        _,one=self.call("POST",group+"/tariff",body,trainer)
+        self.assertEqual(one["tariff"]["revision"],1)
+        _,same=self.call("POST",group+"/tariff",body,trainer)
+        self.assertEqual(one,same)
+        status,_,login=request("POST","/api/native/v1/login",
+            {"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200,login)
+        token=login["accessToken"]
+        monthly={**body,"revision":1,"mode":"monthly","priceMinor":1200000,"sessionCount":12}
+        status,_,two=request("POST","/api/native/v1"+group+"/tariff",monthly,bearer=token,origin=None)
+        self.assertEqual(status,200,two)
+        self.assertEqual(two["tariff"]["revision"],2)
+        self.assertEqual(two["tariff"]["personalPriceMinor"],250000)
+        self.call("POST",group+"/tariff",body,trainer,409)
+        _,detail=self.call("GET",group,cookie=trainer)
+        self.assertEqual(detail["tariff"],two["tariff"])
+        _,visible=self.call("GET",group,cookie=client)
+        self.assertNotIn("tariff",visible)
+        with db() as c:
+            rows=c.execute("SELECT revision,terms FROM td_auth.tariff_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]["terms"]["priceMinor"],100000)
+            self.assertEqual(rows[1]["terms"]["sessionCount"],12)
+
     def test_end_to_end_and_group_isolation(self):
         trainer_data = self.registration("trainer")
         trainer, a = self.register(trainer_data)
