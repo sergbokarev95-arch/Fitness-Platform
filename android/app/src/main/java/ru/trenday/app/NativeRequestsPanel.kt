@@ -47,7 +47,7 @@ private fun RequestSummary(response:JSONObject?){
 
 @Composable
 internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onChanged:()->Unit){
+    onAuthFailure:()->Unit,onChanged:()->Unit,offline:Boolean=false){
     val scheme=MaterialTheme.colorScheme
     val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
     val onBrand=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)
@@ -72,7 +72,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         state.accept(data)
     }
     fun load(week:LocalDate?=state.week,discard:Boolean=false){
-        if(state.busy||state.dirty&&!discard)return
+        if(offline||state.busy||state.dirty&&!discard)return
         if(discard)state.draft=state.initial
         state.busy=true;state.error=null;state.note=null
         scope.launch{
@@ -81,7 +81,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         }
     }
     fun mutate(message:String,action:suspend ()->Unit){
-        if(state.busy)return
+        if(offline||state.busy)return
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{
@@ -97,15 +97,16 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             catch(e:Exception){failure(e)}finally{state.busy=false}
         }
     }
-    LaunchedEffect(foreground,token,groupId){
-        if(foreground&&!state.dirty&&!state.busy)load()
+    LaunchedEffect(foreground,token,groupId,offline){
+        if(offline)closeConfirm=false
+        if(!offline&&foreground&&!state.dirty&&!state.busy)load()
     }
     val data=state.data
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         if(data==null){
             RequestCard{
-                Text(if(state.busy)"Загрузка заявок…" else "Заявки не загружены")
-                if(!state.busy)ShellButton("Повторить",{load()},primary=true)
+                Text(if(offline)"Нет сохранённых заявок." else if(state.busy)"Загрузка заявок…" else "Заявки не загружены")
+                if(!offline&&!state.busy)ShellButton("Повторить",{load()},primary=true)
             }
         }else{
             val week=LocalDate.parse(data.getString("week"))
@@ -113,9 +114,9 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             val collection=data.getString("state")
             val trainer=data.getString("role")=="trainer"
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!state.dirty)
+                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
                 Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!state.dirty)
+                TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
@@ -123,7 +124,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         color=if(collection=="open")scheme.primary else scheme.onSurface,fontWeight=FontWeight.SemiBold)
                     Text(data.getString("timezone"),color=scheme.onSurfaceVariant,fontSize=12.sp)
                 }
-                TextButton(onClick={load()},enabled=!state.busy&&!state.dirty){Text("Обновить")}
+                TextButton(onClick={load()},enabled=!state.busy&&!offline&&!state.dirty){Text("Обновить")}
             }
             if(trainer){
                 val clients=data.getJSONArray("clients").objects()
@@ -131,18 +132,18 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 RequestCard{
                     Text("Ответили "+answered+" из "+clients.size,fontWeight=FontWeight.SemiBold)
                     if(collection=="not_open"){
-                        if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=!state.busy,primary=true)
+                        if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=!state.busy&&!offline,primary=true)
                         else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
                         Text("Перед открытием назначь формат занятий клиентам при необходимости.",color=scheme.onSurfaceVariant,fontSize=12.sp)
-                    }else if(collection=="open")ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy,danger=true)
+                    }else if(collection=="open")ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy&&!offline,danger=true)
                 }
-                if(closeConfirm)AlertDialog(onDismissRequest={closeConfirm=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+                if(closeConfirm&&!offline)AlertDialog(onDismissRequest={closeConfirm=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
                     containerColor=scheme.surface,title={Text("Закрыть сбор заявок?")},
                     text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
-                    confirmButton={TextButton(enabled=!state.busy,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
+                    confirmButton={TextButton(enabled=!state.busy&&!offline,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
                     dismissButton={TextButton(onClick={closeConfirm=false}){Text("Отмена")}})
                 if(collection=="closed") key(groupId,weekText,data.optJSONObject("draft")?.optInt("revision")?:0){
-                    NativeScheduleDraft(data,week,dark,state.busy){body->
+                    NativeScheduleDraft(data,week,dark,state.busy||offline){body->
                         mutate("Черновик сохранён. Клиентам не опубликован."){
                             val draft=withContext(Dispatchers.IO){NativeApi.generateSchedule(token,groupId,body)}
                             state.data=JSONObject(data.toString()).put("draft",draft)
@@ -157,7 +158,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                             val personal=client.getString("trainingType")=="personal"
                             Text("Формат: "+trainingLabel(client.getString("trainingType")),fontSize=13.sp,color=scheme.onSurfaceVariant)
                             ShellButton(if(personal)"Назначить обычный формат" else "Назначить персональный формат",
-                                {mutate("Формат сохранён."){withContext(Dispatchers.IO){NativeApi.setTrainingType(token,groupId,client.getString("id"),if(personal)"regular" else "personal")}}},enabled=!state.busy)
+                                {mutate("Формат сохранён."){withContext(Dispatchers.IO){NativeApi.setTrainingType(token,groupId,client.getString("id"),if(personal)"regular" else "personal")}}},enabled=!state.busy&&!offline)
                         }
                     }
                 }
@@ -173,7 +174,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 RequestCard{
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text("Не тренируюсь на этой неделе",modifier=Modifier.weight(1f),fontSize=14.sp)
-                        TrenSwitch(state.draft.skip,dark,{state.draft=state.draft.copy(skip=it)},enabled=!state.busy,label="Не тренируюсь на этой неделе")
+                        TrenSwitch(state.draft.skip,dark,{state.draft=state.draft.copy(skip=it)},enabled=!state.busy&&!offline,label="Не тренируюсь на этой неделе")
                     }
                 }
                 if(!state.draft.skip){
@@ -207,7 +208,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                                 row.forEach{time->
                                     val checked=time in selected
                                     val outdated=time !in available
-                                    Surface(onClick={state.draft=state.draft.toggle(date,time,!outdated)},enabled=!state.busy,
+                                    Surface(onClick={state.draft=state.draft.toggle(date,time,!outdated)},enabled=!state.busy&&!offline,
                                         modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{this.selected=checked},
                                         color=if(checked&&!outdated)brand else scheme.surface,
                                         border=BorderStroke(1.dp,if(outdated)scheme.error else if(checked)brand else scheme.outline),
@@ -234,8 +235,8 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         state.initial=RequestDraft.from(response);state.draft=state.initial
                         state.data=JSONObject(data.toString()).put("response",response)
                     }
-                },enabled=!state.busy&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
-                if(state.dirty)ShellButton("Отменить несохранённые изменения",{load(discard=true)},enabled=!state.busy)
+                },enabled=!state.busy&&!offline&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
+                if(state.dirty)ShellButton("Отменить несохранённые изменения",{if(offline)state.draft=state.initial else load(discard=true)},enabled=!state.busy)
             }
         }
         if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())

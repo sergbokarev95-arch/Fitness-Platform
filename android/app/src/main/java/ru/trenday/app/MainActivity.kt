@@ -89,10 +89,10 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putBoolean("dark",dark).apply()
                 }
                 Surface(Modifier.fillMaxSize(),color=bg){
-                    NativeSessionGate(dark,toggleTheme,foreground){account,token,reload,logout,busy,message->
+                    NativeSessionGate(dark,toggleTheme,foreground){account,token,reload,logout,busy,message,offline->
                         key(account.id){
                             NativeShell(dark,bg,surface,ink,muted,accent,toggleTheme,foreground,
-                                account,token,reload,logout,busy,message)
+                                account,token,reload,logout,busy,message,offline)
                         }
                     }
                 }
@@ -103,20 +103,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,onTheme:()->Unit,
-    foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?) {
-    var groupId by remember(account.id){mutableStateOf(account.groups.firstOrNull()?.id)}
+    foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?,offline:JSONObject?) {
+    val isOffline=offline!=null
+    var groupId by remember(account.id){mutableStateOf(offline?.optString("lastGroup")?.takeIf{id->account.groups.any{it.id==id}}?:account.groups.firstOrNull()?.id)}
     val group=account.groups.firstOrNull{it.id==groupId}?:account.groups.firstOrNull()
-    var requestedWeek by remember(group?.id){mutableStateOf<LocalDate?>(null)}
+    val savedGroup=offline?.optJSONObject("entries")?.optJSONObject(group?.id.orEmpty())
+    val savedCalendar=savedGroup?.optJSONObject("calendar")
+    val savedRequests=savedGroup?.optJSONObject("requests")
+    var requestedWeek by remember(group?.id,group?.role){mutableStateOf<LocalDate?>(null)}
     var dayIndex by remember(group?.id){mutableIntStateOf(-1)}
-    var calendar by remember(group?.id,requestedWeek){mutableStateOf<JSONObject?>(null)}
-    var detail by remember(group?.id){mutableStateOf<JSONObject?>(null)}
+    var calendar by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
+    var detail by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var dataRefresh by remember{mutableIntStateOf(0)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var history by rememberSaveable { mutableStateOf(intArrayOf()) }
-    val requestState=remember(group?.id,token){NativeRequestsState()}
+    val requestState=remember(group?.id,group?.role,token){NativeRequestsState()}
     var requestGuard by remember{mutableStateOf(false)}
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
@@ -130,9 +134,20 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var editError by remember{mutableStateOf<String?>(null)}
     val line=MaterialTheme.colorScheme.outline
     val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
-    fun openGroupAction(action:String){if(!busy&&!groupBusy){groupError=null;groupAction=action}}
+    LaunchedEffect(isOffline,group?.id,savedCalendar,savedRequests){
+        if(isOffline){
+            calendar=savedCalendar?.optJSONObject("data");detail=null;dataError=null
+            calendar?.let{cal->
+                requestedWeek=LocalDate.parse(cal.getString("week"))
+                if(dayIndex !in 0..6)dayIndex=cal.getJSONArray("days").objects().indexOfFirst{it.getString("date")==cal.getString("today")}.coerceAtLeast(0)
+            }
+            if(!requestState.dirty){val data=savedRequests?.optJSONObject("data");if(data!=null)requestState.accept(data) else requestState.clear()}
+            groupAction=null;groupSettings=null;memberEditor=null;editDay=null
+        }
+    }
+    fun openGroupAction(action:String){if(!isOffline&&!busy&&!groupBusy){groupError=null;groupAction=action}}
     fun changeGroup(action:String,value:String){
-        if(groupBusy||busy)return
+        if(isOffline||groupBusy||busy)return
         groupBusy=true;groupError=null
         scope.launch{
             try{
@@ -145,18 +160,18 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }finally{groupBusy=false}
         }
     }
-    groupAction?.let{action->
+    groupAction?.takeUnless{isOffline}?.let{action->
         if(action=="invite"){
             group?.let{g->key(g.id){NativeInvitationDialog(token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
         }else GroupActionDialog(action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
     }
     val trainerDetail=detail?.takeIf{it.optJSONObject("group")?.optString("role")=="trainer"&&it.optJSONObject("group")?.optString("id")==group?.id}
     val settingsSnapshot=groupSettings
-    if(settingsSnapshot!=null&&group?.role=="trainer"){
+    if(!isOffline&&settingsSnapshot!=null&&group?.role=="trainer"){
         key(group.id){NativeGroupSettings(token,group.id,settingsSnapshot,dark,
             onDismiss={groupSettings=null;onReload()},onChanged={dataRefresh++},onAuthFailure=onReload)}
     }
-    memberEditor?.let{member->
+    memberEditor?.takeUnless{isOffline}?.let{member->
         if(group?.role=="trainer"){
             key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
@@ -164,7 +179,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
     fun saveException(body:JSONObject){
         val id=group?.id?:return
-        if(editBusy)return
+        if(isOffline||editBusy)return
         editBusy=true;editError=null
         scope.launch{
             try{
@@ -182,21 +197,22 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }finally{editBusy=false}
         }
     }
-    editDay?.let{day->
+    editDay?.takeUnless{isOffline}?.let{day->
         key(day.getString("date")){
             DayExceptionDialog(day,editBusy,editError,onDismiss={if(!editBusy)editDay=null},onSave=::saveException)
         }
     }
     if(confirmLogout){
         AlertDialog(onDismissRequest={confirmLogout=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=surface,title={Text("Выйти из аккаунта?")},
+            text={if(isOffline)Text("Локальная копия будет удалена. Серверный выход без сети подтвердить нельзя.")},
             confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
     }
     // Refresh on tab entry, foreground resume, date/group changes and every 30 s
     // while a data tab is visible. No background polling; do not clear successful
     // data on each poll. On authorization/error, discard the previous group data.
-    LaunchedEffect(group?.id,requestedWeek,dataRefresh,token,foreground,selected,settingsOpen){
-        if(!foreground||!NativeUiRules.shouldLoad(selected,settingsOpen))return@LaunchedEffect
+    LaunchedEffect(group?.id,group?.role,requestedWeek,dataRefresh,token,foreground,selected,settingsOpen,isOffline){
+        if(isOffline||!foreground||!NativeUiRules.shouldLoad(selected,settingsOpen))return@LaunchedEffect
         val id=group?.id?:return@LaunchedEffect
         do{
             syncing=true
@@ -211,15 +227,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
-                calendar=null;detail=null
                 val status=(e as? NativeFailure)?.status
+                if(status==401||status==403||status==404){calendar=null;detail=null}
                 dataError=when(status){
                     401->"Сессия истекла."
                     404->"Группа недоступна."
                     else->"Не удалось загрузить данные. Повторим автоматически."
                 }
                 if(status==401||status==403||status==404||status==null||status>=500){
-                    if(!requestState.dirty&&!requestState.busy)onReload()
+                    onReload()
                     if(status==401||status==403||status==404)return@LaunchedEffect
                 }
             }finally{syncing=false}
@@ -229,13 +245,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
     // A membership refresh is necessary when entering the group list, even
     // if the previous account snapshot did not contain any groups.
-    LaunchedEffect(foreground,selected,settingsOpen){
-        if(foreground&&selected==2&&!settingsOpen)onReload()
+    LaunchedEffect(foreground,selected,settingsOpen,isOffline){
+        if(!isOffline&&foreground&&selected==2&&!settingsOpen)onReload()
     }
     var refresh by remember { mutableIntStateOf(0) }
     var connection by remember { mutableStateOf<ProbeStatus>(ProbeStatus.Loading) }
     LaunchedEffect(settingsOpen,refresh,foreground) {
-        if(!settingsOpen||!foreground)return@LaunchedEffect
+        if(isOffline||!settingsOpen||!foreground)return@LaunchedEffect
         connection=ProbeStatus.Loading
         connection=withContext(Dispatchers.IO){ServerProbe.check()}
     }
@@ -288,6 +304,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }else SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
             }
             HorizontalDivider(color=line)
+            if(isOffline){
+                val at=(if(selected==1)savedRequests else if(selected==0)savedCalendar else null)?.optLong("at")?:offline?.optLong("verifiedAt")?:0L
+                Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(12.dp),
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=6.dp)){
+                    Row(Modifier.padding(start=12.dp,end=4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),fontSize=11.sp,color=muted)
+                        }
+                        TextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
+                    }
+                }
+            }
             key(selected,settingsOpen){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
@@ -300,7 +329,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.items[selected].label,
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                             if(!settingsOpen&&selected==0&&group!=null&&calendar!=null)
-                                TextButton(onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
+                                TextButton(enabled=!isOffline,onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
                                     contentPadding=PaddingValues(horizontal=4.dp)){
                                     Text("Сегодня",fontWeight=FontWeight.SemiBold)
                                 }
@@ -356,7 +385,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         0 -> {
                             val cal=calendar
                             if(cal==null){
-                                item{InfoCard(surface,ink,muted,"Календарь",dataError?:"Загрузка календаря…")}
+                                item{InfoCard(surface,ink,muted,"Календарь",if(isOffline)"Нет сохранённого календаря. Обнови при подключении." else dataError?:"Загрузка календаря…")}
                                 if(dataError!=null)item{Text("Проверка соединения и ручная синхронизация — в настройках.",color=muted,fontSize=12.sp)}
                             }else{
                                 val days=cal.getJSONArray("days").objects()
@@ -364,10 +393,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 item{
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                        ShellIcon("‹","Предыдущая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).minusWeeks(1);dayIndex=0})
+                                        TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).minusWeeks(1);dayIndex=0},enabled=!isOffline)
                                         Text(TrenCalendarText.week(LocalDate.parse(cal.getString("week"))),
                                             modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp,textAlign=TextAlign.Center)
-                                        ShellIcon("›","Следующая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0})
+                                        TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0},enabled=!isOffline)
                                     }
                                 }
                                 item{
@@ -396,7 +425,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))),
                                             color=ink,fontSize=14.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
-                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy,
+                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
                                                 contentPadding=PaddingValues(horizontal=4.dp)){
                                                 Text("Изменить день",fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                                             }
@@ -406,7 +435,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","Здесь появятся только твои опубликованные тренировки.")}
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
-                                    item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy,primary=true)}
+                                    item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline,primary=true)}
                                 }else if(current==null||!current.optBoolean("working")){
                                     item{InfoCard(surface,ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
@@ -440,7 +469,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         1 -> if(group!=null){
-                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++})}
+                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline)}
                         }
                         2 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
@@ -461,23 +490,24 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             item{
                                 Panel(surface){
-                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy,primary=true)
-                                    ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy)
+                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy&&!isOffline,primary=true)
+                                    ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
                                     if(group?.role=="trainer"){
-                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&trainerDetail!=null)
-                                        ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
+                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&!isOffline&&trainerDetail!=null)
+                                        ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy&&!isOffline)
                                     }
                                 }
                             }
                             if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
+                            if(isOffline)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=13.sp)}
                             val d=detail
                             if(group?.role=="trainer"&&d!=null){
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
                                 item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
                                 if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=13.sp)}
                                 items(clients){member->
-                                    Surface(onClick={memberEditor=member},enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
+                                    Surface(onClick={memberEditor=member},enabled=!busy&&!isOffline,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
                                         color=surface,border=BorderStroke(1.dp,line),modifier=Modifier.fillMaxWidth()){
                                         Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -496,7 +526,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             item{
                                 Panel(surface){
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                                    Text(account.email,color=muted,fontSize=15.sp)
+                                    if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
                                     ShellButton("Мои группы",{navigate(2)})
                                 }
                             }

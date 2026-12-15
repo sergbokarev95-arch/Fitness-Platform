@@ -37,7 +37,7 @@ private fun errorText(e:Exception)=when((e as? NativeFailure)?.status){
 @Composable
 internal fun NativeSessionGate(
     dark:Boolean,onTheme:()->Unit,foreground:Boolean,
-    content:@Composable (NativeAccount,String,()->Unit,()->Unit,Boolean,String?)->Unit
+    content:@Composable (NativeAccount,String,()->Unit,()->Unit,Boolean,String?,JSONObject?)->Unit
 ){
     val context=LocalContext.current
     val store=remember(context){NativeTokenStore(context.applicationContext)}
@@ -64,11 +64,12 @@ internal fun NativeSessionGate(
                 try{forget();message="Сессия истекла. Войди снова."}
                 catch(_:Exception){account=null;message="Не удалось очистить локальную сессию."}
             }else{
-                account=null
                 val status=(e as? NativeFailure)?.status
-                offline=if(e is java.io.IOException||status!=null&&status>=500)
+                val cached=if(e is java.io.IOException||status!=null&&status>=500)
                     withContext(Dispatchers.IO){NativeOfflineCache.load(value)} else null
-                message=errorText(e)
+                offline=cached
+                account=cached?.let{NativeOfflineCache.account(it)}
+                message=if(cached==null)errorText(e) else null
             }
         }
     }
@@ -95,7 +96,7 @@ internal fun NativeSessionGate(
         busy=true;message=null
         scope.launch{
             try{
-                withContext(Dispatchers.IO){NativeOfflineCache.clear(value);NativeApi.logout(value)}
+                if(offline==null)withContext(Dispatchers.IO){NativeOfflineCache.clear(value);NativeApi.logout(value)}
                 forget()
             }catch(e:CancellationException){throw e}
             catch(e:Exception){message="Выход не подтверждён сервером. "+errorText(e)}
@@ -103,35 +104,32 @@ internal fun NativeSessionGate(
         }
     }
     val snapshot=offline
-    LaunchedEffect(snapshot!=null,foreground,token){
-        if(snapshot==null||!foreground)return@LaunchedEffect
+    LaunchedEffect(foreground,token,snapshot!=null){
+        if(!foreground||token==null)return@LaunchedEffect
+        var wasDisconnected=NativeOfflineCache.disconnected()
+        var ticks=0
         while(true){
-            kotlinx.coroutines.delay(30000)
+            kotlinx.coroutines.delay(1000)
             val value=token?:break
+            val disconnected=NativeOfflineCache.disconnected()
+            ticks++
             if(!busy){
-                val local=withContext(Dispatchers.IO){NativeOfflineCache.load(value)}
-                if(local==null){offline=null;break}
-                offline=local;reload()
+                if(offline!=null){
+                    if(ticks>=30||wasDisconnected&&!disconnected){
+                        ticks=0
+                        val local=withContext(Dispatchers.IO){NativeOfflineCache.load(value)}
+                        if(local==null){offline=null;account=null;reload();break}
+                        offline=local;reload()
+                    }
+                }else if(account!=null&&disconnected){reload()}
             }
+            wasDisconnected=disconnected
         }
-    }
-    if(snapshot!=null&&token!=null){
-        NativeOfflineScreen(snapshot,dark,busy,onTheme,::reload,onLogout={
-            if(!busy){
-                busy=true
-                scope.launch{
-                    try{forget();message="Локальные данные удалены. Для входа нужен интернет."}
-                    catch(_:Exception){message="Не удалось очистить локальные данные."}
-                    finally{busy=false}
-                }
-            }
-        },message=message)
-        return
     }
     val a=account
     val t=token
     if(a!=null&&t!=null){
-        content(a,t,::reload,::logout,busy,message)
+        content(a,t,::reload,::logout,busy,message,snapshot)
         return
     }
     var email by remember{mutableStateOf("")}

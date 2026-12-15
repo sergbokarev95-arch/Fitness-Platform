@@ -25,6 +25,7 @@ internal object NativeOfflineCache {
             value
         }else{store?.clearOffline(token);null}
     }catch(_:Exception){null}
+    fun account(snapshot:JSONObject):NativeAccount=NativeAccount(snapshot.getString("uid"),snapshot.optString("name"),"",snapshot.getJSONArray("groups").objects().map{NativeGroup(it.getString("id"),it.getString("name"),it.getString("role"))},false)
     @Synchronized fun clear(token:String){try{store?.clearOffline(token)}catch(_:Exception){}}
     @Synchronized fun verified(token:String,account:NativeAccount){
         try{
