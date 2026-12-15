@@ -43,7 +43,7 @@ def asset(name):
     if name not in ASSETS:
         raise HTTPException(404)
     content = (STATIC / name).read_bytes()
-    if ASSETS[name] == "text/html":
+    if ASSETS[name] == "text/html" or name == "sw.js":
         content = content.replace(b"__TRENDAY_VERSION__", VERSION.encode("ascii"))
     return Response(content, media_type=ASSETS[name], headers=HEADERS)
 
@@ -103,7 +103,10 @@ def dock_map_png(width, height, rim):
 
 
 @router.get("/{name}")
-def public_asset(name: str):
+def public_asset(name: str, v: str | None = None):
+    # A cached page must never receive JavaScript from a different release.
+    if v is not None and v != VERSION:
+        raise HTTPException(409, "Shell version changed", headers={"Cache-Control": "no-store"})
     maps = {"dock-bar-map.png": (360,56,12), "dock-lens-map.png": (90,52,10)}
     if name in maps:
         return Response(dock_map_png(*maps[name]), media_type="image/png", headers=HEADERS)

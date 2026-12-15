@@ -1,5 +1,10 @@
 "use strict";
 const el = id => document.getElementById(id);
+// An old HTML document must not start a newer account script.
+if(!el("chat")||!el("chat-form")){
+  globalThis.TrenStartup?.fail();
+  throw Error("TrenDay shell version mismatch");
+}
 const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
@@ -1140,6 +1145,7 @@ const startupSaved=history.state;
 async function startSession(){
   if(startupBusy||navReady)return;
   startupBusy=true;busy=true;
+  globalThis.TrenStartup?.begin();
   el("startup-loading").hidden=false;el("startup-error").hidden=true;
   updateShell();
   try{
@@ -1169,6 +1175,7 @@ async function startSession(){
     startupBusy=false;busy=false;
     if(navReady){activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");}
     updateShell();
+    globalThis.TrenStartup?.settle();
   }
 }
 el("startup-retry").addEventListener("click",startSession);

@@ -1,8 +1,20 @@
 "use strict";
-const CACHE = "trenday-probe-v0.0.13";
+const CACHE = "trenday-probe-v0.0.14";
+const VERSION = "__TRENDAY_VERSION__";
 const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/tokens.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png", "/api/pwa/icon-red-192.png", "/api/pwa/icon-red-512.png", "/api/pwa/apple-touch-icon-red.png", "/api/pwa/account.html", "/api/pwa/account.css", "/api/pwa/design.css", "/api/pwa/account.js", "/api/pwa/offline.js", "/api/pwa/startup-theme.js", "/api/pwa/dock.js", "/api/pwa/icon-settings.svg", "/api/pwa/icon-chevron-left.svg", "/api/pwa/icon-chevron-right.svg", "/api/pwa/dock-bar-map.png", "/api/pwa/dock-lens-map.png"];
+const ACCOUNT="/api/pwa/account.html";
+const VERSIONED=[ACCOUNT,"/api/pwa/account.js","/api/pwa/offline.js","/api/pwa/dock.js","/api/pwa/startup-theme.js","/api/pwa/design.css","/api/pwa/account.css"];
+const versioned=path=>path+"?v="+encodeURIComponent(VERSION);
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    // All versioned assets and the matching HTML must succeed together.
+    await cache.addAll([...SHELL.filter(path=>path!==ACCOUNT),...VERSIONED.map(versioned)].map(path=>new Request(path,{cache:"reload"})));
+    const account=await cache.match(versioned(ACCOUNT));
+    if(!account)throw Error("Missing account shell");
+    await cache.put(ACCOUNT,account);
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("trenday-probe-") && key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
@@ -10,7 +22,22 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // Only exact public shell assets. Never cache authenticated API responses or user data.
-  if (event.request.method !== "GET" || url.origin !== self.location.origin || !SHELL.includes(url.pathname) || url.search) return;
+  if (event.request.method !== "GET" || url.origin !== self.location.origin || !SHELL.includes(url.pathname)) return;
+  if(url.search){
+    // Exact versioned public assets only. Old versions are never served
+    // using the current source under an old URL; other queries bypass the SW.
+    if(!VERSIONED.includes(url.pathname)||!/^\?v=\d+\.\d+\.\d+$/.test(url.search))return;
+    event.respondWith((async()=>{
+      const cached=await caches.match(event.request,{cacheName:CACHE});
+      if(cached)return cached;
+      try{
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),4000);
+        return await fetch(event.request,{cache:"no-store",signal:controller.signal}).finally(()=>clearTimeout(timer));
+      }catch{return Response.error();}
+    })());
+    return;
+  }
   event.respondWith((async () => {
     try {
       const controller=new AbortController();

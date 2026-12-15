@@ -10,6 +10,7 @@ from backend.version import VERSION
 
 
 def get(path):
+    route, _, query = path.partition("?")
     async def request():
         messages = []
         sent = False
@@ -27,8 +28,8 @@ def get(path):
         await app({
             "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
             "http_version": "1.1", "method": "GET", "scheme": "https",
-            "path": path, "raw_path": path.encode(), "root_path": "",
-            "query_string": b"", "headers": [(b"host", b"trenday.ru")],
+            "path": route, "raw_path": route.encode(), "root_path": "",
+            "query_string": query.encode(), "headers": [(b"host", b"trenday.ru")],
             "client": ("127.0.0.1", 12345), "server": ("trenday.ru", 443),
         }, receive, send)
         start = next(m for m in messages if m["type"] == "http.response.start")
@@ -89,7 +90,8 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.13", body)
+        self.assertIn(b"trenday-probe-v0.0.14", body)
+        self.assertIn(('const VERSION = "'+VERSION+'"').encode(),body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
         self.assertIn(b"showNotification", body)
@@ -196,6 +198,17 @@ class PwaTests(unittest.TestCase):
         self.assertNotIn(b'id="offline-content"', body)
         self.assertIn(b"SHELL.includes(url.pathname)",worker)
         self.assertEqual(get("/api/pwa/offline.js")[0],200)
+
+    def test_versioned_account_shell(self):
+        _,_,html=get("/api/pwa/account.html")
+        for name in ("account.js","offline.js","dock.js","startup-theme.js","design.css","account.css"):
+            self.assertIn(("./"+name+"?v="+VERSION).encode(),html)
+            self.assertEqual(get("/api/pwa/"+name+"?v="+VERSION)[0],200)
+            self.assertEqual(get("/api/pwa/"+name+"?v=0.0.0")[0],409)
+        self.assertEqual(get("/api/pwa/account.html?refresh=22")[0],200)
+        _,_,guard=get("/api/pwa/startup-theme.js")
+        self.assertIn(b"45000",guard)
+        self.assertIn(b"location.replace(url.href)",guard)
 
     def test_dock_optics_assets(self):
         _, _, html = get("/api/pwa/account.html")

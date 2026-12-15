@@ -42,7 +42,7 @@ jobs:
       - run: python tools/generate_design_tokens.py --check
       - run: python -m unittest backend.test_app backend.test_pwa backend.test_push_probe backend.test_optimizer backend.test_accounts -v
       - run: node --check pwa/app.js && node --check pwa/sw.js && node --check pwa/design.js && node --check pwa/account.js && node --check pwa/dock.js && node --check pwa/startup-theme.js
-      - run: node tests/account_navigation.cjs
+      - run: node tests/account_navigation.cjs && node tests/startup_recovery.cjs
       - run: node tests/dock_motion.cjs
       - run: node --check pwa/offline.js && node tests/offline_snapshot.cjs
       - run: bash -n ops/deploy.sh

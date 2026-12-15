@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ru" data-theme="dark"><head>
+<html lang="ru" data-theme="dark" data-entry="account"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#101012"><meta name="referrer" content="no-referrer">
-<title>TrenDay</title><script src="./startup-theme.js"></script><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"><link rel="icon" href="./icon-red-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./dock.js" defer></script><script src="./offline.js" defer></script><script src="./account.js" defer></script>
+<title>TrenDay</title><script src="./startup-theme.js?v=__TRENDAY_VERSION__"></script><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"><link rel="icon" href="./icon-red-192.png"><link rel="stylesheet" href="./design.css?v=__TRENDAY_VERSION__"><link rel="stylesheet" href="./account.css?v=__TRENDAY_VERSION__"><script src="./dock.js?v=__TRENDAY_VERSION__" defer></script><script src="./offline.js?v=__TRENDAY_VERSION__" defer></script><script src="./account.js?v=__TRENDAY_VERSION__" defer></script>
 </head><body class="booting"><main class="shell">
 <section id="startup-screen" class="startup-screen" aria-label="Запуск TrenDay">
 <div class="startup-center"><img class="startup-mark" src="./icon-red-192.png" alt=""><div class="startup-brand">Tren<span class="brand-accent">Day</span></div>
 <div id="startup-loading" class="startup-spinner" role="status" aria-label="Загрузка"></div>
-<div id="startup-error" class="startup-error" hidden><h2>Не удалось подключиться</h2><p>Проверь интернет и повтори попытку.</p><button id="startup-retry" class="primary" type="button">Повторить</button></div></div></section>
+<div id="startup-error" class="startup-error" hidden><h2 id="startup-error-title">Не удалось подключиться</h2><p id="startup-error-text">Проверь интернет и повтори попытку.</p><button id="startup-retry" class="primary" type="button">Повторить</button></div><noscript><p>Для запуска TrenDay нужен JavaScript. Включи его в настройках браузера и обнови страницу.</p></noscript></div></section>
 <header class="top"><button type="button" class="header-back icon-button" id="header-back" aria-label="Назад" hidden><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><div class="brand"><img class="mark" src="./icon-red-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></div><button type="button" class="icon-button" id="theme" aria-label="Настройки приложения"><span class="td-icon td-icon-settings" aria-hidden="true"></span></button><button type="button" class="text-button" id="app-settings-done" hidden>Готово</button></header>
 <div id="connection-banner" class="connection-banner" hidden role="status"><div><strong>Нет соединения</strong><small id="connection-saved"></small></div><button id="connection-retry" class="text-button" type="button">Обновить</button></div>
 <div class="content-scroll" id="content-scroll"><div class="content-inner">
