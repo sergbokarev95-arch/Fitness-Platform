@@ -405,7 +405,7 @@ function scheduleDraftPanel(data){
       card.append(label("p",s.start+"–"+s.end+" · "+(s.trainingType==="window"?"Личная тренировка тренера":s.trainingType==="personal"?"Персональная: "+names:names),"request-times"));
     }
     if(draft.unassigned.length)card.append(label("strong","Не распределены"));
-    for(const v of draft.unassigned)card.append(label("p",v.name+" · "+displayDate(v.date,{weekday:"long",day:"numeric",month:"long"})+": "+(v.reason==="unavailable"?"Нет доступного времени":"Конфликт времени или вместимости"),"hint"));
+    for(const v of draft.unassigned)card.append(label("p",v.name+" · "+displayDate(v.date,{weekday:"long",day:"numeric",month:"long"})+": "+(v.reason==="unavailable"?"Нет доступного времени":"Не вошло в найденный вариант"),"hint"));
     card.append(label("p","Перед будущей публикацией черновик будет повторно проверен. Изменения графика и состава группы не обновляют его автоматически.","hint"));
   }
   return card;
