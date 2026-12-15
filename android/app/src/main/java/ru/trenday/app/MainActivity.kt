@@ -603,6 +603,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     Text("Только вымышленные данные",color=muted,fontSize=13.sp)
                                     ShellButton("Системные объявления",{showAnnouncements=true},enabled=!busy&&!isOffline)
                                     if(account.canCreateGroup)ShellButton("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
+                                    NativeRecoveryCreateSection(token,foreground,isOffline)
                                     ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                                 }
                             }

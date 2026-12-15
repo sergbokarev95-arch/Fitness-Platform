@@ -293,7 +293,7 @@ def login_fields(data):
 
 
 def verified_account(c, email, password):
-    a = c.execute("SELECT * FROM td_auth.accounts WHERE email=%s", (email,)).fetchone()
+    a = c.execute("SELECT * FROM td_auth.accounts WHERE email=%s FOR UPDATE", (email,)).fetchone()
     if not password_matches(password, a["password_hash"] if a else None):
         fail(401, "Неверная почта или пароль.")
     return a
@@ -359,6 +359,58 @@ def logout(request: Request, data: dict = Depends(json_body)):
     response = reply({"ok": True})
     response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
     return response
+
+
+@native_router.post("/recovery/create")
+def native_recovery_create(request: Request, data: dict = Depends(native_json_body)):
+    return recovery_create(request,data)
+
+
+@router.post("/recovery/create")
+def recovery_create(request: Request, data: dict = Depends(json_body)):
+    if set(data)!={"password"}:fail(400,"Некорректный запрос.")
+    password=password_of(data["password"])
+    with db() as c:
+        a=account_of(c,request)
+        rate(("recovery-create:"+str(a["id"]),5),("recovery-create:global",30))
+        row=c.execute("SELECT password_hash,blocked FROM td_auth.accounts WHERE id=%s FOR UPDATE",(a["id"],)).fetchone()
+        # Check the session again after locking, including concurrent resets.
+        account_of(c,request)
+        if not row or row["blocked"] or not password_matches(password,row["password_hash"]):
+            fail(400,"Неверный текущий пароль.")
+        code=secrets.token_urlsafe(32)
+        c.execute("""INSERT INTO td_auth.account_recovery(account_id,code_hash) VALUES (%s,%s)
+            ON CONFLICT(account_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,created_at=now()""",(a["id"],digest(code)))
+        return reply({"code":code})
+
+
+@native_router.post("/recovery/reset")
+def native_recovery_reset(request: Request, data: dict = Depends(native_json_body)):
+    return recovery_reset(request,data)
+
+
+@router.post("/recovery/reset")
+def recovery_reset(request: Request, data: dict = Depends(json_body)):
+    if set(data)!={"email","code","password"}:fail(400,"Некорректный запрос.")
+    email=email_of(data["email"])
+    password=password_of(data["password"])
+    code=data["code"]
+    rate(("recovery-reset:global",40),("recovery-reset:"+digest(email),5))
+    if not isinstance(code,str) or not TOKEN.fullmatch(code):
+        fail(400,"Неверный код восстановления или данные аккаунта.")
+    with db() as c:
+        row=c.execute("SELECT id,blocked FROM td_auth.accounts WHERE email=%s FOR UPDATE",(email,)).fetchone()
+        record=c.execute("SELECT code_hash FROM td_auth.account_recovery WHERE account_id=%s",(row["id"],)).fetchone() if row else None
+        expected=record["code_hash"] if record else "0"*64
+        valid=hmac.compare_digest(digest(code),expected)
+        if not row or row["blocked"] or not record or not valid:
+            fail(400,"Неверный код восстановления или данные аккаунта.")
+        hashed=password_hash(password)
+        c.execute("UPDATE td_auth.accounts SET password_hash=%s WHERE id=%s",(hashed,row["id"]))
+        c.execute("DELETE FROM td_auth.account_recovery WHERE account_id=%s",(row["id"],))
+        c.execute("DELETE FROM td_auth.sessions WHERE account_id=%s",(row["id"],))
+        c.execute("DELETE FROM td_auth.native_sessions WHERE account_id=%s",(row["id"],))
+        return reply({"ok":True})
 
 
 @native_router.get("/me")

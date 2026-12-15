@@ -69,6 +69,8 @@ internal object NativeApi {
             return JSONObject(String(bytes,Charsets.UTF_8))
         }finally{connection.disconnect()}
     }
+    fun createRecovery(token:String,password:String):String=call("/recovery/create",token,JSONObject().put("password",password)).getString("code").also{check(validToken(it))}
+    fun resetRecovery(email:String,code:String,password:String)=call("/recovery/reset",body=JSONObject().put("email",email).put("code",code).put("password",password))
     fun login(email:String,password:String):NativeLogin {
         val data=call("/login",body=JSONObject().put("email",email).put("password",password))
         val token=data.getString("accessToken")

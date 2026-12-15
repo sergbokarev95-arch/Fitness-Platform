@@ -141,6 +141,7 @@ internal fun NativeSessionGate(
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var appearanceOpen by remember{mutableStateOf(false)}
+    var recoveryOpen by remember{mutableStateOf(false)}
     var registration by remember{mutableStateOf<String?>(null)}
     var name by remember{mutableStateOf("")}
     var invite by remember{mutableStateOf("")}
@@ -155,6 +156,8 @@ internal fun NativeSessionGate(
     }
     fun cancelRegistration(){registration=null;password="";testCode="";invite="";message=null}
     BackHandler(registration!=null&&!busy){cancelRegistration()}
+    LaunchedEffect(foreground){if(!foreground)recoveryOpen=false}
+    if(recoveryOpen&&foreground)NativeRecoveryResetDialog(email,{recoveryOpen=false},{email=it;password="";recoveryOpen=false;message="Пароль изменён. Войди с новым паролем."})
     if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
             TrenThemePicker(themeMode,dark,onTheme)
@@ -217,6 +220,7 @@ internal fun NativeSessionGate(
         }
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(kind==null){
+            ShellButton("Забыли пароль?",{recoveryOpen=true},enabled=!busy)
             ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy)
             ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy)
         }

@@ -27,6 +27,11 @@ DDL = (
     )""",
     "ALTER TABLE td_auth.accounts ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false",
     "ALTER TABLE td_auth.accounts ADD COLUMN IF NOT EXISTS access_revision integer NOT NULL DEFAULT 0",
+    """CREATE TABLE IF NOT EXISTS td_auth.account_recovery (
+        account_id uuid PRIMARY KEY REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
+        code_hash text UNIQUE NOT NULL CHECK(char_length(code_hash)=64),
+        created_at timestamptz NOT NULL DEFAULT now()
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.owner_access_events (
         operation_id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES td_auth.accounts(id),
         revision integer NOT NULL CHECK(revision>0), blocked boolean NOT NULL,

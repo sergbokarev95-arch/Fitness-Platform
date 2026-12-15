@@ -1649,6 +1649,36 @@ class AccountTests(unittest.TestCase):
             self.call("POST","/register",{**data,"kind":"client"},expected=400)
         self.call("POST","/register",expected=413,raw=b"x"*9000)
 
+    def test_one_time_account_recovery(self):
+        registration=self.registration("trainer")
+        cookie,a=self.register(registration)
+        email=registration["email"]
+        self.call("POST","/recovery/create",{"password":PASSWORD},expected=401)
+        self.call("POST","/recovery/create",{"password":PASSWORD},cookie,403,origin="https://invalid.example")
+        self.call("POST","/recovery/create",{"password":"wrong-synthetic-password"},cookie,400)
+        _,first=self.call("POST","/recovery/create",{"password":PASSWORD},cookie)
+        status,_,login=request("POST","/api/native/v1/login",{"email":email,"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        token=login["accessToken"]
+        status,_,second=request("POST","/api/native/v1/recovery/create",{"password":PASSWORD},origin=None,bearer=token)
+        self.assertEqual(status,200)
+        self.assertNotEqual(first["code"],second["code"])
+        with db() as c:
+            r=c.execute("SELECT code_hash FROM td_auth.account_recovery WHERE account_id=%s",(a["id"],)).fetchone()
+            self.assertEqual(r["code_hash"],accounts.digest(second["code"]))
+        body={"email":email,"code":second["code"],"password":"new-synthetic-password"}
+        self.call("POST","/recovery/reset",{**body,"code":first["code"]},expected=400)
+        self.call("POST","/recovery/reset",body,expected=403,origin="https://invalid.example")
+        self.call("POST","/recovery/reset",{**body,"email":"other@example.test"},expected=400)
+        status,_,reset=request("POST","/api/native/v1/recovery/reset",body,origin=None)
+        self.assertEqual(status,200);self.assertEqual(reset,{"ok":True})
+        self.call("GET","/me",cookie=cookie,expected=401)
+        self.assertEqual(request("GET","/api/native/v1/me",origin=None,bearer=token)[0],401)
+        self.call("POST","/recovery/reset",body,expected=400)
+        self.call("POST","/login",{"email":email,"password":PASSWORD},expected=401)
+        _,fresh=self.call("POST","/login",{"email":email,"password":body["password"]})
+        self.assertEqual(fresh["account"]["id"],a["id"])
+
     def test_native_sessions_and_privacy(self):
         trainer_data = self.registration("trainer")
         trainer, a = self.register(trainer_data)

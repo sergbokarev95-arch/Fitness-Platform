@@ -76,7 +76,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){closeNotifications();closeAnnouncements();}
+  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
@@ -343,6 +343,38 @@ document.addEventListener("click",event=>{
 });
 bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/register",data);invite="";await enterApp();message("Аккаунт создан.");}finally{form.elements.password.value="";form.elements.testCode.value="";}});
 bindForm("login-form",async(data,form)=>{try{await api("/login",data);await enterApp();}finally{form.elements.password.value="";}});
+function closeRecovery(){
+  for(const key of ["create","reset"]){const d=el("recovery-"+key+"-dialog");if(d.open)d.close();el("recovery-"+key+"-note").textContent="";}
+  for(const id of ["recovery-current","recovery-output","recovery-email","recovery-code","recovery-new","recovery-repeat"])el(id).value="";
+  el("recovery-output").hidden=true;
+}
+for(const key of ["create","reset"]){
+  el("recovery-"+key+"-close").addEventListener("click",closeRecovery);
+  el("recovery-"+key+"-dialog").addEventListener("cancel",e=>{e.preventDefault();closeRecovery();});
+}
+el("recovery-create-open").addEventListener("click",()=>{if(!account||busy||offlineSnapshot)return;closeRecovery();el("recovery-create-dialog").showModal();});
+el("recovery-reset-open").addEventListener("click",()=>{if(busy)return;closeRecovery();el("recovery-email").value=el("login-email").value;el("recovery-reset-dialog").showModal();});
+el("recovery-create-form").addEventListener("submit",e=>{
+  e.preventDefault();if(busy||!account||offlineSnapshot)return;
+  const uid=account.id,dialog=el("recovery-create-dialog"),password=el("recovery-current").value;el("recovery-current").value="";
+  el("recovery-output").value="";el("recovery-output").hidden=true;
+  run(async()=>{try{
+    const r=await api("/recovery/create",{password});
+    if(account?.id!==uid||!dialog.open||document.visibilityState==="hidden")return;
+    if(typeof r.code!=="string"||!/^[-_A-Za-z0-9]{43}$/.test(r.code))throw Error("Не удалось получить код.");
+    el("recovery-output").value=r.code;el("recovery-output").hidden=false;el("recovery-create-note").textContent="Сохрани код сейчас. Он больше не будет показан.";
+  }catch(error){if(dialog.open)el("recovery-create-note").textContent=error.message;}},el("recovery-create-submit"));
+});
+el("recovery-reset-form").addEventListener("submit",e=>{
+  e.preventDefault();if(busy)return;
+  const dialog=el("recovery-reset-dialog"),email=el("recovery-email").value.trim(),code=el("recovery-code").value.trim(),password=el("recovery-new").value;
+  if(password!==el("recovery-repeat").value){el("recovery-reset-note").textContent="Пароли не совпадают.";return;}
+  for(const id of ["recovery-code","recovery-new","recovery-repeat"])el(id).value="";
+  run(async()=>{try{
+    await api("/recovery/reset",{email,code,password});await offlineStore?.clear();offlineStore?.signedOut();closeRecovery();el("login-email").value=email;el("login-password").value="";message("Пароль изменён. Войди с новым паролем.");
+  }catch(error){if(dialog.open)el("recovery-reset-note").textContent=error.message;}},el("recovery-reset-submit"));
+});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")closeRecovery();});
 bindForm("create-form",async(data,form)=>{const result=await api("/groups",data);form.reset();await refreshMe();await openGroup(result.group.id);message("Группа создана.");});
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
 el("logout").addEventListener("click",()=>run(async()=>{
