@@ -753,6 +753,51 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_isolated_trainer_support(self):
+        from backend.owner import COOKIE,ROUNDS,totp
+        import base64,hashlib,time
+        trainer,ta=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic support group"},trainer,201)
+        _,inv=self.call("POST","/groups/"+created["group"]["id"]+"/invitations",{},trainer,201)
+        client,_=self.register(self.registration("client",inv["token"]))
+        tid=str(uuid4());path="/support/"+tid
+        body={"id":tid,"category":"application","body":"Synthetic technical issue","privacyConfirmed":True}
+        self.call("GET","/support",cookie=client,expected=404)
+        self.call("POST","/support",{**body,"privacyConfirmed":False},trainer,400)
+        _,one=self.call("POST","/support",body,trainer)
+        _,same=self.call("POST","/support",body,trainer);self.assertEqual(one,same)
+        self.assertNotIn("accountId",one["ticket"])
+        self.call("GET",path,cookie=outsider,expected=404)
+        self.call("GET",path,cookie=client,expected=404)
+        event={"operationId":str(uuid4()),"revision":1,"action":"message","body":"Synthetic follow-up","status":None,"privacyConfirmed":True}
+        self.call("POST",path,event,outsider,404)
+        self.call("POST",path,{**event,"action":"status","body":"","status":"closed"},trainer,403)
+        _,two=self.call("POST",path,event,trainer)
+        _,repeat=self.call("POST",path,event,trainer);self.assertEqual(two,repeat)
+        self.call("POST",path,{**event,"operationId":str(uuid4())},trainer,409)
+        password="synthetic-support-passphrase"
+        key=b"synthetic-owner-key!";salt=b"synthetic-salt!!"
+        encoded=salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",password.encode(),salt,ROUNDS).hex()
+        with patch.dict(os.environ,{"TRENDAY_OWNER_PASSWORD_HASH":encoded,"TRENDAY_OWNER_TOTP_SECRET":base64.b32encode(key).decode()}):
+            with db() as c:
+                c.execute("DELETE FROM td_auth.rate_limits WHERE bucket='owner-login:global'")
+                c.execute("DELETE FROM td_auth.owner_totp");c.execute("DELETE FROM td_auth.owner_sessions")
+            code=totp(key,int(time.time())//30)
+            status,headers,_=request("POST","/api/owner/login",{"password":password,"code":code})
+            self.assertEqual(status,200)
+            cookies=SimpleCookie();cookies.load(headers[b"set-cookie"].decode());token=cookies[COOKIE].value
+            with patch.object(accounts,"COOKIE",COOKIE):
+                status,_,result=request("GET","/api/owner"+path,cookie=token)
+                self.assertEqual(status,200);self.assertEqual(result["ticket"]["accountId"],ta["id"])
+                status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":2,"body":"Synthetic reply"},cookie=token)
+                self.assertEqual(status,200);self.assertEqual(result["events"][-1]["actor"],"owner")
+                status,_,result=request("POST","/api/owner"+path,{**event,"operationId":str(uuid4()),"revision":3,"action":"status","body":"","status":"closed"},cookie=token)
+                self.assertEqual(status,200);self.assertEqual(result["ticket"]["status"],"closed")
+        _,closed=self.call("GET",path,cookie=trainer)
+        self.assertEqual(closed["ticket"]["status"],"closed")
+        self.call("POST",path,{**event,"operationId":str(uuid4()),"revision":4},trainer,409)
+
     def test_owner_separate_two_factor_and_minimal_overview(self):
         import base64,hashlib,time
         from backend.owner import COOKIE,ROUNDS,totp

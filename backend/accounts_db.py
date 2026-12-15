@@ -349,6 +349,23 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS td_auth.owner_totp (
         config_hash text PRIMARY KEY, last_counter bigint NOT NULL
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.support_tickets (
+        id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        category text NOT NULL CHECK(category IN ('login','schedule','notifications','application','other')),
+        status text NOT NULL DEFAULT 'new' CHECK(status IN ('new','in_progress','resolved','closed')),
+        revision integer NOT NULL DEFAULT 1 CHECK(revision>0),
+        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS support_tickets_account ON td_auth.support_tickets(account_id,updated_at DESC)",
+    """CREATE TABLE IF NOT EXISTS td_auth.support_events (
+        ticket_id uuid NOT NULL REFERENCES td_auth.support_tickets(id),
+        revision integer NOT NULL CHECK(revision>0), operation_id uuid NOT NULL,
+        actor text NOT NULL CHECK(actor IN ('trainer','owner')),
+        kind text NOT NULL CHECK(kind IN ('message','status')), body text NOT NULL,
+        status text NOT NULL CHECK(status IN ('new','in_progress','resolved','closed')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(ticket_id,revision), UNIQUE(ticket_id,operation_id)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

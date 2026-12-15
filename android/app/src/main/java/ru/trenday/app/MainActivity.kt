@@ -145,6 +145,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var myPayments by remember(group?.id){mutableStateOf(false)}
     var showExercises by remember(group?.id){mutableStateOf(false)}
+    var showSupport by remember(account.id){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
@@ -159,7 +160,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
             val savedRequestData=savedRequests?.optJSONObject("data")
             if(savedRequestData==null)requestState.clear() else if(!requestState.dirty)requestState.accept(savedRequestData)
-            groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;showExercises=false;editDay=null
+            groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;showExercises=false;showSupport=false;editDay=null
         }
     }
     fun openGroupAction(action:String){if(!isOffline&&!busy&&!groupBusy){groupError=null;groupAction=action}}
@@ -194,6 +195,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
         }
     }
+    if(showSupport&&!isOffline&&account.canCreateGroup)NativeSupportDialog(token,onDismiss={showSupport=false},onAuthFailure=onReload)
     if(showExercises&&!isOffline&&group?.role=="trainer")key(group.id){NativeExerciseDialog(token,group.id,onDismiss={showExercises=false},onAuthFailure=onReload)}
     if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",onDismiss={myPayments=false},onAuthFailure=onReload)}
     fun saveException(body:JSONObject){
@@ -597,6 +599,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             item{
                                 Panel(surface){
                                     Text("Только вымышленные данные",color=muted,fontSize=13.sp)
+                                    if(account.canCreateGroup)ShellButton("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
                                     ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                                 }
                             }

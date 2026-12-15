@@ -25,6 +25,7 @@ from backend.delivery import delivery_loop
 from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop
 from backend.owner import router as owner_router
+import backend.support  # isolated trainer-owner support routes
 
 
 @asynccontextmanager

@@ -47,6 +47,7 @@ function updateShell(){
   el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
   el("notifications-open").hidden=!signed||appSettings;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
+  el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);
   if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
@@ -257,7 +258,8 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("exercise-dialog").open)el("exercise-note").textContent=errorText;
+    if(el("support-dialog").open)el("support-note").textContent=errorText;
+    else if(el("exercise-dialog").open)el("exercise-note").textContent=errorText;
     else if(el("payments-dialog").open)el("payments-note").textContent=errorText;
     else if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
@@ -436,8 +438,65 @@ async function saveExercise(p,fields){
 el("exercise-open").addEventListener("click",()=>run(openExercises,el("exercise-open")));
 el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
 el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
+const supportCategories={login:"Вход",schedule:"Расписание",notifications:"Уведомления",application:"Приложение",other:"Другое"};
+const supportStatuses={new:"Новое",in_progress:"В работе",resolved:"Решено",closed:"Закрыто"};
+const supportWarning="Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.";
+let supportPage=null;
+function closeSupport(){
+  supportPage=null;el("support-body").replaceChildren();el("support-note").textContent="";
+  if(el("support-dialog").open)el("support-dialog").close();
+}
+async function openSupport(){
+  if(!account?.canCreateGroup||offlineSnapshot)return;
+  const uid=account.id,data=await api("/support");if(account?.id!==uid||offlineSnapshot)return;
+  supportPage={uid,data,detail:null,creating:false,pending:null};renderSupport();el("support-dialog").showModal();
+}
+async function supportList(p){
+  const next=await api("/support");if(supportPage!==p)return;
+  p.data=next;p.detail=null;p.creating=false;p.pending=null;renderSupport();
+}
+async function supportDetail(p,id){
+  const next=await api("/support/"+encodeURIComponent(id));if(supportPage!==p)return;
+  p.detail=next;p.creating=false;p.pending=null;renderSupport();
+}
+function renderSupport(){
+  const p=supportPage;if(!p)return;
+  const body=el("support-body");body.replaceChildren();
+  if(p.creating||p.detail){
+    body.append(actionButton("К обращениям",async()=>{if(p.pending&&!window.confirm("Результат отправки не подтверждён. Вернуться к списку?"))return;await supportList(p);}));
+    if(p.detail){
+      const t=p.detail.ticket;body.append(label("h3",supportCategories[t.category]+" · "+supportStatuses[t.status]),actionButton("Обновить",()=>supportDetail(p,t.id)));
+      if(p.detail.hasOlder)body.append(label("p","Последние 200 событий.","hint"));
+      for(const event of p.detail.events){
+        const row=label("div","","form-card");row.append(label("strong",event.actor==="trainer"?"Ты":"Поддержка"),label("p",event.kind==="status"?supportStatuses[event.status]:event.body),label("p",new Date(event.createdAt).toLocaleString("ru-RU"),"hint"));body.append(row);
+      }
+      if(t.status==="closed")return;
+    }
+    const cat=document.createElement("select");
+    if(p.creating){for(const [v,t] of Object.entries(supportCategories)){const o=label("option",t);o.value=v;cat.append(o);}body.append(label("label","Категория"),cat);}
+    const msg=document.createElement("textarea");msg.maxLength=1000;msg.rows=3;msg.placeholder="Опиши техническую проблему";body.append(msg,label("p",supportWarning,"hint"));
+    const wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";wrap.append(check,document.createTextNode(" Подтверждаю отсутствие чужих личных данных"));body.append(wrap);
+    body.append(actionButton("Отправить",async()=>{
+      if(!check.checked||!msg.value.trim())throw Error("Напиши сообщение и подтверди отсутствие чужих данных.");
+      const text=msg.value.trim();let path=p.creating?"/support":"/support/"+p.detail.ticket.id;
+      const request=p.creating?{id:crypto.randomUUID(),category:cat.value,body:text,privacyConfirmed:true}:{operationId:crypto.randomUUID(),revision:p.detail.ticket.revision,action:"message",body:text,status:null,privacyConfirmed:true};
+      const signature=JSON.stringify({...request,id:undefined,operationId:undefined});
+      if(!p.pending||p.pending.signature!==signature)p.pending={signature,request};
+      const next=await api(path,p.pending.request);if(supportPage!==p)return;
+      p.detail=next;p.creating=false;p.pending=null;renderSupport();
+    },"primary"));return;
+  }
+  body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true),actionButton("Обновить",()=>supportList(p)));
+  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+t.createdAt.slice(0,10),()=>supportDetail(p,t.id)));
+  if(!p.data.tickets.length)body.append(label("p","Обращений пока нет.","hint"));
+  if(p.data.hasOlder)body.append(label("p","Последние 100 обращений.","hint"));
+}
+el("support-open").addEventListener("click",()=>run(openSupport,el("support-open")));
+el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
+el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null;
 function closePayments(){
+  closeSupport();
   progressPage=null;
   programPage=null;
   closeExercises();
@@ -1651,6 +1710,7 @@ function appBack(){
   if(busy||!mayLeaveRequests())return;
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
+  if(el("support-dialog").open){closeSupport();return;}
   if(el("exercise-dialog").open){closeExercises();return;}
   if(el("payments-dialog").open){closePayments();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}

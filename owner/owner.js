@@ -6,7 +6,7 @@ async function api(path,body){
   const data=await res.json();if(!res.ok){const e=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");e.status=res.status;throw e;}return data;
 }
 function text(tag,value,cls){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;}
-function loggedOut(){clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
+function loggedOut(){clearTimeout(expiryTimer);expiryTimer=null;next=null;el("metrics").replaceChildren();el("accounts").replaceChildren();el("support").replaceChildren();el("panel").hidden=true;el("login").hidden=false;el("more").hidden=true;el("password").value="";el("code").value="";}
 async function run(fn){
   if(busy)return;busy=true;el("status").textContent="";
   document.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -38,6 +38,29 @@ async function list(after=null){
   if(!data.accounts.length)el("accounts").append(text("p","Нет аккаунтов."));
   next=data.next;el("more").hidden=!next;
 }
+const supportCategories={login:"Вход",schedule:"Расписание",notifications:"Уведомления",application:"Приложение",other:"Другое"};
+const supportStatuses={new:"Новое",in_progress:"В работе",resolved:"Решено",closed:"Закрыто"};
+async function supportList(){
+  const result=await api("support"),box=el("support");box.replaceChildren();
+  for(const t of result.tickets){const button=text("button",supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+t.createdAt.slice(0,10));button.type="button";button.addEventListener("click",()=>run(()=>supportDetail(t.id)));const row=text("div","","account");row.append(button,text("p","Аккаунт: "+t.accountId,"muted"));box.append(row);}
+  if(!result.tickets.length)box.append(text("p","Нет обращений."));
+  if(result.hasOlder)box.append(text("p","Последние 100 обращений."));
+}
+async function supportDetail(id,result=null){
+  result=result||await api("support/"+encodeURIComponent(id));const t=result.ticket,box=el("support");box.replaceChildren();
+  const back=text("button","К обращениям");back.type="button";back.addEventListener("click",()=>run(supportList));box.append(back,text("h3",supportCategories[t.category]+" · "+supportStatuses[t.status]),text("p","Аккаунт: "+t.accountId,"muted"));
+  if(result.hasOlder)box.append(text("p","Последние 200 событий."));
+  for(const event of result.events){const row=text("div","","account");row.append(text("strong",event.actor==="trainer"?"Тренер":"Поддержка"),text("p",event.kind==="status"?supportStatuses[event.status]:event.body),text("p",new Date(event.createdAt).toLocaleString("ru-RU"),"muted"));box.append(row);}
+  const status=document.createElement("select");status.setAttribute("aria-label","Статус обращения");for(const [k,v] of Object.entries(supportStatuses)){const o=text("option",v);o.value=k;status.append(o);}status.value=t.status;
+  const save=text("button","Изменить статус");save.type="button";save.addEventListener("click",()=>run(async()=>{const r=await api("support/"+id,{operationId:crypto.randomUUID(),revision:t.revision,action:"status",body:"",status:status.value,privacyConfirmed:false});await supportDetail(id,r);}));
+  box.append(status,save);
+  if(t.status==="closed")return;
+  const message=document.createElement("textarea");message.maxLength=1000;message.rows=4;message.placeholder="Ответ тренеру";
+  const confirm=document.createElement("input");confirm.type="checkbox";const wrap=text("label","");wrap.append(confirm,document.createTextNode(" Не содержит чужих личных данных, паролей и токенов"));
+  const send=text("button","Ответить");send.type="button";let pending=null;
+  send.addEventListener("click",()=>run(async()=>{const body=message.value.trim();if(!body||!confirm.checked)throw Error("Напиши ответ и подтверди отсутствие чужих данных.");if(!pending||pending.body!==body)pending={operationId:crypto.randomUUID(),revision:t.revision,action:"message",body,status:null,privacyConfirmed:true};const r=await api("support/"+id,pending);await supportDetail(id,r);}));
+  box.append(message,wrap,send);
+}
 async function overview(){
   const data=await api("overview");
   const names={accounts:"Аккаунты",trainer_accounts:"Регистрации тренеров",client_accounts:"Регистрации клиентов",groups:"Группы",blocked_accounts:"Заблокированы",web_sessions:"Web-сессии",native_sessions:"Android-сессии",web_devices:"Web Push регистрации",android_devices:"Android Push регистрации",web_pending:"Web Push очередь",android_pending:"Android Push очередь"};
@@ -45,7 +68,7 @@ async function overview(){
   for(const [label,value] of [["Версия",data.version],["API","Доступен"],["База данных","Подключена"],...Object.entries(names).map(([k,v])=>[v,data.counts[k]])]){
     const tile=text("div","","tile");tile.append(text("span",label),text("strong",String(value)));el("metrics").append(tile);
   }
-  await list();el("login").hidden=true;el("panel").hidden=false;
+  await list();await supportList();el("login").hidden=true;el("panel").hidden=false;
   clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{loggedOut();el("status").textContent="Сессия истекла.";},Math.max(0,data.sessionExpiresIn-2)*1000);
 }
 el("form").addEventListener("submit",e=>{e.preventDefault();run(async()=>{const password=el("password").value,code=el("code").value;el("password").value="";el("code").value="";await api("login",{password,code});await overview();});});
