@@ -91,6 +91,58 @@ class AccountTests(unittest.TestCase):
             headers, result = self.call("POST","/register",data)
         return self.cookie(headers),result["account"]
 
+    def test_payment_receipts_and_reversal(self):
+        trainer_data=self.registration("trainer")
+        trainer,_=self.register(trainer_data)
+        other,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic payments"},trainer,201)
+        group="/groups/"+created["group"]["id"]
+        clients=[]
+        for _ in range(2):
+            _,invite=self.call("POST",group+"/invitations",{},trainer,201)
+            clients.append(self.register(self.registration("client",invite["token"])))
+        client,ca=clients[0]
+        second,cb=clients[1]
+        path=group+"/payments"
+        self.call("GET",path+"?clientId="+ca["id"],cookie=other,expected=404)
+        self.call("GET",path+"?clientId="+cb["id"],cookie=client,expected=404)
+        _,initial=self.call("GET",path+"?clientId="+ca["id"],cookie=trainer)
+        tariff={"revision":0,"mode":"per_session","currency":"RUB","priceMinor":100000,"sessionCount":1,"personalPriceMinor":250000}
+        self.call("POST",group+"/tariff",tariff,trainer)
+        body={"action":"receipt","clientId":ca["id"],"operationId":str(uuid4()),"revision":0,"tariffRevision":1,
+              "amountMinor":1000000,"units":10,"paidOn":initial["today"],"periodStart":None,"periodEnd":None}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,other,404)
+        self.call("POST",path,{**body,"amountMinor":1000001},trainer,400)
+        _,one=self.call("POST",path,body,trainer)
+        self.assertEqual((one["paidMinor"],one["purchasedUnits"]),(1000000,10))
+        _,again=self.call("POST",path,body,trainer)
+        self.assertEqual(one,again)
+        self.call("POST",path,{**body,"operationId":str(uuid4())},trainer,409)
+        self.call("POST",path,{**body,"units":1},trainer,409)
+        _,mine=self.call("GET",path,cookie=client)
+        self.assertEqual(mine["purchasedUnits"],10)
+        self.assertIsNone(mine["tariff"])
+        _,empty=self.call("GET",path,cookie=second)
+        self.assertEqual(empty["purchasedUnits"],0)
+        self.call("POST",group+"/tariff",{**tariff,"revision":1,"mode":"monthly","priceMinor":1200000,"sessionCount":12},trainer)
+        status,_,login=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200,login)
+        token=login["accessToken"]
+        monthly={**body,"operationId":str(uuid4()),"revision":1,"tariffRevision":2,
+                 "amountMinor":1200000,"units":12,"periodStart":initial["today"],"periodEnd":initial["today"]}
+        status,_,two=request("POST","/api/native/v1"+path,monthly,bearer=token,origin=None)
+        self.assertEqual(status,200,two)
+        self.assertEqual(two["purchasedUnits"],22)
+        self.assertEqual(two["events"][1]["tariff"]["priceMinor"],100000)
+        reverse={"action":"reverse","clientId":ca["id"],"operationId":str(uuid4()),"revision":2,"receiptId":body["operationId"]}
+        _,three=self.call("POST",path,reverse,trainer)
+        self.assertEqual((three["paidMinor"],three["purchasedUnits"]),(1200000,12))
+        self.assertEqual(three["events"][0]["kind"],"reverse")
+        self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":3},trainer,409)
+        _,repeat=self.call("POST",path,reverse,trainer)
+        self.assertEqual(three,repeat)
+
     def test_versioned_tariff_web_native_and_isolation(self):
         trainer_data=self.registration("trainer")
         trainer,_=self.register(trainer_data)

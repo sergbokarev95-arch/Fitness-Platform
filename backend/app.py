@@ -17,6 +17,7 @@ import backend.chat  # group-only message routes
 import backend.notifications  # recipient-only notification history
 import backend.attendance  # actual attendance, separate from billing
 import backend.tariffs  # versioned group tariff terms only
+import backend.payments  # external receipts and corrections
 from backend.delivery import delivery_loop
 from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop

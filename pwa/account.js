@@ -254,10 +254,11 @@ async function run(action, button) {
   busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
   try {await action();}
   catch(error) {
-    if(error.status===401 && account){account=null;groups=[];currentGroup=null;show("login");}
+    if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
+    if(el("payments-dialog").open)el("payments-note").textContent=errorText;
+    else if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
     else message(errorText,true);
   } finally {busy=false;if(button)button.disabled=Boolean(offlineSnapshot)&&button.dataset.onlineOnly==="true";updateShell();}
@@ -297,10 +298,10 @@ async function openGroup(id, preserve=false, render=true) {
   const local=offlineSnapshot&&!offlineChecking;
   const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
   if(!result.group)throw Error("Группа недоступна.");
-  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
+  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){closePayments();clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
   currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
-  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
+  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";el("my-payments").hidden=local||currentGroup.role!=="client";
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
   const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
@@ -349,7 +350,7 @@ el("logout").addEventListener("click",()=>run(async()=>{
     if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
     offlineSnapshot=null;
   }else{await offlineStore?.clear();await api("/logout",{});}
-  calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
+  closePayments();calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
 el("make-invite").addEventListener("click",()=>run(async()=>{
   const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true);message("Приглашение создано. Передай код клиенту.");
 },el("make-invite")));
@@ -362,6 +363,7 @@ function memberDialog(m) {
   const dialog=el("member-dialog"), actions=el("member-actions");
   el("member-dialog-name").textContent=m.name;actions.replaceChildren();
   el("member-dialog-note").textContent="Действия относятся только к этой группе.";
+  if(m.status==="active")actions.append(actionButton("Оплаты и начисления",async()=>{dialog.close();await openPayments(m); }));
   const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению."]];
   for(const [action,title,description] of options){
     const button=label("button",title,action==="unblock"?"primary":"danger-button");button.type="button";
@@ -372,6 +374,79 @@ function memberDialog(m) {
   }dialog.showModal();
 }
 el("member-cancel").addEventListener("click",()=>{if(!busy)el("member-dialog").close();});
+let paymentPage=null;
+function closePayments(){
+  paymentPage=null;el("payments-body").replaceChildren();el("payments-note").textContent="";
+  if(el("payments-dialog").open)el("payments-dialog").close();
+}
+async function openPayments(member=null){
+  if(offlineSnapshot||!currentGroup)return;
+  const gid=currentGroup.id,uid=account?.id,trainer=currentGroup.role==="trainer";
+  if(trainer&&!member)return;
+  const path="/groups/"+gid+"/payments";
+  const data=await api(path+(trainer?"?clientId="+encodeURIComponent(member.id):""));
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
+  paymentPage={gid,uid,trainer,member,path,data,pending:null};
+  el("payments-title").textContent=trainer?member.name+" · Оплаты":"Мои оплаты";
+  el("payments-note").textContent="";
+  renderPayments();el("payments-dialog").showModal();
+}
+function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";}
+function renderPayments(){
+  const p=paymentPage;if(!p)return;
+  const d=p.data,body=el("payments-body");body.replaceChildren();
+  body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits),label("p","Списания и доступный остаток пока не рассчитываются.","hint"));
+  const t=d.tariff;
+  if(p.trainer&&t){
+    const amount=label("input","");amount.inputMode="decimal";amount.placeholder="Сумма, ₽";amount.value=tariffPrice(t.priceMinor);
+    const date=label("input","");date.type="date";date.value=d.today;date.max=d.today;
+    const start=label("input","");start.type="date";
+    const end=label("input","");end.type="date";
+    const calculated=label("p","","hint");
+    const calc=()=>{
+      try{const a=parseTariffPrice(amount.value);const n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
+        calculated.textContent=Number.isInteger(n)&&n>=1&&n<=10000?"Начислить занятий: "+n:"Сумма не соответствует тарифу.";
+      }catch{calculated.textContent="Укажи точную сумму.";}
+    };
+    amount.addEventListener("input",calc);calc();
+    body.append(label("h3","Зарегистрировать оплату"),label("p",t.mode==="monthly"?"Один абонемент: "+paymentMoney(t.priceMinor):"За занятие: "+paymentMoney(t.priceMinor),"hint"),label("label","Сумма, ₽"),amount,label("label","Дата оплаты"),date);
+    if(t.mode==="monthly")body.append(label("label","Начало периода"),start,label("label","Конец периода"),end);
+    body.append(calculated,actionButton("Подтвердить оплату",async()=>{
+      const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
+      if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");
+      if(!window.confirm("Зарегистрировать "+paymentMoney(a)+" и начислить "+n+" занятий?"))return;
+      await submitPayment({action:"receipt",amountMinor:a,units:n,tariffRevision:t.revision,paidOn:date.value,periodStart:t.mode==="monthly"?start.value:null,periodEnd:t.mode==="monthly"?end.value:null});
+    },"primary"));
+  }else if(p.trainer)body.append(label("p","Сначала настрой тариф группы.","hint"));
+  body.append(label("h3","История оплат"));
+  if(!d.events.length)body.append(label("p","Пока нет оплат.","hint"));
+  const reversed=new Set(d.events.filter(e=>e.kind==="reverse").map(e=>e.receiptId));
+  for(const e of d.events){
+    const row=label("div","","form-card");
+    row.append(label("strong",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)),label("p",e.paidOn+" · "+e.units+" занятий","hint"));
+    if(e.periodStart)row.append(label("p",e.periodStart+" — "+e.periodEnd,"hint"));
+    if(p.trainer&&e.kind==="receipt"&&!reversed.has(e.receiptId))row.append(actionButton("Сторнировать запись",async()=>{
+      if(window.confirm("Отменить ошибочную запись оплаты? Это не банковский возврат."))await submitPayment({action:"reverse",receiptId:e.receiptId});
+    },"danger-button"));
+    body.append(row);
+  }
+  if(d.hasOlder)body.append(label("p","Показаны последние 100 операций; итог включает всю историю.","hint"));
+}
+async function submitPayment(fields){
+  const p=paymentPage;if(!p||!p.trainer||offlineSnapshot||account?.id!==p.uid||currentGroup?.id!==p.gid)return;
+  const base={...fields,clientId:p.member.id,revision:p.data.revision};
+  const signature=JSON.stringify(base);
+  if(p.pending&&p.pending.signature!==signature)throw Error("Результат предыдущей операции неизвестен. Закрой и открой историю для проверки.");
+  if(!p.pending)p.pending={signature,body:{...base,operationId:crypto.randomUUID()}};
+  try{
+    const next=await api(p.path,p.pending.body);
+    if(paymentPage!==p)return;
+    p.data=next;p.pending=null;renderPayments();el("payments-note").textContent="Запись сохранена.";
+  }catch(e){if(e.status)p.pending=null;throw e;}
+}
+el("my-payments").addEventListener("click",()=>run(()=>openPayments(),el("my-payments")));
+el("payments-close").addEventListener("click",()=>{if(!busy)closePayments();});
+el("payments-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePayments();});
 function openSettings(){
   if(offlineSnapshot)return;
   el("rename-name").value=currentGroup.name;
@@ -1214,7 +1289,7 @@ setInterval(chatPoll,5000);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !["calendar","group"].includes(activeView)||el("member-dialog").open||draftEditor)return;
+     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||draftEditor)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -1303,6 +1378,7 @@ function appBack(){
   if(busy||!mayLeaveRequests())return;
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
+  if(el("payments-dialog").open){closePayments();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(navDepth>0){history.back();return;}
   if(activeView==="app-settings"){show(account?"profile":settingsReturn);return;}
@@ -1318,6 +1394,7 @@ window.addEventListener("popstate",async event=>{
     if(activeRoute)history.pushState(activeRoute,"");
     return;
   }
+  closePayments();
   if(el("member-dialog").open)el("member-dialog").close();
   closeDraftEditor();
   busy=true;message();
@@ -1368,6 +1445,7 @@ async function enterOffline(){
   groups=snapshot.groups;
   el("account-name").textContent=account.name;el("account-email").textContent="";
   navReady=true;
+  closePayments();
   if(el("member-dialog").open)el("member-dialog").close();
   closeDraftEditor();
   const group=(same?groups.find(g=>g.id===previousGroup.id):null)||groups.find(g=>g.id===preferred)||groups.find(g=>g.id===snapshot.lastGroup)||groups[0];

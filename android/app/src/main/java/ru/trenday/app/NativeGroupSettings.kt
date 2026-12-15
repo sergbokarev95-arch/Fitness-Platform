@@ -246,6 +246,7 @@ internal fun memberActions(status:String):List<MemberAction>{
 }
 @Composable
 internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,onDismiss:()->Unit,onChanged:()->Unit,onAuthFailure:()->Unit){
+    var payments by remember{mutableStateOf(false)}
     var action by remember{mutableStateOf<MemberAction?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -260,6 +261,10 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
             finally{busy=false}
         }
     }
+    if(payments){
+        NativePaymentsDialog(token,groupId,member.getString("id"),member.getString("name"),onDismiss={payments=false},onAuthFailure=onAuthFailure)
+        return
+    }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=MaterialTheme.colorScheme.surface,title={Text(member.getString("name"))},
         text={
@@ -267,6 +272,7 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
                 val chosen=action
                 if(chosen==null){
                     Text("Действия относятся только к этой группе.",fontSize=14.sp)
+                    if(member.getString("status")=="active")ShellButton("Оплаты и начисления",{payments=true},enabled=!busy)
                     memberActions(member.getString("status")).forEach{option->
                         ShellButton(option.label,{action=option;error=null},enabled=!busy,danger=option.action!="unblock",primary=option.action=="unblock")
                     }

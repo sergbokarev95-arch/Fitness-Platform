@@ -267,6 +267,19 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(group_id,revision)
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.payment_events (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        revision integer NOT NULL CHECK(revision>0),
+        operation_id uuid NOT NULL, receipt_id uuid NOT NULL,
+        kind text NOT NULL CHECK(kind IN ('receipt','reverse')),
+        payload jsonb NOT NULL, request_body jsonb NOT NULL,
+        actor_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(group_id,account_id,revision),
+        UNIQUE(group_id,account_id,operation_id),
+        UNIQUE(group_id,account_id,receipt_id,kind)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,
