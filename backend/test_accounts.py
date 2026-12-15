@@ -753,6 +753,51 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_client_card_profile_and_private_history(self):
+        from datetime import datetime,timezone,timedelta
+        from psycopg.types.json import Jsonb
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic card"},trainer,201)
+        gid=created["group"]["id"];base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        other,oa=self.register(self.registration("client",inv["token"]))
+        path=base+"/payments"
+        body={"action":"card_profile","clientId":ca["id"],"revision":0,"goal":"strength","experience":"beginner","preferredDays":[5,1]}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,outsider,404)
+        self.call("GET",path+"?clientId="+oa["id"],cookie=client,expected=404)
+        self.call("POST",path,{**body,"medical":"not supported"},trainer,400)
+        self.call("POST",path,{**body,"preferredDays":[1,1]},trainer,400)
+        _,one=self.call("POST",path,body,trainer)
+        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5]})
+        _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
+        self.call("POST",path,{**body,"goal":"fitness"},trainer,409)
+        _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],one["card"]["profile"])
+        _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["revision"],0)
+        at=datetime.now(timezone.utc)-timedelta(hours=3);week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
+        sid=str(uuid4())
+        def slot(id,people):
+            return {"id":id,"a":minute,"b":minute+60,"date":at.date().isoformat(),
+                "start":at.strftime("%H:%M"),"end":(at+timedelta(hours=1)).strftime("%H:%M"),
+                "trainingType":"regular","members":[{"id":a["id"],"name":a["name"]} for a in people]}
+        pub={"state":"published","timezone":"UTC","publishedAt":at.isoformat(),
+             "sessions":[slot(sid,[ca,oa]),slot(str(uuid4()),[oa])],"cancelledSessions":[slot(str(uuid4()),[ca])]}
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({"sessions":[]})))
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,week,Jsonb(pub)))
+        self.call("POST",base+"/attendance",{"week":week.isoformat(),"sessionId":sid,"revision":0,"publicationRevision":1,
+            "statuses":{ca["id"]:"present",oa["id"]:"absent"}},trainer)
+        _,mine=self.call("GET",path,cookie=client)
+        hist=mine["card"]["history"]
+        self.assertEqual(len(hist),2)
+        self.assertEqual(next(r for r in hist if not r["cancelled"])["attendanceStatus"],"present")
+        self.assertNotIn(oa["id"],json.dumps(mine))
+        self.assertNotIn("absent",json.dumps(hist))
+
     def test_atomic_regular_charges_balance_and_reversals(self):
         from datetime import datetime, timezone, timedelta
         from psycopg.types.json import Jsonb

@@ -303,6 +303,14 @@ DDL = (
         UNIQUE(group_id,account_id,operation_id)
     )""",
     "CREATE INDEX IF NOT EXISTS personal_payments_session ON td_auth.personal_payment_events(group_id,account_id,session_id,revision DESC)",
+    """CREATE TABLE IF NOT EXISTS td_auth.client_card_revisions (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        account_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        revision integer NOT NULL CHECK(revision>0), profile jsonb NOT NULL,
+        actor_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(group_id,account_id,revision)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

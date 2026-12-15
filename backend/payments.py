@@ -10,6 +10,7 @@ from backend.requests import lock_group
 from backend.tariffs import current_tariff,MAX_PRICE_MINOR
 from backend.personal_payments import personal_view,record_personal
 from backend.charge_ledger import consumed,purchased,summary
+from backend.client_cards import card_view,save_profile
 
 def parse_id(value):
     try:return UUID(value)
@@ -45,7 +46,7 @@ def receipt_view(c,gid,aid,trainer):
     return {"revision":rows[0]["revision"] if rows else 0,"paidMinor":int(totals["money"]),"purchasedUnits":int(totals["units"]),
         "events":events,"hasOlder":len(rows)>100,"tariff":current_tariff(c,gid) if trainer else None,
         "today":group_today(c,gid).isoformat(),"personal":personal_view(c,gid,aid,trainer),
-        **summary(c,gid,aid,int(totals["units"]))}
+        **summary(c,gid,aid,int(totals["units"])),"card":card_view(c,gid,aid)}
 
 @native_router.get("/groups/{group_id}/payments")
 @router.get("/groups/{group_id}/payments")
@@ -66,6 +67,7 @@ def native_record(group_id:UUID,request:Request,data:dict=Depends(native_json_bo
 
 @router.post("/groups/{group_id}/payments")
 def record(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    if data.get("action")=="card_profile":return save_profile(group_id,request,data)
     if data.get("action") in ("personal_receipt","personal_reverse"):
         return record_personal(group_id,request,data)
     aid=parse_id(data.get("clientId"))

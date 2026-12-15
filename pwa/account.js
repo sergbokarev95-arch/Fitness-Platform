@@ -363,7 +363,7 @@ function memberDialog(m) {
   const dialog=el("member-dialog"), actions=el("member-actions");
   el("member-dialog-name").textContent=m.name;actions.replaceChildren();
   el("member-dialog-note").textContent="Действия относятся только к этой группе.";
-  if(m.status==="active")actions.append(actionButton("Оплаты и начисления",async()=>{dialog.close();await openPayments(m); }));
+  if(m.status==="active")actions.append(actionButton("Карточка клиента",async()=>{dialog.close();await openPayments(m); }));
   const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению."]];
   for(const [action,title,description] of options){
     const button=label("button",title,action==="unblock"?"primary":"danger-button");button.type="button";
@@ -387,14 +387,55 @@ async function openPayments(member=null){
   const data=await api(path+(trainer?"?clientId="+encodeURIComponent(member.id):""));
   if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
   paymentPage={gid,uid,trainer,member,path,data,pending:null};
-  el("payments-title").textContent=trainer?member.name+" · Оплаты":"Мои оплаты";
+  el("payments-title").textContent=trainer?member.name+" · Карточка":"Моя карточка";
   el("payments-note").textContent="";
   renderPayments();el("payments-dialog").showModal();
 }
 function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";}
+const cardGoals=[["","Не указана"],["strength","Сила"],["fitness","Общая физическая форма"],["endurance","Выносливость"],["mobility","Подвижность"],["other","Другая"]];
+const cardExperience=[["","Не указан"],["beginner","Начальный"],["some","Есть опыт"],["regular","Регулярные тренировки"]];
+const cardDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+function renderClientCard(p,body){
+  const c=p.data.card;if(!c)return;
+  const profile=c.profile;
+  body.append(label("h3","Карточка клиента"),label("strong",c.name),label("p","Формат: "+trainingLabel(c.trainingType),"hint"));
+  const valueLabel=(options,value)=>options.find(x=>x[0]===value)?.[1]||"Не указано";
+  if(p.trainer){
+    const select=(options,value)=>{const s=document.createElement("select");for(const [v,t] of options){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
+    const goal=select(cardGoals,profile.goal),experience=select(cardExperience,profile.experience);
+    const chosen=new Set(profile.preferredDays);
+    body.append(label("label","Цель тренировок"),goal,label("label","Опыт тренировок"),experience,label("label","Предпочтительные дни"));
+    for(let i=0;i<7;i++){
+      const n=i+1,wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(n);
+      check.addEventListener("change",()=>{if(check.checked)chosen.add(n);else chosen.delete(n);});wrap.append(check,document.createTextNode(" "+cardDays[i]));body.append(wrap);
+    }
+    body.append(actionButton("Сохранить анкету",async()=>{
+      if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
+      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b)});
+      if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Карточка сохранена.";
+    },"primary"));
+    body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
+      if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
+      if(!window.confirm("Изменить формат будущих заявок? Опубликованные занятия не изменятся."))return;
+      await api("/groups/"+p.gid+"/members/"+p.member.id+"/training-type",{trainingType:c.trainingType==="personal"?"regular":"personal"});
+      const next=await api(p.path+"?clientId="+encodeURIComponent(p.member.id));
+      if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Формат изменён.";
+    }));
+  }else body.append(label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
+  const history=document.createElement("details");history.append(label("summary","История тренировок · "+c.history.length));body.append(history);
+  if(!c.history.length)history.append(label("p","Нет завершённых или отменённых занятий.","hint"));
+  for(const s of c.history){
+    const row=label("div","","form-card");
+    row.append(label("strong",s.date+" · "+s.start+"–"+s.end),label("p",trainingLabel(s.trainingType)+" · "+(s.cancelled?"Отменено":attendanceText(s.attendanceStatus))+(s.charged?" · Списано 1 занятие":""),"hint"));
+    history.append(row);
+  }
+  if(c.hasOlderHistory)history.append(label("p","Показаны последние 100 занятий.","hint"));
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
+  renderClientCard(p,body);
+  body.append(label("h3","Оплаты и баланс"));
   body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
   if(Number.isInteger(d.remainingUnits)){
     body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"),label("p","Посещения: "+d.presentCount+" · Пропуски: "+d.absentCount+" (все форматы)","hint"),label("p","Общий остаток обычных тренировок; сроки пакетов пока не применяются.","hint"));

@@ -272,7 +272,7 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
                 val chosen=action
                 if(chosen==null){
                     Text("Действия относятся только к этой группе.",fontSize=14.sp)
-                    if(member.getString("status")=="active")ShellButton("Оплаты и начисления",{payments=true},enabled=!busy)
+                    if(member.getString("status")=="active")ShellButton("Карточка клиента",{payments=true},enabled=!busy)
                     memberActions(member.getString("status")).forEach{option->
                         ShellButton(option.label,{action=option;error=null},enabled=!busy,danger=option.action!="unblock",primary=option.action=="unblock")
                     }

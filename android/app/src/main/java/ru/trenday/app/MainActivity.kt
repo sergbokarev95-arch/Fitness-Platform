@@ -193,7 +193,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
         }
     }
-    if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Мои оплаты",onDismiss={myPayments=false},onAuthFailure=onReload)}
+    if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",onDismiss={myPayments=false},onAuthFailure=onReload)}
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(isOffline||editBusy)return
@@ -552,7 +552,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 Panel(surface){
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy&&!isOffline,primary=true)
                                     ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
-                                    if(group?.role=="client")ShellButton("Мои оплаты",{myPayments=true},enabled=!busy&&!isOffline)
+                                    if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
                                     if(group?.role=="trainer"){
                                         ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&!isOffline&&trainerDetail!=null)
                                         ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy&&!isOffline)
