@@ -14,7 +14,8 @@ class NativeShellTest {
         assertEquals(1.27f,TrenLiquidDockMotion.peakScaleForTap(1f,false),.001f)
         assertEquals(36f,TrenLiquidDockOptics.bar.refractionAmountDp,0f)
         assertEquals(18f,TrenLiquidDockOptics.selection.refractionAmountDp,0f)
-        assertEquals(3,TrenLiquidDockTabs.destinationForDrag(4.5f))
+        assertEquals(listOf("calendar","requests","chat","group","profile"),TrenLiquidDockTabs.items.map{it.glyph})
+        assertEquals(4,TrenLiquidDockTabs.destinationForDrag(4.5f))
         assertEquals(0,TrenLiquidDockTabs.destinationForDrag(-2f))
         assertEquals(2,TrenLiquidDockTabs.destinationForDrag(1.6f))
     }

@@ -12,10 +12,11 @@ class NativeUiRulesTest {
     }
     @Test fun onlyDataTabsOrSettingsLoad(){
         assertTrue(NativeUiRules.shouldLoad(0,false))
-        assertTrue(NativeUiRules.shouldLoad(2,false))
+        assertTrue(NativeUiRules.shouldLoad(3,false))
         assertFalse(NativeUiRules.shouldLoad(1,false))
-        assertFalse(NativeUiRules.shouldLoad(3,false))
-        assertTrue(NativeUiRules.shouldLoad(3,true))
+        assertFalse(NativeUiRules.shouldLoad(2,false))
+        assertFalse(NativeUiRules.shouldLoad(4,false))
+        assertTrue(NativeUiRules.shouldLoad(4,true))
         assertEquals(30_000L,NativeUiRules.refreshIntervalMillis)
     }
 }

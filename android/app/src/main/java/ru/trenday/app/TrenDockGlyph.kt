@@ -32,6 +32,16 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 rect(5f,4f,14f,17f,3f);line(9f,4f,9f,3f);line(9f,3f,15f,3f);line(15f,3f,15f,4f)
                 for(y in listOf(10f,15f)){line(9f,y,10f,y+1f);line(10f,y+1f,12f,y-1f);line(14f,y,16f,y)}
             }
+            "chat"->{
+                curve(Path().apply{
+                    moveTo(21*u,11.5f*u)
+                    cubicTo(21*u,16.2f*u,17.2f*u,20*u,12.5f*u,20*u)
+                    lineTo(6*u,20*u);lineTo(3*u,22*u);lineTo(4.2f*u,17*u)
+                    cubicTo(1*u,13*u,3.8f*u,3*u,12.5f*u,3*u)
+                    cubicTo(17.2f*u,3*u,21*u,6.8f*u,21*u,11.5f*u);close()
+                })
+                line(8f,11.5f,16f,11.5f)
+            }
             "group"->{
                 circle(9f,8f,3f)
                 curve(Path().apply{moveTo(3*u,20*u);lineTo(3*u,18*u);cubicTo(3*u,10*u,15*u,10*u,15*u,18*u);lineTo(15*u,20*u)})

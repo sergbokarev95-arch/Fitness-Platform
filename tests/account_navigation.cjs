@@ -24,7 +24,7 @@ class Element {
   closest(){return this;}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-const dock=["calendar","requests","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
+const dock=["calendar","requests","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
   createElement:()=>new Element(),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
@@ -51,7 +51,7 @@ const context=vm.createContext({
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -80,7 +80,7 @@ function check(view,tab){
   check("calendar","calendar");
   assert.equal(elements["header-back"].hidden,true);
   dock[1].click();await settled();check("requests","requests");
-  dock[2].click();await settled();check("group","group");
+  dock[3].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(elements["members"].children.length,1);
   assert.equal(elements["members"].children[0].children[0].children[0].textContent,"Synthetic Client");
@@ -98,16 +98,21 @@ function check(view,tab){
   await vm.runInContext("autoSync()",context);check("calendar","calendar");
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
-  dock[3].click();await settled();check("profile","profile");
+  dock[4].click();await settled();check("profile","profile");
   assert.equal(elements["account-name"].textContent,account.name);
   assert.equal(elements["header-back"].hidden,true);
   elements["theme"].click();await settled();
   assert.equal(state().activeView,"app-settings");assert.equal(elements["app-dock"].hidden,true);
   elements["app-settings-done"].click();await settled();check("profile","profile");
+  dock[2].click();await settled();check("chat","chat");
+  assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
+  assert.equal(elements["header-back"].hidden,true);
+  assert.equal(saved?.entries.g1.chat,undefined);
   // Draft mode uses the regular calendar, separately from availability alternatives.
   const sampleDraft={revision:1,assigned:1,requested:1,capacity:3,status:"optimal",sessions:[{date:calendar.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"u2",name:"Synthetic Client"}]}],unassigned:[],missingWindows:[]};
   calendar.draft=sampleDraft;calendar.days[0].slots[0].requests[0].id="u2";
   dock[0].click();await settled();check("calendar","calendar");
+  assert.equal(elements["chat-messages"].children.length,0);
   assert.equal(elements["calendar-mode"].hidden,false);
   assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
   elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
@@ -164,6 +169,11 @@ function check(view,tab){
   assert.equal(elements["connection-banner"].hidden,false);
   dock[0].click();await settled();check("calendar","calendar");
   const offlineCalls=callCount;
+  dock[2].click();await settled();check("chat","chat");
+  assert.equal(elements["chat-form"].hidden,true);
+  assert.match(elements["chat-messages"].children[0].textContent,/после восстановления/);
+  assert.equal(callCount,offlineCalls);
+  dock[0].click();await settled();check("calendar","calendar");
   await assert.rejects(vm.runInContext("api('/groups/g1/requests/submit',{})",context),/только чтение/);
   assert.equal(callCount,offlineCalls);
   elements["week-days"].children[2].click();await settled();

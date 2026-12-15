@@ -1,18 +1,18 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
+const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null;
 let settingsReturn="welcome";
-const ROOT_TABS=new Set(["dashboard","calendar","requests","group","profile"]);
+const ROOT_TABS=new Set(["dashboard","calendar","requests","chat","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
 let startupBusy=false, offlineSnapshot=null, offlineChecking=false;
 const offlineStore=globalThis.TrenOffline;
 const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
-const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"]);
+const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"]);
 function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
   if(name==="calendar"||name==="exception"){route.week=calendarData?.week||"";route.day=selectedDate||"";}
@@ -56,7 +56,7 @@ function updateShell(){
   for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
-    b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
+    b.disabled=!currentGroup&&["calendar","requests","chat"].includes(b.dataset.dock);
     if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
   }
   // No redundant back on root tabs; keep explicit back for real nested web forms.
@@ -64,6 +64,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
+  if(name!=="chat"&&activeView==="chat")clearChat();
   activeView=name;
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
@@ -189,7 +190,7 @@ async function openGroup(id, preserve=false, render=true) {
   const local=offlineSnapshot&&!offlineChecking;
   const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
   if(!result.group)throw Error("Группа недоступна.");
-  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
+  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
   currentGroup=result.group;workSettings=result.workSettings||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";
@@ -815,6 +816,99 @@ el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadR
 el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
 el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
 
+// Text chat is kept only in the active view's memory, not in the offline store.
+let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="";
+function clearChat(){
+  chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";
+  el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";
+}
+function renderChat(){
+  const local=Boolean(offlineSnapshot),data=local?null:chatPage;
+  el("chat-group").textContent=currentGroup?.name||"";
+  el("chat-text").disabled=local||!data;
+  el("chat-send").disabled=local||!data||chatBefore!==0;
+  el("chat-form").hidden=local||!data||chatBefore!==0;
+  el("chat-older").hidden=!data?.hasOlder;
+  el("chat-latest").hidden=!chatBefore||local;
+  el("chat-refresh").disabled=local;
+  const list=el("chat-messages");
+  const atBottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
+  list.replaceChildren();
+  if(local){list.append(label("p","Чат доступен после восстановления соединения.","hint"));return;}
+  if(!data){list.append(label("p","Не удалось загрузить чат.","hint"));return;}
+  if(!data.messages.length)list.append(label("p","Пока нет сообщений.","hint"));
+  for(const m of data.messages){
+    const row=label("article","","chat-message"+(m.mine?" chat-own":""));
+    row.append(label("strong",m.author+(m.role==="trainer"?" · Тренер":"")));
+    row.append(label("p",m.removed?"Сообщение удалено":m.text,m.removed?"hint":"chat-content"));
+    const meta=label("div","","chat-meta");meta.append(label("small",new Date(m.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+    if(data.canModerate&&!m.removed){
+      const del=label("button","Удалить","text-button");del.type="button";
+      del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
+      meta.append(del);
+    }
+    row.append(meta);list.append(row);
+  }
+  if(!chatBefore&&atBottom)list.scrollTop=list.scrollHeight;
+  el("chat-note").textContent=data.unread?"Непрочитанных: "+data.unread:"";
+}
+async function loadChat(before=0,navigate=true){
+  if(offlineSnapshot&&!offlineChecking){clearChat();renderChat();if(navigate)show("chat");return;}
+  const id=currentGroup?.id,uid=account?.id;
+  if(!id||!uid)return;
+  try{
+    const data=await api("/groups/"+encodeURIComponent(id)+"/chat"+(before?"?before="+before:""));
+    if(currentGroup?.id!==id||account?.id!==uid)return;
+    chatBefore=before;chatPage=data;renderChat();
+    if(navigate)show("chat");
+    if(!before&&activeView==="chat"&&document.visibilityState!=="hidden"&&data.messages.length&&data.unread){
+      const seen=data.messages[data.messages.length-1].id;
+      const read=await api("/groups/"+encodeURIComponent(id)+"/chat/read",{id:seen});
+      if(currentGroup?.id===id&&account?.id===uid&&activeView==="chat"&&chatPage===data){
+        chatPage={...data,...read};el("chat-note").textContent=read.unread?"Непрочитанных: "+read.unread:"";
+      }
+    }
+  }catch(error){
+    if([401,403,404].includes(error.status)){
+      clearChat();renderChat();
+      if(error.status===404){currentGroup=null;await refreshMe();}
+      else{account=null;groups=[];currentGroup=null;show("login");}
+    }else if(isNetworkError(error)){clearChat();renderChat();}
+    throw error;
+  }
+}
+async function chatMutation(action,body){
+  const id=currentGroup?.id,uid=account?.id;
+  if(!id||offlineSnapshot||activeView!=="chat")return;
+  try{
+    await api("/groups/"+encodeURIComponent(id)+"/chat/"+action,body);
+    if(currentGroup?.id!==id||account?.id!==uid||activeView!=="chat")return;
+    if(action==="send"){el("chat-text").value="";chatNonce=null;chatNonceText="";}
+    await loadChat(chatBefore,false);
+  }catch(error){
+    if([401,403,404].includes(error.status)){clearChat();renderChat();if(error.status===404){currentGroup=null;await refreshMe();}else{account=null;groups=[];currentGroup=null;show("login");}}
+    throw error;
+  }
+}
+el("chat-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(busy||offlineSnapshot||chatBefore||!chatPage)return;
+  const text=el("chat-text").value.trim();
+  if(!text||[...text].length>1000)return;
+  if(chatNonceText!==text||!chatNonce){chatNonce=crypto.randomUUID();chatNonceText=text;}
+  run(()=>chatMutation("send",{text,clientId:chatNonce}),el("chat-send"));
+});
+el("chat-older").addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&chatPage?.hasOlder&&chatPage.messages.length)run(()=>loadChat(chatPage.messages[0].id,false));});
+el("chat-latest").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(0,false));});
+el("chat-refresh").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(chatBefore,false));});
+async function chatPoll(){
+  if(!navReady||busy||offlineSnapshot||document.visibilityState==="hidden"||activeView!=="chat"||!currentGroup)return;
+  busy=true;
+  try{await loadChat(chatBefore,false);}
+  catch(error){if(isNetworkError(error))await enterOffline();else message(error.message||"Не удалось обновить чат.",true);}
+  finally{busy=false;updateShell();}
+}
+setInterval(chatPoll,5000);
 // No background polling and never overwrite a form or an unsaved request.
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
@@ -842,7 +936,7 @@ async function autoSync(){
   }finally{busy=false;}
 }
 setInterval(autoSync,30000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="hidden")autoSync();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="hidden"){if(activeView==="chat"&&!offlineSnapshot)chatPoll();else autoSync();}});
 function mayLeaveRequests(){
   if(activeView==="requests"&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return false;}
   return true;
@@ -884,6 +978,7 @@ async function restoreRoute(route){
       await loadCalendar(offlineSnapshot?"":route.week||"",route.day||"");
       if(requested==="exception"&&!offlineSnapshot&&currentGroup.role==="trainer"&&calendarData?.configured)openException();
     }else if(requested==="requests")await loadRequests(offlineSnapshot?"":route.week||"");
+    else if(requested==="chat")await loadChat();
     else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
     else if(requested==="work"&&currentGroup.role==="trainer")openWork();
     else show("group");
@@ -894,7 +989,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   const tab=b.dataset.dock;
   if(tab===activeView||b.disabled)return;
   const action=tab==="group"?()=>currentGroup?openGroup(currentGroup.id):refreshMe():
-    tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="requests"&&currentGroup?()=>loadRequests():null;
+    tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="requests"&&currentGroup?()=>loadRequests():tab==="chat"&&currentGroup?()=>loadChat():null;
   if(tab==="profile"){show("profile");return;}
   if(!action)return;
   globalThis.TrenDayDock?.beginNavigation?.(tab);
@@ -976,6 +1071,7 @@ async function enterOffline(){
   if(desired==="requests"&&same&&requestDirty&&requestData&&snapshot.entries[group.id]?.requests){
     renderRequests();show("requests");
   }else if(desired==="requests")await loadRequests();
+  else if(desired==="chat")await loadChat();
   else if(desired==="profile")show("profile");
   else if(desired==="app-settings"){refreshSettingsZone();show("app-settings");}
   else if(desired==="dashboard")dashboard();
@@ -1010,6 +1106,7 @@ async function retryOffline(){
         if(requestDirty){renderRequests();show("requests");}
         else await loadRequests(requestWeek);
       }else if(previousView==="calendar")await loadCalendar(week,day);
+      else if(previousView==="chat")await loadChat();
       else if(previousView==="profile")show("profile");
       else if(previousView==="app-settings"){refreshSettingsZone();show("app-settings");}
       else if(previousView==="dashboard")dashboard();
@@ -1031,7 +1128,7 @@ async function retryOffline(){
   }
 }
 el("connection-retry").addEventListener("click",()=>retryOffline());
-window.addEventListener("online",()=>{if(offlineSnapshot)retryOffline();else if(!navReady)startSession();else autoSync();});
+window.addEventListener("online",()=>{if(offlineSnapshot)retryOffline();else if(!navReady)startSession();else if(activeView==="chat")chatPoll();else autoSync();});
 window.addEventListener("offline",async()=>{if(navReady&&account&&!busy){busy=true;try{await enterOffline();}finally{busy=false;updateShell();}}});
 window.addEventListener("storage",event=>{
   if(event.key===offlineStore?.marker&&offlineSnapshot){

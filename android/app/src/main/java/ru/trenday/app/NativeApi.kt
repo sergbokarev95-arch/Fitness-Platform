@@ -46,7 +46,7 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                val detail=if(path.contains("/schedule/")&&code in listOf(400,409,429))runCatching{
+                val detail=if((path.contains("/schedule/")||path.contains("/chat/"))&&code in listOf(400,409,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
                         val chars=CharArray(4096);val count=reader.read(chars);if(count>0)JSONObject(String(chars,0,count)).optString("detail").take(240) else null
                     }
@@ -117,6 +117,10 @@ internal object NativeApi {
     fun amendSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/amend",token,body)
     fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
+    fun chat(token:String,id:String,before:Long=0)=call("/groups/"+groupId(id)+"/chat"+(if(before>0)"?before="+before else ""),token)
+    fun sendChat(token:String,id:String,text:String,clientId:String)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId))
+    fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
+    fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun me(token:String)=parseAccount(call("/me",token)).also{NativeOfflineCache.verified(token,it)}
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)

@@ -119,8 +119,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var showAlternatives by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("draft")!=null){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var history by rememberSaveable { mutableStateOf(intArrayOf()) }
+    var selected by rememberSaveable("dock-five-v1") { mutableIntStateOf(0) }
+    var history by rememberSaveable("dock-five-v1") { mutableStateOf(intArrayOf()) }
     val requestState=remember(group?.id,group?.role,token){NativeRequestsState()}
     var requestGuard by remember{mutableStateOf(false)}
     var syncing by remember { mutableStateOf(false) }
@@ -154,7 +154,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         scope.launch{
             try{
                 val id=withContext(Dispatchers.IO){if(action=="create")NativeApi.createGroup(token,value) else NativeApi.joinGroup(token,value)}
-                groupId=id;groupAction=null;selected=2;onReload();dataRefresh++
+                groupId=id;groupAction=null;selected=3;onReload();dataRefresh++
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 if((e as? NativeFailure)?.status==401)onReload()
@@ -248,7 +248,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     // A membership refresh is necessary when entering the group list, even
     // if the previous account snapshot did not contain any groups.
     LaunchedEffect(foreground,selected,settingsOpen,isOffline){
-        if(!isOffline&&foreground&&selected==2&&!settingsOpen)onReload()
+        if(!isOffline&&foreground&&selected==3&&!settingsOpen)onReload()
     }
     var refresh by remember { mutableIntStateOf(0) }
     var connection by remember { mutableStateOf<ProbeStatus>(ProbeStatus.Loading) }
@@ -380,9 +380,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         item{InfoCard(surface,ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
-                    }else if(selected!=3&&selected!=2&&group==null){
+                    }else if(selected!=4&&selected!=3&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
-                        item{ShellButton("Мои группы",{navigate(2)},primary=true)}
+                        item{ShellButton("Мои группы",{navigate(3)},primary=true)}
                     }else when(selected){
                         0 -> {
                             val cal=calendar
@@ -498,7 +498,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         1 -> if(group!=null){
                             item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline)}
                         }
-                        2 -> {
+                        2 -> if(group!=null){
+                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload)}}
+                        }
+                        3 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
                             if(account.groups.isEmpty())item{Text("Пока нет групп.",color=muted)}
                             items(account.groups){g->
@@ -554,7 +557,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 Panel(surface){
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
-                                    ShellButton("Мои группы",{navigate(2)})
+                                    ShellButton("Мои группы",{navigate(3)})
                                 }
                             }
                             item{

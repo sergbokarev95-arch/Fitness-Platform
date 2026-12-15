@@ -1,0 +1,161 @@
+package ru.trenday.app
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+/** Messages and unsent text live only in this active composition, not in saved state or the offline store. */
+@Composable
+internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val scope=rememberCoroutineScope()
+    var page by remember(group.id,token){mutableStateOf<JSONObject?>(null)}
+    var before by remember(group.id,token){mutableLongStateOf(0L)}
+    var text by remember(group.id,token){mutableStateOf("")}
+    var nonce by remember(group.id,token){mutableStateOf<String?>(null)}
+    var nonceText by remember(group.id,token){mutableStateOf("")}
+    var fetching by remember{mutableStateOf(false)}
+    var sending by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf<String?>(null)}
+    var removeId by remember{mutableStateOf<Long?>(null)}
+    val scroll=rememberScrollState()
+    fun clear(){
+        page=null;before=0L;text="";nonce=null;nonceText="";removeId=null
+    }
+    fun failure(e:Exception){
+        val status=(e as? NativeFailure)?.status
+        if(status in listOf(401,403,404)||status==null||status>=500){
+            clear();onAuthFailure()
+        }
+        error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:when(status){
+            401,403,404->"Доступ к чату изменился."
+            429->"Слишком много запросов. Попробуй позже."
+            else->"Не удалось подтвердить связь с чатом."
+        }
+    }
+    suspend fun load(target:Long){
+        if(!foreground||offline||fetching)return
+        fetching=true
+        try{
+            val data=withContext(Dispatchers.IO){NativeApi.chat(token,group.id,target)}
+            before=target;page=data;error=null
+            val messages=data.getJSONArray("messages")
+            if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
+                val last=messages.getJSONObject(messages.length()-1).getLong("id")
+                val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,last)}
+                page=JSONObject(data.toString()).put("lastRead",read.getLong("lastRead")).put("unread",read.getInt("unread"))
+            }
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){failure(e)}
+        finally{fetching=false}
+    }
+    LaunchedEffect(group.id,token,foreground,offline){
+        if(offline||!foreground){clear();return@LaunchedEffect}
+        while(true){
+            if(!sending)load(before)
+            delay(5000)
+        }
+    }
+    val messages=page?.optJSONArray("messages")?.objects().orEmpty()
+    val last=messages.lastOrNull()?.optLong("id")
+    LaunchedEffect(before,last){if(before==0L)scroll.scrollTo(scroll.maxValue) else scroll.scrollTo(0)}
+    fun send(){
+        if(offline||!foreground||sending||fetching||before!=0L||page==null)return
+        val body=text.trim()
+        if(body.isBlank()||body.length>1000)return
+        if(nonce==null||nonceText!=body){nonce=UUID.randomUUID().toString();nonceText=body}
+        val key=nonce?:return
+        sending=true;error=null
+        scope.launch{
+            try{
+                withContext(Dispatchers.IO){NativeApi.sendChat(token,group.id,body,key)}
+                text="";nonce=null;nonceText=""
+                load(0L)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}
+            finally{sending=false}
+        }
+    }
+    fun remove(id:Long){
+        if(offline||!foreground||sending||fetching||page?.optBoolean("canModerate")!=true)return
+        sending=true;error=null
+        scope.launch{
+            try{
+                withContext(Dispatchers.IO){NativeApi.removeChat(token,group.id,id)}
+                removeId=null;load(before)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}
+            finally{sending=false}
+        }
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text(group.name,modifier=Modifier.weight(1f),fontSize=13.sp,color=scheme.onSurfaceVariant)
+            TextButton(onClick={scope.launch{load(before)}},enabled=!offline&&foreground&&!fetching&&!sending){Text("Обновить")}
+        }
+        if(offline||!foreground){
+            Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
+        }else{
+            if(page?.optBoolean("hasOlder")==true||before!=0L)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                if(page?.optBoolean("hasOlder")==true&&messages.isNotEmpty())
+                    DraftOption("Ранее",false,fetching||sending){scope.launch{load(messages.first().getLong("id"))}}
+                if(before!=0L)DraftOption("Последние",false,fetching||sending){scope.launch{load(0L)}}
+            }
+            Column(Modifier.fillMaxWidth().heightIn(min=100.dp,max=350.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(page==null)Text(if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=14.sp)
+                else if(messages.isEmpty())Text("Пока нет сообщений.",color=scheme.onSurfaceVariant,fontSize=14.sp)
+                for(m in messages){
+                    val mine=m.optBoolean("mine")
+                    Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),
+                        border=BorderStroke(1.dp,if(mine)scheme.primary else scheme.outline),
+                        modifier=Modifier.fillMaxWidth(.90f).align(if(mine)Alignment.End else Alignment.Start)){
+                        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(m.getString("author")+(if(m.optString("role")=="trainer")" · Тренер" else ""),fontSize=12.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                            Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
+                                color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                val time=runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
+                                Text(time,fontSize=11.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+                                if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed"))
+                                    TextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
+                            }
+                        }
+                    }
+                }
+            }
+            val unread=page?.optInt("unread")?:0
+            if(unread>0)Text("Непрочитанных: "+unread,fontSize=12.sp,color=scheme.onSurfaceVariant)
+            if(before==0L&&page!=null){
+                OutlinedTextField(value=text,onValueChange={if(it.length<=1000)text=it},label={Text("Сообщение")},minLines=2,maxLines=4,
+                    enabled=!sending,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp))
+                ShellButton(if(sending)"Отправка…" else "Отправить",::send,enabled=text.isNotBlank()&&!fetching&&!sending,primary=true)
+            }
+        }
+        error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
+    }
+    removeId?.takeUnless{offline||!foreground}?.let{id->
+        AlertDialog(onDismissRequest={if(!sending)removeId=null},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Удалить сообщение?")},
+            text={Text("В чате останется отметка об удалении без текста сообщения.")},
+            confirmButton={TextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
+            dismissButton={TextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})
+    }
+}

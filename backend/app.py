@@ -12,6 +12,7 @@ from backend.accounts_db import initialize
 import backend.calendar  # register calendar routes before including accounts_router
 import backend.requests  # register weekly collection routes
 import backend.schedules  # trainer-only schedule drafts
+import backend.chat  # group-only message routes
 
 
 @asynccontextmanager

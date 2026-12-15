@@ -1,0 +1,107 @@
+"""First group-only text chat. No account data, push, attachments or offline copies."""
+from uuid import UUID
+from fastapi import Depends, Request
+from backend.accounts import router,native_router,account_of,member_group,json_body,native_json_body,fail,reply,rate
+from backend.accounts_db import db
+from backend.requests import lock_group
+
+PAGE=40
+MAX_ID=9007199254740991
+
+def message_id(value):
+    if type(value) is not int or not 1<=value<=MAX_ID:fail(400,"Некорректное сообщение.")
+    return value
+
+def public_message(row,aid):
+    return {"id":row["id"],"author":row["author_name"],"role":row["author_role"],
+            "mine":row["author_id"]==aid,"text":row["body"] or "",
+            "createdAt":row["created_at"].isoformat(),"removed":row["removed_at"] is not None}
+
+def cursor(c,gid,aid):
+    row=c.execute("SELECT last_id FROM td_auth.group_message_reads WHERE group_id=%s AND account_id=%s",(gid,aid)).fetchone()
+    return row["last_id"] if row else 0
+
+def unread(c,gid,aid,last):
+    return c.execute("""SELECT count(*) AS n FROM td_auth.group_messages
+        WHERE group_id=%s AND id>%s AND author_id<>%s AND removed_at IS NULL""",(gid,last,aid)).fetchone()["n"]
+
+@native_router.get("/groups/{group_id}/chat")
+@router.get("/groups/{group_id}/chat")
+def history(group_id:UUID,request:Request,before:str=""):
+    if before:
+        if not before.isascii() or not before.isdigit() or len(before)>16:fail(400,"Некорректная страница.")
+        bound=message_id(int(before))
+    else:bound=MAX_ID
+    with db() as c:
+        a=account_of(c,request)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR SHARE",(group_id,))
+        g=member_group(c,a,group_id)
+        # A supplied cursor must belong to this group; no foreign message probing.
+        if before and not c.execute("SELECT 1 FROM td_auth.group_messages WHERE group_id=%s AND id=%s",(group_id,bound)).fetchone():
+            fail(404,"Сообщение не найдено.")
+        rows=c.execute("""SELECT * FROM td_auth.group_messages WHERE group_id=%s AND id<%s
+            ORDER BY id DESC LIMIT %s""",(group_id,bound,PAGE+1)).fetchall()
+        last=cursor(c,group_id,a["id"])
+        return reply({"messages":[public_message(row,a["id"]) for row in reversed(rows[:PAGE])],
+                      "hasOlder":len(rows)>PAGE,"unread":unread(c,group_id,a["id"],last),"lastRead":last,
+                      "canModerate":g["role"]=="trainer"})
+
+def parse_send(data):
+    text=data.get("text")
+    if not isinstance(text,str) or not 1<=len(text.strip())<=1000 or any(ord(ch)<32 and ch not in "\n\t" or 0xD800<=ord(ch)<=0xDFFF for ch in text):
+        fail(400,"Сообщение должно содержать от 1 до 1000 символов.")
+    try:key=UUID(data.get("clientId"))
+    except (ValueError,TypeError,AttributeError):fail(400,"Некорректный идентификатор отправки.")
+    return text.strip(),key
+
+@native_router.post("/groups/{group_id}/chat/send")
+def native_send(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return send(group_id,request,data)
+
+@router.post("/groups/{group_id}/chat/send")
+def send(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    text,key=parse_send(data)
+    with db() as c:
+        a=account_of(c,request)
+        g=lock_group(c,group_id,a)
+        old=c.execute("SELECT * FROM td_auth.group_messages WHERE group_id=%s AND author_id=%s AND client_id=%s",(group_id,a["id"],key)).fetchone()
+        if old:
+            if old["removed_at"] is None and old["body"]!=text:fail(409,"Эта отправка уже использована.")
+            return reply({"message":public_message(old,a["id"])})
+        rate(("chat-send:"+str(a["id"]),60))
+        row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body)
+            VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text)).fetchone()
+        return reply({"message":public_message(row,a["id"])})
+
+@native_router.post("/groups/{group_id}/chat/read")
+def native_read(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return read(group_id,request,data)
+
+@router.post("/groups/{group_id}/chat/read")
+def read(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    last=message_id(data.get("id"))
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a)
+        if not c.execute("SELECT 1 FROM td_auth.group_messages WHERE group_id=%s AND id=%s",(group_id,last)).fetchone():
+            fail(404,"Сообщение не найдено.")
+        row=c.execute("""INSERT INTO td_auth.group_message_reads(group_id,account_id,last_id) VALUES (%s,%s,%s)
+            ON CONFLICT(group_id,account_id) DO UPDATE SET last_id=GREATEST(td_auth.group_message_reads.last_id,EXCLUDED.last_id)
+            RETURNING last_id""",(group_id,a["id"],last)).fetchone()
+        return reply({"lastRead":row["last_id"],"unread":unread(c,group_id,a["id"],row["last_id"])})
+
+@native_router.post("/groups/{group_id}/chat/remove")
+def native_remove(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return remove(group_id,request,data)
+
+@router.post("/groups/{group_id}/chat/remove")
+def remove(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    mid=message_id(data.get("id"))
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        rate(("chat-moderate:"+str(a["id"]),60))
+        row=c.execute("""UPDATE td_auth.group_messages SET body=NULL,removed_at=COALESCE(removed_at,now())
+            WHERE group_id=%s AND id=%s RETURNING *""",(group_id,mid)).fetchone()
+        if not row:fail(404,"Сообщение не найдено.")
+        return reply({"message":public_message(row,a["id"])})

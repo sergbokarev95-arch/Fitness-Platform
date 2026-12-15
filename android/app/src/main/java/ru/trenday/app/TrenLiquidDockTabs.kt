@@ -3,7 +3,7 @@ package ru.trenday.app
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 
-/** Production NavTasks 0.4.59 four-tab order, labels and glyph identifiers. */
+/** TrenDay five-tab order, labels and glyph identifiers. */
 internal data class TrenLiquidDockTab(val glyph: String, val label: String)
 
 internal object TrenLiquidDockTabs {
@@ -22,7 +22,7 @@ internal object TrenLiquidDockTabs {
     fun activeInk(dark: Boolean): Color =
         if (dark) Color(TrenDesignTokens.nightAccentText) else Color(TrenDesignTokens.dayAccentText)
 
-    // A dragged lens must stay within the real four-slot dock and commit
+    // A dragged lens must stay within the real five-slot dock and commit
     // exactly ONE destination only when the finger is released.
     fun clampedPosition(position: Float): Float =
         if (position.isFinite()) position.coerceIn(0f, (items.size - 1).toFloat())
@@ -33,6 +33,7 @@ internal object TrenLiquidDockTabs {
     val items = listOf(
         TrenLiquidDockTab("calendar", "Календарь"),
         TrenLiquidDockTab("requests", "Заявки"),
+        TrenLiquidDockTab("chat", "Чат"),
         TrenLiquidDockTab("group", "Группа"),
         TrenLiquidDockTab("profile", "Профиль")
     )
