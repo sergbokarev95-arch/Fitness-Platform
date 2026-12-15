@@ -13,6 +13,7 @@ import backend.calendar  # register calendar routes before including accounts_ro
 import backend.requests  # register weekly collection routes
 import backend.schedules  # trainer-only schedule drafts
 import backend.chat  # group-only message routes
+import backend.notifications  # recipient-only notification history
 
 
 @asynccontextmanager

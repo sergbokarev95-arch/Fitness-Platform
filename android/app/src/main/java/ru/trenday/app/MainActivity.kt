@@ -303,7 +303,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
                 if(settingsOpen){
                     TextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
-                }else SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
+                }else {
+                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload)}
+                    SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
+                }
             }
             HorizontalDivider(color=line)
             if(isOffline){

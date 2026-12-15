@@ -183,3 +183,10 @@
 .chat-form{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) auto;align-items:end}
 .chat-form textarea{resize:vertical;min-height:44px;max-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}
 @media(max-width:360px){.dock-item{font-size:10px;letter-spacing:-.3px}.dock-item svg{width:23px;height:23px}}
+
+.notification-button{position:relative;flex:none}.notification-button svg{width:24px;height:24px}
+.notification-badge{position:absolute;top:0;right:-3px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 3px;border-radius:20px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700;line-height:1}
+.notification-list{display:grid;gap:8px;max-height:49vh;overflow:auto;overscroll-behavior:contain}
+.notification-row{border:1px solid var(--line);border-radius:var(--td-slot-radius);padding:11px 12px;display:grid;gap:5px;background:var(--surface);min-width:0}
+.notification-row.notification-new{border-left:3px solid var(--accent)}
+.notification-row strong{font-size:14px}.notification-row p{margin:0;font-size:13px;overflow-wrap:anywhere}.notification-row small{color:var(--muted);font-size:11px}

@@ -1,0 +1,78 @@
+"""Transactional, recipient-specific in-app notifications. No push or sensitive chat data."""
+from fastapi import Depends, Request
+from psycopg.types.json import Jsonb
+from backend.accounts import router,native_router,account_of,json_body,native_json_body,fail,reply
+from backend.accounts_db import db
+
+PAGE=40
+MAX_ID=9007199254740991
+
+def emit(c,gid,kind,event_key,week,recipients=None,payload=None):
+    """Call inside the successful business transaction, under its group lock."""
+    if recipients is not None and not recipients:return
+    c.execute("""INSERT INTO td_auth.notifications(group_id,account_id,event_key,kind,week,payload)
+        SELECT group_id,account_id,%s,%s,%s,%s FROM td_auth.memberships
+        WHERE group_id=%s AND role='client'
+          AND (%s OR account_id=ANY(%s::uuid[]))
+        ON CONFLICT(group_id,account_id,event_key) DO NOTHING""",
+        (event_key,kind,week,Jsonb(payload or {}),gid,recipients is None,sorted(set(recipients or []))))
+
+def count_unread(c,aid):
+    return c.execute("""SELECT count(*) AS n FROM td_auth.notifications n
+        JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
+        WHERE n.account_id=%s AND m.role='client' AND n.read_at IS NULL""",(aid,)).fetchone()["n"]
+
+def public_notification(row):
+    # No participant names/IDs, requests, balances or raw schedule snapshots.
+    data={k:row["payload"][k] for k in ("date","start","previousDate","previousStart","timezone") if k in row["payload"]}
+    return {"id":row["id"],"groupId":str(row["group_id"]),"groupName":row["name"],
+            "kind":row["kind"],"week":row["week"].isoformat(),"data":data,
+            "createdAt":row["created_at"].isoformat(),"read":row["read_at"] is not None}
+
+def valid_id(value):
+    if type(value) is not int or not 1<=value<=MAX_ID:fail(400,"Некорректное уведомление.")
+    return value
+
+@native_router.get("/notifications")
+@router.get("/notifications")
+def notifications(request:Request,before:str="",summary:bool=False):
+    if before:
+        if not before.isascii() or not before.isdigit() or len(before)>16:fail(400,"Некорректная страница.")
+        bound=valid_id(int(before))
+    else:bound=MAX_ID
+    with db() as c:
+        a=account_of(c,request)
+        aid=a["id"]
+        # Membership revocation cascades to the recipient history; hold shared
+        # membership row locks so an already revoked membership cannot be read.
+        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s AND role='client' ORDER BY group_id FOR SHARE",(aid,)).fetchall()
+        unread=count_unread(c,aid)
+        if summary:return reply({"unread":unread})
+        if before and not c.execute("SELECT 1 FROM td_auth.notifications WHERE id=%s AND account_id=%s",(bound,aid)).fetchone():
+            fail(404,"Уведомление не найдено.")
+        rows=c.execute("""SELECT n.*,g.name FROM td_auth.notifications n
+            JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
+            JOIN td_auth.groups g ON g.id=n.group_id
+            WHERE n.account_id=%s AND m.role='client' AND n.id<%s ORDER BY n.id DESC LIMIT %s""",(aid,bound,PAGE+1)).fetchall()
+        return reply({"notifications":[public_notification(row) for row in rows[:PAGE]],
+                      "unread":unread,"hasOlder":len(rows)>PAGE})
+
+@native_router.post("/notifications/read")
+def native_read(request:Request,data:dict=Depends(native_json_body)):
+    return read(request,data)
+
+@router.post("/notifications/read")
+def read(request:Request,data:dict=Depends(json_body)):
+    last=valid_id(data.get("id"))
+    with db() as c:
+        a=account_of(c,request)
+        aid=a["id"]
+        c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s AND role='client' ORDER BY group_id FOR SHARE",(aid,)).fetchall()
+        if not c.execute("""SELECT 1 FROM td_auth.notifications n JOIN td_auth.memberships m
+            ON m.group_id=n.group_id AND m.account_id=n.account_id
+            WHERE n.id=%s AND n.account_id=%s AND m.role='client'""",(last,aid)).fetchone():
+            fail(404,"Уведомление не найдено.")
+        c.execute("""UPDATE td_auth.notifications n SET read_at=now()
+            FROM td_auth.memberships m WHERE n.group_id=m.group_id AND n.account_id=m.account_id
+            AND m.role='client' AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL""",(aid,last))
+        return reply({"unread":count_unread(c,aid)})

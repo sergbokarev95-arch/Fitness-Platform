@@ -51,7 +51,7 @@ const context=vm.createContext({
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -108,6 +108,13 @@ function check(view,tab){
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(saved?.entries.g1.chat,undefined);
+  elements["notifications-open"].click();await settled();
+  assert.equal(elements["notifications-dialog"].open,true);
+  assert.equal(elements["notifications-list"].children[0].children[0].textContent,"Открыт сбор заявок");
+  assert.equal(elements["notifications-badge"].textContent,"1");
+  elements["notifications-close"].click();
+  assert.equal(elements["notifications-dialog"].open,false);
+  assert.equal(elements["notifications-list"].children.length,0);
   // Draft mode uses the regular calendar, separately from availability alternatives.
   const sampleDraft={revision:1,assigned:1,requested:1,capacity:3,status:"optimal",sessions:[{date:calendar.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"u2",name:"Synthetic Client"}]}],unassigned:[],missingWindows:[]};
   calendar.draft=sampleDraft;calendar.days[0].slots[0].requests[0].id="u2";
@@ -161,6 +168,7 @@ function check(view,tab){
   vm.runInContext('navReady=false;account=null;currentGroup=null;activeView="loading";calendarData=null;requestData=null;startSession()',context);await settled();
   check("calendar","calendar");assert.equal(elements["connection-banner"].hidden,false);
   assert.equal(elements["week-prev"].disabled,true);
+  assert.equal(elements["notifications-open"].disabled,true);
   assert.equal(elements["week-days"].children.length,7);
   assert.ok(elements["day-calendar"].children.length>0);
   elements["week-days"].children[2].click();await settled();

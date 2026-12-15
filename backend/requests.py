@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
 from backend.accounts import router, native_router, account_of, member_group, json_body, native_json_body, fail, reply
 from backend.accounts_db import db
+from backend.notifications import emit
 from backend.calendar import parse_day, settings_for, day_availability, valid_local
 
 
@@ -161,6 +162,7 @@ def open_requests(group_id: UUID, request: Request, data: dict=Depends(json_body
             fail(409,"На выбранную неделю нет доступных начал.")
         c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot) VALUES (%s,%s,%s)",
                   (group_id,week,Jsonb(snapshot)))
+        emit(c,group_id,"requests_open",f"requests:{week}:open",week)
         return reply({"ok":True},201)
 
 
@@ -178,8 +180,10 @@ def close_requests(group_id: UUID, request: Request, data: dict=Depends(json_bod
         row=week_row(c,group_id,week)
         if not row:
             fail(404,"Сбор ещё не открывался.")
-        c.execute("""UPDATE td_auth.request_weeks SET closed_at=now()
+        updated=c.execute("""UPDATE td_auth.request_weeks SET closed_at=now()
             WHERE group_id=%s AND week=%s AND closed_at IS NULL""",(group_id,week))
+        if updated.rowcount:
+            emit(c,group_id,"requests_closed",f"requests:{week}:close",week)
         return reply({"ok":True})
 
 

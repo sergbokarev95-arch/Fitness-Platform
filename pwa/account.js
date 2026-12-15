@@ -45,6 +45,9 @@ function updateShell(){
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
   el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
+  el("notifications-open").hidden=!signed||appSettings;
+  el("notifications-open").disabled=Boolean(offlineSnapshot);
+  if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);}
   el("test-banner").hidden=!navReady||signed;
   el("public-footer").hidden=!navReady||signed;
   document.body.classList.toggle("offline-mode",signed&&Boolean(offlineSnapshot));
@@ -69,6 +72,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
+  if(name!==activeView)closeNotifications();
   if(name!=="chat"&&activeView==="chat")clearChat();
   activeView=name;
   for (const id of views) el(id).hidden = id !== name;
@@ -821,6 +825,85 @@ el("requests-prev").addEventListener("click",()=>{if(!requestDirty)run(()=>loadR
 el("requests-next").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(shiftDay(requestData.week,7)),el("requests-next"));});
 el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>loadRequests(requestData.week),el("requests-refresh"));});
 
+// In-app notification history is live, account-scoped and never cached offline.
+let notificationsPage=null,notificationBefore=0,notificationCount=0;
+function setNotificationCount(count){
+  notificationCount=Number.isSafeInteger(count)&&count>0?count:0;
+  const badge=el("notifications-badge");
+  badge.hidden=!notificationCount;badge.textContent=notificationCount>99?"99+":String(notificationCount);
+  el("notifications-open").setAttribute("aria-label",notificationCount?"Уведомления: "+notificationCount+" непрочитанных":"Уведомления");
+}
+function closeNotifications(){
+  const dialog=el("notifications-dialog");
+  if(dialog.open)dialog.close();
+  notificationsPage=null;notificationBefore=0;el("notifications-list").replaceChildren();el("notifications-note").textContent="";
+}
+function noticeText(n){
+  const week=n.week.slice(8,10)+"."+n.week.slice(5,7)+"."+n.week.slice(0,4);
+  const local=(date,start)=>date?date.slice(8,10)+"."+date.slice(5,7)+" "+(start||""):"";
+  const d=n.data||{};
+  switch(n.kind){
+    case "requests_open":return ["Открыт сбор заявок","Неделя с "+week+". Можно выбрать удобное время."];
+    case "requests_closed":return ["Сбор заявок завершён","Неделя с "+week];
+    case "schedule_published":return ["Расписание опубликовано","Неделя с "+week+". Проверь свои тренировки в календаре."];
+    case "schedule_withdrawn":return ["Публикация снята","Неделя с "+week+". Расписание будет уточнено."];
+    case "session_moved":return ["Тренировка перенесена",local(d.previousDate,d.previousStart)+" → "+local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_cancelled":return ["Тренировка отменена",local(d.date,d.start)+" · "+(d.timezone||"")];
+    default:return ["Обновление","Проверь календарь."];
+  }
+}
+function renderNotifications(){
+  const list=el("notifications-list"),page=notificationsPage;
+  list.replaceChildren();
+  el("notifications-older").hidden=!page?.hasOlder;
+  el("notifications-read").hidden=!page?.notifications.length||!page?.unread||Boolean(notificationBefore);
+  el("notifications-note").textContent=page?.unread?"Непрочитанных: "+page.unread:"";
+  if(!page){list.append(label("p","Загрузка…","hint"));return;}
+  if(!page.notifications.length)list.append(label("p","Пока нет уведомлений.","hint"));
+  for(const n of page.notifications){
+    const row=label("article","","notification-row"+(n.read?"":" notification-new"));
+    const [title,body]=noticeText(n);
+    row.append(label("strong",title),label("p",body),label("small",n.groupName+" · "+new Date(n.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+    list.append(row);
+  }
+}
+async function loadNotifications(before=0){
+  if(offlineSnapshot||!account)return;
+  const uid=account.id;
+  const data=await api("/notifications"+(before?"?before="+before:""));
+  if(account?.id!==uid||offlineSnapshot||!el("notifications-dialog").open)return;
+  notificationsPage=data;notificationBefore=before;setNotificationCount(data.unread);renderNotifications();
+}
+async function notificationPoll(){
+  if(!navReady||busy||offlineSnapshot||document.visibilityState==="hidden"||!account)return;
+  const uid=account.id;busy=true;
+  try{
+    if(el("notifications-dialog").open)await loadNotifications(notificationBefore);
+    else{
+      const data=await api("/notifications?summary=true");
+      if(account?.id===uid&&!offlineSnapshot)setNotificationCount(data.unread);
+    }
+  }catch(error){
+    closeNotifications();setNotificationCount(0);
+    if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
+    else if(isNetworkError(error))await enterOffline();
+  }finally{busy=false;updateShell();}
+}
+el("notifications-open").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!account)return;
+  notificationsPage=null;notificationBefore=0;renderNotifications();
+  el("notifications-dialog").showModal();run(()=>loadNotifications());
+});
+el("notifications-close").addEventListener("click",closeNotifications);
+el("notifications-dialog").addEventListener("close",()=>{notificationsPage=null;notificationBefore=0;el("notifications-list").replaceChildren();});
+el("notifications-latest").addEventListener("click",()=>{if(!busy)run(()=>loadNotifications());});
+el("notifications-older").addEventListener("click",()=>{if(!busy&&notificationsPage?.hasOlder)run(()=>loadNotifications(notificationsPage.notifications.at(-1).id));});
+el("notifications-read").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!notificationsPage?.notifications.length||notificationBefore)return;
+  const id=notificationsPage.notifications[0].id;
+  run(async()=>{await api("/notifications/read",{id});await loadNotifications();});
+});
+setInterval(notificationPoll,30000);
 // Text chat is kept only in the active view's memory, not in the offline store.
 let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="";
 function clearChat(){
@@ -941,7 +1024,10 @@ async function autoSync(){
   }finally{busy=false;}
 }
 setInterval(autoSync,30000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="hidden"){if(activeView==="chat"&&!offlineSnapshot)chatPoll();else autoSync();}});
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){closeNotifications();setNotificationCount(0);return;}
+  if(activeView==="chat"&&!offlineSnapshot)chatPoll();else autoSync();
+});
 function mayLeaveRequests(){
   if(activeView==="requests"&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);return false;}
   return true;
@@ -1002,6 +1088,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
 }));
 function appBack(){
   if(busy||!mayLeaveRequests())return;
+  if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(navDepth>0){history.back();return;}
@@ -1176,6 +1263,7 @@ async function startSession(){
     if(navReady){activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");}
     updateShell();
     globalThis.TrenStartup?.settle();
+    if(navReady&&account&&!offlineSnapshot)notificationPoll();
   }
 }
 el("startup-retry").addEventListener("click",startSession);
