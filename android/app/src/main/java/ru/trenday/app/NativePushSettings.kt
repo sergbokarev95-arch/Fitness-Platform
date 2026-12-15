@@ -63,6 +63,7 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
         }
     },enabled=editable)
     if(!loaded&&!busy&&!offline)ShellButton("Повторить",{retry++},enabled=foreground)
-    Text(if(offline)"Нет соединения." else "Android push пока не подключён. Уведомления внутри приложения работают.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+    NativeSystemNotificationSettings(foreground)
+    Text("Доставка с сервера при закрытом Android-приложении пока не подключена. Локальный тест проверяет только разрешение устройства, не FCM.",fontSize=13.sp,color=scheme.onSurfaceVariant)
     if(note.isNotBlank())Text(note,fontSize=12.sp,color=scheme.onSurfaceVariant)
 }

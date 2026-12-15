@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeOfflineCache.init(applicationContext)
+        NativeSystemNotifications.createChannels(applicationContext)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         val storedMode=TrenThemeMode.normalize(prefs.getString("theme_mode",null)
             ?:if(prefs.getBoolean("dark",true))"dark" else "light")
