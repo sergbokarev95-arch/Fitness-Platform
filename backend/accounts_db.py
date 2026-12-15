@@ -334,6 +334,12 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(group_id,account_id,day,revision)
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.owner_sessions (
+        token_hash text PRIMARY KEY, config_hash text NOT NULL, expires_at timestamptz NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.owner_totp (
+        config_hash text PRIMARY KEY, last_counter bigint NOT NULL
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

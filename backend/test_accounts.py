@@ -753,6 +753,49 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_owner_separate_two_factor_and_minimal_overview(self):
+        import base64,hashlib,time
+        from backend.owner import COOKIE,ROUNDS,totp
+        from backend import owner
+        from datetime import datetime,timezone
+        trainer,a=self.register(self.registration("trainer"))
+        # Explicit synthetic credentials exist only in this test's patched environment.
+        password="synthetic-owner-only-passphrase"
+        key=b"synthetic-owner-key!"
+        salt=b"synthetic-salt!!"
+        encoded=salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",password.encode(),salt,ROUNDS).hex()
+        secret=base64.b32encode(key).decode()
+        with patch.dict(os.environ,{"TRENDAY_OWNER_PASSWORD_HASH":"","TRENDAY_OWNER_TOTP_SECRET":""}):
+            self.assertEqual(request("GET","/api/owner/overview",cookie=trainer)[0],503)
+        with patch.dict(os.environ,{"TRENDAY_OWNER_PASSWORD_HASH":encoded,"TRENDAY_OWNER_TOTP_SECRET":secret}):
+            with db() as c:
+                c.execute("DELETE FROM td_auth.rate_limits WHERE bucket='owner-login:global'")
+                c.execute("DELETE FROM td_auth.owner_totp")
+                c.execute("DELETE FROM td_auth.owner_sessions")
+            code=totp(key,int(time.time())//30)
+            body={"password":password,"code":code}
+            self.assertEqual(request("GET","/api/owner/overview",cookie=trainer)[0],401)
+            self.assertEqual(request("POST","/api/owner/login",body,origin="https://evil.example")[0],403)
+            self.assertEqual(request("POST","/api/owner/login",{**body,"password":"wrong-synthetic-password"})[0],401)
+            status,headers,_=request("POST","/api/owner/login",body)
+            self.assertEqual(status,200)
+            cookies=SimpleCookie();cookies.load(headers[b"set-cookie"].decode());token=cookies[COOKIE].value
+            self.assertTrue(cookies[COOKIE]["httponly"]);self.assertTrue(cookies[COOKIE]["secure"])
+            self.assertEqual(cookies[COOKIE]["path"],"/api/owner/")
+            self.assertEqual(request("POST","/api/owner/login",body)[0],401)
+            self.assertEqual(request("GET","/api/accounts/me",cookie=token)[0],401)
+            # Test helper supports one cookie name; use a temporary name override only for constructing requests.
+            with patch.object(accounts,"COOKIE",COOKIE):
+                status,h,data=request("GET","/api/owner/overview",cookie=token)
+                self.assertEqual(status,200);self.assertEqual(h[b"cache-control"],b"no-store")
+                self.assertEqual(set(data),{"version","api","database","counts","pushDeliveryVerified","backupStatus","sessionExpiresIn"})
+                status,_,page=request("GET","/api/owner/accounts",cookie=token)
+                self.assertEqual(status,200)
+                self.assertTrue(all(set(r)=={"id","type","createdAt"} for r in page["accounts"]))
+                self.assertEqual(request("POST","/api/owner/logout",{},cookie=token,origin="https://evil.example")[0],403)
+                self.assertEqual(request("POST","/api/owner/logout",{},cookie=token)[0],200)
+                self.assertEqual(request("GET","/api/owner/overview",cookie=token)[0],401)
+
     def test_measurements_and_workload_progress_privacy(self):
         from datetime import date,timedelta
         trainer,_=self.register(self.registration("trainer"))

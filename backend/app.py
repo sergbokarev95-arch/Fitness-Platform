@@ -24,6 +24,7 @@ import backend.progress  # private measurements and actual workload history
 from backend.delivery import delivery_loop
 from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop
+from backend.owner import router as owner_router
 
 
 @asynccontextmanager
@@ -41,6 +42,7 @@ app.include_router(pwa_router)
 app.include_router(push_router)
 app.include_router(accounts_router)
 app.include_router(native_router)
+app.include_router(owner_router)
 
 @app.get("/api/health")
 def health():
