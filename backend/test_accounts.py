@@ -638,7 +638,8 @@ class AccountTests(unittest.TestCase):
                  "cancelledSessions":[slot(cancelled,minute)]}
         with db() as c:
             c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
-            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({})))
+            # Preserve the draft shape expected by subsequent cross-group optimizer tests.
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({"sessions":[]})))
             c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,week,Jsonb(payload)))
         body={"week":week.isoformat(),"sessionId":sid,"publicationRevision":1,"revision":0,"statuses":{ca["id"]:"present",pa["id"]:"absent"}}
         self.call("POST",base+"/attendance",body,client,404)
