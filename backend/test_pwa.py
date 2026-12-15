@@ -89,7 +89,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.6", body)
+        self.assertIn(b"trenday-probe-v0.0.7", body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
         self.assertIn(b"showNotification", body)
@@ -184,7 +184,10 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"./account.html", original)
         _, _, worker = get("/api/pwa/sw.js")
         self.assertNotIn(b"/api/accounts", worker)
-        self.assertNotIn(b"account.html", worker)
+        self.assertIn(b"/api/pwa/account.html", worker)
+        self.assertIn(b"/api/pwa/offline.js", worker)
+        self.assertIn(b"SHELL.includes(url.pathname)",worker)
+        self.assertEqual(get("/api/pwa/offline.js")[0],200)
 
     def test_dock_optics_assets(self):
         _, _, html = get("/api/pwa/account.html")

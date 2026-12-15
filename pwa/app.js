@@ -136,7 +136,7 @@ async function preparePush() {
       return;
     }
     const registration = await navigator.serviceWorker.getRegistration("./");
-    if (!registration?.active || await workerVersion(registration.active) !== "0.0.6") {
+    if (!registration?.active || await workerVersion(registration.active) !== "0.0.7") {
       status("push-state", "Обновление", "pending");
       pushMessage("Обновляется Service Worker. Закрой и снова открой приложение, если этот статус сохраняется.");
       return;

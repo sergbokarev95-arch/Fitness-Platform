@@ -158,3 +158,5 @@
 :root[data-dock-platform=android] .dock{--dock-height:56px}
 
 .form-card select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--td-field-radius);background:var(--bg);color:var(--text);font:inherit}
+
+#offline-content{display:grid;gap:12px}#offline-content .form-card{gap:9px}#offline-content .form-card p{margin:0}#offline-content .form-card h2{margin:0;font-size:18px}

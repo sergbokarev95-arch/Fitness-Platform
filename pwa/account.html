@@ -2,7 +2,7 @@
 <html lang="ru" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#101012"><meta name="referrer" content="no-referrer">
-<title>TrenDay</title><script src="./startup-theme.js"></script><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"><link rel="icon" href="./icon-red-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./dock.js" defer></script><script src="./account.js" defer></script>
+<title>TrenDay</title><script src="./startup-theme.js"></script><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"><link rel="icon" href="./icon-red-192.png"><link rel="stylesheet" href="./design.css"><link rel="stylesheet" href="./account.css"><script src="./dock.js" defer></script><script src="./offline.js" defer></script><script src="./account.js" defer></script>
 </head><body class="booting"><main class="shell">
 <section id="startup-screen" class="startup-screen" aria-label="Запуск TrenDay">
 <div class="startup-center"><img class="startup-mark" src="./icon-red-192.png" alt=""><div class="startup-brand">Tren<span class="brand-accent">Day</span></div>
@@ -13,6 +13,7 @@
 <p class="demo-label" id="test-banner">Тест __TRENDAY_VERSION__ · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
 <p id="message" class="account-message" role="status" aria-live="polite"></p>
 <section class="view" id="loading"></section>
+<section class="view" id="offline" hidden><div id="offline-content"></div></section>
 <section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
 <div class="roles"><button class="role-card" data-go="trainer"><span class="role-text"><strong>Я тренер</strong><small>Создать аккаунт и группу</small></span><span class="arrow">›</span></button>
 <button class="role-card" data-go="client"><span class="role-text"><strong>Я клиент</strong><small>Вступить по приглашению</small></span><span class="arrow">›</span></button></div>

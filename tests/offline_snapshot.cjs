@@ -1,0 +1,17 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {fresh,prune,verify,put}=require("../pwa/offline.js");
+const now=Date.now();
+const account={id:"u1",name:"Test",email:"secret@example.test"},groups=[{id:"g1",name:"Group",role:"trainer"}];
+let v=verify(null,{account,groups},now);
+assert.equal(v.email,undefined);
+v=put(v,"g1","calendar",{role:"trainer",week:"2026-12-14",days:[]},now);
+assert.ok(v.entries.g1.calendar);
+v=put(v,"g2","requests",{role:"trainer"},now);assert.equal(v.entries.g2,undefined);
+v=put(v,"g1","requests",{role:"client"},now);assert.equal(v.entries.g1.requests,undefined);
+assert.equal(fresh(now,now-1),false);
+assert.equal(prune(structuredClone(v),now+86400000),null);
+assert.equal(verify(structuredClone(v),{account:{id:"u2",name:"Other"},groups},now+1).entries.g1,undefined);
+assert.equal(verify(structuredClone(v),{account,groups:[]},now+1).entries.g1,undefined);
+assert.equal(verify(structuredClone(v),{account,groups:[{...groups[0],role:"client"}]},now+1).entries.g1,undefined);
+console.log("Offline snapshot expiry, account/role/group isolation: OK");

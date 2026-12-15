@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
+const views = ["offline","loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
@@ -9,7 +9,9 @@ let settingsReturn="welcome";
 const ROOT_TABS=new Set(["dashboard","calendar","requests","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
-let startupBusy=false;
+let startupBusy=false, offlineSnapshot=null, offlineGroup="", offlineKind="calendar", offlineChecking=false;
+const offlineStore=globalThis.TrenOffline;
+const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
 const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","profile","app-settings"]);
 function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
@@ -37,9 +39,9 @@ function updateShell(){
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
-  el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
-  el("test-banner").hidden=!navReady||signed;
-  el("public-footer").hidden=!navReady||signed;
+  el("theme").hidden=!navReady||appSettings||activeView==="offline";el("app-settings-done").hidden=!navReady||!appSettings;
+  el("test-banner").hidden=!navReady||signed||activeView==="offline";
+  el("public-footer").hidden=!navReady||signed||activeView==="offline";
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
     b.disabled=!currentGroup&&["calendar","requests"].includes(b.dataset.dock);
@@ -104,23 +106,35 @@ el("app-sync").addEventListener("click",()=>run(async()=>{
   refreshSettingsZone();message("Данные обновлены.");
 },el("app-sync")));
 async function api(path, body) {
+  if(activeView==="offline"&&body!==undefined&&path!=="/logout")throw Error("Офлайн доступно только чтение.");
+  if(path==="/login"||path==="/register")await offlineStore?.clear();
+  const epoch=offlineStore?.epoch(), uid=account?.id;
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),15000);
   try {
     const options = {cache:"no-store",credentials:"same-origin",signal:controller.signal};
     if (body !== undefined) Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-    const response = await fetch("/api/accounts"+path,options);
-    const data = await response.json();
-    if (!response.ok) {const error=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");error.status=response.status;throw error;}
+    let response;
+    try{response=await fetch("/api/accounts"+path,options);}catch(error){error.networkFailure=true;throw error;}
+    const data=await response.json().catch(()=>({}));
+    if (!response.ok) {
+      if(response.status===401||response.status===403)await offlineStore?.clear();
+      else if(response.status===404&&path.startsWith("/groups/"))await offlineStore?.forgetGroup(path.split("/")[2],epoch);
+      const error=new Error(typeof data.detail==="string"?data.detail:"Ошибка сервера.");error.status=response.status;throw error;
+    }
+    if(path==="/me")await offlineStore?.me(data,epoch);
+    else if(path==="/logout"){await offlineStore?.clear();offlineStore?.signedOut();}
+    else if(body===undefined){const match=path.match(/^\\/groups\\/([^/]+)\\/(calendar|requests)(?:\\?|$)/);if(match)await offlineStore?.put(match[1],match[2],data,epoch,uid);}
     return data;
   } finally {clearTimeout(timer);}
 }
 async function run(action, button) {
-  if(busy)return;
+  if(busy||activeView==="offline")return;
   busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
   try {await action();}
   catch(error) {
     if(error.status===401 && account){account=null;groups=[];currentGroup=null;show("login");}
+    else if(account&&isNetworkError(error)&&!requestDirty&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
     if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
@@ -199,7 +213,7 @@ bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/regis
 bindForm("login-form",async(data,form)=>{try{await api("/login",data);await enterApp();}finally{form.elements.password.value="";}});
 bindForm("create-form",async(data,form)=>{const result=await api("/groups",data);form.reset();await refreshMe();await openGroup(result.group.id);message("Группа создана.");});
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
-el("logout").addEventListener("click",()=>run(async()=>{await api("/logout",{});account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
+el("logout").addEventListener("click",()=>run(async()=>{await offlineStore?.clear();await api("/logout",{});account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
 el("make-invite").addEventListener("click",()=>run(async()=>{
   const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true);message("Приглашение создано. Передай код клиенту.");
 },el("make-invite")));
@@ -492,6 +506,7 @@ el("requests-refresh").addEventListener("click",()=>{if(!requestDirty)run(()=>lo
 
 // No background polling and never overwrite a form or an unsaved request.
 async function autoSync(){
+  if(activeView==="offline"){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
      !["calendar","group"].includes(activeView)||el("member-dialog").open)return;
   const id=currentGroup.id,view=activeView;
@@ -512,7 +527,7 @@ async function autoSync(){
       try{await refreshMe();}catch(e){if(e.status===401){account=null;groups=[];show("login");}else{groups=[];dashboard();}}
       message("Группа недоступна.",true);
     }
-    else message("Не удалось обновить данные. Повторим автоматически.",true);
+    else if(!(isNetworkError(error)&&await enterOffline()))message("Не удалось обновить данные. Повторим автоматически.",true);
   }finally{busy=false;}
 }
 setInterval(autoSync,30000);
@@ -526,6 +541,7 @@ async function selectGroup(id){
   await loadCalendar();
 }
 async function enterApp(){
+  if(offlineStore?.pending()){try{await api("/logout",{});}catch(error){if(error.status!==401)throw error;}offlineStore.signedOut();}
   const result=await api("/me");account=result.account;groups=result.groups;
   if(currentGroup&&!groups.some(g=>g.id===currentGroup.id))currentGroup=null;
   el("account-name").textContent=account.name;el("account-email").textContent=account.email;
@@ -585,6 +601,7 @@ function appBack(){
 el("header-back").addEventListener("click",appBack);
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
+  if(activeView==="offline"){history.replaceState(routeFor("offline"),"");return;}
   if(busy||!mayLeaveRequests()){
     if(activeRoute)history.pushState(activeRoute,"");
     return;
@@ -625,6 +642,103 @@ if(navigator.standalone===true){
   },{passive:true});
   document.addEventListener("touchcancel",()=>{edge=null;},{passive:true});
 }
+function renderOffline(){
+  const v=offlineSnapshot, container=el("offline-content");container.replaceChildren();
+  if(!v)return;
+  const panel=label("div","","form-card");
+  panel.append(label("h2","Нет подключения к серверу"),label("p","Только чтение · данные могут устареть","hint"),label("small","Проверка сессии: "+new Date(v.verifiedAt).toLocaleString("ru-RU")),label("strong",v.name));
+  const refresh=label("button",offlineChecking?"Проверяем связь…":"Обновить","primary");refresh.type="button";refresh.disabled=offlineChecking;refresh.addEventListener("click",()=>retryOffline());panel.append(refresh);container.append(panel);
+  const available=v.groups.filter(g=>v.entries[g.id]);
+  const group=available.find(g=>g.id===offlineGroup)||available[0];
+  if(!group)container.append(label("p","Расписание ещё не сохранено на устройстве. Открой календарь при подключении к интернету.","hint"));
+  else{
+    offlineGroup=group.id;
+    const controls=label("div","","form-card");
+    if(available.length>1)for(const g of available){
+      const b=label("button",(g.id===group.id?"✓ ":"")+g.name,"secondary");b.type="button";b.addEventListener("click",()=>{offlineGroup=g.id;renderOffline();});controls.append(b);
+    }
+    controls.append(label("h2",group.name));
+    const entry=v.entries[group.id];
+    const actual=entry[offlineKind]?offlineKind:entry.calendar?"calendar":"requests";
+    offlineKind=actual;
+    for(const [kind,name] of [["calendar","Календарь"],["requests","Заявки"]]){
+      const b=label("button",name+(actual===kind?" ✓":""),"secondary");b.type="button";b.disabled=!entry[kind];b.addEventListener("click",()=>{offlineKind=kind;renderOffline();});controls.append(b);
+    }
+    const cached=entry[actual],data=cached.data;
+    controls.append(label("strong","Неделя "+data.week+" · "+data.timezone),label("small","Сохранено: "+new Date(cached.at).toLocaleString("ru-RU")));
+    container.append(controls);
+    const names=items=>(items||[]).map(m=>m.name).join(", ");
+    if(actual==="calendar"){
+      for(const day of data.days||[]){
+        const card=label("div","","form-card");card.append(label("strong",day.date));
+        if(!day.sessions?.length&&!day.slots?.length)card.append(label("p","Нет сохранённых тренировок","hint"));
+        for(const s of day.sessions||[])card.append(label("p",s.start+"–"+s.end+" · "+names(s.members)));
+        for(const s of day.slots||[])card.append(label("p",s.start+"–"+s.end+" · "+(names(s.requests)||"—")));
+        if(day.slots?.length)card.append(label("small","Варианты заявок, не утверждённые тренировки"));
+        container.append(card);
+      }
+    }else{
+      const card=label("div","","form-card");card.append(label("strong",data.state==="open"?"Сбор открыт (на момент сохранения)":data.state==="closed"?"Сбор завершён":"Сбор не открыт"));
+      for(const c of data.clients||[data]){
+        card.append(label("strong",c.name||"Моя заявка"));
+        if(!c.response)card.append(label("small","Не ответил"));
+        else if(c.response.noTraining)card.append(label("small","Не тренируется"));
+        else for(const [date,times] of Object.entries(c.response.selections||{}).sort())card.append(label("p",date+": "+times.join(", ")));
+      }
+      if(data.draft){
+        card.append(label("strong","Черновик · не опубликован"),label("small","Распределено "+data.draft.assigned+" из "+data.draft.requested));
+        for(const s of data.draft.sessions||[])card.append(label("p",s.date+" "+s.start+"–"+s.end+" · "+(s.trainingType==="window"?"Личная тренировка тренера":names(s.members))));
+      }
+      container.append(card);
+    }
+  }
+  const exit=label("button","Выйти из аккаунта","danger-button");exit.type="button";exit.disabled=offlineChecking;
+  exit.addEventListener("click",async()=>{
+    if(offlineChecking||!window.confirm("Удалить сохранённые данные? Серверный выход будет подтверждён после подключения."))return;
+    if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
+    offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");
+    el("startup-loading").hidden=true;el("startup-error").hidden=false;
+    startSession();
+  });container.append(exit);
+}
+async function enterOffline(){
+  const snapshot=await offlineStore?.load();
+  if(!snapshot||account&&snapshot.uid!==account.id||invite)return false;
+  offlineSnapshot=snapshot;offlineGroup=snapshot.lastGroup||"";
+  offlineKind=activeView==="requests"?"requests":"calendar";
+  account=null;groups=[];currentGroup=null;calendarData=null;requestData=null;workSettings=null;
+  navReady=true;navDepth=0;
+  if(el("member-dialog").open)el("member-dialog").close();
+  show("offline");renderOffline();return true;
+}
+async function retryOffline(){
+  if(offlineChecking||busy||document.visibilityState==="hidden"||activeView!=="offline")return;
+  const snapshot=await offlineStore?.load();
+  if(!snapshot){offlineSnapshot=null;navReady=false;show("loading");startSession();return;}
+  offlineSnapshot=snapshot;offlineChecking=true;busy=true;renderOffline();
+  try{
+    await enterApp();
+    if(offlineGroup&&groups.some(g=>g.id===offlineGroup)){
+      await openGroup(offlineGroup,false,false);
+      if(offlineKind==="requests")await loadRequests(snapshot.entries[offlineGroup]?.requests?.data.week||"");
+      else await loadCalendar(snapshot.entries[offlineGroup]?.calendar?.data.week||"");
+    }
+    offlineSnapshot=null;
+  }catch(error){
+    if(error.status===401||error.status===403||error.status===404){
+      offlineSnapshot=null;account=null;groups=[];currentGroup=null;show("login");message("Проверь доступ к аккаунту.",true);
+    }else if(isNetworkError(error)&&await enterOffline()){
+      message("Нет связи с сервером.",true);
+    }else{offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");el("startup-loading").hidden=true;el("startup-error").hidden=false;}
+  }finally{offlineChecking=false;busy=false;if(activeView==="offline")renderOffline();}
+}
+window.addEventListener("online",()=>{if(activeView==="offline")retryOffline();else autoSync();});
+window.addEventListener("storage",event=>{
+  if(event.key===offlineStore?.marker&&activeView==="offline"){
+    offlineSnapshot=null;account=null;groups=[];currentGroup=null;navReady=false;show("loading");startSession();
+  }
+});
+if(navigator.serviceWorker)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
 const startupSaved=history.state;
 async function startSession(){
   if(startupBusy||navReady)return;
@@ -644,6 +758,8 @@ async function startSession(){
       account=null;groups=[];currentGroup=null;calendarData=null;workSettings=null;
       if(invite)registration("client");else show(hadSession?"login":"welcome");
       navDepth=0;navReady=true;
+    }else if(isNetworkError(error)&&await enterOffline()){
+      navReady=true;
     }else{
       // Do not mistake a network failure for an expired cookie. Retrying
       // starts a fresh verified session and preserves the initial history.
