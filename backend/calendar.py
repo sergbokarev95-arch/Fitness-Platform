@@ -131,6 +131,12 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
                             slots[t]["requests"].append(person)
                         else:
                             d["unavailableRequests"].append({**person,"start":t})
+        from backend.schedules import draft_for
+        base["draft"]=draft_for(c,group_id,start) if collection else None
+        if base["draft"]:
+            draft=base["draft"]
+            for i,d in enumerate(days):
+                d["windowSlots"]=day_availability(dates[i],{**settings,"duration":draft["windowDuration"]},overrides.get(dates[i]))["slots"] if i in draft["personalDays"] else []
         return reply({**base,"duration":settings["duration"],"step":settings["step"],
                       "requestState":state,"days":days})
 

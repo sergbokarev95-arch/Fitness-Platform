@@ -8,7 +8,7 @@ from backend.accounts import router,native_router,account_of,json_body,native_js
 from backend.accounts_db import db
 from backend.calendar import day_availability,settings_for,valid_local,parse_day
 from backend.requests import collection_week,week_row,lock_group,future_slots
-from backend.optimizer import solve
+from backend.optimizer import solve,overlap
 
 
 def draft_for(c,gid,week):
@@ -56,42 +56,7 @@ def generate(group_id: UUID,request: Request,data: dict=Depends(json_body)):
         revision=prev["revision"] if prev else 0
         if type(data.get("revision")) is not int or data["revision"]!=revision:fail(409,"Черновик изменился. Обнови данные.")
         if revision>=100:fail(429,"Лимит версий черновика.")
-        tz=ZoneInfo(settings["timezone"])
-        today=datetime.now(tz).date()
-        if week+timedelta(days=6)<today:fail(409,"Неделя уже закончилась.")
-        requests=c.execute("""SELECT DISTINCT ON (r.account_id)
-            r.account_id,a.display_name,r.training_type,r.selections,r.no_training
-            FROM td_auth.request_revisions r JOIN td_auth.memberships m
-            ON m.group_id=r.group_id AND m.account_id=r.account_id AND m.role='client'
-            JOIN td_auth.accounts a ON a.id=r.account_id
-            WHERE r.group_id=%s AND r.week=%s ORDER BY r.account_id,r.revision DESC""",(group_id,week)).fetchall()
-        visits=[{"id":str(r["account_id"]),"name":r["display_name"],"date":d,"times":times,"trainingType":r["training_type"]}
-                for r in requests if not r["no_training"] for d,times in sorted(r["selections"].items()) if times]
-        overrides={r["day"]:r["settings"] for r in c.execute("""SELECT day,settings FROM td_auth.work_exceptions
-            WHERE group_id=%s AND day BETWEEN %s AND %s""",(group_id,week,week+timedelta(days=6))).fetchall()}
-        allowed={d["date"]:{s["start"] for s in d["slots"]} for d in future_slots(snapshot)}
-        slots=[];windows=[]
-        now=int(datetime.now(timezone.utc).timestamp()//60)
-        personal_dates=[(week+timedelta(days=i)).isoformat() for i in sorted(personal)]
-        for i in range(7):
-            day=week+timedelta(days=i)
-            for s in day_availability(day,settings,overrides.get(day))["slots"]:
-                if s["start"] in allowed.get(day.isoformat(),set()):
-                    v=stamp(day,s,tz)
-                    if v["a"]>now:slots.append(v)
-            if i in personal and settings["days"][i]["enabled"]:
-                for s in day_availability(day,{**settings,"duration":duration},overrides.get(day))["slots"]:
-                    v=stamp(day,s,tz)
-                    if v["a"]>now:windows.append(v)
-        occupied=[]
-        # Latest drafts in other groups, including different time zones.
-        # Do not expose their identities or contents to this group.
-        for other in c.execute("""SELECT DISTINCT ON (d.group_id,d.week) d.payload,g.owner_id
-            FROM td_auth.schedule_drafts d JOIN td_auth.groups g ON g.id=d.group_id
-            WHERE d.group_id<>%s AND d.week BETWEEN %s AND %s
-            ORDER BY d.group_id,d.week,d.revision DESC""",(group_id,week-timedelta(days=8),week+timedelta(days=8))).fetchall():
-            for s in other["payload"]["sessions"]:
-                occupied.append({"a":s["a"],"b":s["b"],"people":{str(other["owner_id"]),*(m["id"] for m in s["members"])}})
+        visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,personal,duration)
         try:result=solve(visits,slots,windows,personal_dates,occupied,str(a["id"]),capacity)
         except ValueError:fail(422,"Слишком много вариантов для текущего тестового режима.")
         if result is None:fail(503,"Не удалось получить решение за отведённое время. Черновик не изменён.")
@@ -100,3 +65,139 @@ def generate(group_id: UUID,request: Request,data: dict=Depends(json_body)):
         c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",
                   (group_id,week,revision+1,Jsonb(payload)))
         return reply({"draft":{**payload,"revision":revision+1}})
+
+
+def inputs(c,group_id,week,settings,snapshot,personal,duration):
+    tz=ZoneInfo(settings["timezone"])
+    today=datetime.now(tz).date()
+    if week+timedelta(days=6)<today:fail(409,"Неделя уже закончилась.")
+    requests=c.execute("""SELECT DISTINCT ON (r.account_id)
+        r.account_id,a.display_name,r.training_type,r.selections,r.no_training
+        FROM td_auth.request_revisions r JOIN td_auth.memberships m
+        ON m.group_id=r.group_id AND m.account_id=r.account_id AND m.role='client'
+        JOIN td_auth.accounts a ON a.id=r.account_id
+        WHERE r.group_id=%s AND r.week=%s ORDER BY r.account_id,r.revision DESC""",(group_id,week)).fetchall()
+    visits=[{"id":str(r["account_id"]),"name":r["display_name"],"date":d,"times":times,"trainingType":r["training_type"]}
+            for r in requests if not r["no_training"] for d,times in sorted(r["selections"].items()) if times]
+    overrides={r["day"]:r["settings"] for r in c.execute("""SELECT day,settings FROM td_auth.work_exceptions
+        WHERE group_id=%s AND day BETWEEN %s AND %s""",(group_id,week,week+timedelta(days=6))).fetchall()}
+    allowed={d["date"]:{s["start"] for s in d["slots"]} for d in future_slots(snapshot)}
+    slots=[];windows=[]
+    now=int(datetime.now(timezone.utc).timestamp()//60)
+    personal_dates=[(week+timedelta(days=i)).isoformat() for i in sorted(personal)]
+    for i in range(7):
+        day=week+timedelta(days=i)
+        for s in day_availability(day,settings,overrides.get(day))["slots"]:
+            if s["start"] in allowed.get(day.isoformat(),set()):
+                v=stamp(day,s,tz)
+                if v["a"]>now:slots.append(v)
+        if i in personal and settings["days"][i]["enabled"]:
+            for s in day_availability(day,{**settings,"duration":duration},overrides.get(day))["slots"]:
+                v=stamp(day,s,tz)
+                if v["a"]>now:windows.append(v)
+    occupied=[]
+    # Latest drafts in other groups, including different time zones.
+    # Do not expose their identities or contents to this group.
+    for other in c.execute("""SELECT DISTINCT ON (d.group_id,d.week) d.payload,g.owner_id
+        FROM td_auth.schedule_drafts d JOIN td_auth.groups g ON g.id=d.group_id
+        WHERE d.group_id<>%s AND d.week BETWEEN %s AND %s
+        ORDER BY d.group_id,d.week,d.revision DESC""",(group_id,week-timedelta(days=8),week+timedelta(days=8))).fetchall():
+        for s in other["payload"]["sessions"]:
+            occupied.append({"a":s["a"],"b":s["b"],"people":{str(other["owner_id"]),*(m["id"] for m in s["members"])}})
+    return visits,slots,windows,personal_dates,occupied
+
+
+def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,operation,index,date,start,kind,members):
+    """Validate all assignments against fresh data; a revision identifies the exact list/index."""
+    sessions=[{**s} for s in prev["sessions"]]
+    if operation=="clear":
+        sessions=[]
+    elif operation=="delete":
+        sessions.pop(index)
+    else:
+        replacement={"date":date,"start":start,"trainingType":kind,"members":[{"id":m} for m in members]}
+        if operation=="add":sessions.append(replacement)
+        else:sessions[index]=replacement
+    slotmap={(s["date"],s["start"]):s for s in slots}
+    windowmap={(s["date"],s["start"]):s for s in windows}
+    requested={(v["id"],v["date"]):v for v in visits}
+    assigned=set();seen_windows=set();result=[]
+    for old in sessions:
+        day=old["date"];kind=old["trainingType"]
+        slot=(windowmap if kind=="window" else slotmap).get((day,old["start"]))
+        if slot is None:fail(409,"Время вне доступного графика или уже прошло. Удали занятие либо выбери другое время.")
+        ids=[m["id"] for m in old["members"]]
+        people={trainer,*ids}
+        if any(people.intersection(o["people"]) and overlap(slot,o) for o in occupied):
+            fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
+        if any(overlap(slot,o) for o in result):fail(409,"Тренировки пересекаются по времени.")
+        if kind=="window":
+            if ids or day not in personal_dates or day in seen_windows:fail(409,"Недопустимое личное окно.")
+            seen_windows.add(day)
+        elif kind not in ("personal","regular") or not 1<=len(ids)<=(1 if kind=="personal" else prev["capacity"]) or len(set(ids))!=len(ids):
+            fail(409,"Проверь формат и вместимость тренировки.")
+        names=[]
+        for id in ids:
+            key=(id,day);v=requested.get(key)
+            if not v or v["trainingType"]!=kind or slot["start"] not in v["times"]:
+                fail(409,"Клиент не выбирал это время или больше недоступен.")
+            if key in assigned:fail(409,"Клиент уже назначен на этот день.")
+            assigned.add(key);names.append({"id":id,"name":v["name"]})
+        result.append({**slot,"trainingType":kind,"members":names})
+    for s in result:
+        if s["trainingType"]=="window":
+            same=[t for t in result if t["date"]==s["date"] and t["trainingType"]!="window"]
+            if not any(t["b"]<=s["a"] for t in same) or not any(t["a"]>=s["b"] for t in same):
+                fail(409,"Личное окно должно находиться между занятиями. Сначала убери или перенеси окно.")
+    missing=[{"id":v["id"],"name":v["name"],"date":v["date"],"times":v["times"],"reason":"manual"} for v in visits if (v["id"],v["date"]) not in assigned]
+    return {**{k:v for k,v in prev.items() if k!="revision"},"status":"manual","provenLevels":0,
+            "sessions":sorted(result,key=lambda s:(s["a"],s["b"])),"assigned":len(assigned),"requested":len(visits),
+            "unassigned":missing,"missingWindows":[d for d in personal_dates if d not in seen_windows],
+            "createdAt":datetime.now(timezone.utc).isoformat()}
+
+
+@native_router.post("/groups/{group_id}/schedule/edit")
+def native_edit(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return edit(group_id,request,data)
+
+
+@router.post("/groups/{group_id}/schedule/edit")
+def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    week=collection_week(data.get("week"))
+    operation=data.get("operation")
+    if operation not in ("add","replace","delete","clear"):fail(400,"Неизвестное действие.")
+    with db() as c:
+        a=account_of(c,request)
+        if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
+            fail(429,"Уже выполняется изменение расписания. Повтори позже.")
+        lock_group(c,group_id,a,True)
+        rate(("schedule-edit:"+str(a["id"]),60))
+        prev=draft_for(c,group_id,week)
+        if not prev or type(data.get("revision")) is not int or data["revision"]!=prev["revision"]:
+            fail(409,"Черновик изменился. Обнови данные.")
+        if prev["revision"]>=100:fail(429,"Лимит версий черновика.")
+        row=week_row(c,group_id,week)
+        settings=settings_for(c,group_id)
+        if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
+        snapshot=row["snapshot"]
+        if not settings or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
+            fail(409,"Часовой пояс или длительность изменились после сбора.")
+        if week+timedelta(days=6)<datetime.now(ZoneInfo(settings["timezone"])).date():
+            fail(409,"Неделя уже закончилась.")
+        index=data.get("index")
+        if operation in ("replace","delete") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
+            fail(400,"Занятие не найдено.")
+        date=start=kind=None;members=[]
+        if operation in ("add","replace"):
+            day=parse_day(data.get("date"))
+            if not week<=day<=week+timedelta(days=6):fail(400,"Дата вне выбранной недели.")
+            date=day.isoformat();start=data.get("start");kind=data.get("trainingType");members=data.get("members")
+            if not isinstance(start,str) or len(start)!=5 or kind not in ("regular","personal","window") or not isinstance(members,list) or len(members)>3 or any(not isinstance(m,str) for m in members):
+                fail(400,"Проверь время и участников.")
+            try:members=[str(UUID(m)) for m in members]
+            except ValueError:fail(400,"Некорректный участник.")
+        visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
+        payload=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),operation,index,date,start,kind,members)
+        revision=prev["revision"]+1
+        c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",(group_id,week,revision,Jsonb(payload)))
+        return reply({"draft":{**payload,"revision":revision}})
