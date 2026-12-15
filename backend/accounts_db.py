@@ -176,6 +176,10 @@ DDL = (
     )""",
     "CREATE INDEX IF NOT EXISTS group_messages_history ON td_auth.group_messages(group_id,id DESC)",
     "ALTER TABLE td_auth.group_messages ADD COLUMN IF NOT EXISTS reply_to_id bigint",
+    """CREATE TABLE IF NOT EXISTS td_auth.group_chat_revisions (
+        group_id uuid PRIMARY KEY REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        revision bigint NOT NULL CHECK(revision>=0)
+    )""",
     "CREATE UNIQUE INDEX IF NOT EXISTS group_messages_group_id_unique ON td_auth.group_messages(group_id,id)",
     """CREATE TABLE IF NOT EXISTS td_auth.group_chat_photos (
         group_id uuid NOT NULL, message_id bigint NOT NULL, jpeg bytea NOT NULL,

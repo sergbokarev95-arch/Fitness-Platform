@@ -1571,8 +1571,9 @@ el("notifications-read").addEventListener("click",()=>{
 });
 setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
-let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null,chatPhotoPending=null,chatPhotoId=null;
+let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null,chatPhotoPending=null,chatPhotoId=null,chatWaitController=null,chatWaitRetryAt=0;
 function clearChat(){
+  chatWaitController?.abort();chatWaitController=null;chatWaitRetryAt=0;
   chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();renderChatPin(null);
   el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";chatPhotoPending=null;el("chat-photo-file").value="";closeChatPhoto();
 }
@@ -1753,7 +1754,28 @@ async function chatPoll(){
   catch(error){if(isNetworkError(error))await enterOffline();else message(error.message||"Не удалось обновить чат.",true);}
   finally{busy=false;updateShell();}
 }
-setInterval(chatPoll,5000);
+async function chatWaitTick(){
+  if(!navReady||busy||offlineSnapshot||document.visibilityState==="hidden"||activeView!=="chat"||!currentGroup||!account||chatWaitController||Date.now()<chatWaitRetryAt)return;
+  if(!chatPage||!Number.isSafeInteger(chatPage.revision)){chatWaitRetryAt=Date.now()+5000;await chatPoll();return;}
+  const id=currentGroup.id,uid=account.id,revision=chatPage.revision,controller=new AbortController();
+  chatWaitController=controller;
+  const timer=setTimeout(()=>controller.abort(),12000);
+  try{
+    const response=await fetch("/api/accounts/groups/"+encodeURIComponent(id)+"/chat/wait?revision="+revision,{cache:"no-store",credentials:"same-origin",signal:controller.signal});
+    if(currentGroup?.id!==id||account?.id!==uid||activeView!=="chat"||document.visibilityState==="hidden"||chatWaitController!==controller)return;
+    if(!response.ok){chatWaitRetryAt=Date.now()+5000;await chatPoll();return;}
+    const result=await response.json();
+    if(chatWaitController!==controller||currentGroup?.id!==id||account?.id!==uid||activeView!=="chat"||document.visibilityState==="hidden")return;
+    if(!Number.isSafeInteger(result.revision)||typeof result.changed!=="boolean")throw Error("Invalid chat revision");
+    // Refresh on timeout too, to cover membership cascades and read markers.
+    if(!busy&&chatPage?.revision===revision)await chatPoll();
+  }catch(error){
+    if(chatWaitController===controller&&currentGroup?.id===id&&account?.id===uid&&activeView==="chat"&&document.visibilityState!=="hidden"){
+      chatWaitRetryAt=Date.now()+5000;await chatPoll();
+    }
+  }finally{clearTimeout(timer);if(chatWaitController===controller)chatWaitController=null;}
+}
+setInterval(chatWaitTick,800);
 // No background polling and never overwrite a form or an unsaved request.
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
@@ -1782,7 +1804,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){

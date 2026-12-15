@@ -101,8 +101,19 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     LaunchedEffect(group.id,token,foreground,offline){
         if(offline||!foreground){clear();return@LaunchedEffect}
         while(true){
-            if(!sending)load(before)
-            delay(5000)
+            if(sending||fetching){delay(250);continue}
+            val snapshot=page
+            val revision=snapshot?.optLong("revision",-1L)?:-1L
+            if(revision<0L){load(before);delay(800);continue}
+            try{
+                withContext(Dispatchers.IO){NativeApi.waitChat(token,group.id,revision)}
+                if(connected&&!sending&&!fetching&&page?.optLong("revision",-1L)==revision)load(before)
+                delay(250)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if(connected&&!sending&&!fetching)load(before)
+                delay(5000)
+            }
         }
     }
     val messages=page?.optJSONArray("messages")?.objects().orEmpty()

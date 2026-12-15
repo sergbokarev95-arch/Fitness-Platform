@@ -1382,6 +1382,38 @@ class AccountTests(unittest.TestCase):
             publish(c,4,{**payload,"state":"withdrawn","sessions":[moved]})
             self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
 
+    def test_chat_wait_revision_and_membership(self):
+        from backend import chat
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,g=self.call("POST","/groups",{"name":"Synthetic live chat"},trainer,201)
+        base="/groups/"+g["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        registration=self.registration("client",inv["token"])
+        client,ca=self.register(registration)
+        _,initial=self.call("GET",base+"/chat",cookie=client);rev=initial["revision"]
+        self.call("GET",base+"/chat/wait?revision="+str(rev),cookie=outsider,expected=404)
+        self.call("GET",base+"/chat/wait?revision=-1",cookie=client,expected=400)
+        with patch.object(chat,"CHAT_WAIT_SECONDS",0):
+            _,same=self.call("GET",base+"/chat/wait?revision="+str(rev),cookie=client)
+            self.assertEqual(same,{"revision":rev,"changed":False})
+        body={"text":"Synthetic live","clientId":str(uuid4())}
+        _,sent=self.call("POST",base+"/chat/send",body,trainer);mid=sent["message"]["id"]
+        self.call("POST",base+"/chat/send",body,trainer)
+        _,changed=self.call("GET",base+"/chat/wait?revision="+str(rev),cookie=client)
+        self.assertEqual(changed,{"revision":rev+1,"changed":True})
+        self.call("POST",base+"/chat/reaction",{"id":mid,"reaction":"like"},client)
+        self.call("POST",base+"/chat/pin",{"id":mid,"expectedId":None},trainer)
+        self.call("POST",base+"/chat/remove",{"id":mid},trainer)
+        _,latest=self.call("GET",base+"/chat",cookie=client);self.assertEqual(latest["revision"],rev+4)
+        status,_,login=request("POST","/api/native/v1/login",{"email":registration["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,headers,native=request("GET","/api/native/v1"+base+"/chat/wait?revision="+str(rev),origin=None,bearer=login["accessToken"])
+        self.assertEqual(status,200);self.assertEqual(native,{"revision":rev+4,"changed":True})
+        self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",base+"/chat/wait?revision="+str(rev),cookie=client,expected=404)
+
     def test_chat_photo_private_storage_and_moderation(self):
         import base64
         from io import BytesIO

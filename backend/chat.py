@@ -1,5 +1,8 @@
 """First group-only text chat. No account data, push, attachments or offline copies."""
 from uuid import UUID
+import asyncio
+import threading
+import time
 import base64
 import hashlib
 from io import BytesIO
@@ -16,6 +19,38 @@ REACTIONS=('like','heart','fire','laugh','clap')
 PHOTO_MAX=524288
 PHOTO_QUOTA=32*1024*1024
 PHOTO_COUNT=500
+CHAT_WAIT_SECONDS=8
+CHAT_WAIT_SLOTS=threading.BoundedSemaphore(24)
+
+def chat_revision(c,gid):
+    row=c.execute("SELECT revision FROM td_auth.group_chat_revisions WHERE group_id=%s",(gid,)).fetchone()
+    return row["revision"] if row else 0
+
+def bump_chat(c,gid):
+    c.execute("""INSERT INTO td_auth.group_chat_revisions(group_id,revision) VALUES (%s,1)
+        ON CONFLICT(group_id) DO UPDATE SET revision=td_auth.group_chat_revisions.revision+1""",(gid,))
+
+def checked_revision(gid,request):
+    with db() as c:
+        a=account_of(c,request)
+        member_group(c,a,gid)
+        return chat_revision(c,gid)
+
+@native_router.get("/groups/{group_id}/chat/wait")
+@router.get("/groups/{group_id}/chat/wait")
+async def wait_chat(group_id:UUID,request:Request,revision:int):
+    if not 0<=revision<=MAX_ID:fail(400,"Некорректная версия чата.")
+    if not CHAT_WAIT_SLOTS.acquire(blocking=False):
+        fail(503,"Обнови чат чуть позже.")
+    try:
+        until=time.monotonic()+CHAT_WAIT_SECONDS
+        while True:
+            current=await asyncio.to_thread(checked_revision,group_id,request)
+            if current!=revision or time.monotonic()>=until:
+                return reply({"revision":current,"changed":current!=revision})
+            await asyncio.sleep(min(0.8,max(0,until-time.monotonic())))
+    finally:
+        CHAT_WAIT_SLOTS.release()
 
 def message_id(value):
     if type(value) is not int or not 1<=value<=MAX_ID:fail(400,"Некорректное сообщение.")
@@ -97,7 +132,7 @@ def history(group_id:UUID,request:Request,before:str=""):
         last=cursor(c,group_id,a["id"])
         return reply({"messages":add_reactions(c,group_id,a["id"],[public_message(row,a["id"]) for row in reversed(rows[:PAGE])]),
                       "hasOlder":len(rows)>PAGE,"unread":unread(c,group_id,a["id"],last),"lastRead":last,
-                      "canModerate":g["role"]=="trainer","pinned":pinned_message(c,group_id)})
+                      "canModerate":g["role"]=="trainer","pinned":pinned_message(c,group_id),"revision":chat_revision(c,group_id)})
 
 def parse_send(data):
     if set(data) not in ({"text","clientId"},{"text","clientId","replyToId"}):fail(400,"Неизвестные поля сообщения.")
@@ -130,6 +165,7 @@ def send(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body,reply_to_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text,target)).fetchone()
         emit_chat(c,group_id,a["id"],row["id"])
+        bump_chat(c,group_id)
         return reply({"message":message_view(c,group_id,row,a["id"])})
 
 def clean_jpeg(raw):
@@ -183,6 +219,7 @@ def send_photo(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             VALUES (%s,%s,%s,%s,%s,'Фотография') RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key)).fetchone()
         c.execute("INSERT INTO td_auth.group_chat_photos(group_id,message_id,jpeg,source_hash) VALUES (%s,%s,%s,%s)",(group_id,row["id"],jpeg,source_hash))
         emit_chat(c,group_id,a["id"],row["id"])
+        bump_chat(c,group_id)
         return reply({"message":message_view(c,group_id,row,a["id"])})
 
 @native_router.get("/groups/{group_id}/chat/photo")
@@ -224,6 +261,7 @@ def set_reaction(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             c.execute("""INSERT INTO td_auth.group_message_reactions(group_id,message_id,account_id,reaction)
                 VALUES (%s,%s,%s,%s) ON CONFLICT(group_id,message_id,account_id)
                 DO UPDATE SET reaction=EXCLUDED.reaction""",(group_id,mid,a["id"],kind))
+        bump_chat(c,group_id)
         return reply({"id":mid,"reaction":kind})
 
 @native_router.post("/groups/{group_id}/chat/pin")
@@ -251,6 +289,7 @@ def set_pin(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 fail(409,"Сообщение для закрепления недоступно.")
             c.execute("""INSERT INTO td_auth.group_chat_pins(group_id,message_id)
                 VALUES (%s,%s) ON CONFLICT(group_id) DO UPDATE SET message_id=EXCLUDED.message_id""",(group_id,target))
+        bump_chat(c,group_id)
         return reply({"pinned":pinned_message(c,group_id)})
 
 @native_router.post("/groups/{group_id}/chat/read")
@@ -289,4 +328,5 @@ def remove(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         c.execute("DELETE FROM td_auth.group_chat_pins WHERE group_id=%s AND message_id=%s",(group_id,mid))
         c.execute("DELETE FROM td_auth.group_chat_photos WHERE group_id=%s AND message_id=%s",(group_id,mid))
         remove_chat_notifications(c,group_id,mid)
+        bump_chat(c,group_id)
         return reply({"message":public_message(row,a["id"])})

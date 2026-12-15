@@ -24,7 +24,7 @@ internal object NativeApi {
         try {
             connection.instanceFollowRedirects=false
             connection.connectTimeout=10000
-            connection.readTimeout=10000
+            connection.readTimeout=if(path.contains("/chat/wait?"))15000 else 10000
             connection.useCaches=false
             connection.setRequestProperty("Accept","application/json")
             if(token!=null){
@@ -135,6 +135,7 @@ internal object NativeApi {
     fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun chat(token:String,id:String,before:Long=0)=call("/groups/"+groupId(id)+"/chat"+(if(before>0)"?before="+before else ""),token)
+    fun waitChat(token:String,id:String,revision:Long)=call("/groups/"+groupId(id)+"/chat/wait?revision="+revision,token)
     fun sendChat(token:String,id:String,text:String,clientId:String,replyToId:Long?=null)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId).apply{if(replyToId!=null)put("replyToId",replyToId)})
     fun reactChat(token:String,id:String,messageId:Long,reaction:String?)=call("/groups/"+groupId(id)+"/chat/reaction",token,JSONObject().put("id",messageId).put("reaction",reaction?:JSONObject.NULL))
     fun pinChat(token:String,id:String,messageId:Long?,expectedId:Long?)=call("/groups/"+groupId(id)+"/chat/pin",token,JSONObject().put("id",messageId?:JSONObject.NULL).put("expectedId",expectedId?:JSONObject.NULL))
