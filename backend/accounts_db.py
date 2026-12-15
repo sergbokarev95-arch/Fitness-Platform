@@ -175,6 +175,7 @@ DDL = (
            OR (removed_at IS NOT NULL AND body IS NULL))
     )""",
     "CREATE INDEX IF NOT EXISTS group_messages_history ON td_auth.group_messages(group_id,id DESC)",
+    "ALTER TABLE td_auth.group_messages ADD COLUMN IF NOT EXISTS reply_to_id bigint",
     """CREATE TABLE IF NOT EXISTS td_auth.group_message_reads (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,

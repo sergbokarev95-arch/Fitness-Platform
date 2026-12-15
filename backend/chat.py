@@ -14,9 +14,23 @@ def message_id(value):
     return value
 
 def public_message(row,aid):
-    return {"id":row["id"],"author":row["author_name"],"role":row["author_role"],
+    result={"id":row["id"],"author":row["author_name"],"role":row["author_role"],
             "mine":row["author_id"]==aid,"text":row["body"] or "",
             "createdAt":row["created_at"].isoformat(),"removed":row["removed_at"] is not None}
+    if row.get("reply_to_id") is not None and not result["removed"]:
+        available=row.get("reply_body") is not None
+        result["replyTo"]={"id":row["reply_to_id"],"available":available,
+            "author":row["reply_author"] if available else "",
+            "text":row["reply_body"][:160] if available else ""}
+    return result
+
+def message_view(c,gid,row,aid):
+    if row.get("reply_to_id") is not None and row["removed_at"] is None:
+        source=c.execute("""SELECT author_name AS reply_author,body AS reply_body
+            FROM td_auth.group_messages WHERE group_id=%s AND id=%s AND removed_at IS NULL""",
+            (gid,row["reply_to_id"])).fetchone()
+        if source:row={**row,**source}
+    return public_message(row,aid)
 
 def cursor(c,gid,aid):
     row=c.execute("SELECT last_id FROM td_auth.group_message_reads WHERE group_id=%s AND account_id=%s",(gid,aid)).fetchone()
@@ -40,20 +54,24 @@ def history(group_id:UUID,request:Request,before:str=""):
         # A supplied cursor must belong to this group; no foreign message probing.
         if before and not c.execute("SELECT 1 FROM td_auth.group_messages WHERE group_id=%s AND id=%s",(group_id,bound)).fetchone():
             fail(404,"Сообщение не найдено.")
-        rows=c.execute("""SELECT * FROM td_auth.group_messages WHERE group_id=%s AND id<%s
-            ORDER BY id DESC LIMIT %s""",(group_id,bound,PAGE+1)).fetchall()
+        rows=c.execute("""SELECT m.*, r.author_name AS reply_author,r.body AS reply_body
+            FROM td_auth.group_messages m LEFT JOIN td_auth.group_messages r
+            ON r.group_id=m.group_id AND r.id=m.reply_to_id AND r.removed_at IS NULL
+            WHERE m.group_id=%s AND m.id<%s ORDER BY m.id DESC LIMIT %s""",(group_id,bound,PAGE+1)).fetchall()
         last=cursor(c,group_id,a["id"])
         return reply({"messages":[public_message(row,a["id"]) for row in reversed(rows[:PAGE])],
                       "hasOlder":len(rows)>PAGE,"unread":unread(c,group_id,a["id"],last),"lastRead":last,
                       "canModerate":g["role"]=="trainer"})
 
 def parse_send(data):
+    if set(data) not in ({"text","clientId"},{"text","clientId","replyToId"}):fail(400,"Неизвестные поля сообщения.")
     text=data.get("text")
     if not isinstance(text,str) or not 1<=len(text.strip())<=1000 or any(ord(ch)<32 and ch not in "\n\t" or 0xD800<=ord(ch)<=0xDFFF for ch in text):
         fail(400,"Сообщение должно содержать от 1 до 1000 символов.")
     try:key=UUID(data.get("clientId"))
     except (ValueError,TypeError,AttributeError):fail(400,"Некорректный идентификатор отправки.")
-    return text.strip(),key
+    target=data.get("replyToId")
+    return text.strip(),key,message_id(target) if target is not None else None
 
 @native_router.post("/groups/{group_id}/chat/send")
 def native_send(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
@@ -61,19 +79,22 @@ def native_send(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 
 @router.post("/groups/{group_id}/chat/send")
 def send(group_id:UUID,request:Request,data:dict=Depends(json_body)):
-    text,key=parse_send(data)
+    text,key,target=parse_send(data)
     with db() as c:
         a=account_of(c,request)
         g=lock_group(c,group_id,a)
         old=c.execute("SELECT * FROM td_auth.group_messages WHERE group_id=%s AND author_id=%s AND client_id=%s",(group_id,a["id"],key)).fetchone()
         if old:
-            if old["removed_at"] is None and old["body"]!=text:fail(409,"Эта отправка уже использована.")
-            return reply({"message":public_message(old,a["id"])})
+            if old["reply_to_id"]!=target or (old["removed_at"] is None and old["body"]!=text):fail(409,"Эта отправка уже использована.")
+            return reply({"message":message_view(c,group_id,old,a["id"])})
+        if target is not None and not c.execute("""SELECT 1 FROM td_auth.group_messages
+            WHERE group_id=%s AND id=%s AND removed_at IS NULL""",(group_id,target)).fetchone():
+            fail(409,"Сообщение для ответа недоступно.")
         rate(("chat-send:"+str(a["id"]),60))
-        row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body)
-            VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text)).fetchone()
+        row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body,reply_to_id)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text,target)).fetchone()
         emit_chat(c,group_id,a["id"],row["id"])
-        return reply({"message":public_message(row,a["id"])})
+        return reply({"message":message_view(c,group_id,row,a["id"])})
 
 @native_router.post("/groups/{group_id}/chat/read")
 def native_read(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):

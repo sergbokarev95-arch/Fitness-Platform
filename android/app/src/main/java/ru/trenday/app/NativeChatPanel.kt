@@ -34,6 +34,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var text by remember(group.id,token){mutableStateOf("")}
     var nonce by remember(group.id,token){mutableStateOf<String?>(null)}
     var nonceText by remember(group.id,token){mutableStateOf("")}
+    var replyId by remember(group.id,token){mutableStateOf<Long?>(null)}
     var fetching by remember{mutableStateOf(false)}
     var sending by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -42,7 +43,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     val updateUnread by rememberUpdatedState(onUnread)
     val connected by rememberUpdatedState(foreground&&!offline)
     fun clear(){
-        page=null;before=0L;text="";nonce=null;nonceText="";removeId=null
+        page=null;before=0L;text="";nonce=null;nonceText="";removeId=null;replyId=null
     }
     fun failure(e:Exception){
         val status=(e as? NativeFailure)?.status
@@ -63,6 +64,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             if(!connected)return
             before=target;page=data;error=null
             val messages=data.getJSONArray("messages")
+            if(target!=0L||messages.objects().none{it.optLong("id")==replyId&&!it.optBoolean("removed")})replyId=null
             if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
                 val last=messages.getJSONObject(messages.length()-1).getLong("id")
                 val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,last)}
@@ -89,13 +91,15 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         if(offline||!foreground||sending||fetching||before!=0L||page==null)return
         val body=text.trim()
         if(body.isBlank()||body.length>1000)return
-        if(nonce==null||nonceText!=body){nonce=UUID.randomUUID().toString();nonceText=body}
+        val target=replyId
+        val signature=JSONObject().put("text",body).put("replyToId",target?:JSONObject.NULL).toString()
+        if(nonce==null||nonceText!=signature){nonce=UUID.randomUUID().toString();nonceText=signature}
         val key=nonce?:return
         sending=true;error=null
         scope.launch{
             try{
-                withContext(Dispatchers.IO){NativeApi.sendChat(token,group.id,body,key)}
-                text="";nonce=null;nonceText=""
+                withContext(Dispatchers.IO){NativeApi.sendChat(token,group.id,body,key,target)}
+                text="";nonce=null;nonceText="";replyId=null
                 load(0L)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}
@@ -137,11 +141,16 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         modifier=Modifier.fillMaxWidth(.90f).align(if(mine)Alignment.End else Alignment.Start)){
                         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(m.getString("author")+(if(m.optString("role")=="trainer")" · Тренер" else ""),fontSize=12.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                            if(!m.optBoolean("removed"))m.optJSONObject("replyTo")?.let{q->
+                                Text(if(q.optBoolean("available"))"Ответ: "+q.optString("author")+" · "+q.optString("text") else "Исходное сообщение недоступно",fontSize=12.sp,color=scheme.onSurfaceVariant)
+                            }
                             Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
                                 color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 val time=runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
                                 Text(time,fontSize=11.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+                                if(before==0L&&!m.optBoolean("removed"))
+                                    TextButton(enabled=!sending&&!fetching,onClick={replyId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Ответить",fontSize=12.sp)}
                                 if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed"))
                                     TextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
                             }
@@ -152,6 +161,10 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             val unread=page?.optInt("unread")?:0
             if(unread>0)Text("Непрочитанных: "+unread,fontSize=12.sp,color=scheme.onSurfaceVariant)
             if(before==0L&&page!=null){
+                messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
+                    Text("Ответ: "+q.optString("author")+" · "+q.optString("text").take(160),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                    TextButton(onClick={replyId=null},enabled=!sending){Text("Отменить ответ")}
+                }
                 OutlinedTextField(value=text,onValueChange={if(it.length<=1000)text=it},label={Text("Сообщение")},minLines=2,maxLines=4,
                     enabled=!sending,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp))
                 ShellButton(if(sending)"Отправка…" else "Отправить",::send,enabled=text.isNotBlank()&&!fetching&&!sending,primary=true)

@@ -143,6 +143,11 @@ function check(view,tab){
   dock[2].click();await settled();check("chat","chat");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
+  elements["chat-messages"].children[0].children[2].children[1].click();
+  assert.equal(elements["chat-reply"].hidden,false);
+  assert.match(elements["chat-reply"].children[0].textContent,/<test>/);
+  elements["chat-reply"].children[1].click();
+  assert.equal(elements["chat-reply"].hidden,true);
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(saved?.entries.g1.chat,undefined);
   elements["notifications-open"].click();await settled();

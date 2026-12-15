@@ -135,7 +135,7 @@ internal object NativeApi {
     fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun chat(token:String,id:String,before:Long=0)=call("/groups/"+groupId(id)+"/chat"+(if(before>0)"?before="+before else ""),token)
-    fun sendChat(token:String,id:String,text:String,clientId:String)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId))
+    fun sendChat(token:String,id:String,text:String,clientId:String,replyToId:Long?=null)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId).apply{if(replyToId!=null)put("replyToId",replyToId)})
     fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun notifications(token:String,before:Long=0,summary:Boolean=false)=call("/notifications"+(if(summary)"?summary=true" else if(before>0)"?before="+before else ""),token)

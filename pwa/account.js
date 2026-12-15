@@ -1571,12 +1571,20 @@ el("notifications-read").addEventListener("click",()=>{
 });
 setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
-let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="";
+let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null;
 function clearChat(){
-  chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";
+  chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();
   el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";
 }
+function renderChatReply(){
+  const box=el("chat-reply");box.replaceChildren();box.hidden=true;
+  const target=chatPage?.messages.find(m=>m.id===chatReplyId&&!m.removed);
+  if(!target||chatBefore||offlineSnapshot){chatReplyId=null;return;}
+  box.hidden=false;box.append(label("p","Ответ: "+target.author+" · "+target.text.slice(0,160)));
+  const cancel=label("button","Отменить ответ","text-button");cancel.type="button";cancel.addEventListener("click",()=>{if(!busy){chatReplyId=null;renderChatReply();}});box.append(cancel);
+}
 function renderChat(){
+  renderChatReply();
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
   el("chat-group").textContent=currentGroup?.name||"";
   el("chat-text").disabled=local||!data;
@@ -1594,8 +1602,13 @@ function renderChat(){
   for(const m of data.messages){
     const row=label("article","","chat-message"+(m.mine?" chat-own":""));
     row.append(label("strong",m.author+(m.role==="trainer"?" · Тренер":"")));
+    if(m.replyTo&&!m.removed)row.append(label("p",m.replyTo.available?"Ответ: "+m.replyTo.author+" · "+m.replyTo.text:"Исходное сообщение недоступно","hint"));
     row.append(label("p",m.removed?"Сообщение удалено":m.text,m.removed?"hint":"chat-content"));
     const meta=label("div","","chat-meta");meta.append(label("small",new Date(m.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+    if(!chatBefore&&!m.removed){
+      const respond=label("button","Ответить","text-button");respond.type="button";
+      respond.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){chatReplyId=m.id;renderChatReply();}});meta.append(respond);
+    }
     if(data.canModerate&&!m.removed){
       const del=label("button","Удалить","text-button");del.type="button";
       del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
@@ -1637,7 +1650,7 @@ async function chatMutation(action,body){
   try{
     await api("/groups/"+encodeURIComponent(id)+"/chat/"+action,body);
     if(currentGroup?.id!==id||account?.id!==uid||activeView!=="chat")return;
-    if(action==="send"){el("chat-text").value="";chatNonce=null;chatNonceText="";}
+    if(action==="send"){el("chat-text").value="";chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();}
     await loadChat(chatBefore,false);
   }catch(error){
     if([401,403,404].includes(error.status)){clearChat();renderChat();if(error.status===404){currentGroup=null;await refreshMe();}else{account=null;groups=[];currentGroup=null;show("login");}}
@@ -1649,8 +1662,9 @@ el("chat-form").addEventListener("submit",event=>{
   if(busy||offlineSnapshot||chatBefore||!chatPage)return;
   const text=el("chat-text").value.trim();
   if(!text||[...text].length>1000)return;
-  if(chatNonceText!==text||!chatNonce){chatNonce=crypto.randomUUID();chatNonceText=text;}
-  run(()=>chatMutation("send",{text,clientId:chatNonce}),el("chat-send"));
+  const target=chatReplyId,signature=JSON.stringify([text,target]);
+  if(chatNonceText!==signature||!chatNonce){chatNonce=crypto.randomUUID();chatNonceText=signature;}
+  run(()=>chatMutation("send",{text,clientId:chatNonce,...(target===null?{}:{replyToId:target})}),el("chat-send"));
 });
 el("chat-older").addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&chatPage?.hasOlder&&chatPage.messages.length)run(()=>loadChat(chatPage.messages[0].id,false));});
 el("chat-latest").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(0,false));});
