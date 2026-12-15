@@ -257,7 +257,8 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("payments-dialog").open)el("payments-note").textContent=errorText;
+    if(el("exercise-dialog").open)el("exercise-note").textContent=errorText;
+    else if(el("payments-dialog").open)el("payments-note").textContent=errorText;
     else if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
     else message(errorText,true);
@@ -301,7 +302,7 @@ async function openGroup(id, preserve=false, render=true) {
   if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){closePayments();clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
   currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
-  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";el("my-payments").hidden=local||currentGroup.role!=="client";
+  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";el("my-payments").hidden=local||currentGroup.role!=="client";el("exercise-open").disabled=Boolean(local);
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
   const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
@@ -374,8 +375,70 @@ function memberDialog(m) {
   }dialog.showModal();
 }
 el("member-cancel").addEventListener("click",()=>{if(!busy)el("member-dialog").close();});
+const exerciseCategories={legs:"Ноги",glutes:"Ягодицы",back:"Спина",chest:"Грудь",shoulders:"Плечи",arms:"Руки",core:"Кор",cardio:"Кардио",mobility:"Мобильность",other:"Другое"};
+const exerciseUnits={kg:"Килограммы",machine:"Единицы тренажёра",bodyweight:"Вес тела",seconds:"Секунды",minutes:"Минуты"};
+let exercisePage=null;
+function closeExercises(){
+  exercisePage=null;el("exercise-body").replaceChildren();el("exercise-note").textContent="";
+  if(el("exercise-dialog").open)el("exercise-dialog").close();
+}
+async function openExercises(){
+  if(offlineSnapshot||currentGroup?.role!=="trainer")return;
+  const gid=currentGroup.id,uid=account?.id,path="/groups/"+gid+"/exercises";
+  const data=await api(path);
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
+  exercisePage={gid,uid,path,data,query:"",category:"",archive:false,editing:null};
+  renderExercises();el("exercise-dialog").showModal();
+}
+function renderExercises(){
+  const p=exercisePage;if(!p)return;
+  const body=el("exercise-body");body.replaceChildren();
+  const selectOf=(items,value)=>{const s=document.createElement("select");for(const [v,t] of items){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
+  if(p.editing){
+    const e=p.editing,name=document.createElement("input");name.value=e.name;name.maxLength=80;name.placeholder="Название упражнения";
+    const category=selectOf(Object.entries(exerciseCategories),e.category);
+    const unit=selectOf(Object.entries(exerciseUnits),e.unit);
+    body.append(label("h3",e.revision?"Редактирование":"Новое упражнение"),label("label","Название"),name,label("label","Категория"),category,label("label","Единицы"),unit);
+    body.append(actionButton("Сохранить",async()=>{
+      await saveExercise(p,{id:e.id,revision:e.revision,name:name.value.trim(),category:category.value,unit:unit.value,archived:e.archived});
+    },"primary"));
+    body.append(actionButton("Отмена",async()=>{p.editing=null;renderExercises();},"secondary",true));return;
+  }
+  const search=document.createElement("input");search.type="search";search.placeholder="Поиск упражнения";search.value=p.query;
+  const category=selectOf([["","Все категории"],...Object.entries(exerciseCategories)],p.category);
+  const list=label("div","","field");
+  function listItems(){
+    list.replaceChildren();
+    const found=p.data.exercises.filter(e=>e.archived===p.archive&&(!p.category||e.category===p.category)&&e.name.toLocaleLowerCase("ru").includes(p.query.trim().toLocaleLowerCase("ru")));
+    list.append(label("p","Упражнений: "+found.length,"hint"));
+    for(const e of found){
+      const row=label("div","","form-card");row.append(label("strong",e.name),label("p",exerciseCategories[e.category]+" · "+exerciseUnits[e.unit]+(e.custom?" · Своё":""),"hint"));
+      if(e.custom){
+        row.append(actionButton("Изменить",async()=>{p.editing={...e};renderExercises();},"secondary",true));
+        row.append(actionButton(e.archived?"Восстановить":"В архив",async()=>{
+          if(!window.confirm(e.archived?"Восстановить упражнение?":"Убрать упражнение из активного справочника?"))return;
+          await saveExercise(p,{id:e.id,revision:e.revision,name:e.name,category:e.category,unit:e.unit,archived:!e.archived});
+        }));
+      }list.append(row);
+    }
+  }
+  search.addEventListener("input",()=>{p.query=search.value;listItems();});
+  category.addEventListener("change",()=>{p.category=category.value;listItems();});
+  body.append(search,category,actionButton("Добавить упражнение",async()=>{p.editing={id:crypto.randomUUID(),revision:0,name:"",category:p.category||"other",unit:"kg",archived:false};renderExercises();},"primary",true),
+    actionButton(p.archive?"Активные упражнения":"Архив упражнений",async()=>{p.archive=!p.archive;renderExercises();},"secondary",true),list);
+  listItems();
+}
+async function saveExercise(p,fields){
+  if(exercisePage!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
+  const next=await api(p.path,fields);
+  if(exercisePage!==p)return;p.data=next;p.editing=null;renderExercises();el("exercise-note").textContent="Справочник сохранён.";
+}
+el("exercise-open").addEventListener("click",()=>run(openExercises,el("exercise-open")));
+el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
+el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
 let paymentPage=null;
 function closePayments(){
+  closeExercises();
   paymentPage=null;el("payments-body").replaceChildren();el("payments-note").textContent="";
   if(el("payments-dialog").open)el("payments-dialog").close();
 }
@@ -1364,7 +1427,7 @@ setInterval(chatPoll,5000);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||draftEditor)return;
+     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -1453,6 +1516,7 @@ function appBack(){
   if(busy||!mayLeaveRequests())return;
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
+  if(el("exercise-dialog").open){closeExercises();return;}
   if(el("payments-dialog").open){closePayments();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(navDepth>0){history.back();return;}

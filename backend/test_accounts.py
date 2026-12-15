@@ -753,6 +753,50 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_exercise_catalogue_revision_and_isolation(self):
+        trainer_data=self.registration("trainer")
+        trainer,_=self.register(trainer_data)
+        other,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic exercise catalogue"},trainer,201)
+        gid=created["group"]["id"];base="/groups/"+gid
+        _,group2=self.call("POST","/groups",{"name":"Other synthetic catalogue"},other,201)
+        path=base+"/exercises";path2="/groups/"+group2["group"]["id"]+"/exercises"
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,_=self.register(self.registration("client",inv["token"]))
+        _,initial=self.call("GET",path,cookie=trainer)
+        self.assertGreaterEqual(len(initial["exercises"]),40)
+        self.assertTrue(all(not i["custom"] for i in initial["exercises"]))
+        self.call("GET",path,cookie=client,expected=404)
+        self.call("GET",path,cookie=other,expected=404)
+        eid=str(uuid4())
+        body={"id":eid,"revision":0,"name":"Synthetic custom movement","category":"other","unit":"machine","archived":False}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,other,404)
+        self.call("POST",path,body,trainer,403,origin="https://evil.example")
+        self.call("POST",path,{**body,"unit":"unknown"},trainer,400)
+        self.call("POST",path,{**body,"id":"base:squat"},trainer,400)
+        _,one=self.call("POST",path,body,trainer)
+        custom=next(i for i in one["exercises"] if i["id"]==eid)
+        self.assertEqual(custom["revision"],1)
+        _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
+        self.call("POST",path,{**body,"id":str(uuid4()),"name":" synthetic CUSTOM movement "},trainer,409)
+        self.call("POST",path,{**body,"name":"Other name"},trainer,409)
+        _,isolated=self.call("GET",path2,cookie=other)
+        self.assertNotIn(eid,json.dumps(isolated))
+        status,_,login=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200,login)
+        status,_,two=request("POST","/api/native/v1"+path,{**body,"revision":1,"name":"Renamed synthetic movement"},bearer=login["accessToken"],origin=None)
+        self.assertEqual(status,200,two)
+        archived={**body,"revision":2,"name":"Renamed synthetic movement","archived":True}
+        _,three=self.call("POST",path,archived,trainer)
+        self.assertTrue(next(i for i in three["exercises"] if i["id"]==eid)["archived"])
+        _,four=self.call("POST",path,{**archived,"revision":3,"archived":False},trainer)
+        self.assertFalse(next(i for i in four["exercises"] if i["id"]==eid)["archived"])
+        with db() as c:
+            rows=c.execute("SELECT revision,terms FROM td_auth.exercise_revisions WHERE group_id=%s AND exercise_id=%s ORDER BY revision",(gid,eid)).fetchall()
+            self.assertEqual(len(rows),4)
+            self.assertEqual(rows[0]["terms"]["name"],body["name"])
+
     def test_client_card_profile_and_private_history(self):
         from datetime import datetime,timezone,timedelta
         from psycopg.types.json import Jsonb

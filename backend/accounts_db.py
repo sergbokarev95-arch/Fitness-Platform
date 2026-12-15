@@ -311,6 +311,14 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(group_id,account_id,revision)
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.exercise_revisions (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        exercise_id uuid NOT NULL, revision integer NOT NULL CHECK(revision>0),
+        terms jsonb NOT NULL, archived boolean NOT NULL DEFAULT false,
+        actor_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(group_id,exercise_id,revision)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.rate_limits (
         bucket text NOT NULL,
         window_start bigint NOT NULL,

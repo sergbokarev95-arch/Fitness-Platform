@@ -144,6 +144,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var groupSettings by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var myPayments by remember(group?.id){mutableStateOf(false)}
+    var showExercises by remember(group?.id){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
@@ -158,7 +159,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
             val savedRequestData=savedRequests?.optJSONObject("data")
             if(savedRequestData==null)requestState.clear() else if(!requestState.dirty)requestState.accept(savedRequestData)
-            groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;editDay=null
+            groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;showExercises=false;editDay=null
         }
     }
     fun openGroupAction(action:String){if(!isOffline&&!busy&&!groupBusy){groupError=null;groupAction=action}}
@@ -193,6 +194,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
         }
     }
+    if(showExercises&&!isOffline&&group?.role=="trainer")key(group.id){NativeExerciseDialog(token,group.id,onDismiss={showExercises=false},onAuthFailure=onReload)}
     if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",onDismiss={myPayments=false},onAuthFailure=onReload)}
     fun saveException(body:JSONObject){
         val id=group?.id?:return
@@ -555,6 +557,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
                                     if(group?.role=="trainer"){
                                         ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&!isOffline&&trainerDetail!=null)
+                                        ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
                                         ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy&&!isOffline)
                                     }
                                 }

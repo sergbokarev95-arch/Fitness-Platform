@@ -102,6 +102,8 @@ internal object NativeApi {
     fun changeMemberStatus(token:String,id:String,memberId:String,action:String){
         check(call("/groups/"+groupId(id)+"/members/"+groupId(memberId)+"/status",token,JSONObject().put("action",action)).getBoolean("ok"))
     }
+    fun exercises(token:String,id:String)=call("/groups/"+groupId(id)+"/exercises",token)
+    fun saveExercise(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/exercises",token,body)
     fun payments(token:String,id:String,clientId:String?=null)=call("/groups/"+groupId(id)+"/payments"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
     fun recordPayment(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/payments",token,body)
     fun saveTariff(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/tariff",token,body).getJSONObject("tariff")
