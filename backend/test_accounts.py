@@ -1142,7 +1142,7 @@ class AccountTests(unittest.TestCase):
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],one["card"]["profile"])
         _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["revision"],0)
         extended={**body,"revision":1,"fullName":"Synthetic Full Name","age":32,"heightCm":175}
-        for invalid in ({**extended,"age":True},{**extended,"age":121},{**extended,"heightCm":175.5},{**extended,"fullName":"Invalid\\x00name"},{**extended,"medical":"forbidden"}):
+        for invalid in ({**extended,"age":True},{**extended,"age":121},{**extended,"heightCm":175.5},{**extended,"fullName":"Invalid\x00name"},{**extended,"medical":"forbidden"}):
             self.call("POST",path,invalid,trainer,400)
         self.call("POST",path,extended,client,404)
         self.call("POST",path,extended,outsider,404)
