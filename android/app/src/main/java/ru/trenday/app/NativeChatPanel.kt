@@ -23,6 +23,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
+private val chatReactions=linkedMapOf("like" to "👍","heart" to "❤️","fire" to "🔥","laugh" to "😂","clap" to "👏")
+
 /** Messages and unsent text live only in this active composition, not in saved state or the offline store. */
 @Composable
 internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,
@@ -106,6 +108,18 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             finally{sending=false}
         }
     }
+    fun react(id:Long,kind:String?){
+        if(!connected||sending||fetching||page==null)return
+        sending=true;error=null
+        scope.launch{
+            try{
+                withContext(Dispatchers.IO){NativeApi.reactChat(token,group.id,id,kind)}
+                load(before)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}
+            finally{sending=false}
+        }
+    }
     fun remove(id:Long){
         if(offline||!foreground||sending||fetching||page?.optBoolean("canModerate")!=true)return
         sending=true;error=null
@@ -146,6 +160,28 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                             }
                             Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
                                 color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
+                            if(!m.optBoolean("removed")){
+                                val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
+                                val mineReaction=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
+                                var expanded by remember(m.getLong("id")){mutableStateOf(false)}
+                                if(reactions.isNotEmpty())reactions.chunked(3).forEach{items->
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                        items.forEach{r->
+                                            val kind=r.optString("kind")
+                                            FilterChip(selected=r.optBoolean("mine"),enabled=!sending&&!fetching,
+                                                onClick={react(m.getLong("id"),if(r.optBoolean("mine"))null else kind)},
+                                                label={Text((chatReactions[kind]?:"")+" "+r.optInt("count"),fontSize=12.sp)})
+                                        }
+                                    }
+                                }
+                                Box{
+                                    TextButton(enabled=!sending&&!fetching,onClick={expanded=true}){Text(if(mineReaction==null)"Реакция" else "Изменить реакцию",fontSize=12.sp)}
+                                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                                        chatReactions.forEach{(kind,emoji)->DropdownMenuItem(text={Text(emoji)},onClick={expanded=false;react(m.getLong("id"),kind)})}
+                                        if(mineReaction!=null)DropdownMenuItem(text={Text("Убрать реакцию")},onClick={expanded=false;react(m.getLong("id"),null)})
+                                    }
+                                }
+                            }
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 val time=runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
                                 Text(time,fontSize=11.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))

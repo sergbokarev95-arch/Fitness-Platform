@@ -148,6 +148,10 @@ function check(view,tab){
   assert.match(elements["chat-reply"].children[0].textContent,/<test>/);
   elements["chat-reply"].children[1].click();
   assert.equal(elements["chat-reply"].hidden,true);
+  const reactionPicker=elements["chat-messages"].children[0].children[3].children[0];
+  assert.equal(reactionPicker.attrs["aria-label"],"Реакция на сообщение");
+  assert.equal(reactionPicker.children.length,6);
+  assert.equal(reactionPicker.value,"");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(saved?.entries.g1.chat,undefined);
   elements["notifications-open"].click();await settled();

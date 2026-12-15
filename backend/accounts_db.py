@@ -176,6 +176,15 @@ DDL = (
     )""",
     "CREATE INDEX IF NOT EXISTS group_messages_history ON td_auth.group_messages(group_id,id DESC)",
     "ALTER TABLE td_auth.group_messages ADD COLUMN IF NOT EXISTS reply_to_id bigint",
+    "CREATE UNIQUE INDEX IF NOT EXISTS group_messages_group_id_unique ON td_auth.group_messages(group_id,id)",
+    """CREATE TABLE IF NOT EXISTS td_auth.group_message_reactions (
+        group_id uuid NOT NULL, message_id bigint NOT NULL, account_id uuid NOT NULL,
+        reaction text NOT NULL CHECK(reaction IN ('like','heart','fire','laugh','clap')),
+        PRIMARY KEY(group_id,message_id,account_id),
+        FOREIGN KEY(group_id,message_id) REFERENCES td_auth.group_messages(group_id,id) ON DELETE CASCADE,
+        FOREIGN KEY(group_id,account_id) REFERENCES td_auth.memberships(group_id,account_id) ON DELETE CASCADE
+    )""",
+    "CREATE INDEX IF NOT EXISTS group_message_reactions_member ON td_auth.group_message_reactions(group_id,account_id)",
     """CREATE TABLE IF NOT EXISTS td_auth.group_message_reads (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,

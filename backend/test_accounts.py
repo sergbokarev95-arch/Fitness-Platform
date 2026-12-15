@@ -1382,6 +1382,50 @@ class AccountTests(unittest.TestCase):
             publish(c,4,{**payload,"state":"withdrawn","sessions":[moved]})
             self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
 
+    def test_chat_reactions_group_scope_and_idempotence(self):
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,g=self.call("POST","/groups",{"name":"Synthetic reaction"},trainer,201)
+        base="/groups/"+g["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        registration=self.registration("client",inv["token"])
+        client,ca=self.register(registration)
+        _,sent=self.call("POST",base+"/chat/send",{"text":"Synthetic","clientId":str(uuid4())},trainer)
+        mid=sent["message"]["id"];path=base+"/chat/reaction"
+        def reactions(cookie):
+            _,h=self.call("GET",base+"/chat",cookie=cookie)
+            return h["messages"][0].get("reactions",[])
+        like={"id":mid,"reaction":"like"}
+        self.call("POST",path,like,outsider,404)
+        self.call("POST",path,{**like,"accountId":ca["id"]},client,400)
+        self.call("POST",path,{**like,"reaction":"invalid"},client,400)
+        self.call("POST",path,{**like,"id":True},client,400)
+        self.call("POST",path,{**like,"id":mid+9999},client,409)
+        self.call("POST",path,like,client,403,origin="https://invalid.example")
+        _,other=self.call("POST","/groups",{"name":"Synthetic reaction foreign"},outsider,201)
+        foreign="/groups/"+other["group"]["id"]+"/chat/reaction"
+        self.call("POST",foreign,like,outsider,409)
+        self.call("POST",path,like,client);self.call("POST",path,like,client)
+        self.assertEqual(reactions(client),[{"kind":"like","count":1,"mine":True}])
+        self.assertEqual(reactions(trainer),[{"kind":"like","count":1,"mine":False}])
+        self.call("POST",path,like,trainer)
+        self.assertEqual(reactions(client),[{"kind":"like","count":2,"mine":True}])
+        status,_,login=request("POST","/api/native/v1/login",{"email":registration["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,_,_=request("POST","/api/native/v1"+path,{**like,"reaction":"heart"},origin=None,bearer=login["accessToken"])
+        self.assertEqual(status,200)
+        self.assertEqual(reactions(client),[{"kind":"like","count":1,"mine":False},{"kind":"heart","count":1,"mine":True}])
+        self.call("POST",path,{**like,"reaction":None},client);self.call("POST",path,{**like,"reaction":None},client)
+        self.assertEqual(reactions(trainer),[{"kind":"like","count":1,"mine":True}])
+        self.call("POST",path,like,client)
+        _,notice=self.call("GET","/notifications",cookie=trainer);self.assertEqual(notice["notifications"],[])
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("POST",path,like,client,404)
+        self.assertEqual(reactions(trainer),[{"kind":"like","count":1,"mine":True}])
+        self.call("POST",base+"/chat/remove",{"id":mid},trainer)
+        self.assertEqual(reactions(trainer),[])
+        self.call("POST",path,like,trainer,409)
+
     def test_group_chat_membership_and_moderation(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

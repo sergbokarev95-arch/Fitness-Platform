@@ -1583,6 +1583,23 @@ function renderChatReply(){
   box.hidden=false;box.append(label("p","Ответ: "+target.author+" · "+target.text.slice(0,160)));
   const cancel=label("button","Отменить ответ","text-button");cancel.type="button";cancel.addEventListener("click",()=>{if(!busy){chatReplyId=null;renderChatReply();}});box.append(cancel);
 }
+const chatReactions=[["like","👍","Нравится"],["heart","❤️","Сердце"],["fire","🔥","Огонь"],["laugh","😂","Смех"],["clap","👏","Аплодисменты"]];
+function reactionControls(m){
+  const box=label("div","","chat-reactions"),mine=m.reactions?.find(r=>r.mine)?.kind||"";
+  const counts=new Map((m.reactions||[]).map(r=>[r.kind,r.count]));
+  const select=document.createElement("select");select.setAttribute("aria-label","Реакция на сообщение");
+  for(const [kind,emoji,name] of [["","","Без реакции"],...chatReactions]){
+    const option=label("option",kind?emoji+" "+name:"Без реакции");option.value=kind;select.append(option);
+  }
+  select.value=mine;
+  select.addEventListener("change",()=>{const chosen=select.value||null;if(busy||offlineSnapshot){select.value=mine;return;}select.value=mine;run(()=>chatMutation("reaction",{id:m.id,reaction:chosen}),select);});
+  for(const [kind,emoji,name] of chatReactions){
+    if(!counts.has(kind))continue;
+    const chip=label("button",emoji+" "+counts.get(kind),"chat-reaction-chip");chip.type="button";chip.setAttribute("aria-pressed",String(mine===kind));chip.setAttribute("aria-label",name+": "+counts.get(kind));
+    chip.addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>chatMutation("reaction",{id:m.id,reaction:mine===kind?null:kind}),chip);});box.append(chip);
+  }
+  box.append(select);return box;
+}
 function renderChat(){
   renderChatReply();
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
@@ -1614,7 +1631,7 @@ function renderChat(){
       del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
       meta.append(del);
     }
-    row.append(meta);list.append(row);
+    row.append(meta);if(!m.removed)row.append(reactionControls(m));list.append(row);
   }
   if(!chatBefore&&atBottom)list.scrollTop=list.scrollHeight;
   el("chat-note").textContent=data.unread?"Непрочитанных: "+data.unread:"";
