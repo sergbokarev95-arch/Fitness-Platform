@@ -141,6 +141,14 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
                     confirmButton={TextButton(enabled=!state.busy,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
                     dismissButton={TextButton(onClick={closeConfirm=false}){Text("Отмена")}})
+                if(collection=="closed") key(groupId,weekText,data.optJSONObject("draft")?.optInt("revision")?:0){
+                    NativeScheduleDraft(data,week,dark,state.busy){body->
+                        mutate("Черновик сохранён. Клиентам не опубликован."){
+                            val draft=withContext(Dispatchers.IO){NativeApi.generateSchedule(token,groupId,body)}
+                            state.data=JSONObject(data.toString()).put("draft",draft)
+                        }
+                    }
+                }
                 clients.forEach{client->
                     RequestCard{
                         Text(client.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)

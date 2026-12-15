@@ -313,6 +313,8 @@ class AccountTests(unittest.TestCase):
         by_id = {c["id"]:c for c in trainer_view["clients"]}
         self.assertEqual(by_id[ca["id"]]["response"]["revision"],2)
         self.assertTrue(by_id[cb["id"]]["response"]["noTraining"])
+        generation={**body,"revision":0,"capacity":3,"personalDays":[],"windowDuration":60}
+        self.call("POST",base+"/schedule/generate",generation,trainer,409)
         self.call("POST",base+"/requests/close",body,client,404)
         self.call("POST",base+"/requests/close",body,trainer)
         self.call("POST",base+"/requests/close",body,trainer)
@@ -323,6 +325,21 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("days",closed)
         self.assertEqual(closed["response"]["revision"],2)
         self.call("POST",base+"/work-settings",work,trainer)
+        self.call("POST",base+"/schedule/generate",generation,client,404)
+        self.call("POST",base+"/schedule/generate",generation,outsider,404)
+        _, generated=self.call("POST",base+"/schedule/generate",generation,trainer)
+        draft=generated["draft"]
+        self.assertEqual(draft["assigned"],1)
+        self.assertEqual(draft["requested"],1)
+        self.assertEqual(draft["sessions"][0]["trainingType"],"personal")
+        self.assertEqual(draft["sessions"][0]["members"],[{"id":ca["id"],"name":ca["name"]}])
+        self.call("POST",base+"/schedule/generate",generation,trainer,409)
+        _, saved=self.call("GET",query,cookie=trainer)
+        self.assertEqual(saved["draft"],draft)
+        _, mine=self.call("GET",query,cookie=client)
+        self.assertNotIn("draft",mine)
+        _, private=self.call("GET",calendar_path,cookie=client)
+        self.assertEqual(private["days"][0]["sessions"],[])
         _, closed_overlay = self.call("GET",calendar_path,cookie=trainer)
         self.assertEqual(closed_overlay["requestState"],"closed")
         self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer)
@@ -486,6 +503,14 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("days",closed)
         self.assertEqual(closed["response"]["revision"],2)
         native("POST",requests_path+"/open",week_body,token,409)
+        generation={**week_body,"revision":0,"capacity":3,"personalDays":[],"windowDuration":60}
+        native("POST",base+"/schedule/generate",generation,ct,404)
+        native("POST",base+"/schedule/generate",generation,token,403,origin="https://trenday.ru")
+        generated=native("POST",base+"/schedule/generate",generation,token)["draft"]
+        self.assertEqual(generated["requested"],0)
+        self.assertEqual(generated["sessions"],[])
+        _, browser=self.call("GET",requests_path+"?week="+day,cookie=trainer)
+        self.assertEqual(browser["draft"],generated)
         with db() as c:
             stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
                                (accounts.digest(token),)).fetchone()

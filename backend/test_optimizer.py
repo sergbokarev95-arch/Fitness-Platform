@@ -1,0 +1,54 @@
+import unittest
+from backend.optimizer import solve,overlap
+
+DAY="2027-01-04"
+NEXT="2027-01-05"
+def slot(start,end,day=DAY,offset=0):
+    def m(t):return int(t[:2])*60+int(t[3:])+offset
+    return {"date":day,"start":start,"end":end,"a":m(start),"b":m(end)}
+def visit(id,times,day=DAY,kind="regular"):
+    return {"id":id,"name":id,"date":day,"times":times,"trainingType":kind}
+def run(v,s,windows=(),days=(),occupied=(),capacity=3):
+    return solve(v,s,windows,days,occupied,"trainer",capacity,seconds=4)
+class OptimizerTests(unittest.TestCase):
+    def test_pairs_and_alternatives(self):
+        slots=[slot("08:00","09:00"),slot("08:30","09:30"),slot("09:00","10:00"),
+               slot("08:00","09:00",NEXT,1440)]
+        visits=[visit("a",["08:00","08:30","09:00"]),visit("b",["08:00"]),visit("c",["09:00"]),
+                visit("d",["09:00"]),visit("a",["08:00"],NEXT)]
+        result=run(visits,slots)
+        self.assertEqual(result["assigned"],5)
+        self.assertEqual([len(s["members"]) for s in result["sessions"]],[2,2,1])
+        self.assertEqual(result["status"],"optimal")
+        self.assertFalse(any(overlap(a,b) for i,a in enumerate(result["sessions"]) for b in result["sessions"][i+1:]))
+    def test_personal_and_cross_group(self):
+        slots=[slot("08:00","09:00"),slot("08:30","09:30"),slot("09:00","10:00")]
+        visits=[visit("a",["08:00","08:30","09:00"],kind="personal"),visit("b",["09:00"]),visit("c",["09:00"])]
+        result=run(visits,slots,occupied=[{"a":480,"b":540,"people":{"trainer"}}])
+        self.assertEqual(result["assigned"],2)
+        self.assertTrue(all(s["a"]>=540 for s in result["sessions"]))
+        result=run(visits,slots,occupied=[{"a":540,"b":600,"people":{"a"}}])
+        self.assertEqual(result["assigned"],3)
+        self.assertEqual([len(s["members"]) for s in result["sessions"] if s["trainingType"]=="personal"],[1])
+    def test_window_does_not_sacrifice_visits(self):
+        slots=[slot("08:00","09:00"),slot("09:00","10:00"),slot("10:00","11:00")]
+        windows=[slot("09:00","10:00")]
+        v=[visit("a",["08:00"]),visit("b",["10:00"])]
+        result=run(v,slots,windows,[DAY])
+        self.assertEqual(result["missingWindows"],[])
+        self.assertEqual(result["assigned"],2)
+        self.assertIn("window",[s["trainingType"] for s in result["sessions"]])
+        result=run(v+[visit("c",["09:00"])],slots,windows,[DAY])
+        self.assertEqual(result["assigned"],3)
+        self.assertEqual(result["missingWindows"],[DAY])
+    def test_capacity_and_missing(self):
+        slots=[slot("17:00","18:00")]
+        v=[visit("a",["17:00"]),visit("b",["17:00"]),visit("c",["17:00"]),visit("d",["17:30"])]
+        result=run(v,slots,capacity=2)
+        self.assertEqual(result["assigned"],2)
+        self.assertEqual(len(result["unassigned"]),2)
+        self.assertEqual(next(x for x in result["unassigned"] if x["id"]=="d")["reason"],"unavailable")
+    def test_empty(self):
+        result=run([],[])
+        self.assertEqual(result["assigned"],0)
+        self.assertEqual(result["sessions"],[])

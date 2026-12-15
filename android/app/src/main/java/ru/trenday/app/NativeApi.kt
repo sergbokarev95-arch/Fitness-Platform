@@ -100,6 +100,7 @@ internal object NativeApi {
         require(kind=="regular"||kind=="personal")
         check(call("/groups/"+groupId(id)+"/members/"+groupId(clientId)+"/training-type",token,JSONObject().put("trainingType",kind)).getBoolean("ok"))
     }
+    fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun me(token:String)=parseAccount(call("/me",token))
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)

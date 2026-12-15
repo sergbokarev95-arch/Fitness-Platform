@@ -367,6 +367,49 @@ function requestSummary(r){
     block.append(label("div",displayDate(date,{weekday:"short",day:"numeric",month:"short"})+": "+times.join(", "),"request-times"));
   return block;
 }
+function scheduleDraftPanel(data){
+  const card=label("div","","form-card"), draft=data.draft;
+  card.append(label("h2","Расписание · черновик"),label("p","Только для тренера. Клиенты пока не видят назначения.","hint"));
+  const controls=label("div","","form-card");controls.hidden=Boolean(draft);
+  function selectField(title,values,selected){
+    const wrapper=label("label","","field"),select=document.createElement("select");
+    for(const [value,name] of values){const option=label("option",name);option.value=String(value);select.append(option);}
+    select.value=String(selected);wrapper.append(label("span",title),select);controls.append(wrapper);return select;
+  }
+  const cap=selectField("Максимум клиентов на обычной тренировке",[[1,"1"],[2,"2"],[3,"3"]],draft?.capacity||3);
+  controls.append(label("strong","Дни личной тренировки тренера"),label("p","Выбери дни для окна между занятиями. Если дни не выбраны — расчёт без личных окон.","hint"));
+  const days=[];
+  for(let i=0;i<7;i++){
+    const row=label("label","","day-toggle"),check=document.createElement("input");check.type="checkbox";
+    check.checked=Boolean(draft?.personalDays?.includes(i));days.push(check);
+    row.append(check,label("span",displayDate(shiftDay(data.week,i),{weekday:"long",day:"numeric",month:"long"})));controls.append(row);
+  }
+  const duration=selectField("Длительность личного окна",[[60,"60 мин"],[90,"90 мин"]],draft?.windowDuration||60);
+  const generate=actionButton("Рассчитать расписание",async()=>{
+    const personalDays=days.flatMap((check,i)=>check.checked?[i]:[]);
+    await api("/groups/"+currentGroup.id+"/schedule/generate",{week:data.week,revision:draft?.revision||0,capacity:Number(cap.value),windowDuration:Number(duration.value),personalDays});
+    await loadRequests(data.week);reqNote("Черновик сохранён. Клиентам не опубликован.");
+  },"primary");
+  function updateLabel(){generate.textContent=days.some(c=>c.checked)?"Рассчитать расписание":"Рассчитать без личных окон";}
+  days.forEach(c=>c.addEventListener("change",updateLabel));updateLabel();
+  controls.append(generate);card.append(controls);
+  if(draft){
+    const edit=label("button","Пересчитать расписание","secondary");edit.type="button";edit.addEventListener("click",()=>{controls.hidden=false;edit.hidden=true;});card.append(edit);
+    card.append(label("strong","Распределено "+draft.assigned+" из "+draft.requested+" посещений"),
+      label("small","Версия "+draft.revision+" · "+(draft.status==="optimal"?"Оптимум подтверждён":"Допустимый вариант, оптимум не доказан")));
+    for(const d of draft.missingWindows)card.append(label("p","Не помещается личное окно: "+displayDate(d,{weekday:"long",day:"numeric",month:"long"}),"hint"));
+    let last="";
+    for(const s of draft.sessions){
+      if(last!==s.date){last=s.date;card.append(label("strong",displayDate(last,{weekday:"long",day:"numeric",month:"long"})));}
+      const names=s.members.map(m=>m.name).join(", ");
+      card.append(label("p",s.start+"–"+s.end+" · "+(s.trainingType==="window"?"Личная тренировка тренера":s.trainingType==="personal"?"Персональная: "+names:names),"request-times"));
+    }
+    if(draft.unassigned.length)card.append(label("strong","Не распределены"));
+    for(const v of draft.unassigned)card.append(label("p",v.name+" · "+displayDate(v.date,{weekday:"long",day:"numeric",month:"long"})+": "+(v.reason==="unavailable"?"Нет доступного времени":"Конфликт времени или вместимости"),"hint"));
+    card.append(label("p","Перед будущей публикацией черновик будет повторно проверен. Изменения графика и состава группы не обновляют его автоматически.","hint"));
+  }
+  return card;
+}
 function renderRequests(){
   const data=requestData, body=el("requests-body");body.replaceChildren();
   el("requests-week").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(data.week,6),{day:"numeric",month:"short",year:"numeric"});
@@ -391,6 +434,7 @@ function renderRequests(){
         const cancel=label("button","Отмена","text-button");cancel.type="button";cancel.addEventListener("click",()=>panel.replaceWith(close));panel.append(cancel);close.replaceWith(panel);
       });body.append(close);
     }
+    if(data.state==="closed")body.append(scheduleDraftPanel(data));
     for(const c of data.clients){
       const card=label("div","","form-card");card.append(label("strong",c.name),requestSummary(c.response));
       if(data.state==="not_open"){
