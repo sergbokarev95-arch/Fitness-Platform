@@ -11,8 +11,8 @@ android {
         applicationId = "ru.trenday.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.0.11"
+        versionCode = 12
+        versionName = "0.0.12"
     }
     buildTypes {
         debug {
