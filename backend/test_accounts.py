@@ -91,6 +91,53 @@ class AccountTests(unittest.TestCase):
             headers, result = self.call("POST","/register",data)
         return self.cookie(headers),result["account"]
 
+    def test_personal_payments_separate_from_regular_units(self):
+        from datetime import datetime, timezone, timedelta
+        from psycopg.types.json import Jsonb
+        trainer,ta=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic personal receipts"},trainer,201)
+        gid=created["group"]["id"];base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        other,oa=self.register(self.registration("client",inv["token"]))
+        self.call("POST",base+"/tariff",{"revision":0,"mode":"per_session","currency":"RUB","priceMinor":100000,"sessionCount":1,"personalPriceMinor":250000},trainer)
+        at=datetime.now(timezone.utc)-timedelta(hours=3)
+        week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
+        sid,regular,foreign,cancelled,future=[str(uuid4()) for _ in range(5)]
+        def slot(id,aid,kind="personal",start=minute):
+            return {"id":id,"a":start,"b":start+60,"date":at.date().isoformat(),
+                    "start":at.strftime("%H:%M"),"end":(at+timedelta(hours=1)).strftime("%H:%M"),
+                    "trainingType":kind,"members":[{"id":aid,"name":"Synthetic Client"}]}
+        pub={"state":"published","timezone":"UTC","publishedAt":at.isoformat(),
+             "sessions":[slot(sid,ca["id"]),slot(regular,ca["id"],"regular"),slot(foreign,oa["id"]),slot(future,ca["id"],start=minute+600)],
+             "cancelledSessions":[slot(cancelled,ca["id"])]}
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({"sessions":[]})))
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,week,Jsonb(pub)))
+        path=base+"/payments"
+        _,initial=self.call("GET",path+"?clientId="+ca["id"],cookie=trainer)
+        self.assertEqual([s["sessionId"] for s in initial["personal"]["sessions"]],[sid])
+        body={"action":"personal_receipt","clientId":ca["id"],"operationId":str(uuid4()),"revision":0,"tariffRevision":1,
+              "sessionId":sid,"week":week.isoformat(),"publicationRevision":1,"paidOn":initial["today"],"amountMinor":250000}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,{**body,"amountMinor":500000},trainer,400)
+        for invalid in (regular,foreign,cancelled,future):
+            self.call("POST",path,{**body,"sessionId":invalid},trainer,409)
+        _,one=self.call("POST",path,body,trainer)
+        self.assertEqual((one["paidMinor"],one["purchasedUnits"],one["personal"]["paidMinor"]),(0,0,250000))
+        self.assertTrue(one["personal"]["sessions"][0]["paid"])
+        _,repeat=self.call("POST",path,body,trainer);self.assertEqual(one,repeat)
+        self.call("POST",path,{**body,"operationId":str(uuid4()),"revision":1},trainer,409)
+        _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["personal"]["paidMinor"],250000)
+        _,theirs=self.call("GET",path,cookie=other);self.assertNotIn(sid,json.dumps(theirs))
+        reverse={**body,"action":"personal_reverse","operationId":str(uuid4()),"revision":1}
+        _,two=self.call("POST",path,reverse,trainer)
+        self.assertEqual(two["personal"]["paidMinor"],0);self.assertFalse(two["personal"]["sessions"][0]["paid"])
+        self.assertEqual(two["purchasedUnits"],0)
+        self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":2},trainer,409)
+
     def test_payment_receipts_and_reversal(self):
         trainer_data=self.registration("trainer")
         trainer,_=self.register(trainer_data)

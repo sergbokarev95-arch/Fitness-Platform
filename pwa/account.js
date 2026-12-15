@@ -431,10 +431,33 @@ function renderPayments(){
     body.append(row);
   }
   if(d.hasOlder)body.append(label("p","Показаны последние 100 операций; итог включает всю историю.","hint"));
+  if(d.personal){
+    const personal=d.personal,price=t?.personalPriceMinor;
+    body.append(label("h3","Персональные тренировки"),label("strong","Оплачено отдельно: "+paymentMoney(personal.paidMinor)),label("p","Не расходуют абонемент. Оплата привязана к завершённому занятию.","hint"));
+    const paidOn=label("input","");paidOn.type="date";paidOn.value=d.today;paidOn.max=d.today;
+    if(p.trainer&&price)body.append(label("label","Дата персональной оплаты"),paidOn);
+    if(p.trainer&&!price)body.append(label("p","Настрой персональный тариф группы.","hint"));
+    if(!personal.sessions.length)body.append(label("p","Нет завершённых персональных тренировок.","hint"));
+    for(const s of personal.sessions){
+      const row=label("div","","form-card");
+      row.append(label("strong",s.date+" · "+s.start),label("p",s.timezone+" · "+(s.paid?"Оплачено: "+paymentMoney(s.amountMinor):"Оплата не зарегистрирована"),"hint"));
+      if(p.trainer&&s.paid)row.append(actionButton("Отменить запись оплаты",async()=>{
+        if(window.confirm("Отменить ошибочную запись? Это не банковский возврат."))await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
+      },"danger-button"));
+      if(p.trainer&&!s.paid&&price)row.append(actionButton("Отметить оплату "+paymentMoney(price),async()=>{
+        if(!paidOn.value)throw Error("Укажи дату оплаты.");
+        if(window.confirm("Подтвердить оплату одной персональной тренировки?"))await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
+      },"primary"));
+      body.append(row);
+    }
+    body.append(label("h3","История персональных оплат"));
+    for(const e of personal.events)body.append(label("p",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)+" · "+e.date+" "+e.start+" · "+e.paidOn,"hint"));
+    if(personal.hasOlder)body.append(label("p","Показаны последние 100 занятий и операций; итог включает всю историю.","hint"));
+  }
 }
 async function submitPayment(fields){
   const p=paymentPage;if(!p||!p.trainer||offlineSnapshot||account?.id!==p.uid||currentGroup?.id!==p.gid)return;
-  const base={...fields,clientId:p.member.id,revision:p.data.revision};
+  const base={...fields,clientId:p.member.id,revision:fields.action.startsWith("personal_")?p.data.personal.revision:p.data.revision};
   const signature=JSON.stringify(base);
   if(p.pending&&p.pending.signature!==signature)throw Error("Результат предыдущей операции неизвестен. Закрой и открой историю для проверки.");
   if(!p.pending)p.pending={signature,body:{...base,operationId:crypto.randomUUID()}};

@@ -39,6 +39,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     var error by remember{mutableStateOf<String?>(null)}
     var amount by remember{mutableStateOf("")}
     var paidOn by remember{mutableStateOf("")}
+    var personalPaidOn by remember{mutableStateOf("")}
     var periodStart by remember{mutableStateOf("")}
     var periodEnd by remember{mutableStateOf("")}
     var pending by remember{mutableStateOf<JSONObject?>(null)}
@@ -46,7 +47,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     fun accept(result:JSONObject){
         data=result;pending=null
         amount=result.optJSONObject("tariff")?.optLong("priceMinor")?.let{BigDecimal.valueOf(it,2).stripTrailingZeros().toPlainString()}?:""
-        paidOn=result.optString("today");periodStart="";periodEnd=""
+        paidOn=result.optString("today");personalPaidOn=paidOn;periodStart="";periodEnd=""
     }
     fun failure(e:Exception){
         error=when((e as? NativeFailure)?.status){401->"Сессия истекла.";404->"Данные недоступны.";409->"История или тариф изменились. Обнови данные.";400->"Проверь сумму и даты.";else->"Сервер не подтвердил операцию. Обнови историю перед новой записью."}
@@ -85,6 +86,18 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     val monthly=tariff?.optString("mode")=="monthly"
     val units=if(value==null||price<=0)0L else if(monthly){if(value==price)tariff?.optLong("sessionCount")?:0L else 0L}else if(value%price==0L)value/price else 0L
     fun base(action:String)=JSONObject().put("action",action).put("clientId",clientId).put("operationId",UUID.randomUUID().toString()).put("revision",current?.optInt("revision")?:0)
+    fun personalBase(action:String,sid:String)=base(action).put("sessionId",sid)
+        .put("revision",current?.optJSONObject("personal")?.optInt("revision")?:0)
+    fun preparePersonal(session:JSONObject){
+        val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
+        if(personalPrice<=0)return
+        try{
+            val date=LocalDate.parse(personalPaidOn);require(date.toString()==personalPaidOn&&date<=LocalDate.parse(current!!.getString("today")))
+        }catch(_:Exception){error="Укажи корректную дату оплаты.";return}
+        confirmation=personalBase("personal_receipt",session.getString("sessionId"))
+            .put("week",session.getString("week")).put("publicationRevision",session.getInt("publicationRevision"))
+            .put("tariffRevision",tariff!!.getInt("revision")).put("amountMinor",personalPrice).put("paidOn",personalPaidOn)
+    }
     fun prepare(){
         if(value==null||units !in 1L..10000L||tariff==null)return
         try{
@@ -134,6 +147,31 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             }
                         }
                         if(current.optBoolean("hasOlder"))Text("Показаны последние 100 операций; итог включает всю историю.",fontSize=12.sp)
+                        current.optJSONObject("personal")?.let{personal->
+                            val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
+                            Text("Персональные тренировки",fontWeight=FontWeight.Bold)
+                            Text("Оплачено отдельно: "+rub(personal.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
+                            Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
+                            if(clientId!=null&&personalPrice>0)PayField(personalPaidOn,{personalPaidOn=it},"Дата персональной оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
+                            if(clientId!=null&&personalPrice<=0)Text("Настрой персональный тариф группы.")
+                            val sessions=personal.optJSONArray("sessions")?.objects().orEmpty()
+                            if(sessions.isEmpty())Text("Нет завершённых персональных тренировок.")
+                            sessions.forEach{s->
+                                Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                        Text(s.optString("date")+" · "+s.optString("start"),fontWeight=FontWeight.SemiBold)
+                                        Text(s.optString("timezone")+" · "+if(s.optBoolean("paid"))"Оплачено: "+rub(s.optLong("amountMinor")) else "Оплата не зарегистрирована",fontSize=13.sp)
+                                        if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись оплаты",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
+                                        if(clientId!=null&&!s.optBoolean("paid")&&personalPrice>0)ShellButton("Отметить оплату "+rub(personalPrice),{preparePersonal(s)},enabled=!busy&&pending==null,primary=true)
+                                    }
+                                }
+                            }
+                            Text("История персональных оплат",fontWeight=FontWeight.Bold)
+                            personal.optJSONArray("events")?.objects().orEmpty().forEach{e->
+                                Text((if(e.optString("kind")=="reverse")"Сторно: " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
+                            }
+                            if(personal.optBoolean("hasOlder"))Text("Показаны последние 100 занятий и операций; итог включает всю историю.",fontSize=12.sp)
+                        }
                     }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -144,7 +182,11 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         }
         confirmation?.let{body->
             AlertDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
-                text={Text(if(body.optString("action")=="reverse")"Отменить ошибочную запись оплаты? Это не банковский возврат." else "Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+body.optLong("units")+" занятий?")},
+                text={Text(when(body.optString("action")){
+                    "reverse","personal_reverse"->"Отменить ошибочную запись оплаты? Это не банковский возврат."
+                    "personal_receipt"->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" за одну персональную тренировку?"
+                    else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+body.optLong("units")+" занятий?"
+                })},
                 confirmButton={TextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
                 dismissButton={TextButton(onClick={confirmation=null}){Text("Отмена")}})
         }
