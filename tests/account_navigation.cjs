@@ -114,7 +114,19 @@ function check(view,tab){
   assert.equal(vm.runInContext("draftEditor.index",context),0);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   elements["calendar-requests-mode"].click();assert.equal(vm.runInContext("showAlternatives",context),true);
-  delete calendar.draft;
+  calendar.publication={state:"published",revision:1,draftRevision:1,timezone:"UTC",canWithdraw:true};
+  calendar.publishedSessions=sampleDraft.sessions;
+  await vm.runInContext("loadCalendar()",context);await settled();
+  elements["calendar-draft-mode"].click();
+  assert.equal(elements["day-calendar"].children[0].textContent,"Расписание опубликовано");
+  assert.equal(elements["day-calendar"].children[2].disabled,true);
+  assert.equal(elements["exception-open"].disabled,true);
+  // Client sees own session + partner display name, not the trainer draft.
+  vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
+  assert.equal(elements["calendar-mode"].hidden,true);
+  assert.match(elements["day-calendar"].children[0].textContent,/Мои тренировки/);
+  assert.equal(elements["day-calendar"].children[1].children[1].children[1].textContent,"Вместе с: Partner");
+  delete calendar.draft;delete calendar.publication;delete calendar.publishedSessions;
   await vm.runInContext("loadCalendar()",context);await settled();
   // Offline cold launch opens the saved snapshot; read-only navigation cannot send a mutation.
   assert.ok(saved?.entries.g1.calendar);

@@ -52,6 +52,7 @@ function updateShell(){
   el("connection-retry").disabled=offlineChecking;
   el("connection-retry").textContent=offlineChecking?"Проверяем…":"Обновить";
   for(const id of ["week-prev","week-next","calendar-today","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
+  el("exception-open").disabled=Boolean(offlineSnapshot)||calendarData?.publication?.state==="published";
   for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
@@ -320,24 +321,54 @@ async function loadCalendar(week="",selected=""){
 
 function draftKind(kind){return kind==="window"?"Личная тренировка тренера":kind==="personal"?"Персональная":"Обычная";}
 function renderDraftDay(list,cal,day){
-  const draft=cal.draft;
-  list.append(label("strong","Черновик · не опубликован","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
-  const rows=draft.sessions.map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
+  const draft=cal.draft,published=cal.publication?.state==="published";
+  list.append(label("strong",published?"Расписание опубликовано":"Черновик · не опубликован","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
+  const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(!rows.length)list.append(label("p","Нет назначенных тренировок.","calendar-empty"));
   for(const {session:s,index} of rows){
-    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot);
+    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot)||published;
     const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
     const info=label("div","","draft-slot-info");info.append(label("strong",draftKind(s.trainingType)));
     if(s.trainingType!=="window")info.append(label("span",s.members.map(m=>m.name).join(", ")));
-    row.append(time,info,label("span","›"));row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot)openDraftEditor(cal,index,day.date);});list.append(row);
+    row.append(time,info,label("span",published?"":"›"));row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&!published)openDraftEditor(cal,index,day.date);});list.append(row);
   }
   const missing=draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", "),"hint"));}
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
-  const add=label("button","Добавить тренировку","primary");add.type="button";add.disabled=Boolean(offlineSnapshot);add.addEventListener("click",()=>{if(!busy&&!offlineSnapshot)openDraftEditor(cal,-1,day.date);});list.append(add);
+  if(published){
+    list.append(label("p","Клиенты видят только собственные занятия. Время: "+cal.publication.timezone,"hint"));
+    if(cal.publication.canWithdraw){
+      const undo=label("button","Снять публикацию","danger-button");undo.type="button";undo.disabled=Boolean(offlineSnapshot);undo.dataset.onlineOnly="true";
+      undo.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Вернуть неделю в черновик? Клиенты больше не увидят назначения. История сохранится."))run(()=>changePublication(cal,true),undo);});list.append(undo);
+    }else list.append(label("p","Занятия начались. Изменение опубликованного расписания пока недоступно.","hint"));
+    return;
+  }
+  const approve=label("button","Утвердить расписание","primary");approve.type="button";approve.disabled=Boolean(offlineSnapshot);approve.dataset.onlineOnly="true";
+  approve.addEventListener("click",()=>{
+    const missing=draft.unassigned.length,windows=draft.missingWindows.length;
+    const warning=missing+windows?" Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.":"";
+    if(!busy&&!offlineSnapshot&&window.confirm("Опубликовать расписание всей недели? Клиенты увидят только свои тренировки. Списаний и оплат не будет."+warning))run(()=>changePublication(cal,false),approve);
+  });list.append(approve);
+  const add=label("button","Добавить тренировку","secondary");add.type="button";add.disabled=Boolean(offlineSnapshot);add.addEventListener("click",()=>{if(!busy&&!offlineSnapshot)openDraftEditor(cal,-1,day.date);});list.append(add);
   const clear=label("button","Очистить черновик недели","text-button draft-warning");clear.type="button";clear.disabled=Boolean(offlineSnapshot);clear.addEventListener("click",()=>{
     if(!busy&&!offlineSnapshot&&window.confirm("Снять все назначения этой недели? Заявки и предыдущие версии сохранятся."))run(()=>saveDraftEdit(cal,{operation:"clear"}),clear);
   });list.append(clear);
+}
+async function changePublication(cal,withdraw){
+  if(offlineSnapshot)throw Error("Нет соединения.");
+  const id=currentGroup.id,epoch=offlineStore?.epoch(),uid=account?.id;
+  const body={week:cal.week,publicationRevision:cal.publication?.revision||0};
+  if(!withdraw){body.revision=cal.draft.revision;body.acceptIncomplete=Boolean(cal.draft.unassigned.length||cal.draft.missingWindows.length);}
+  const result=await api("/groups/"+id+"/schedule/"+(withdraw?"withdraw":"publish"),body);
+  if(currentGroup?.id!==id||account?.id!==uid)return;
+  calendarData={...calendarData,publication:result.publication,publishedSessions:result.publishedSessions};
+  await offlineStore?.put(id,"calendar",calendarData,epoch,uid);
+  showAlternatives=false;renderCalendar(false);
+  try{await loadCalendar(cal.week,selectedDate);}catch(error){
+    if(error.status===401||error.status===403||error.status===404)throw error;
+    message("Изменение сохранено. Не удалось обновить календарь.",true);
+    if(isNetworkError(error))await enterOffline();
+  }
 }
 function closeDraftEditor(){
   draftEditor=null;
@@ -359,7 +390,7 @@ async function saveDraftEdit(cal,fields){
   }
 }
 function openDraftEditor(cal,index,date){
-  if(offlineSnapshot||busy)return;
+  if(offlineSnapshot||busy||cal.publication?.state==="published")return;
   const original=index>=0?cal.draft.sessions[index]:null;
   draftEditor={cal,index,date:original?.date||date,kind:original?.trainingType||"regular",start:original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
   el("draft-dialog-title").textContent=index<0?"Добавить тренировку":"Изменить тренировку";
@@ -430,15 +461,26 @@ function renderCalendar(navigate=true){
   el("day-label").textContent=displayDate(day.date,{weekday:"long",day:"numeric",month:"long"});
   const list=el("day-calendar");list.replaceChildren();
   el("exception-open").hidden=data.role!=="trainer"||!data.configured;
-  el("exception-open").disabled=Boolean(offlineSnapshot);
+  el("exception-open").disabled=Boolean(offlineSnapshot)||data.publication?.state==="published";
   const draft=data.role==="trainer"?data.draft:null;
   el("calendar-mode").hidden=!draft;
+  el("calendar-draft-mode").textContent=data.publication?.state==="published"?"Расписание":"Черновик";
   el("calendar-draft-mode").classList.toggle("chosen",!showAlternatives);el("calendar-requests-mode").classList.toggle("chosen",showAlternatives);
   el("calendar-draft-mode").setAttribute("aria-pressed",String(!showAlternatives));el("calendar-requests-mode").setAttribute("aria-pressed",String(showAlternatives));
-  if(draft&&!showAlternatives){renderDraftDay(list,data,day);el("calendar-note").textContent="Черновик не опубликован. Клиенты не видят назначения.";
+  if(draft&&!showAlternatives){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Черновик не опубликован. Клиенты не видят назначения.";
   }else if(data.role==="client"){
-    list.append(label("p","Нет утверждённых тренировок.","calendar-empty"));
-    el("calendar-note").textContent="Здесь появятся только твои опубликованные тренировки.";
+    const sessions=day.sessions||[];
+    if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
+    else{
+      list.append(label("strong","Мои тренировки · "+data.timezone));
+      for(const s of sessions){
+        const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
+        const info=label("div","","draft-slot-info");info.append(label("strong",s.trainingType==="personal"?"Персональная тренировка":"Тренировка"));
+        if(s.partners?.length)info.append(label("span","Вместе с: "+s.partners.join(", ")));
+        row.append(time,info);list.append(row);
+      }
+    }
+    el("calendar-note").textContent="Только твои опубликованные тренировки.";
   }else if(!data.configured){
     list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
     el("calendar-note").textContent="";
@@ -524,6 +566,7 @@ function requestSummary(r){
 }
 function scheduleDraftPanel(data){
   const card=label("div","","form-card"), draft=data.draft;
+  if(data.publication?.state==="published"){card.append(label("h2","Расписание опубликовано"),label("p","Посмотреть его можно в календаре.","hint"));return card;}
   card.append(label("h2","Расписание · черновик"),label("p","Только для тренера. Клиенты пока не видят назначения.","hint"));
   const controls=label("div","","form-card");controls.hidden=Boolean(draft)||Boolean(offlineSnapshot);
   function selectField(title,values,selected){

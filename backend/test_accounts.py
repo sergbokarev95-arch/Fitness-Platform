@@ -409,6 +409,11 @@ class AccountTests(unittest.TestCase):
         _, cleared=self.call("POST",base+"/schedule/edit",{**body,"revision":added["draft"]["revision"],"operation":"clear"},trainer)
         self.assertEqual(cleared["draft"]["sessions"],[])
         self.assertEqual(cleared["draft"]["assigned"],0)
+        incomplete={**body,"revision":cleared["draft"]["revision"],"publicationRevision":withdrawn["publication"]["revision"],"acceptIncomplete":False}
+        self.call("POST",base+"/schedule/publish",incomplete,trainer,409)
+        _, empty_pub=self.call("POST",base+"/schedule/publish",{**incomplete,"acceptIncomplete":True},trainer)
+        self.assertEqual(empty_pub["publishedSessions"],[])
+        self.call("POST",base+"/schedule/withdraw",{**body,"publicationRevision":empty_pub["publication"]["revision"]},trainer)
         self.assertEqual(conflict["days"][0]["unavailableRequests"],
                          [{**person,"start":"08:30"},{**person,"start":"09:00"}])
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
@@ -583,6 +588,13 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(revised["status"],"manual")
         _, browser=self.call("GET",requests_path+"?week="+day,cookie=trainer)
         self.assertEqual(browser["draft"],revised)
+        publishing={**week_body,"revision":revised["revision"],"publicationRevision":0,"acceptIncomplete":False}
+        native("POST",base+"/schedule/publish",publishing,ct,404)
+        native("POST",base+"/schedule/publish",publishing,token,403,origin="https://trenday.ru")
+        published=native("POST",base+"/schedule/publish",publishing,token)
+        _, browser=self.call("GET",requests_path+"?week="+day,cookie=trainer)
+        self.assertEqual(browser["publication"],published["publication"])
+        native("POST",base+"/schedule/withdraw",{**week_body,"publicationRevision":published["publication"]["revision"]},token)
         with db() as c:
             stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
                                (accounts.digest(token),)).fetchone()
