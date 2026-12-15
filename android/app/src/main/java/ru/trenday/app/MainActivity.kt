@@ -141,7 +141,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 requestedWeek=LocalDate.parse(cal.getString("week"))
                 if(dayIndex !in 0..6)dayIndex=cal.getJSONArray("days").objects().indexOfFirst{it.getString("date")==cal.getString("today")}.coerceAtLeast(0)
             }
-            if(!requestState.dirty){val data=savedRequests?.optJSONObject("data");if(data!=null)requestState.accept(data) else requestState.clear()}
+            val savedRequestData=savedRequests?.optJSONObject("data")
+            if(savedRequestData==null)requestState.clear() else if(!requestState.dirty)requestState.accept(savedRequestData)
             groupAction=null;groupSettings=null;memberEditor=null;editDay=null
         }
     }

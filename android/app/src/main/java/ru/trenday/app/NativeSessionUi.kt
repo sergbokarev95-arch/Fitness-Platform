@@ -67,8 +67,9 @@ internal fun NativeSessionGate(
                 val status=(e as? NativeFailure)?.status
                 val cached=if(e is java.io.IOException||status!=null&&status>=500)
                     withContext(Dispatchers.IO){NativeOfflineCache.load(value)} else null
-                offline=cached
-                account=cached?.let{NativeOfflineCache.account(it)}
+                val restored=cached?.let{runCatching{NativeOfflineCache.account(it)}.getOrNull()}
+                offline=if(restored!=null)cached else null
+                account=restored?.let{local->account?.takeIf{it.id==local.id}?.let{local.copy(email=it.email,canCreateGroup=it.canCreateGroup)}?:local}
                 message=if(cached==null)errorText(e) else null
             }
         }

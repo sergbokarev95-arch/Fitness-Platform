@@ -77,7 +77,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{fetch(week)}catch(e:CancellationException){throw e}
-            catch(e:Exception){failure(e);if(!state.dirty&&(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true))onAuthFailure()}finally{state.busy=false}
+            catch(e:Exception){failure(e);if(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true)onAuthFailure()}finally{state.busy=false}
         }
     }
     fun mutate(message:String,action:suspend ()->Unit){
@@ -94,7 +94,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     if(state.data!=null)state.error="Изменение принято сервером, но не удалось обновить экран. Нажми «Обновить»."
                 }
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){failure(e)}finally{state.busy=false}
+            catch(e:Exception){failure(e);if(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true)onAuthFailure()}finally{state.busy=false}
         }
     }
     LaunchedEffect(foreground,token,groupId,offline){

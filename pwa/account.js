@@ -603,9 +603,9 @@ async function restoreRoute(route){
     if(requested==="join"){show("join");return;}
     if(!currentGroup){dashboard();return;}
     if(requested==="calendar"||requested==="exception"){
-      await loadCalendar(route.week||"",route.day||"");
+      await loadCalendar(offlineSnapshot?"":route.week||"",route.day||"");
       if(requested==="exception"&&!offlineSnapshot&&currentGroup.role==="trainer"&&calendarData?.configured)openException();
-    }else if(requested==="requests")await loadRequests(route.week||"");
+    }else if(requested==="requests")await loadRequests(offlineSnapshot?"":route.week||"");
     else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
     else if(requested==="work"&&currentGroup.role==="trainer")openWork();
     else show("group");
@@ -692,7 +692,7 @@ async function enterOffline(){
   const group=(same?groups.find(g=>g.id===previousGroup.id):null)||groups.find(g=>g.id===preferred)||groups.find(g=>g.id===snapshot.lastGroup)||groups[0];
   if(!group){currentGroup=null;calendarData=null;requestData=null;dashboard();return true;}
   await openGroup(group.id,false,false);
-  if(desired==="requests"&&same&&requestDirty&&requestData){
+  if(desired==="requests"&&same&&requestDirty&&requestData&&snapshot.entries[group.id]?.requests){
     renderRequests();show("requests");
   }else if(desired==="requests")await loadRequests();
   else if(desired==="profile")show("profile");
