@@ -103,6 +103,11 @@ def solve(visits, slots, windows, personal_days, occupied, trainer, capacity=3, 
         if status!=cp_model.OPTIMAL:break
         proven+=1
         model.add(objective==round(solver.objective_value))
+        model.clear_hints()
+        for _,_,p,xs,pair in sessions:
+            model.add_hint(p,solver.value(p));model.add_hint(pair,solver.value(pair))
+            for _,x in xs:model.add_hint(x,solver.value(x))
+        for _,x in personal:model.add_hint(x,solver.value(x))
     if best is None:return None
     assigned=set();result=[]
     for s,kind,p,xs,_ in sessions:

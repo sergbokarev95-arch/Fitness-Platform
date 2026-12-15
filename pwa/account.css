@@ -156,3 +156,5 @@
 @media(max-width:350px){.dock{--dock-inset:max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}.dock-item{font-size:10px}.dock-item svg{width:23px;height:23px}}
 /* Keep legacy Android browser fallback compact. Native APK is unchanged. */
 :root[data-dock-platform=android] .dock{--dock-height:56px}
+
+.form-card select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--td-field-radius);background:var(--bg);color:var(--text);font:inherit}
