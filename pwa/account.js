@@ -417,13 +417,13 @@ bindForm("work-form",async()=>{
   workSettings=result.settings;openSettings();message("Рабочий график сохранён.");
 });
 
-let calendarData=null, selectedDate="", showAlternatives=false, draftEditor=null;
+let calendarData=null, selectedDate="", showAlternatives=false, draftEditor=null, attendanceEditor=null;
 const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
 async function loadCalendar(week="",selected=""){
   const local=offlineSnapshot&&!offlineChecking;
-  const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar"+(week?"?week="+encodeURIComponent(week):""));
+  const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
   if(!data){calendarData=null;selectedDate="";el("calendar-mode").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";show("calendar");return;}
   if(local&&week&&week!==data.week){message("Эта неделя не сохранена.",true);return;}
   if(calendarData?.week!==data.week||Boolean(calendarData?.draft)!==Boolean(data.draft))showAlternatives=false;
@@ -438,13 +438,20 @@ function renderDraftDay(list,cal,day){
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(!rows.length)list.append(label("p","Нет назначенных тренировок.","calendar-empty"));
   for(const {session:s,index} of rows){
-    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot)||(published&&(!s.id||!(s.a>Date.now()/60000)));
+    const marks=published?cal.attendance?.[s.id]:null;
+    const markable=Boolean(marks?.editableMembers?.length);
+    const row=label("button","","calendar-slot draft-slot");row.type="button";row.disabled=Boolean(offlineSnapshot)||(published&&!markable&&(!s.id||!(s.a>Date.now()/60000)));
     const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
     const info=label("div","","draft-slot-info");info.append(label("strong",draftKind(s.trainingType)));
     if(s.trainingType!=="window")info.append(label("span",s.members.map(m=>m.name).join(", ")));
     if(s.changes?.length){const old=s.changes[s.changes.length-1];info.append(label("small","Перенесено: "+old.date+" · "+old.start));}
     row.append(time,info,label("span",row.disabled?"":"›"));
-    bindScheduleCard(row,cal,index,day.date);list.append(row);
+    if(marks){
+      const statuses=Object.values(marks.statuses||{}),total=s.members.length;
+      info.append(label("small","Посещаемость: "+statuses.length+"/"+total+" · посетили "+statuses.filter(x=>x==="present").length));
+      row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&markable)openAttendance(cal,s);});
+    }else bindScheduleCard(row,cal,index,day.date);
+    list.append(row);
   }
   if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
     list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
@@ -489,7 +496,7 @@ async function changePublication(cal,withdraw){
   }
 }
 function closeDraftEditor(){
-  draftEditor=null;
+  draftEditor=null;attendanceEditor=null;
   if(el("draft-dialog").open)el("draft-dialog").close();
 }
 async function saveDraftEdit(cal,fields){
@@ -507,8 +514,57 @@ async function saveDraftEdit(cal,fields){
     if(isNetworkError(error))await enterOffline();
   }
 }
+function attendanceText(value){return value==="present"?"Посетил":value==="absent"?"Не пришёл":"Не отмечено";}
+function openAttendance(cal,session){
+  if(offlineSnapshot||busy||draftEditor||attendanceEditor||calendarData!==cal)return;
+  const marks=cal.attendance?.[session.id];
+  if(!marks?.editableMembers?.length)return;
+  attendanceEditor={cal,session,marks,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.map(id=>[id,marks.statuses[id]||"unmarked"]))};
+  el("draft-dialog-title").textContent="Посещаемость";
+  el("draft-dialog-note").textContent="";
+  renderAttendance();el("draft-dialog").showModal();
+}
+function renderAttendance(){
+  const e=attendanceEditor;if(!e)return;
+  const body=el("draft-dialog-body");body.replaceChildren();
+  body.append(label("p",e.session.start+" — "+e.session.end+" · "+displayDate(e.session.date,{day:"numeric",month:"long"}),"hint"));
+  for(const person of e.session.members){
+    body.append(label("strong",person.name));
+    if(!e.marks.editableMembers.includes(person.id)){
+      body.append(label("small",attendanceText(e.marks.statuses[person.id])+" · участник больше не в группе","hint"));continue;
+    }
+    const select=document.createElement("select");
+    for(const value of ["unmarked","present","absent"]){
+      const option=label("option",attendanceText(value));option.value=value;select.append(option);
+    }
+    select.value=e.statuses[person.id];select.disabled=busy;
+    select.addEventListener("change",()=>{if(!busy)e.statuses[person.id]=select.value;});
+    body.append(select);
+  }
+  body.append(label("small","Только факт посещения. Оплаты и списания не изменяются.","hint"));
+  const save=label("button","Сохранить","primary");save.type="button";save.disabled=busy;
+  save.addEventListener("click",submitAttendance);body.append(save);
+}
+async function submitAttendance(){
+  const e=attendanceEditor;
+  if(!e||busy||offlineSnapshot||e.groupId!==currentGroup?.id||e.uid!==account?.id)return;
+  busy=true;renderAttendance();el("draft-dialog-note").textContent="";
+  try{
+    const result=await api("/groups/"+e.groupId+"/attendance",{week:e.cal.week,sessionId:e.session.id,
+      publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses:e.statuses});
+    if(currentGroup?.id===e.groupId&&account?.id===e.uid&&calendarData?.week===e.cal.week){
+      calendarData={...calendarData,attendance:{...calendarData.attendance,[e.session.id]:result.attendance}};
+      closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");
+    }else closeDraftEditor();
+  }catch(error){
+    if([401,403,404].includes(error.status)){closeDraftEditor();account=null;groups=[];currentGroup=null;calendarData=null;show("login");}
+    else if(isNetworkError(error)){closeDraftEditor();await enterOffline();message("Сохранение не подтверждено. Обнови календарь.",true);}
+    else if(error.status===409){closeDraftEditor();message("Отметки изменились. Обнови календарь.",true);}
+    else el("draft-dialog-note").textContent=error.message||"Не удалось сохранить.";
+  }finally{busy=false;if(attendanceEditor)renderAttendance();updateShell();}
+}
 function openDraftEditor(cal,index,date,moveOnly=false){
-  if(offlineSnapshot||busy||draftEditor)return;
+  if(offlineSnapshot||busy||draftEditor||attendanceEditor)return;
   const published=cal.publication?.state==="published";
   const original=index>=0?(published?cal.publishedSessions:cal.draft.sessions)?.[index]:null;
   if(published&&(!original?.id||!(original.a>Date.now()/60000)))return;
@@ -716,6 +772,7 @@ function renderCalendar(navigate=true){
         if(s.partners?.length)info.append(label("span","Вместе с: "+s.partners.join(", ")));
         if(s.cancelled)info.append(label("strong","Отменено","draft-warning"));
         else if(s.previous)info.append(label("small","Перенесено: "+s.previous.date+" · "+s.previous.start));
+        if(s.attendanceStatus)info.append(label("small",attendanceText(s.attendanceStatus),"hint"));
         row.append(time,info);list.append(row);
       }
     }

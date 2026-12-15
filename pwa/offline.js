@@ -27,6 +27,11 @@
   function put(value,id,kind,data,now=Date.now()){
     value=prune(value,now);
     if(!value||!["calendar","requests"].includes(kind)||!value.groups.some(g=>g.id===id&&g.role===data.role))return value;
+    // Attendance is live-only; never persist participant marks in an offline snapshot.
+    if(kind==="calendar"){
+      data=JSON.parse(JSON.stringify(data));delete data.attendance;
+      for(const day of data.days||[])for(const session of day.sessions||[])delete session.attendanceStatus;
+    }
     (value.entries[id]??={})[kind]={at:now,data};
     value.lastGroup=id;
     const ids=Object.keys(value.entries);

@@ -71,7 +71,7 @@ def settings_for(c, group_id):
 
 @native_router.get("/groups/{group_id}/calendar")
 @router.get("/groups/{group_id}/calendar")
-def calendar(group_id: UUID, request: Request, week: str = ""):
+def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool = False):
     with db() as c:
         account = account_of(c, request)
         c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR SHARE", (group_id,))
@@ -86,6 +86,8 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
                 "role":group["role"],"configured":bool(settings)}
         from backend.schedules import publication_for,publication_summary,client_sessions
         pub=publication_for(c,group_id,start)
+        from backend.attendance import records,projection,active_clients
+        marks=records(c,group_id,start) if attendance and pub and pub["state"]=="published" else {}
         if group["role"] == "client":
             # Never return trainer's availability, exceptions or unpublished data.
             sessions=[];cancelled=[]
@@ -93,6 +95,9 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
                 active={str(r["account_id"]) for r in c.execute("SELECT account_id FROM td_auth.memberships WHERE group_id=%s AND role='client'",(group_id,)).fetchall()}
                 sessions=client_sessions(pub,str(account["id"]),active)
                 cancelled=client_sessions(pub,str(account["id"]),active,cancelled=True)
+                for s in sessions:
+                    status=marks.get(s["id"],{}).get("statuses",{}).get(str(account["id"]))
+                    if status:s["attendanceStatus"]=status
                 base["timezone"]=pub["timezone"]
                 base["today"]=datetime.now(ZoneInfo(pub["timezone"])).date().isoformat()
             return reply({**base,"days":[{"date":d.isoformat(),"sessions":[s for s in sessions if s["date"]==d.isoformat()],
@@ -101,6 +106,7 @@ def calendar(group_id: UUID, request: Request, week: str = ""):
         if pub and pub["state"]=="published":
             base["publishedSessions"]=pub["sessions"]
             base["cancelledSessions"]=pub.get("cancelledSessions",[])
+            if attendance:base["attendance"]=projection(pub,marks,active_clients(c,group_id))
         if not settings:
             return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
         rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions

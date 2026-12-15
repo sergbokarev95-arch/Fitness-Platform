@@ -611,6 +611,67 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_attendance_revision_and_privacy(self):
+        from datetime import datetime, timezone, timedelta
+        from psycopg.types.json import Jsonb
+        trainer,ta=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic attendance"},trainer,201)
+        gid=group["group"]["id"]
+        base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        partner,pa=self.register(self.registration("client",inv["token"]))
+        outsider,oa=self.register(self.registration("trainer"))
+        at=datetime.now(timezone.utc)-timedelta(hours=3)
+        week=at.date()-timedelta(days=at.weekday())
+        minute=int(at.timestamp()//60)
+        sid=str(uuid4())
+        def slot(id,start,kind="regular"):
+            t=datetime.fromtimestamp(start*60,timezone.utc)
+            return {"id":id,"a":start,"b":start+60,"date":t.date().isoformat(),
+                    "start":t.strftime("%H:%M"),"end":(t+timedelta(hours=1)).strftime("%H:%M"),
+                    "trainingType":kind,"members":[{"id":a["id"],"name":a["name"]} for a in (ca,pa)] if kind=="regular" else []}
+        future=str(uuid4());cancelled=str(uuid4());window=str(uuid4())
+        payload={"state":"published","timezone":"UTC","publishedAt":at.isoformat(),
+                 "sessions":[slot(sid,minute),slot(future,minute+600),slot(window,minute,"window")],
+                 "cancelledSessions":[slot(cancelled,minute)]}
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,week,Jsonb(payload)))
+        body={"week":week.isoformat(),"sessionId":sid,"publicationRevision":1,"revision":0,"statuses":{ca["id"]:"present",pa["id"]:"absent"}}
+        self.call("POST",base+"/attendance",body,client,404)
+        self.call("POST",base+"/attendance",body,outsider,404)
+        self.call("POST",base+"/attendance",{**body,"statuses":{oa["id"]:"present"}},trainer,400)
+        for invalid in (future,cancelled,window):
+            self.call("POST",base+"/attendance",{**body,"sessionId":invalid},trainer,409)
+        _,result=self.call("POST",base+"/attendance",body,trainer)
+        self.assertEqual(result["attendance"]["revision"],1)
+        _,repeat=self.call("POST",base+"/attendance",body,trainer)
+        self.assertEqual(repeat,result)
+        self.call("POST",base+"/attendance",{**body,"statuses":{ca["id"]:"absent"}},trainer,409)
+        query=base+"/calendar?week="+week.isoformat()+"&attendance=true"
+        _,legacy=self.call("GET",base+"/calendar?week="+week.isoformat(),cookie=client)
+        self.assertNotIn("attendanceStatus",json.dumps(legacy))
+        _,private=self.call("GET",query,cookie=client)
+        own=next(s for d in private["days"] for s in d["sessions"] if s["id"]==sid)
+        self.assertEqual(own["attendanceStatus"],"present")
+        self.assertNotIn("attendance",private)
+        self.assertNotIn(pa["id"],json.dumps(private))
+        _,other=self.call("GET",query,cookie=partner)
+        self.assertEqual(next(s for d in other["days"] for s in d["sessions"] if s["id"]==sid)["attendanceStatus"],"absent")
+        _,all_marks=self.call("GET",query,cookie=trainer)
+        self.assertEqual(all_marks["attendance"][sid]["statuses"],body["statuses"])
+        _,fixed=self.call("POST",base+"/attendance",{**body,"revision":1,"statuses":{ca["id"]:"unmarked"}},trainer)
+        self.assertEqual(fixed["attendance"]["revision"],2)
+        self.assertEqual(fixed["attendance"]["statuses"],{pa["id"]:"absent"})
+        with db() as c:
+            history=c.execute("SELECT revision,statuses,actor_id FROM td_auth.attendance_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
+            self.assertEqual(len(history),2)
+            self.assertEqual(history[0]["statuses"],body["statuses"])
+            self.assertEqual(str(history[1]["actor_id"]),ta["id"])
+
     def test_training_reminders_latest_publication_and_recipients(self):
         from datetime import datetime, timezone, timedelta
         from psycopg.types.json import Jsonb

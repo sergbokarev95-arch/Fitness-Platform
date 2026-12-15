@@ -48,7 +48,13 @@ internal object NativeOfflineCache {
             if(group.optString("role")!=data.optString("role"))return
             val entries=value.getJSONObject("entries")
             val target=entries.optJSONObject(id)?:JSONObject()
-            target.put(kind,JSONObject().put("at",System.currentTimeMillis()).put("data",data))
+            val cached=if(kind=="calendar")JSONObject(data.toString()).apply{
+                remove("attendance")
+                optJSONArray("days")?.objects().orEmpty().forEach{day->
+                    day.optJSONArray("sessions")?.objects().orEmpty().forEach{it.remove("attendanceStatus")}
+                }
+            }else data
+            target.put(kind,JSONObject().put("at",System.currentTimeMillis()).put("data",cached))
             entries.put(id,target);value.put("lastGroup",id)
             while(entries.length()>8){
                 val oldest=entries.keys().asSequence().filter{it!=id}.minByOrNull{k->

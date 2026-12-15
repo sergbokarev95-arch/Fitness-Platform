@@ -115,6 +115,7 @@ internal object NativeApi {
     fun publishSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/publish",token,body)
     fun withdrawSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/withdraw",token,body)
     fun amendSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/amend",token,body)
+    fun markAttendance(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/attendance",token,body)
     fun editSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/edit",token,body).getJSONObject("draft")
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
     fun chat(token:String,id:String,before:Long=0)=call("/groups/"+groupId(id)+"/chat"+(if(before>0)"?before="+before else ""),token)
@@ -136,5 +137,5 @@ internal object NativeApi {
         check(call("/groups/"+groupId(id)+"/calendar/exception",token,body).getBoolean("ok"))
     }
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
-        call("/groups/"+groupId(id)+"/calendar"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
+        call("/groups/"+groupId(id)+"/calendar?attendance=true"+(week?.let{"&week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
 }

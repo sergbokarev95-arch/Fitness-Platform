@@ -463,6 +463,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             result.optJSONObject("draft")?.let{updated.put("draft",it)}
                                             calendar=updated;dataRefresh++
                                             scope.launch(Dispatchers.IO){NativeOfflineCache.put(token,group.id,"calendar",updated)}
+                                        },onAttendanceChanged={sid,marks->
+                                            val latest=calendar
+                                            if(latest?.optString("week")==cal.getString("week")){
+                                                val updated=JSONObject(latest.toString())
+                                                val all=updated.optJSONObject("attendance")?:JSONObject()
+                                                all.put(sid,marks);updated.put("attendance",all);calendar=updated
+                                            }
+                                            dataRefresh++
                                         }){updated->
                                             calendar=JSONObject(cal.toString()).put("draft",updated)
                                             dataRefresh++

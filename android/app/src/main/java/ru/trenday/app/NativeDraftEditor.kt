@@ -37,7 +37,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onPublicationChanged:(JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -48,9 +48,10 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     var publicationTarget by remember{mutableStateOf<JSONObject?>(null)}
     var amendTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var moveTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
+    var attendanceTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};if(offline||!published)amendTarget=null;publicationTarget=null;moveTarget=null}
+    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};if(offline||!published){amendTarget=null;attendanceTarget=null};publicationTarget=null;moveTarget=null}
     fun save(body:JSONObject){
         if(offline||busy||published)return
         busy=true;error=null
@@ -104,6 +105,24 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }finally{busy=false}
         }
     }
+    fun mark(snapshot:JSONObject,session:JSONObject,marks:JSONObject,statuses:JSONObject){
+        if(offline||busy||!published)return
+        busy=true;error=null
+        val body=JSONObject().put("week",snapshot.getString("week")).put("sessionId",session.getString("id"))
+            .put("publicationRevision",snapshot.getJSONObject("publication").getInt("revision"))
+            .put("revision",marks.getInt("revision")).put("statuses",statuses)
+        scope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){NativeApi.markAttendance(token,groupId,body)}
+                attendanceTarget=null;onAttendanceChanged(session.getString("id"),result.getJSONObject("attendance"))
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                val failure=e as? NativeFailure
+                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Сохранение не подтверждено. Обнови календарь."
+                if(failure?.status in listOf(401,403,404)||e is java.io.IOException||failure?.status?.let{it>=500}==true){attendanceTarget=null;onAuthFailure()}
+            }finally{busy=false}
+        }
+    }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(if(published)"Расписание опубликовано" else "Черновик · не опубликован",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=15.sp)
         Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" · версия "+draft.getInt("revision"),fontSize=12.sp,color=scheme.onSurfaceVariant)
@@ -111,11 +130,14 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
         if(rows.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         for((index,s) in rows){
-            val editable=!offline&&!busy&&(!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000))
+            val marks=if(published)calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id")) else null
+            val markable=(marks?.optJSONArray("editableMembers")?.length()?:0)>0
+            val movable=!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000)
+            val editable=!offline&&!busy&&(markable||movable)
             Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.outline),
-                modifier=Modifier.fillMaxWidth().combinedClickable(enabled=editable,onLongClickLabel="Перенести тренировку",
-                    onLongClick={error=null;moveTarget=EditTarget(calendar,index,date)},
-                    onClick={error=null;if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
+                modifier=Modifier.fillMaxWidth().combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
+                    onLongClick=if(movable) ({error=null;moveTarget=EditTarget(calendar,index,date)}) else null,
+                    onClick={error=null;if(markable)attendanceTarget=EditTarget(calendar,index,date) else if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
                 Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Column(Modifier.width(62.dp)){
                         Text(s.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
@@ -125,6 +147,10 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                         Text(titleFor(s.getString("trainingType")),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                         if(s.getString("trainingType")!="window")Text(sessionNames(s),fontSize=14.sp)
                         s.optJSONArray("changes")?.objects()?.lastOrNull()?.let{old->Text("Перенесено: "+old.getString("date")+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
+                        marks?.optJSONObject("statuses")?.let{status->
+                            val present=status.keys().asSequence().count{status.optString(it)=="present"}
+                            Text("Посещаемость: "+status.length()+"/"+s.getJSONArray("members").length()+" · посетили "+present,fontSize=12.sp,color=scheme.onSurfaceVariant)
+                        }
                     }
                     if(editable)Text("›",color=scheme.primary,fontSize=20.sp)
                 }
@@ -151,7 +177,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             TextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
-        if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
     val confirmedDraft=confirmed.getJSONObject("draft")
@@ -167,6 +193,11 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             error?.let{Text(it,color=scheme.error)}
         }},confirmButton={TextButton(enabled=!busy,onClick={changePublication(confirmed,withdrawing)}){Text(if(busy)"Сохранение…" else if(withdrawing)"Снять" else "Утвердить")}},
         dismissButton={TextButton(enabled=!busy,onClick={publicationTarget=null}){Text("Отмена")}})
+    }
+    attendanceTarget?.takeUnless{offline||!published}?.let{edit->
+        val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
+        val marks=edit.calendar.getJSONObject("attendance").getJSONObject(session.getString("id"))
+        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}}){statuses->mark(edit.calendar,session,marks,statuses)}
     }
     moveTarget?.takeUnless{offline}?.let{edit->
         ScheduleMoveDialog(edit.calendar,edit.index,busy,error,{if(!busy){moveTarget=null;error=null}}){body->
@@ -385,6 +416,7 @@ internal fun NativePublishedSessionCard(session:JSONObject){
                 if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=13.sp,color=scheme.onSurfaceVariant)
                 if(session.optBoolean("cancelled"))Text("Отменено",fontSize=13.sp,color=scheme.error)
                 else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+old.getString("date")+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
+                session.optString("attendanceStatus").takeIf{it.isNotBlank()}?.let{Text(attendanceLabel(it),fontSize=12.sp,color=scheme.onSurfaceVariant)}
             }
         }
     }
