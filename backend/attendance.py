@@ -1,4 +1,4 @@
-"""Actual visits only. No charges, packages or payment decisions in this module."""
+"""Actual attendance and explicitly confirmed regular-session charges, atomically."""
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import Depends, Request
@@ -7,6 +7,7 @@ from backend.accounts import router,native_router,account_of,json_body,native_js
 from backend.accounts_db import db
 from backend.requests import collection_week,lock_group
 from backend.schedules import publication_for
+from backend.charge_ledger import charged_for_week,changes_for,append_changes
 
 STATUSES={"present","absent","unmarked"}
 
@@ -14,7 +15,8 @@ def records(c,gid,week):
     rows=c.execute("""SELECT DISTINCT ON (session_id) session_id,revision,statuses
         FROM td_auth.attendance_revisions WHERE group_id=%s AND week=%s
         ORDER BY session_id,revision DESC""",(gid,week)).fetchall()
-    return {str(row["session_id"]):{"revision":row["revision"],"statuses":row["statuses"]} for row in rows}
+    charges=charged_for_week(c,gid,week)
+    return {str(row["session_id"]):{"revision":row["revision"],"statuses":row["statuses"],"charges":charges.get(str(row["session_id"]),{})} for row in rows}
 
 def active_clients(c,gid):
     return {str(row["account_id"]) for row in c.execute(
@@ -26,7 +28,7 @@ def projection(pub,stored,active,now=None):
     result={}
     for s in pub["sessions"]:
         if s["trainingType"] not in ("regular","personal") or s["b"]>minute:continue
-        row=stored.get(s["id"],{"revision":0,"statuses":{}})
+        row=stored.get(s["id"],{"revision":0,"statuses":{},"charges":{}})
         result[s["id"]]={**row,"editableMembers":[m["id"] for m in s["members"] if m["id"] in active]}
     return result
 
@@ -46,6 +48,9 @@ def mark(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         fail(400,"Некорректная версия посещаемости.")
     if not isinstance(changes,dict) or not 1<=len(changes)<=3 or any(not isinstance(v,str) or v not in STATUSES for v in changes.values()):
         fail(400,"Выбери отметку для участника.")
+    explicit=data.get("charges",{})
+    if not isinstance(explicit,dict) or not set(explicit)<=set(changes) or any(type(v) is not bool for v in explicit.values()):
+        fail(400,"Некорректное решение о списании.")
     with db() as c:
         account=account_of(c,request)
         lock_group(c,group_id,account,True)
@@ -66,9 +71,11 @@ def mark(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         for aid,status in changes.items():
             if status=="unmarked":new.pop(aid,None)
             else:new[aid]=status
-        if new==old and revision in (current,current-1):
-            return reply({"attendance":{"revision":current,"statuses":old,"editableMembers":sorted(allowed)}})
+        before,after=changes_for(c,group_id,week,sid,s,old,new,changes,explicit)
+        if new==old and before==after and revision in (current,current-1):
+            return reply({"attendance":{"revision":current,"statuses":old,"charges":before,"editableMembers":sorted(allowed)}})
         if revision!=current:fail(409,"Отметки уже изменились. Обнови календарь.")
         c.execute("""INSERT INTO td_auth.attendance_revisions(group_id,week,session_id,revision,statuses,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s)""",(group_id,week,sid,current+1,Jsonb(new),account["id"]))
-        return reply({"attendance":{"revision":current+1,"statuses":new,"editableMembers":sorted(allowed)}})
+        append_changes(c,group_id,week,sid,current+1,before,after,account["id"])
+        return reply({"attendance":{"revision":current+1,"statuses":new,"charges":after,"editableMembers":sorted(allowed)}})

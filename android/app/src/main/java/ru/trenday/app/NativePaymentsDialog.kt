@@ -50,7 +50,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         paidOn=result.optString("today");personalPaidOn=paidOn;periodStart="";periodEnd=""
     }
     fun failure(e:Exception){
-        error=when((e as? NativeFailure)?.status){401->"Сессия истекла.";404->"Данные недоступны.";409->"История или тариф изменились. Обнови данные.";400->"Проверь сумму и даты.";else->"Сервер не подтвердил операцию. Обнови историю перед новой записью."}
+        error=when((e as? NativeFailure)?.status){401->"Сессия истекла.";404->"Данные недоступны.";409->(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"История или тариф изменились. Обнови данные.";400->"Проверь сумму и даты.";else->"Сервер не подтвердил операцию. Обнови историю перед новой записью."}
         if((e as? NativeFailure)?.status==401)onAuthFailure()
     }
     fun reload(){
@@ -118,7 +118,17 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     if(current!=null){
                         Text("Оплачено: "+rub(current.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                         Text("Начислено занятий: "+current.optLong("purchasedUnits"),fontWeight=FontWeight.SemiBold)
-                        Text("Списания и доступный остаток пока не рассчитываются.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(current.has("remainingUnits")){
+                            Text("Осталось: "+current.optLong("remainingUnits"),fontWeight=FontWeight.Bold,fontSize=20.sp)
+                            Text("Использовано: "+current.optLong("usedUnits")+" из "+current.optLong("purchasedUnits"))
+                            Text("Посещения: "+current.optLong("presentCount")+" · Пропуски: "+current.optLong("absentCount")+" (все форматы)",fontSize=13.sp)
+                            Text("Общий остаток обычных тренировок; сроки пакетов пока не применяются.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("История списаний",fontWeight=FontWeight.Bold)
+                            val debits=current.optJSONArray("chargeEvents")?.objects().orEmpty()
+                            if(debits.isEmpty())Text("Пока нет списаний.")
+                            debits.forEach{e->Text((if(e.optInt("delta")==1)"Списано 1 занятие" else "Возвращено 1 занятие")+" · неделя "+e.optString("week")+" · "+e.optString("createdAt").take(10),fontSize=13.sp)}
+                            if(current.optBoolean("hasOlderCharges"))Text("Последние 100 операций; итог включает всю историю.",fontSize=12.sp)
+                        }else Text("Остаток пока недоступен.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(clientId!=null&&tariff!=null){
                             Text("Зарегистрировать оплату",fontWeight=FontWeight.Bold)
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))

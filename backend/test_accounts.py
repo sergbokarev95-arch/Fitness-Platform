@@ -753,6 +753,81 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_atomic_regular_charges_balance_and_reversals(self):
+        from datetime import datetime, timezone, timedelta
+        from psycopg.types.json import Jsonb
+        trainer,ta=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic charge ledger"},trainer,201)
+        gid=group["group"]["id"];base="/groups/"+gid
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        partner,pa=self.register(self.registration("client",inv["token"]))
+        self.call("POST",base+"/tariff",{"revision":0,"mode":"per_session","currency":"RUB","priceMinor":100000,"sessionCount":1,"personalPriceMinor":250000},trainer)
+        path=base+"/payments"
+        def view(aid):
+            return self.call("GET",path+"?clientId="+aid,cookie=trainer)[1]
+        def receipt(aid):
+            v=view(aid)
+            body={"action":"receipt","clientId":aid,"operationId":str(uuid4()),"revision":v["revision"],"tariffRevision":1,
+                  "amountMinor":100000,"units":1,"paidOn":v["today"],"periodStart":None,"periodEnd":None}
+            self.call("POST",path,body,trainer)
+            return body
+        receipt_a=receipt(ca["id"])
+        at=datetime.now(timezone.utc)-timedelta(hours=3)
+        week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
+        sid,personal,other=[str(uuid4()) for _ in range(3)]
+        def slot(id,kind,people):
+            return {"id":id,"a":minute,"b":minute+60,"date":at.date().isoformat(),
+                    "start":at.strftime("%H:%M"),"end":(at+timedelta(hours=1)).strftime("%H:%M"),
+                    "trainingType":kind,"members":[{"id":a["id"],"name":a["name"]} for a in people]}
+        pub={"state":"published","timezone":"UTC","publishedAt":at.isoformat(),
+             "sessions":[slot(sid,"regular",[ca,pa]),slot(personal,"personal",[ca]),slot(other,"regular",[ca])]}
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,week,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,week,Jsonb({"sessions":[]})))
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,week,Jsonb(pub)))
+        url=base+"/attendance"
+        a,b=ca["id"],pa["id"]
+        body={"week":week.isoformat(),"sessionId":sid,"publicationRevision":1,"revision":0,
+              "statuses":{a:"present",b:"absent"},"charges":{a:True,b:True}}
+        self.call("POST",url,body,client,404)
+        self.call("POST",url,body,trainer,422)
+        self.assertEqual(view(a)["usedUnits"],0)
+        self.assertEqual(view(a)["presentCount"],0)
+        self.assertEqual(view(b)["absentCount"],0)
+        receipt(pa["id"])
+        _,one=self.call("POST",url,body,trainer)
+        self.assertEqual(one["attendance"]["charges"],{a:True,b:True})
+        _,repeat=self.call("POST",url,body,trainer)
+        self.assertEqual(one,repeat)
+        va,vb=view(a),view(b)
+        self.assertEqual((va["usedUnits"],va["remainingUnits"],va["presentCount"]),(1,0,1))
+        self.assertEqual((vb["usedUnits"],vb["remainingUnits"],vb["absentCount"],vb["presentCount"]),(1,0,1,0))
+        self.assertEqual(len(va["chargeEvents"]),1)
+        self.call("POST",url,{**body,"sessionId":personal,"statuses":{a:"present"},"charges":{a:True}},trainer,400)
+        self.call("POST",url,{**body,"sessionId":other,"statuses":{a:"present"},"charges":{a:True}},trainer,422)
+        self.call("POST",url,{**body,"sessionId":other,"statuses":{a:"present"},"charges":{a:False}},trainer)
+        self.assertEqual(view(a)["presentCount"],2)
+        reverse={"action":"reverse","clientId":a,"operationId":str(uuid4()),"revision":1,"receiptId":receipt_a["operationId"]}
+        self.call("POST",path,reverse,trainer,409)
+        self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked"},"charges":{}},trainer,409)
+        _,fixed=self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked",b:"absent"},"charges":{a:False,b:False}},trainer)
+        self.assertEqual(fixed["attendance"]["charges"],{})
+        self.assertEqual((view(a)["remainingUnits"],view(a)["presentCount"]),(1,1))
+        self.assertEqual((view(b)["remainingUnits"],view(b)["absentCount"]),(1,1))
+        self.assertEqual([x["delta"] for x in view(a)["chargeEvents"]],[-1,1])
+        _,mine=self.call("GET",path,cookie=client)
+        self.assertNotIn(b,json.dumps(mine))
+        self.assertEqual(mine["remainingUnits"],1)
+        _,reversed_receipt=self.call("POST",path,reverse,trainer)
+        self.assertEqual((reversed_receipt["purchasedUnits"],reversed_receipt["remainingUnits"]),(0,0))
+        self.call("POST",url,{**body,"revision":2,"statuses":{a:"unmarked"},"charges":{a:True}},trainer,400)
+        with db() as c:
+            rows=c.execute("SELECT account_id,SUM(delta) AS net,COUNT(*) AS events FROM td_auth.attendance_charge_events WHERE group_id=%s GROUP BY account_id",(gid,)).fetchall()
+            self.assertEqual(len(rows),2)
+            self.assertTrue(all(r["net"]==0 and r["events"]==2 for r in rows))
+
     def test_attendance_revision_and_privacy(self):
         from datetime import datetime, timezone, timedelta
         from psycopg.types.json import Jsonb

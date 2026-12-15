@@ -395,7 +395,14 @@ function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumF
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
-  body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits),label("p","Списания и доступный остаток пока не рассчитываются.","hint"));
+  body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
+  if(Number.isInteger(d.remainingUnits)){
+    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"),label("p","Посещения: "+d.presentCount+" · Пропуски: "+d.absentCount+" (все форматы)","hint"),label("p","Общий остаток обычных тренировок; сроки пакетов пока не применяются.","hint"));
+    body.append(label("h3","История списаний"));
+    if(!d.chargeEvents?.length)body.append(label("p","Пока нет списаний.","hint"));
+    for(const e of d.chargeEvents||[])body.append(label("p",(e.delta===1?"Списано 1 занятие":"Возвращено 1 занятие")+" · неделя "+e.week+" · "+displayDate(e.createdAt.slice(0,10),{day:"numeric",month:"long",year:"numeric"}),"hint"));
+    if(d.hasOlderCharges)body.append(label("p","Последние 100 операций; итог включает всю историю.","hint"));
+  }else body.append(label("p","Остаток пока недоступен.","hint"));
   const t=d.tariff;
   if(p.trainer&&t){
     const amount=label("input","");amount.inputMode="decimal";amount.placeholder="Сумма, ₽";amount.value=tariffPrice(t.priceMinor);
@@ -649,7 +656,7 @@ function openAttendance(cal,session){
   if(offlineSnapshot||busy||draftEditor||attendanceEditor||calendarData!==cal)return;
   const marks=cal.attendance?.[session.id];
   if(!marks?.editableMembers?.length)return;
-  attendanceEditor={cal,session,marks,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.map(id=>[id,marks.statuses[id]||"unmarked"]))};
+  attendanceEditor={cal,session,marks,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.map(id=>[id,marks.statuses[id]||"unmarked"])),charges:Object.fromEntries(marks.editableMembers.map(id=>[id,Boolean(marks.charges?.[id])]))};
   el("draft-dialog-title").textContent="Посещаемость";
   el("draft-dialog-note").textContent="";
   renderAttendance();el("draft-dialog").showModal();
@@ -668,10 +675,14 @@ function renderAttendance(){
       const option=label("option",attendanceText(value));option.value=value;select.append(option);
     }
     select.value=e.statuses[person.id];select.disabled=busy;
-    select.addEventListener("change",()=>{if(!busy)e.statuses[person.id]=select.value;});
+    select.addEventListener("change",()=>{if(!busy){e.statuses[person.id]=select.value;e.charges[person.id]=e.session.trainingType==="regular"&&select.value==="present";renderAttendance();}});
     body.append(select);
+    if(e.session.trainingType==="regular"&&e.statuses[person.id]!=="unmarked"){
+      const wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";check.checked=e.charges[person.id];check.disabled=busy;
+      check.addEventListener("change",()=>{if(!busy)e.charges[person.id]=check.checked;});wrap.append(check,document.createTextNode(" Списать 1 оплаченное занятие"));body.append(wrap);
+    }
   }
-  body.append(label("small","Только факт посещения. Оплаты и списания не изменяются.","hint"));
+  body.append(label("small",e.session.trainingType==="regular"?"Списание отдельно для каждого клиента. Без оплаченного остатка можно сохранить факт посещения без списания.":"Персональная оплата ведётся отдельно. Абонемент не расходуется.","hint"));
   const save=label("button","Сохранить","primary");save.type="button";save.disabled=busy;
   save.addEventListener("click",submitAttendance);body.append(save);
 }
@@ -681,7 +692,7 @@ async function submitAttendance(){
   busy=true;renderAttendance();el("draft-dialog-note").textContent="";
   try{
     const result=await api("/groups/"+e.groupId+"/attendance",{week:e.cal.week,sessionId:e.session.id,
-      publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses:e.statuses});
+      publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses:e.statuses,charges:e.charges});
     if(currentGroup?.id===e.groupId&&account?.id===e.uid&&calendarData?.week===e.cal.week){
       calendarData={...calendarData,attendance:{...calendarData.attendance,[e.session.id]:result.attendance}};
       closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");

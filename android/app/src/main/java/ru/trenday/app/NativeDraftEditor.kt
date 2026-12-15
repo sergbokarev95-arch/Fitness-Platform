@@ -105,12 +105,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }finally{busy=false}
         }
     }
-    fun mark(snapshot:JSONObject,session:JSONObject,marks:JSONObject,statuses:JSONObject){
+    fun mark(snapshot:JSONObject,session:JSONObject,marks:JSONObject,statuses:JSONObject,charges:JSONObject){
         if(offline||busy||!published)return
         busy=true;error=null
         val body=JSONObject().put("week",snapshot.getString("week")).put("sessionId",session.getString("id"))
             .put("publicationRevision",snapshot.getJSONObject("publication").getInt("revision"))
-            .put("revision",marks.getInt("revision")).put("statuses",statuses)
+            .put("revision",marks.getInt("revision")).put("statuses",statuses).put("charges",charges)
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){NativeApi.markAttendance(token,groupId,body)}
@@ -197,7 +197,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     attendanceTarget?.takeUnless{offline||!published}?.let{edit->
         val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
         val marks=edit.calendar.getJSONObject("attendance").getJSONObject(session.getString("id"))
-        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}}){statuses->mark(edit.calendar,session,marks,statuses)}
+        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}}){statuses,charges->mark(edit.calendar,session,marks,statuses,charges)}
     }
     moveTarget?.takeUnless{offline}?.let{edit->
         ScheduleMoveDialog(edit.calendar,edit.index,busy,error,{if(!busy){moveTarget=null;error=null}}){body->
