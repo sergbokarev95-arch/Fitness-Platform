@@ -758,7 +758,20 @@ class AccountTests(unittest.TestCase):
         from backend.owner import COOKIE,ROUNDS,totp
         from backend import owner
         from datetime import datetime,timezone
-        trainer,a=self.register(self.registration("trainer"))
+        trainer_data=self.registration("trainer")
+        trainer,a=self.register(trainer_data)
+        _,created=self.call("POST","/groups",{"name":"Synthetic owner access"},trainer,201)
+        gid=created["group"]["id"]
+        status,_,native=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        from psycopg.types.json import Jsonb
+        endpoint="https://synthetic.example.test/"+str(uuid4())
+        registration="synthetic-"+str(uuid4())
+        with db() as c:
+            c.execute("INSERT INTO td_auth.web_push_devices(endpoint,session_hash,account_id,subscription) VALUES (%s,%s,%s,%s)",(endpoint,accounts.digest(trainer),a["id"],Jsonb({})))
+            c.execute("INSERT INTO td_auth.android_push_devices(registration_token,session_hash,account_id,binding) VALUES (%s,%s,%s,%s)",(registration,accounts.digest(native["accessToken"]),a["id"],uuid4()))
+            c.execute("INSERT INTO td_auth.web_push_jobs(endpoint) VALUES (%s)",(endpoint,))
+            c.execute("INSERT INTO td_auth.android_push_jobs(registration_token) VALUES (%s)",(registration,))
         # Explicit synthetic credentials exist only in this test's patched environment.
         password="synthetic-owner-only-passphrase"
         key=b"synthetic-owner-key!"
@@ -791,7 +804,36 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(set(data),{"version","api","database","counts","pushDeliveryVerified","backupStatus","sessionExpiresIn"})
                 status,_,page=request("GET","/api/owner/accounts",cookie=token)
                 self.assertEqual(status,200)
-                self.assertTrue(all(set(r)=={"id","type","createdAt"} for r in page["accounts"]))
+                self.assertTrue(all(set(r)=={"id","type","createdAt","blocked","accessRevision"} for r in page["accounts"]))
+                block={"accountId":a["id"],"operationId":str(uuid4()),"revision":0,"blocked":True,"reason":"security"}
+                self.assertEqual(request("POST","/api/owner/accounts/access",block,cookie=trainer)[0],401)
+                self.assertEqual(request("POST","/api/owner/accounts/access",block,cookie=token,origin="https://evil.example")[0],403)
+                status,_,result=request("POST","/api/owner/accounts/access",block,cookie=token)
+                self.assertEqual(status,200,result);self.assertEqual(result["accessRevision"],1)
+                status,_,replay=request("POST","/api/owner/accounts/access",block,cookie=token)
+                self.assertEqual(status,200);self.assertTrue(replay["replayed"])
+                self.assertEqual(request("POST","/api/owner/accounts/access",{**block,"operationId":str(uuid4()),"blocked":False},cookie=token)[0],409)
+                with db() as c:
+                    self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.sessions WHERE account_id=%s",(a["id"],)).fetchone()["n"],0)
+                    self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.native_sessions WHERE account_id=%s",(a["id"],)).fetchone()["n"],0)
+                    self.assertTrue(c.execute("SELECT 1 FROM td_auth.memberships WHERE group_id=%s AND account_id=%s",(gid,a["id"])).fetchone())
+                    self.assertIsNone(c.execute("SELECT 1 FROM td_auth.web_push_devices WHERE endpoint=%s",(endpoint,)).fetchone())
+                    self.assertIsNone(c.execute("SELECT 1 FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone())
+                    self.assertIsNone(c.execute("SELECT 1 FROM td_auth.web_push_jobs WHERE endpoint=%s",(endpoint,)).fetchone())
+                    self.assertIsNone(c.execute("SELECT 1 FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone())
+                self.assertEqual(request("GET","/api/accounts/me",cookie=trainer)[0],401)
+                self.assertEqual(request("GET","/api/native/v1/me",bearer=native["accessToken"],origin=None)[0],401)
+                login={"email":trainer_data["email"],"password":PASSWORD}
+                self.assertEqual(request("POST","/api/native/v1/login",login,origin=None)[0],401)
+                self.assertEqual(request("POST","/api/accounts/login",login)[0],401)
+                restore={**block,"operationId":str(uuid4()),"revision":1,"blocked":False,"reason":"administrative"}
+                self.assertEqual(request("POST","/api/owner/accounts/access",restore,cookie=token)[0],200)
+                status,_,history=request("GET","/api/owner/accounts/"+a["id"]+"/access-history",cookie=token)
+                self.assertEqual(status,200);self.assertEqual([x["blocked"] for x in history["events"]],[False,True])
+                self.assertEqual(request("GET","/api/native/v1/me",bearer=native["accessToken"],origin=None)[0],401)
+                self.assertEqual(request("POST","/api/native/v1/login",login,origin=None)[0],200)
+                self.assertEqual(request("POST","/api/accounts/login",login)[0],200)
+                self.assertEqual(request("GET","/api/accounts/me",cookie=trainer)[0],401)
                 self.assertEqual(request("POST","/api/owner/logout",{},cookie=token,origin="https://evil.example")[0],403)
                 self.assertEqual(request("POST","/api/owner/logout",{},cookie=token)[0],200)
                 self.assertEqual(request("GET","/api/owner/overview",cookie=token)[0],401)

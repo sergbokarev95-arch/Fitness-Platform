@@ -157,7 +157,7 @@ def native_account_of(c, request):
     token = native_token(request)
     account = c.execute("""SELECT a.id,a.email,a.display_name,a.can_create_group
         FROM td_auth.native_sessions s JOIN td_auth.accounts a ON a.id=s.account_id
-        WHERE s.token_hash=%s AND s.expires_at>now()""", (digest(token),)).fetchone()
+        WHERE s.token_hash=%s AND s.expires_at>now() AND NOT a.blocked""", (digest(token),)).fetchone()
     if account is None:
         fail(401, "Сессия истекла. Войди снова.")
     return account
@@ -174,7 +174,7 @@ def account_of(c, request):
     account = c.execute(
         """SELECT a.id,a.email,a.display_name,a.can_create_group
         FROM td_auth.sessions s JOIN td_auth.accounts a ON a.id=s.account_id
-        WHERE s.token_hash=%s AND s.expires_at>now()""", (digest(token),)).fetchone()
+        WHERE s.token_hash=%s AND s.expires_at>now() AND NOT a.blocked""", (digest(token),)).fetchone()
     if account is None:
         fail(401, "Сессия истекла. Войди снова.")
     return account
@@ -185,13 +185,20 @@ def public_account(a):
             "canCreateGroup": a["can_create_group"]}
 
 
+def require_active_account(c, aid):
+    # Serialize session issuance against owner access changes on the account row.
+    row=c.execute("SELECT blocked FROM td_auth.accounts WHERE id=%s FOR UPDATE",(aid,)).fetchone()
+    if not row or row["blocked"]:
+        fail(401,"Доступ к аккаунту ограничен.")
+
+
 def issue_session(c, account, request):
+    require_active_account(c, account["id"])
     token = secrets.token_urlsafe(32)
     previous = request.cookies.get(COOKIE, "")
     if TOKEN.fullmatch(previous):
         c.execute("DELETE FROM td_auth.sessions WHERE token_hash=%s", (digest(previous),))
     c.execute("DELETE FROM td_auth.sessions WHERE expires_at<=now()")
-    c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (account["id"],))
     # Keep at most five sessions per test account, including the new one.
     c.execute("""DELETE FROM td_auth.sessions WHERE token_hash IN (
         SELECT token_hash FROM td_auth.sessions WHERE account_id=%s
@@ -315,7 +322,7 @@ def native_login(request: Request, data: dict = Depends(native_json_body)):
 
 
 def issue_native_session(c, a, request, previous=None):
-    c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (a["id"],))
+    require_active_account(c, a["id"])
     if previous:
         c.execute("DELETE FROM td_auth.native_sessions WHERE token_hash=%s AND account_id=%s",
                   (digest(previous), a["id"]))

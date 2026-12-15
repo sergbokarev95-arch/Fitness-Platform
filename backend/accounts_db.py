@@ -25,6 +25,15 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         CHECK (email LIKE '%@%.test')
     )""",
+    "ALTER TABLE td_auth.accounts ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false",
+    "ALTER TABLE td_auth.accounts ADD COLUMN IF NOT EXISTS access_revision integer NOT NULL DEFAULT 0",
+    """CREATE TABLE IF NOT EXISTS td_auth.owner_access_events (
+        operation_id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES td_auth.accounts(id),
+        revision integer NOT NULL CHECK(revision>0), blocked boolean NOT NULL,
+        reason text NOT NULL CHECK(reason IN ('security','abuse','administrative','other')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE(account_id,revision)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.sessions (
         token_hash text PRIMARY KEY,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,
