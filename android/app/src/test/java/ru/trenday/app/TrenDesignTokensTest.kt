@@ -2,6 +2,15 @@ package ru.trenday.app
 import org.junit.Assert.*
 import org.junit.Test
 class TrenDesignTokensTest {
+    @Test fun sharedRedBrand(){
+        assertEquals(0xFFD91E25,TrenDesignTokens.dayAccent)
+        assertEquals(TrenDesignTokens.dayAccent,TrenDesignTokens.nightAccent)
+        assertEquals(0xFFFFFFFF,TrenDesignTokens.dayOnAccent)
+        assertEquals(0xFFFFFFFF,TrenDesignTokens.nightOnAccent)
+        assertEquals(0xFF101012,TrenDesignTokens.nightBg)
+        assertNotEquals(TrenDesignTokens.dayAccentText,TrenDesignTokens.dayDanger)
+        assertNotEquals(TrenDesignTokens.nightAccentText,TrenDesignTokens.nightDanger)
+    }
     @Test fun sharedAppleStyleControlGeometry(){
         assertEquals(44,TrenDesignTokens.iconHit)
         assertEquals(24,TrenDesignTokens.iconSize)

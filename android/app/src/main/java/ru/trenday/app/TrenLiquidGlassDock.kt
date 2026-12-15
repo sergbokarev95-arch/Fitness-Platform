@@ -93,22 +93,22 @@ fun TrenLiquidGlassBottomBar(
     onSelect: (Int) -> Unit
 ) {
     val density = LocalDensity.current
-    val ambient = if (dark) Color(0xFF111E2E).copy(alpha = .15f)
+    val ambient = if (dark) Color(0xFF111113).copy(alpha = .15f)
         else Color.White.copy(alpha = .12f)
     // TrenDay accent, same optics and motion as the accepted NavTasks renderer.
     val activeInk = TrenLiquidDockTabs.activeInk(dark)
     val inactiveGlyph = if (dark) Color(0xFFEDEEF1) else Color(0xFF292C31)
     val inactiveLabel = if (dark) Color(0xFFB8BAC0) else Color(0xFF66686E)
-    val fallback = if (dark) Color(0xDC1D2A38) else Color(0xEAE4EDF3)
+    val fallback = if (dark) Color(0xDC222224) else Color(0xEAE6E6EB)
     val surfaceSheen = Brush.verticalGradient(
         if (dark) listOf(
             Color.White.copy(alpha = .08f),
-            Color(0xFF9FCBED).copy(alpha = .025f),
+            Color(0xFFB9B9BD).copy(alpha = .025f),
             Color.Black.copy(alpha = .045f)
         ) else listOf(
             Color.White.copy(alpha = .12f),
             Color.White.copy(alpha = .035f),
-            Color(0xFF8CACCB).copy(alpha = .035f)
+            Color(0xFFA8A8AD).copy(alpha = .035f)
         )
     )
 
@@ -303,7 +303,7 @@ fun TrenLiquidGlassBottomBar(
             )
         } else {
             Modifier.clip(RoundedCornerShape(26.dp))
-                .background(if (dark) Color(0xFF3C5368) else Color(0xFFBDD6E7))
+                .background(if (dark) Color(0xFF424245) else Color(0xFFD5D5DA))
         }
 
         Box(

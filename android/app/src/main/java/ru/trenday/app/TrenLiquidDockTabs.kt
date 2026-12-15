@@ -18,8 +18,7 @@ internal object TrenLiquidDockTabs {
     fun scaleAt(progress: Float): Float =
         1f + (movingScale - 1f) * progress.coerceIn(0f, 1f)
 
-    // Based on the user's HONOR Calendar screen recording. Active icon/label
-    // use the same vivid saturated coral in both themes. Dock only.
+    // Shared brand text red; lighter at night for legibility on the glass lens.
     fun activeInk(dark: Boolean): Color =
         if (dark) Color(TrenDesignTokens.nightAccentText) else Color(TrenDesignTokens.dayAccentText)
 

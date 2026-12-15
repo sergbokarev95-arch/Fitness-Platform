@@ -61,7 +61,7 @@
 .slot-time strong{font-size:15px}
 .calendar-slot .slot-time small{font-size:11px;color:var(--muted)}
 .slot-names{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-height:32px}
-.request-person{padding:6px 9px;border-radius:9px;border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--text);font-size:13px;font-weight:650;overflow-wrap:anywhere;max-width:100%}
+.request-person{padding:6px 9px;border-radius:9px;border:1px solid rgba(217,30,37,.2);background:rgba(217,30,37,.09);border-color:color-mix(in srgb,var(--accent) 20%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--text);font-size:13px;font-weight:650;overflow-wrap:anywhere;max-width:100%}
 .request-person.personal{border-style:dashed}
 .request-person small{font-size:10px;margin-top:3px}
 .calendar-slot .slot-empty{color:var(--muted)}

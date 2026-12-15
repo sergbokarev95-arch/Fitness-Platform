@@ -1,6 +1,6 @@
 "use strict";
-const CACHE = "trenday-probe-v0.0.4";
-const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png"];
+const CACHE = "trenday-probe-v0.0.5";
+const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/tokens.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -24,7 +24,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("message", event => {
-  if (event.data?.type === "trenday-version" && event.ports[0]) event.ports[0].postMessage({version:"0.0.4"});
+  if (event.data?.type === "trenday-version" && event.ports[0]) event.ports[0].postMessage({version:"0.0.5"});
 });
 self.addEventListener("push", event => {
   let payload = {};

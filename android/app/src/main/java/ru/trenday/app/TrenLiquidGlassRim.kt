@@ -12,9 +12,9 @@ internal fun trenLiquidGlassRim(dark: Boolean): Brush =
     Brush.verticalGradient(
         listOf(
             if (dark) Color.White.copy(alpha = .36f)
-                else Color(0xFF9AAEC0).copy(alpha = .48f),
-            Color(0xFF8FAFCB).copy(alpha = if (dark) .12f else .18f),
+                else Color(0xFFA3A3A9).copy(alpha = .48f),
+            Color(0xFFAAAAB0).copy(alpha = if (dark) .12f else .18f),
             if (dark) Color.White.copy(alpha = .17f)
-                else Color(0xFF91A7BB).copy(alpha = .34f),
+                else Color(0xFF98989E).copy(alpha = .34f),
         )
     )

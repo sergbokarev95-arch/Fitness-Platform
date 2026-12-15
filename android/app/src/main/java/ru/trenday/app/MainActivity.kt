@@ -67,21 +67,21 @@ class MainActivity : ComponentActivity() {
             val bg = if (dark) Color(TrenDesignTokens.nightBg) else Color(TrenShellLayout.dayBackground)
             val surface = if (dark) Color(TrenDesignTokens.nightSurface) else Color(TrenShellLayout.daySurface)
             val ink = if (dark) Color(TrenDesignTokens.nightText) else Color(TrenDesignTokens.dayText)
-            val accent = if (dark) Color(TrenDesignTokens.dayAccent) else Color(TrenDesignTokens.dayAccentText)
+            val accent = if (dark) Color(TrenDesignTokens.nightAccentText) else Color(TrenDesignTokens.dayAccentText)
             val muted = if (dark) Color(TrenDesignTokens.nightMuted) else Color(TrenDesignTokens.dayMuted)
             val line=if(dark) Color(TrenDesignTokens.nightLine) else Color(TrenDesignTokens.dayLine)
-            val lime=Color(TrenDesignTokens.dayAccent)
+            val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
             val soft=Color(if(dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.daySurfaceHover)
             val danger=Color(if(dark)TrenDesignTokens.nightDanger else TrenDesignTokens.dayDanger)
             MaterialTheme(colorScheme = if(dark) darkColorScheme(
-                background=bg,surface=surface,onSurface=ink,primary=accent,
+                background=bg,surface=surface,onSurface=ink,primary=accent,onPrimary=if(dark) Color(TrenDesignTokens.nightBg) else Color(TrenDesignTokens.dayOnAccent),
                 onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
-                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
-                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent)
-            ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,
+                secondaryContainer=brand,onSecondaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent),
+                primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)
+            ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,onPrimary=if(dark) Color(TrenDesignTokens.nightBg) else Color(TrenDesignTokens.dayOnAccent),
                 onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
-                secondaryContainer=lime,onSecondaryContainer=Color(TrenDesignTokens.dayOnAccent),
-                primaryContainer=lime,onPrimaryContainer=Color(TrenDesignTokens.dayOnAccent))) {
+                secondaryContainer=brand,onSecondaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent),
+                primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))) {
                 val toggleTheme:()->Unit={
                     dark=!dark
                     prefs.edit().putBoolean("dark",dark).apply()
@@ -127,7 +127,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var editBusy by remember{mutableStateOf(false)}
     var editError by remember{mutableStateOf<String?>(null)}
     val line=MaterialTheme.colorScheme.outline
-    val lime=Color(TrenDesignTokens.dayAccent)
+    val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
     fun openGroupAction(action:String){if(!busy&&!groupBusy){groupError=null;groupAction=action}}
     fun changeGroup(action:String,value:String){
         if(groupBusy||busy)return
@@ -340,7 +340,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.11 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.12 · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&selected!=2&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{ShellButton("Мои группы",{navigate(2)},primary=true)}
@@ -370,13 +370,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             val today=d.getString("date")==cal.getString("today")
                                             Surface(onClick={dayIndex=index},modifier=Modifier.weight(1f).heightIn(min=55.dp)
                                                 .semantics{contentDescription=TrenCalendarText.day(date)},
-                                                color=if(chosen)lime else surface,
+                                                color=if(chosen)brand else surface,
                                                 shape=RoundedCornerShape(11.dp),
-                                                border=BorderStroke(1.dp,if(chosen)lime else if(today)accent else line)){
+                                                border=BorderStroke(1.dp,if(chosen)brand else if(today)accent else line)){
                                                 Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,
                                                     verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(TrenDesignTokens.dayOnAccent) else muted,fontSize=12.sp)
-                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(TrenDesignTokens.dayOnAccent) else ink,
+                                                    Text(TrenCalendarText.shortDay(date),color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent) else muted,fontSize=12.sp)
+                                                    Text(date.dayOfMonth.toString(),color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent) else ink,
                                                         fontSize=19.sp,fontWeight=FontWeight.Bold)
                                                 }
                                             }
@@ -440,14 +440,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             items(account.groups){g->
                                 val chosen=group?.id==g.id
                                 Surface(onClick={groupId=g.id},shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),
-                                    color=if(chosen)lime else surface,modifier=Modifier.fillMaxWidth(),
+                                    color=if(chosen)brand else surface,modifier=Modifier.fillMaxWidth(),
                                     border=if(chosen)null else BorderStroke(1.dp,line)){
                                     Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
                                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                            Text(g.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=if(chosen)Color(TrenDesignTokens.dayOnAccent)else ink)
-                                            Text(if(g.role=="trainer")"Тренер" else "Клиент",fontSize=12.sp,color=if(chosen)Color(TrenDesignTokens.dayOnAccent)else muted)
+                                            Text(g.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else ink)
+                                            Text(if(g.role=="trainer")"Тренер" else "Клиент",fontSize=12.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else muted)
                                         }
-                                        if(chosen)Text("✓",fontWeight=FontWeight.SemiBold,color=Color(TrenDesignTokens.dayOnAccent))
+                                        if(chosen)Text("✓",fontWeight=FontWeight.SemiBold,color=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))
                                     }
                                 }
                             }

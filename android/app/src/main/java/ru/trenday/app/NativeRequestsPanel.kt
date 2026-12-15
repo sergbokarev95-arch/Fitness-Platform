@@ -49,8 +49,8 @@ private fun RequestSummary(response:JSONObject?){
 internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,scope:CoroutineScope,
     onAuthFailure:()->Unit,onChanged:()->Unit){
     val scheme=MaterialTheme.colorScheme
-    val lime=Color(TrenDesignTokens.dayAccent)
-    val onLime=Color(TrenDesignTokens.dayOnAccent)
+    val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
+    val onBrand=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)
     var closeConfirm by remember{mutableStateOf(false)}
     // No background polling or replacement of a dirty draft.
     fun failure(e:Exception){
@@ -176,12 +176,12 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                             val local=LocalDate.parse(date)
                             val chosen=date==state.day
                             Surface(onClick={state.day=date},enabled=!state.busy,modifier=Modifier.weight(1f).semantics{selected=chosen},
-                                color=if(chosen)lime else scheme.surface,shape=RoundedCornerShape(11.dp),
-                                border=BorderStroke(1.dp,if(chosen)lime else scheme.outline)){
+                                color=if(chosen)brand else scheme.surface,shape=RoundedCornerShape(11.dp),
+                                border=BorderStroke(1.dp,if(chosen)brand else scheme.outline)){
                                 Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                    Text(TrenCalendarText.shortDay(local),fontSize=12.sp,color=if(chosen)onLime else scheme.onSurfaceVariant)
-                                    Text(local.dayOfMonth.toString(),fontWeight=FontWeight.Bold,fontSize=19.sp,color=if(chosen)onLime else scheme.onSurface)
-                                    Text(if(state.draft.choices[date].orEmpty().isNotEmpty())"✓" else " ",fontSize=11.sp,color=if(chosen)onLime else scheme.primary)
+                                    Text(TrenCalendarText.shortDay(local),fontSize=12.sp,color=if(chosen)onBrand else scheme.onSurfaceVariant)
+                                    Text(local.dayOfMonth.toString(),fontWeight=FontWeight.Bold,fontSize=19.sp,color=if(chosen)onBrand else scheme.onSurface)
+                                    Text(if(state.draft.choices[date].orEmpty().isNotEmpty())"✓" else " ",fontSize=11.sp,color=if(chosen)onBrand else scheme.primary)
                                 }
                             }
                         }
@@ -201,11 +201,11 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                                     val outdated=time !in available
                                     Surface(onClick={state.draft=state.draft.toggle(date,time,!outdated)},enabled=!state.busy,
                                         modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{this.selected=checked},
-                                        color=if(checked&&!outdated)lime else scheme.surface,
-                                        border=BorderStroke(1.dp,if(outdated)scheme.error else if(checked)lime else scheme.outline),
+                                        color=if(checked&&!outdated)brand else scheme.surface,
+                                        border=BorderStroke(1.dp,if(outdated)scheme.error else if(checked)brand else scheme.outline),
                                         shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp)){
                                         Column(Modifier.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                            Text(time,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=if(outdated)scheme.error else if(checked)onLime else scheme.onSurface)
+                                            Text(time,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=if(outdated)scheme.error else if(checked)onBrand else scheme.onSurface)
                                             if(outdated)Text("Убрать",fontSize=10.sp,color=scheme.error)
                                         }
                                     }
