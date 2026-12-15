@@ -35,7 +35,7 @@ const days=Array.from({length:7},(_,i)=>({date:"2026-12-"+(14+i),working:true,st
 const calendar={week:"2026-12-14",today:"2026-12-14",timezone:"UTC",role:"trainer",configured:true,duration:60,step:30,days};
 const members=[{id:"u1",role:"trainer",name:"Synthetic Trainer",status:"active"},{id:"u2",role:"client",name:"Synthetic Client",status:"active"}];
 let callCount=0;
-let offline=true, rejectSession=false;
+let offline=true, rejectSession=false, supportUnavailable=false;
 const req={week:calendar.week,timezone:"UTC",role:"trainer",state:"open",clients:[],configured:true};
 let stack=[null], index=0;
 const history={get state(){return stack[index];},replaceState(s){stack[index]=structuredClone(s);},
@@ -53,7 +53,8 @@ const context=vm.createContext({
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
+    if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -124,6 +125,15 @@ function check(view,tab){
   await vm.runInContext("notificationPoll()",context);await settled();
   assert.equal(elements["chat-dock-badge"].hidden,false);
   assert.equal(elements["chat-dock-badge"].textContent,"3");
+  assert.equal(elements["support-open"].textContent,"Техническая поддержка · 2");
+  supportUnavailable=true;
+  await vm.runInContext("notificationPoll()",context);await settled();
+  assert.equal(elements["chat-dock-badge"].hidden,false);
+  assert.equal(elements["chat-dock-badge"].textContent,"3");
+  assert.equal(elements["support-open"].textContent,"Техническая поддержка");
+  supportUnavailable=false;
+  await vm.runInContext("notificationPoll()",context);await settled();
+  assert.equal(elements["support-open"].textContent,"Техническая поддержка · 2");
   dock[2].click();await settled();check("chat","chat");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");

@@ -1509,14 +1509,23 @@ async function notificationPoll(){
     if(el("notifications-dialog").open)await loadNotifications(notificationBefore);
     else{
       const data=await api("/notifications?summary=true");
-      if(account?.canCreateGroup&&activeView==="profile"){const support=await api("/support-unread");if(account?.id===uid&&!offlineSnapshot)supportBadge(support.unread);}
       if(account?.id===uid&&!offlineSnapshot&&document.visibilityState!=="hidden"){
         setNotificationCount(data.unread);setChatUnread(data.chatUnread);
+      }
+      // A failure in the separate support API must not erase the group/chat counters.
+      if(account?.id===uid&&account.canCreateGroup&&activeView==="profile"){
+        try{
+          const support=await api("/support-unread");
+          if(account?.id===uid&&!offlineSnapshot)supportBadge(support.unread);
+        }catch(error){
+          if(error.status===401)throw error;
+          supportBadge(0);
+        }
       }
     }
   }catch(error){
     closeNotifications();setNotificationCount(0);setChatUnread({});
-    if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
+    if(error.status===401){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(isNetworkError(error))await enterOffline();
   }finally{busy=false;updateShell();}
 }
