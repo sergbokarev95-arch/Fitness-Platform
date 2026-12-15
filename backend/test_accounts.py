@@ -445,9 +445,11 @@ class AccountTests(unittest.TestCase):
         _, remaining = self.call("GET",query,cookie=trainer)
         self.assertEqual(len(remaining["clients"]),1)
         with db() as c:
-            count = c.execute("SELECT count(*) AS n FROM td_auth.request_revisions WHERE group_id=%s AND account_id=%s",
-                              (group["group"]["id"],ca["id"])).fetchone()["n"]
-            self.assertEqual(count,2)
+            rows = c.execute("""SELECT week, count(*) AS n FROM td_auth.request_revisions
+                WHERE group_id=%s AND account_id=%s GROUP BY week ORDER BY week""",
+                (group["group"]["id"],ca["id"])).fetchall()
+            self.assertEqual([(str(row["week"]), row["n"]) for row in rows],
+                             [(week, 2), (next_week, 1)])
 
     def test_registration_gate_and_origin(self):
         self.call("GET","/me",expected=401)
