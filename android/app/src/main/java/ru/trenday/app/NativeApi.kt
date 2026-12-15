@@ -47,7 +47,9 @@ internal object NativeApi {
                     else if(code==404&&path.startsWith("/groups/"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
                 val detail=if(path.endsWith("/schedule/edit")&&code in listOf(400,409,429))runCatching{
-                    connection.errorStream?.bufferedReader()?.use{reader->JSONObject(reader.readText().take(4096)).optString("detail").take(240)}
+                    connection.errorStream?.bufferedReader()?.use{reader->
+                        val chars=CharArray(4096);val count=reader.read(chars);if(count>0)JSONObject(String(chars,0,count)).optString("detail").take(240) else null
+                    }
                 }.getOrNull() else null
                 throw NativeFailure(code,detail)
             }

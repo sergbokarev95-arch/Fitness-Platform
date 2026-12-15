@@ -544,6 +544,14 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(generated["sessions"],[])
         _, browser=self.call("GET",requests_path+"?week="+day,cookie=trainer)
         self.assertEqual(browser["draft"],generated)
+        clear={**week_body,"revision":generated["revision"],"operation":"clear"}
+        native("POST",base+"/schedule/edit",clear,ct,404)
+        native("POST",base+"/schedule/edit",clear,token,403,origin="https://trenday.ru")
+        revised=native("POST",base+"/schedule/edit",clear,token)["draft"]
+        self.assertEqual(revised["revision"],generated["revision"]+1)
+        self.assertEqual(revised["status"],"manual")
+        _, browser=self.call("GET",requests_path+"?week="+day,cookie=trainer)
+        self.assertEqual(browser["draft"],revised)
         with db() as c:
             stored = c.execute("SELECT token_hash FROM td_auth.native_sessions WHERE token_hash=%s",
                                (accounts.digest(token),)).fetchone()

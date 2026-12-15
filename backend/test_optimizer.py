@@ -52,3 +52,28 @@ class OptimizerTests(unittest.TestCase):
         result=run([],[])
         self.assertEqual(result["assigned"],0)
         self.assertEqual(result["sessions"],[])
+
+
+class ManualDraftTests(unittest.TestCase):
+    def setUp(self):
+        from backend.schedules import manual_payload
+        self.edit=manual_payload
+        self.slots=[slot("08:00","09:00"),slot("08:30","09:30"),slot("09:00","10:00"),slot("10:00","11:00")]
+        self.visits=[visit("a",["08:00","08:30","09:00"]),visit("b",["08:30","09:00"]),visit("c",["10:00"],kind="personal")]
+        self.prev={"revision":1,"capacity":2,"sessions":[{**self.slots[0],"trainingType":"regular","members":[{"id":"a","name":"a"}]}]}
+    def change(self,op="add",time="09:00",kind="regular",members=None,occupied=None):
+        return self.edit(self.prev,self.visits,self.slots,[],[],occupied or [],"trainer",op,0,DAY,time,kind,members if members is not None else ["b"])
+    def test_move_and_remove(self):
+        result=self.change("replace",members=["a","b"])
+        self.assertEqual(result["assigned"],2)
+        self.assertEqual(result["status"],"manual")
+        self.assertEqual(result["sessions"][0]["start"],"09:00")
+        self.assertEqual(self.prev["sessions"][0]["start"],"08:00")
+        self.assertEqual(self.change("delete")["assigned"],0)
+    def test_conflicts_and_membership(self):
+        from fastapi import HTTPException
+        for kwargs in [{"time":"08:30"},{"members":["a"]},{"members":["c"]},{"kind":"personal","members":["a","b"]},{"members":["unknown"]},{"occupied":[{"a":540,"b":600,"people":{"trainer"}}]},{"occupied":[{"a":540,"b":600,"people":{"b"}}]}]:
+            with self.subTest(kwargs=kwargs),self.assertRaises(HTTPException) as ctx:
+                self.change(**kwargs)
+            self.assertEqual(ctx.exception.status_code,409)
+        self.assertEqual(self.change(time="10:00",kind="personal",members=["c"])["assigned"],2)
