@@ -2,6 +2,7 @@
 import asyncio
 import json
 import struct
+import zlib
 import unittest
 
 from backend.app import app
@@ -66,6 +67,17 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(headers[b"content-type"], b"image/png")
         self.assertEqual(body[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack(">II", body[16:24]), (expected, expected))
+        # The public PNG is generated with the same red/black as Android.
+        pos, payload = 8, bytearray()
+        while pos < len(body):
+            size = struct.unpack(">I", body[pos:pos+4])[0]
+            if body[pos+4:pos+8] == b"IDAT":
+                payload.extend(body[pos+8:pos+8+size])
+            pos += size + 12
+        pixels = zlib.decompress(payload)
+        self.assertEqual(pixels[1:4], bytes.fromhex("101012"))
+        mark = int(expected*.34)*(expected*3+1) + 1 + int(expected*.5)*3
+        self.assertEqual(pixels[mark:mark+3], bytes.fromhex("D91E25"))
 
     def test_scripts_and_worker(self):
         for file in ("app.js", "sw.js", "app.css"):

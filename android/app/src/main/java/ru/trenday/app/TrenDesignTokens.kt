@@ -21,7 +21,7 @@ internal object TrenDesignTokens {
     const val nightText = 0xFFF5F5F7
     const val nightMuted = 0xFFAEAEB2
     const val nightAccent = 0xFFD91E25
-    const val nightAccentText = 0xFFFF686C
+    const val nightAccentText = 0xFFFF8184
     const val nightOnAccent = 0xFFFFFFFF
     const val nightMarkBg = 0xFF101012
     const val nightSwitchOff = 0xFF48484A
