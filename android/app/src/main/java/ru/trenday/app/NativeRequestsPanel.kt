@@ -77,7 +77,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{fetch(week)}catch(e:CancellationException){throw e}
-            catch(e:Exception){failure(e)}finally{state.busy=false}
+            catch(e:Exception){failure(e);if(!state.dirty&&(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true))onAuthFailure()}finally{state.busy=false}
         }
     }
     fun mutate(message:String,action:suspend ()->Unit){

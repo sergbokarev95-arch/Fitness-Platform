@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause(){foreground=false;super.onPause()}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NativeOfflineCache.init(applicationContext)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
             (if(prefs.getBoolean("dark",true))TrenDesignTokens.nightBg else TrenDesignTokens.dayBg).toInt()))
@@ -88,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putBoolean("dark",dark).apply()
                 }
                 Surface(Modifier.fillMaxSize(),color=bg){
-                    NativeSessionGate(dark,toggleTheme){account,token,reload,logout,busy,message->
+                    NativeSessionGate(dark,toggleTheme,foreground){account,token,reload,logout,busy,message->
                         key(account.id){
                             NativeShell(dark,bg,surface,ink,muted,accent,toggleTheme,foreground,
                                 account,token,reload,logout,busy,message)
@@ -217,7 +218,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     404->"Группа недоступна."
                     else->"Не удалось загрузить данные. Повторим автоматически."
                 }
-                if(status==401||status==404){onReload();return@LaunchedEffect}
+                if(status==401||status==403||status==404||status==null||status>=500){
+                    if(!requestState.dirty&&!requestState.busy)onReload()
+                    if(status==401||status==403||status==404)return@LaunchedEffect
+                }
             }finally{syncing=false}
             if(settingsOpen)break
             delay(NativeUiRules.refreshIntervalMillis)

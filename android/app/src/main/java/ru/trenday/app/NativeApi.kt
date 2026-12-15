@@ -40,7 +40,13 @@ internal object NativeApi {
                 connection.outputStream.use { it.write(bytes) }
             }else connection.requestMethod="GET"
             val code=connection.responseCode
-            if(code !in 200..299) throw NativeFailure(code)
+            if(code !in 200..299){
+                if(token!=null){
+                    if(code==401||code==403)NativeOfflineCache.clear(token)
+                    else if(code==404&&path.startsWith("/groups/"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
+                }
+                throw NativeFailure(code)
+            }
             check(connection.contentType?.substringBefore(';')?.trim()?.equals("application/json",true)==true)
             check(connection.getHeaderField("Set-Cookie")==null)
             val bytes=connection.inputStream.use { input ->
@@ -91,7 +97,7 @@ internal object NativeApi {
         check(call("/groups/"+groupId(id)+"/members/"+groupId(memberId)+"/status",token,JSONObject().put("action",action)).getBoolean("ok"))
     }
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
-    fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token)
+    fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"requests",it)}
     fun changeCollection(token:String,id:String,week:String,open:Boolean){
         check(call("/groups/"+groupId(id)+"/requests/"+(if(open)"open" else "close"),token,JSONObject().put("week",week)).getBoolean("ok"))
     }
@@ -101,12 +107,12 @@ internal object NativeApi {
         check(call("/groups/"+groupId(id)+"/members/"+groupId(clientId)+"/training-type",token,JSONObject().put("trainingType",kind)).getBoolean("ok"))
     }
     fun generateSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/generate",token,body).getJSONObject("draft")
-    fun me(token:String)=parseAccount(call("/me",token))
+    fun me(token:String)=parseAccount(call("/me",token)).also{NativeOfflineCache.verified(token,it)}
     fun logout(token:String){check(call("/logout",token,JSONObject()).getBoolean("ok"))}
     fun group(token:String,id:String)=call("/groups/"+groupId(id),token)
     fun setException(token:String,id:String,body:JSONObject){
         check(call("/groups/"+groupId(id)+"/calendar/exception",token,body).getBoolean("ok"))
     }
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
-        call("/groups/"+groupId(id)+"/calendar"+(week?.let{"?week="+it.toString()}?:""),token)
+        call("/groups/"+groupId(id)+"/calendar"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
 }
