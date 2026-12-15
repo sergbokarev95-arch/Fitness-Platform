@@ -47,6 +47,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
     var profileMessage by remember{mutableStateOf<String?>(null)}
     var showPrograms by remember{mutableStateOf(false)}
+    var showProgress by remember{mutableStateOf(false)}
     fun accept(result:JSONObject){
         data=result;pending=null
         amount=result.optJSONObject("tariff")?.optLong("priceMinor")?.let{BigDecimal.valueOf(it,2).stripTrailingZeros().toPlainString()}?:""
@@ -82,6 +83,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             finally{busy=false}
         }
     }
+    if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure);return}
     if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure);return}
     val current=data
     val tariff=current?.optJSONObject("tariff")
@@ -147,6 +149,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                         }
                         ShellButton("Программа тренировок",{showPrograms=true},enabled=!busy&&pending==null)
+                        ShellButton("Прогресс",{showProgress=true},enabled=!busy&&pending==null)
                         Text("Оплаты и баланс",fontWeight=FontWeight.Bold)
                         Text("Оплачено: "+rub(current.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                         Text("Начислено занятий: "+current.optLong("purchasedUnits"),fontWeight=FontWeight.SemiBold)

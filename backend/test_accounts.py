@@ -753,6 +753,49 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_devices WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],0)
 
+    def test_measurements_and_workload_progress_privacy(self):
+        from datetime import date,timedelta
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic progress"},trainer,201)
+        base="/groups/"+created["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        other,oa=self.register(self.registration("client",inv["token"]))
+        path=base+"/progress"
+        _,initial=self.call("GET",path+"?clientId="+ca["id"],cookie=trainer)
+        day=initial["today"];prev=(date.fromisoformat(day)-timedelta(days=1)).isoformat()
+        future=(date.fromisoformat(day)+timedelta(days=1)).isoformat()
+        body={"clientId":ca["id"],"date":day,"revision":0,"values":{"weight":70.2,"waist":80}}
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,outsider,404)
+        self.call("GET",path+"?clientId="+oa["id"],cookie=client,expected=404)
+        self.call("POST",path,{**body,"date":future},trainer,400)
+        for values in ({"weight":0},{"waist":80.123},{"weight":True},{"unknown":1}):
+            self.call("POST",path,{**body,"values":values},trainer,400)
+        self.call("POST",path,{**body,"date":prev,"values":{"weight":71.1}},trainer)
+        _,one=self.call("POST",path,body,trainer)
+        self.assertEqual(one["revision"],1)
+        _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
+        self.call("POST",path,{**body,"values":{"weight":72}},trainer,409)
+        _,fixed=self.call("POST",path,{**body,"revision":1,"values":{"weight":70.1}},trainer)
+        self.assertEqual(fixed["values"],{"weight":70.1})
+        self.assertEqual(len(fixed["measurements"]),2)
+        pp=base+"/programs"
+        for d,load in ((prev,12),(day,14)):
+            plan={"exerciseId":"base:barbell-squat","exerciseRevision":0,"sets":3,"amount":10,"load":100,"note":""}
+            payload={"action":"plan","clientId":ca["id"],"date":d,"revision":0,"rows":[plan,plan]}
+            self.call("POST",pp,payload,trainer)
+            self.call("POST",pp,{**payload,"action":"actual","revision":1,"rows":[{"sets":2,"amount":8,"load":load,"note":""},{"sets":1,"amount":5,"load":load-1,"note":""}]},trainer)
+        _,mine=self.call("GET",path,cookie=client)
+        self.assertEqual(mine["workloads"][0]["points"],[{"date":prev,"value":12},{"date":day,"value":14}])
+        _,theirs=self.call("GET",path,cookie=other)
+        self.assertEqual(theirs["measurements"],[]);self.assertEqual(theirs["workloads"],[])
+        with db() as c:
+            rows=c.execute("SELECT revision,values_json FROM td_auth.measurement_revisions WHERE group_id=%s AND day=%s ORDER BY revision",(created["group"]["id"],date.fromisoformat(day))).fetchall()
+            self.assertEqual(len(rows),2);self.assertEqual(rows[0]["values_json"]["weight"],70.2)
+
     def test_individual_training_program_and_actual(self):
         trainer,_=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

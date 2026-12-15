@@ -438,6 +438,7 @@ el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
 el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
 let paymentPage=null;
 function closePayments(){
+  progressPage=null;
   programPage=null;
   closeExercises();
   paymentPage=null;el("payments-body").replaceChildren();el("payments-note").textContent="";
@@ -564,11 +565,74 @@ function renderPrograms(){
     if(programPage!==e)return;e.data=result;e.mode="view";e.rows=[];renderPrograms();el("payments-note").textContent="Сохранено.";
   },"primary"),actionButton("Отмена",async()=>{e.mode="view";e.rows=[];renderPrograms();},"secondary",true));
 }
+const measurementLabels={weight:"Вес, кг",chest:"Грудь, см",waist:"Талия, см",abdomen:"Живот, см",hips:"Бёдра, см",thigh:"Бедро, см",arm:"Рука, см"};
+let progressPage=null;
+async function openProgress(p){
+  if(paymentPage!==p||p.pending||offlineSnapshot)return;
+  const path="/groups/"+p.gid+"/progress";
+  const data=await api(path+(p.trainer?"?clientId="+encodeURIComponent(p.member.id):""));
+  if(paymentPage!==p)return;
+  progressPage={p,path,data,metric:"weight",workload:0,editing:false};renderProgress();
+}
+function progressChart(points,unit){
+  const box=label("div","","form-card");
+  if(!points.length){box.append(label("p","Нет данных для графика.","hint"));return box;}
+  const lo=Math.min(...points.map(p=>p.value)),hi=Math.max(...points.map(p=>p.value)),span=hi-lo||1;
+  const start=Date.parse(points[0].date),duration=Date.parse(points.at(-1).date)-start||1;
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 130");svg.style.width="100%";svg.setAttribute("role","img");svg.setAttribute("aria-label","Динамика показателя");
+  const xy=points.map(p=>[12+296*(Date.parse(p.date)-start)/duration,110-90*(p.value-lo)/span]);
+  const line=document.createElementNS(ns,"polyline");line.setAttribute("points",xy.map(p=>p.join(",")).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke","currentColor");line.setAttribute("stroke-width","2");svg.append(line);
+  xy.forEach(([x,y])=>{const dot=document.createElementNS(ns,"circle");dot.setAttribute("cx",x);dot.setAttribute("cy",y);dot.setAttribute("r","3");dot.setAttribute("fill","currentColor");svg.append(dot);});
+  box.append(label("p","Последнее: "+points.at(-1).value+" "+unit),label("p","Мин. "+lo+" · Макс. "+hi,"hint"),svg,label("p",points[0].date+" — "+points.at(-1).date,"hint"));
+  const history=document.createElement("details");history.append(label("summary","Значения по датам"));
+  for(const p of [...points].reverse())history.append(label("p",p.date+" · "+p.value+" "+unit));
+  box.append(history);return box;
+}
+function renderProgress(){
+  const e=progressPage;if(!e||paymentPage!==e.p)return;
+  const p=e.p,d=e.data,body=el("payments-body");body.replaceChildren();el("payments-title").textContent="Прогресс";
+  body.append(actionButton("Назад в карточку",async()=>{if(e.editing&&!window.confirm("Выйти без сохранения?"))return;progressPage=null;el("payments-title").textContent=p.trainer?p.member.name+" · Карточка":"Моя карточка";renderPayments();},"secondary",true));
+  const day=document.createElement("input");day.type="date";day.max=d.today;day.value=d.date;day.disabled=e.editing;
+  body.append(label("label","Дата замеров"),day);
+  day.addEventListener("change",()=>{if(day.value)run(async()=>{const next=await api(e.path+"?"+(p.trainer?"clientId="+encodeURIComponent(p.member.id)+"&":"")+"day="+encodeURIComponent(day.value));if(progressPage!==e)return;e.data=next;renderProgress();});});
+  if(e.editing){
+    const inputs={};
+    for(const [key,title] of Object.entries(measurementLabels)){
+      const input=document.createElement("input");input.type="number";input.step="0.1";input.min="0.1";input.value=d.values[key]??"";inputs[key]=input;
+      body.append(label("label",title),input);
+    }
+    body.append(label("p","Неизмеренные показатели оставь пустыми. При сохранении данные за эту дату заменяются.","hint"));
+    body.append(actionButton("Сохранить замеры",async()=>{
+      const values={};for(const [key,input] of Object.entries(inputs))if(input.value!=="")values[key]=Number(input.value);
+      const result=await api(e.path,{clientId:p.member.id,date:d.date,revision:d.revision,values});
+      if(progressPage!==e)return;e.data=result;e.editing=false;renderProgress();el("payments-note").textContent="Замеры сохранены.";
+    },"primary"),actionButton("Отмена",async()=>{e.editing=false;renderProgress();},"secondary",true));return;
+  }
+  for(const [key,title] of Object.entries(measurementLabels))if(d.values[key]!=null)body.append(label("p",title+": "+d.values[key]));
+  if(!Object.keys(d.values).length)body.append(label("p","На эту дату замеров нет.","hint"));
+  if(p.trainer)body.append(actionButton("Внести / исправить замеры",async()=>{e.editing=true;renderProgress();},"primary",true));
+  body.append(label("h3","Динамика замеров"));
+  const select=document.createElement("select");
+  for(const [key,title] of Object.entries(measurementLabels)){const o=label("option",title);o.value=key;select.append(o);}select.value=e.metric;
+  select.addEventListener("change",()=>{e.metric=select.value;renderProgress();});
+  body.append(select,progressChart(d.measurements.filter(x=>x.values[e.metric]!=null).map(x=>({date:x.date,value:x.values[e.metric]})).reverse(),e.metric==="weight"?"кг":"см"));
+  if(d.hasOlderMeasurements)body.append(label("p","График по последним 100 датам замеров.","hint"));
+  body.append(label("h3","Рабочие веса"));
+  if(d.workloads.length){
+    const work=document.createElement("select");
+    d.workloads.forEach((s,i)=>{const o=label("option",s.name+" · "+exerciseUnits[s.unit]+" · ред. "+s.exerciseRevision);o.value=i;work.append(o);});
+    e.workload=Math.min(e.workload,d.workloads.length-1);work.value=e.workload;
+    work.addEventListener("change",()=>{e.workload=Number(work.value);renderProgress();});
+    const s=d.workloads[e.workload];
+    body.append(work,progressChart(s.points,s.unit==="kg"?"кг":"ед. тренажёра"),label("p","Максимальная фактическая нагрузка за дату. Версии упражнения и единицы не смешиваются.","hint"));
+  }else body.append(label("p","Нет записанных фактических нагрузок.","hint"));
+  if(d.hasOlderWorkouts)body.append(label("p","Последние 100 дат с записью выполнения.","hint"));
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
   renderClientCard(p,body);
-  body.append(actionButton("Программа тренировок",async()=>{await openPrograms(p); }));
+  body.append(actionButton("Программа тренировок",async()=>{await openPrograms(p); }),actionButton("Прогресс",async()=>{await openProgress(p); }));
   body.append(label("h3","Оплаты и баланс"));
   body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
   if(Number.isInteger(d.remainingUnits)){

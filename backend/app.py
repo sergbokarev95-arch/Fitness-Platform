@@ -20,6 +20,7 @@ import backend.tariffs  # versioned group tariff terms only
 import backend.payments  # external receipts and corrections
 import backend.exercises  # group-scoped exercise catalogue
 import backend.programs  # individual dated training plans and actual execution
+import backend.progress  # private measurements and actual workload history
 from backend.delivery import delivery_loop
 from backend.android_delivery import android_delivery_loop
 from backend.reminders import reminder_loop
