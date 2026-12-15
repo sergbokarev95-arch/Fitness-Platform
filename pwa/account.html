@@ -10,7 +10,7 @@
 <div id="startup-error" class="startup-error" hidden><h2>Не удалось подключиться</h2><p>Проверь интернет и повтори попытку.</p><button id="startup-retry" class="primary" type="button">Повторить</button></div></div></section>
 <header class="top"><button type="button" class="header-back icon-button" id="header-back" aria-label="Назад" hidden><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><div class="brand"><img class="mark" src="./icon-red-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></div><button type="button" class="icon-button" id="theme" aria-label="Настройки приложения"><span class="td-icon td-icon-settings" aria-hidden="true"></span></button><button type="button" class="text-button" id="app-settings-done" hidden>Готово</button></header>
 <div class="content-scroll" id="content-scroll"><div class="content-inner">
-<p class="demo-label" id="test-banner">Тест 0.1.10 · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
+<p class="demo-label" id="test-banner">Тест __TRENDAY_VERSION__ · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
 <p id="message" class="account-message" role="status" aria-live="polite"></p>
 <section class="view" id="loading"></section>
 <section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
@@ -41,7 +41,7 @@
 <div class="form-card"><h2>Оформление</h2><label class="theme-switch-row"><span><strong>Тёмная тема</strong><small id="app-theme-caption">Ночной режим</small></span><input id="app-theme-switch" type="checkbox" role="switch" aria-label="Тёмная тема"></label></div>
 <div class="form-card" id="app-sync-panel" hidden><h2>Синхронизация</h2><p class="hint">Данные обновляются автоматически при открытии календаря или группы и во время просмотра.</p><div id="app-zone-row" hidden><small>Часовой пояс группы</small><p id="app-zone"></p></div><button class="secondary" id="app-sync" type="button">Обновить данные</button></div>
 <div class="form-card"><h2>Диагностика</h2><p id="app-connection" class="hint" role="status">Проверка соединения…</p><button class="secondary" id="app-check" type="button">Проверить соединение</button><a class="secondary diagnostic-link" href="./?diagnostics=1">Уведомления и технический тест</a></div>
-<div class="form-card"><h2>О приложении</h2><p>TrenDay 0.1.10 · закрытый тест.</p></div></section>
+<div class="form-card"><h2>О приложении</h2><p>TrenDay __TRENDAY_VERSION__ · закрытый тест.</p></div></section>
 <section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
 <form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false"><button class="primary" type="submit">Вступить</button></form></section>
 <section class="view" id="group" hidden><div class="group-heading"><div class="eyebrow" id="group-role"></div><h1 class="page-title" id="group-title"></h1><button class="text-button" data-go="dashboard" type="button">Сменить группу</button></div><div id="trainer-tools" hidden><button class="secondary" data-go="settings">Настройки группы</button><h2>Клиенты</h2><div id="members" class="form-card"></div><div class="form-card"><h2>Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Пригласить клиента</button>
@@ -75,7 +75,7 @@
 <p id="requests-feedback" class="account-message" role="status" aria-live="polite"></p>
 </section>
 <dialog id="member-dialog" class="member-dialog"><h2 id="member-dialog-name"></h2><p id="member-dialog-note"></p><div id="member-actions" class="field"></div><button type="button" class="secondary" id="member-cancel">Отмена</button></dialog>
-<footer id="public-footer"><span>TrenDay · 0.1.10</span><a href="./?diagnostics=1">Технический тест</a></footer>
+<footer id="public-footer"><span>TrenDay · __TRENDAY_VERSION__</span><a href="./?diagnostics=1">Технический тест</a></footer>
 </div></div><nav class="dock" id="app-dock" aria-label="Основные разделы" hidden><svg class="dock-filters" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
 <filter id="td-bar-refraction" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="./dock-bar-map.png" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="rim"/><feDisplacementMap in="SourceGraphic" in2="rim" scale="36" xChannelSelector="R" yChannelSelector="G"/></filter>
 <filter id="td-lens-refraction" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="./dock-lens-map.png" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="rim"/><feDisplacementMap in="SourceGraphic" in2="rim" scale="18" xChannelSelector="R" yChannelSelector="G"/></filter>

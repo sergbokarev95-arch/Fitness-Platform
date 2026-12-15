@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
+from backend.version import VERSION
 
 router = APIRouter(prefix="/api/pwa", include_in_schema=False)
 STATIC = Path(__file__).resolve().parent.parent / "pwa"
@@ -40,7 +41,10 @@ HEADERS = {
 def asset(name):
     if name not in ASSETS:
         raise HTTPException(404)
-    return Response((STATIC / name).read_bytes(), media_type=ASSETS[name], headers=HEADERS)
+    content = (STATIC / name).read_bytes()
+    if ASSETS[name] == "text/html":
+        content = content.replace(b"__TRENDAY_VERSION__", VERSION.encode("ascii"))
+    return Response(content, media_type=ASSETS[name], headers=HEADERS)
 
 
 @router.get("/")

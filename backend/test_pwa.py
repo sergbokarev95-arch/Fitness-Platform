@@ -6,6 +6,7 @@ import zlib
 import unittest
 
 from backend.app import app
+from backend.version import VERSION
 
 
 def get(path):
@@ -138,6 +139,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b'id="calendar"', body)
         self.assertIn(b'id="requests"', body)
         self.assertIn(b'id="app-dock"', body)
+        self.assertIn(("TrenDay "+VERSION).encode(), body)
+        self.assertNotIn(b"__TRENDAY_VERSION__", body)
         self.assertIn(b'rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-red.png"', body)
         self.assertIn(b'id="profile"', body)
         self.assertIn(b'class="booting"', body)
@@ -216,7 +219,7 @@ class PwaTests(unittest.TestCase):
     def test_version(self):
         code, _, body = get("/api/version")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": "0.1.15"})
+        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": VERSION})
 
 
 if __name__ == "__main__":

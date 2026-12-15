@@ -340,7 +340,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay 0.0.12 · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=3&&selected!=2&&group==null){
                         item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{ShellButton("Мои группы",{navigate(2)},primary=true)}

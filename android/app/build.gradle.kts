@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val releaseVersion = rootProject.file("../shared/version.txt").readText().trim()
+require(Regex("0\\.0\\.[1-9][0-9]*").matches(releaseVersion))
+
 android {
     namespace = "ru.trenday.app"
     compileSdk = 36
@@ -11,8 +14,8 @@ android {
         applicationId = "ru.trenday.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.0.12"
+        versionCode = releaseVersion.substringAfterLast(".").toInt()
+        versionName = releaseVersion
     }
     buildTypes {
         debug {
@@ -28,7 +31,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 kotlin {
     compilerOptions {

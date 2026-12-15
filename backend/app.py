@@ -4,6 +4,7 @@ from contextlib import closing, asynccontextmanager
 
 import psycopg
 from fastapi import FastAPI, HTTPException
+from backend.version import VERSION
 from backend.pwa import router as pwa_router
 from backend.push_probe import router as push_router
 from backend.accounts import router as accounts_router, native_router
@@ -39,4 +40,4 @@ def health():
 
 @app.get("/api/version")
 def version():
-    return {"app": "TrenDay", "version": "0.1.15"}
+    return {"app": "TrenDay", "version": VERSION}
