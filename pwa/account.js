@@ -1571,10 +1571,10 @@ el("notifications-read").addEventListener("click",()=>{
 });
 setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
-let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null;
+let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null,chatPhotoPending=null,chatPhotoId=null;
 function clearChat(){
   chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();renderChatPin(null);
-  el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";
+  el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";chatPhotoPending=null;el("chat-photo-file").value="";closeChatPhoto();
 }
 function renderChatReply(){
   const box=el("chat-reply");box.replaceChildren();box.hidden=true;
@@ -1600,11 +1600,53 @@ function reactionControls(m){
   }
   box.append(select);return box;
 }
+function closeChatPhoto(){
+  chatPhotoId=null;const box=el("chat-photo-view");box.replaceChildren();box.hidden=true;
+}
+async function viewChatPhoto(mid){
+  const gid=currentGroup?.id,uid=account?.id;
+  if(!gid||offlineSnapshot||activeView!=="chat")return;
+  closeChatPhoto();
+  const result=await api("/groups/"+encodeURIComponent(gid)+"/chat/photo?id="+mid);
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot||activeView!=="chat")return;
+  if(typeof result.jpeg!=="string"||result.jpeg.length>699052||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.jpeg))throw Error("Некорректная фотография.");
+  const box=el("chat-photo-view"),img=document.createElement("img");img.alt="Фотография из группового чата";img.src="data:image/jpeg;base64,"+result.jpeg;
+  const close=label("button","Закрыть фото","secondary");close.type="button";close.addEventListener("click",closeChatPhoto);box.append(img,close);box.hidden=false;chatPhotoId=mid;
+}
+function photoButton(mid){return actionButton("Открыть фото",()=>viewChatPhoto(mid));}
+async function prepareChatPhoto(file){
+  if(!file||file.size<1||file.size>15*1024*1024)throw Error("Выбери изображение до 15 МБ.");
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("Формат фотографии не поддерживается."));img.src=url;});
+    if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>50000000)throw Error("Слишком большое разрешение.");
+    const scale=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Не удалось обработать фото.");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for(const quality of [.82,.7,.55,.4]){
+      const jpeg=canvas.toDataURL("image/jpeg",quality).split(",")[1];if(jpeg&&jpeg.length<=699048)return jpeg;
+    }
+    throw Error("Не удалось уменьшить фотографию.");
+  }finally{URL.revokeObjectURL(url);}
+}
+el("chat-photo-file").addEventListener("change",()=>{chatPhotoPending=null;});
+el("chat-photo-send").addEventListener("click",()=>run(async()=>{
+  const gid=currentGroup?.id,uid=account?.id,file=el("chat-photo-file").files?.[0];
+  if(!gid||offlineSnapshot||activeView!=="chat"||chatBefore||!chatPage)return;
+  if(!file)throw Error("Сначала выбери фотографию.");
+  if(!chatPhotoPending||chatPhotoPending.file!==file)chatPhotoPending={file,clientId:crypto.randomUUID(),jpeg:await prepareChatPhoto(file)};
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot||activeView!=="chat"){chatPhotoPending=null;return;}
+  await api("/groups/"+encodeURIComponent(gid)+"/chat/photo",{clientId:chatPhotoPending.clientId,jpeg:chatPhotoPending.jpeg});
+  if(currentGroup?.id!==gid||account?.id!==uid||activeView!=="chat")return;
+  chatPhotoPending=null;el("chat-photo-file").value="";await loadChat(0,false);
+},el("chat-photo-send")));
 function renderChatPin(data){
   const box=el("chat-pinned");box.replaceChildren();box.hidden=true;
   const pin=data?.pinned;
   if(!pin)return;
   box.hidden=false;box.append(label("strong","Закреплённое сообщение"),label("p",pin.author,"hint"),label("p",pin.text,"chat-content"));
+  if(pin.hasPhoto)box.append(photoButton(pin.id));
   if(data.canModerate){
     const unpin=label("button","Открепить","text-button");unpin.type="button";
     unpin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Открепить сообщение?"))run(()=>chatMutation("pin",{id:null,expectedId:pin.id}),unpin);});box.append(unpin);
@@ -1614,6 +1656,8 @@ function renderChat(){
   renderChatReply();
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
   renderChatPin(data);
+  if(chatPhotoId!==null&&(!data||(!data.messages.some(m=>m.id===chatPhotoId&&m.hasPhoto&&!m.removed)&&!(data.pinned?.id===chatPhotoId&&data.pinned.hasPhoto))))closeChatPhoto();
+  el("chat-photo-file").disabled=local||!data||chatBefore!==0;el("chat-photo-send").disabled=local||!data||chatBefore!==0;
   el("chat-group").textContent=currentGroup?.name||"";
   el("chat-text").disabled=local||!data;
   el("chat-send").disabled=local||!data||chatBefore!==0;
@@ -1647,7 +1691,7 @@ function renderChat(){
       del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
       meta.append(del);
     }
-    row.append(meta);if(!m.removed)row.append(reactionControls(m));list.append(row);
+    row.append(meta);if(!m.removed){row.append(reactionControls(m));if(m.hasPhoto)row.append(photoButton(m.id));}list.append(row);
   }
   if(!chatBefore&&atBottom)list.scrollTop=list.scrollHeight;
   el("chat-note").textContent=data.unread?"Непрочитанных: "+data.unread:"";

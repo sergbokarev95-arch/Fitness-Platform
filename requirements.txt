@@ -6,3 +6,6 @@ pywebpush==2.5.0
 ortools==9.14.6206
 
 google-auth[requests]==2.63.6
+
+# Server-side restricted JPEG decoding and re-encoding for chat photos.
+Pillow==13.0.0

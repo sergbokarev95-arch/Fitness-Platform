@@ -44,7 +44,7 @@ async def json_body(request: Request):
 async def read_json(request: Request):
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         fail(415, "Требуется JSON.")
-    limit = 32768 if request.url.path.endswith(("/requests/submit","/programs")) else 8192
+    limit = 720000 if request.url.path.endswith("/chat/photo") else 32768 if request.url.path.endswith(("/requests/submit","/programs")) else 8192
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > limit:

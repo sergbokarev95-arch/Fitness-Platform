@@ -153,6 +153,8 @@ function check(view,tab){
   assert.equal(reactionPicker.children.length,6);
   assert.equal(reactionPicker.value,"");
   assert.equal(elements["chat-pinned"].hidden,true);
+  assert.equal(elements["chat-photo-view"].hidden,true);
+  assert.equal(elements["chat-photo-file"].disabled,false);
   vm.runInContext('renderChatPin({pinned:{id:1,author:"Synthetic",text:"<pin>"},canModerate:false})',context);
   assert.equal(elements["chat-pinned"].hidden,false);
   assert.equal(elements["chat-pinned"].children[2].textContent,"<pin>");

@@ -1382,6 +1382,50 @@ class AccountTests(unittest.TestCase):
             publish(c,4,{**payload,"state":"withdrawn","sessions":[moved]})
             self.assertEqual(reminders.emit_due(c,gid,week,minute),0)
 
+    def test_chat_photo_private_storage_and_moderation(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        trainer,_=self.register(self.registration("trainer"))
+        outsider,_=self.register(self.registration("trainer"))
+        _,g=self.call("POST","/groups",{"name":"Synthetic photo"},trainer,201)
+        base="/groups/"+g["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        registration=self.registration("client",inv["token"])
+        client,ca=self.register(registration)
+        out=BytesIO();exif=Image.Exif();exif[270]="Synthetic private metadata"
+        Image.new("RGB",(32,24),(10,20,30)).save(out,"JPEG",exif=exif)
+        body={"clientId":str(uuid4()),"jpeg":base64.b64encode(out.getvalue()).decode()}
+        path=base+"/chat/photo"
+        self.call("POST",path,body,outsider,404)
+        self.call("POST",path,body,client,403,origin="https://invalid.example")
+        self.call("POST",path,{**body,"jpeg":"not base64!"},client,400)
+        self.call("POST",path,{**body,"jpeg":base64.b64encode(b"not an image").decode()},client,400)
+        _,sent=self.call("POST",path,body,client)
+        self.assertTrue(sent["message"]["hasPhoto"])
+        mid=sent["message"]["id"]
+        _,retry=self.call("POST",path,body,client);self.assertEqual(retry,sent)
+        _,history=self.call("GET",base+"/chat",cookie=trainer)
+        self.assertTrue(history["messages"][0]["hasPhoto"])
+        self.assertNotIn("jpeg",history["messages"][0])
+        url=path+"?id="+str(mid)
+        self.call("GET",url,cookie=outsider,expected=404)
+        _,result=self.call("GET",url,cookie=trainer)
+        with Image.open(BytesIO(base64.b64decode(result["jpeg"]))) as image:
+            self.assertEqual(image.size,(32,24));self.assertFalse(image.getexif())
+        status,_,login=request("POST","/api/native/v1/login",{"email":registration["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,_,native=request("GET","/api/native/v1"+url,origin=None,bearer=login["accessToken"])
+        self.assertEqual(status,200);self.assertEqual(result,native)
+        _,notice=self.call("GET","/notifications",cookie=trainer)
+        self.assertEqual(len(notice["notifications"]),1);self.assertEqual(notice["notifications"][0]["data"],{})
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",url,cookie=client,expected=404)
+        self.call("POST",base+"/chat/remove",{"id":mid},trainer)
+        self.call("GET",url,cookie=trainer,expected=404)
+        with db() as c:
+            self.assertFalse(c.execute("SELECT 1 FROM td_auth.group_chat_photos WHERE message_id=%s",(mid,)).fetchone())
+
     def test_chat_pin_permissions_and_replacement(self):
         trainer,tr=self.register(self.registration("trainer"))
         outsider,_=self.register(self.registration("trainer"))

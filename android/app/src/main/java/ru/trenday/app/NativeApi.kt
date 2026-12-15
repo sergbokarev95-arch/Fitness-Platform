@@ -33,7 +33,7 @@ internal object NativeApi {
             }
             if(body!=null){
                 val bytes=body.toString().toByteArray(Charsets.UTF_8)
-                require(bytes.size<=if(path.endsWith("/requests/submit"))32768 else 8192)
+                require(bytes.size<=if(path.endsWith("/chat/photo"))720000 else if(path.endsWith("/requests/submit"))32768 else 8192)
                 connection.requestMethod="POST"
                 connection.doOutput=true
                 connection.setRequestProperty("Content-Type","application/json")
@@ -138,6 +138,8 @@ internal object NativeApi {
     fun sendChat(token:String,id:String,text:String,clientId:String,replyToId:Long?=null)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId).apply{if(replyToId!=null)put("replyToId",replyToId)})
     fun reactChat(token:String,id:String,messageId:Long,reaction:String?)=call("/groups/"+groupId(id)+"/chat/reaction",token,JSONObject().put("id",messageId).put("reaction",reaction?:JSONObject.NULL))
     fun pinChat(token:String,id:String,messageId:Long?,expectedId:Long?)=call("/groups/"+groupId(id)+"/chat/pin",token,JSONObject().put("id",messageId?:JSONObject.NULL).put("expectedId",expectedId?:JSONObject.NULL))
+    fun sendChatPhoto(token:String,id:String,clientId:String,jpeg:String)=call("/groups/"+groupId(id)+"/chat/photo",token,JSONObject().put("clientId",clientId).put("jpeg",jpeg))
+    fun chatPhoto(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/photo?id="+messageId,token)
     fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun notifications(token:String,before:Long=0,summary:Boolean=false)=call("/notifications"+(if(summary)"?summary=true" else if(before>0)"?before="+before else ""),token)

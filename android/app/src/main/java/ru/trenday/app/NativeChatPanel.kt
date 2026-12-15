@@ -1,6 +1,13 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import android.net.Uri
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,10 +49,17 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var error by remember{mutableStateOf<String?>(null)}
     var removeId by remember{mutableStateOf<Long?>(null)}
     var pinConfirm by remember(group.id,token){mutableStateOf<Pair<Long?,Long?>?>(null)}
+    val context=LocalContext.current
+    var photoUri by remember(group.id,token){mutableStateOf<Uri?>(null)}
+    var photoPending by remember(group.id,token){mutableStateOf<Pair<String,String>?>(null)}
+    var photoId by remember(group.id,token){mutableStateOf<Long?>(null)}
+    var photoBitmap by remember(group.id,token){mutableStateOf<Bitmap?>(null)}
     val scroll=rememberScrollState()
     val updateUnread by rememberUpdatedState(onUnread)
     val connected by rememberUpdatedState(foreground&&!offline)
+    fun closePhoto(){photoId=null;photoBitmap=null}
     fun clear(){
+        photoUri=null;photoPending=null;closePhoto()
         page=null;before=0L;text="";nonce=null;nonceText="";removeId=null;replyId=null;pinConfirm=null
     }
     fun failure(e:Exception){
@@ -59,6 +73,9 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             else->"Не удалось подтвердить связь с чатом."
         }
     }
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null&&connected){photoUri=uri;photoPending=null}
+    }
     suspend fun load(target:Long){
         if(!foreground||offline||fetching)return
         fetching=true
@@ -67,6 +84,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             if(!connected)return
             before=target;page=data;error=null
             val messages=data.getJSONArray("messages")
+            if(photoId!=null&&messages.objects().none{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")&&!it.optBoolean("removed")}&&data.optJSONObject("pinned")?.let{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")}!=true)closePhoto()
             if(target!=0L||messages.objects().none{it.optLong("id")==replyId&&!it.optBoolean("removed")})replyId=null
             if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
                 val last=messages.getJSONObject(messages.length()-1).getLong("id")
@@ -106,6 +124,34 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                 load(0L)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}
+            finally{sending=false}
+        }
+    }
+    fun sendPhoto(){
+        val uri=photoUri?:return
+        if(!connected||sending||fetching||before!=0L||page==null)return
+        sending=true;error=null
+        scope.launch{
+            try{
+                val pending=photoPending?:withContext(Dispatchers.IO){Pair(UUID.randomUUID().toString(),NativeChatPhotos.prepare(context.contentResolver,uri))}
+                if(!connected)return@launch
+                photoPending=pending
+                withContext(Dispatchers.IO){NativeApi.sendChatPhoto(token,group.id,pending.first,pending.second)}
+                photoUri=null;photoPending=null;load(0L)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(e is NativeFailure)failure(e) else error="Не удалось обработать или отправить фотографию."}
+            finally{sending=false}
+        }
+    }
+    fun viewPhoto(id:Long){
+        if(!connected||sending||fetching)return
+        sending=true;error=null;closePhoto()
+        scope.launch{
+            try{
+                val bitmap=withContext(Dispatchers.IO){NativeChatPhotos.decode(NativeApi.chatPhoto(token,group.id,id).getString("jpeg"))}
+                if(connected){photoId=id;photoBitmap=bitmap}else bitmap.recycle()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(e is NativeFailure)failure(e) else error="Не удалось открыть фотографию."}
             finally{sending=false}
         }
     }
@@ -159,6 +205,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         Text("Закреплённое сообщение",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=13.sp)
                         Text(pinned.optString("author"),fontSize=12.sp,color=scheme.onSurfaceVariant)
                         Column(Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState())){Text(pinned.optString("text"),fontSize=14.sp)}
+                        if(pinned.optBoolean("hasPhoto"))TextButton(enabled=!sending&&!fetching,onClick={viewPhoto(pinned.getLong("id"))}){Text("Открыть фото")}
                         if(page?.optBoolean("canModerate")==true)TextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,pinned.getLong("id"))}){Text("Открепить")}
                     }
                 }
@@ -183,6 +230,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                             }
                             Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
                                 color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
+                            if(!m.optBoolean("removed")&&m.optBoolean("hasPhoto"))TextButton(enabled=!sending&&!fetching,onClick={viewPhoto(m.getLong("id"))}){Text("Открыть фото")}
                             if(!m.optBoolean("removed")){
                                 val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
                                 val mineReaction=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
@@ -222,6 +270,12 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             val unread=page?.optInt("unread")?:0
             if(unread>0)Text("Непрочитанных: "+unread,fontSize=12.sp,color=scheme.onSurfaceVariant)
             if(before==0L&&page!=null){
+                TextButton(enabled=!sending&&!fetching,onClick={photoPicker.launch("image/*")}){Text(if(photoUri==null)"Выбрать фото" else "Заменить фото")}
+                if(photoUri!=null){
+                    Text("Фото выбрано",fontSize=12.sp)
+                    ShellButton("Отправить фото",::sendPhoto,enabled=!sending&&!fetching)
+                    TextButton(enabled=!sending,onClick={photoUri=null;photoPending=null}){Text("Отмена")}
+                }
                 messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
                     Text("Ответ: "+q.optString("author")+" · "+q.optString("text").take(160),fontSize=12.sp,color=scheme.onSurfaceVariant)
                     TextButton(onClick={replyId=null},enabled=!sending){Text("Отменить ответ")}
@@ -232,6 +286,11 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             }
         }
         error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
+    }
+    photoBitmap?.takeUnless{offline||!foreground}?.let{bitmap->
+        AlertDialog(onDismissRequest=::closePhoto,title={Text("Фотография")},
+            text={Image(bitmap.asImageBitmap(),"Фото из группового чата",modifier=Modifier.fillMaxWidth().heightIn(max=400.dp))},
+            confirmButton={TextButton(onClick=::closePhoto){Text("Готово")}})
     }
     pinConfirm?.takeUnless{offline||!foreground}?.let{(target,expected)->
         AlertDialog(onDismissRequest={if(!sending)pinConfirm=null},
