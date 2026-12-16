@@ -55,9 +55,7 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
             Text("Только для тренера. Клиенты пока не видят назначения.",color=scheme.onSurfaceVariant,fontSize=13.sp)
             if(configure){
                 Text("Максимум клиентов на обычной тренировке",fontSize=14.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    (1..3).forEach{n->DraftOption(n.toString(),capacity==n,busy){capacity=n}}
-                }
+                TrenSegments(listOf("1","2","3"),capacity-1,enabled=!busy){capacity=it+1}
                 Text("Дни личной тренировки тренера",fontWeight=FontWeight.SemiBold)
                 Text("Выбери дни, когда нужно окно между занятиями. Если не выбраны — расчёт без личных окон.",fontSize=12.sp,color=scheme.onSurfaceVariant)
                 for(i in 0..6){
@@ -66,9 +64,7 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
                         TrenSwitch(i in personal,dark,{checked->personal=if(checked)personal+i else personal-i},enabled=!busy,label=TrenCalendarText.day(week.plusDays(i.toLong())))
                     }
                 }
-                if(personal.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    listOf(60,90).forEach{n->DraftOption("$n мин",duration==n,busy){duration=n}}
-                }
+                if(personal.isNotEmpty())TrenSegments(listOf("60 мин","90 мин"),listOf(60,90).indexOf(duration),enabled=!busy){duration=listOf(60,90)[it]}
                 ShellButton(if(busy)"Расчёт…" else if(personal.isEmpty())"Рассчитать без личных окон" else "Рассчитать расписание",{
                     onGenerate(JSONObject().put("week",week.toString()).put("revision",draft?.optInt("revision")?:0)
                         .put("capacity",capacity).put("windowDuration",duration).put("personalDays",JSONArray(personal.sorted())))

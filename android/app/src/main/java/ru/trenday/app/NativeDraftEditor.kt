@@ -182,7 +182,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     publicationTarget?.takeUnless{offline}?.let{confirmed->
     val confirmedDraft=confirmed.getJSONObject("draft")
     val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
-    AlertDialog(onDismissRequest={if(!busy)publicationTarget=null},title={Text(if(withdrawing)"Снять публикацию?" else "Утвердить расписание?")},
+    TrenPopupDialog(onDismissRequest={if(!busy)publicationTarget=null},title={Text(if(withdrawing)"Снять публикацию?" else "Утвердить расписание?")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(withdrawing)Text("До начала занятий можно вернуть неделю в черновик. Клиенты больше не увидят назначения, история сохранится.")
             else{
@@ -210,7 +210,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     target?.takeUnless{offline||published}?.let{edit->
         DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},::save)
     }
-    if(clearConfirm&&!offline)AlertDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
+    if(clearConfirm&&!offline)TrenPopupDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
         text={Column{Text("Все назначения этой недели будут сняты. Заявки и предыдущие версии сохранятся.");error?.let{Text(it,color=scheme.error)}}},
         confirmButton={TextButton(enabled=!busy,onClick={save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision")).put("operation","clear"))}){Text("Очистить",color=scheme.error)}},
         dismissButton={TextButton(enabled=!busy,onClick={clearConfirm=false}){Text("Отмена")}})

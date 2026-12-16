@@ -21,4 +21,13 @@ class TrenDesignTokensTest {
         assertEquals(14,TrenDesignTokens.buttonRadius)
         assertEquals(0xFFF2F3F7,TrenDesignTokens.dayBg)
     }
+    @Test fun approvedKitControlGeometry(){
+        assertEquals(64,TrenDesignTokens.glassSwitchWidth)
+        assertEquals(28,TrenDesignTokens.glassSwitchHeight)
+        assertEquals(40,TrenDesignTokens.glassSwitchThumbWidth)
+        assertEquals(24,TrenDesignTokens.glassSwitchThumbHeight)
+        assertEquals(26,TrenDesignTokens.glassPopupRadius)
+        assertEquals(44,TrenDesignTokens.glassSegmentHeight)
+        assertEquals(40,TrenDesignTokens.glassLensDepth)
+    }
 }

@@ -230,3 +230,45 @@
 .group-profile-details p{margin:2px 0;overflow-wrap:anywhere}
 .group-logo{display:block;width:76px;height:76px;object-fit:contain;flex:0 0 auto;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
 #group-profile-file{max-width:100%}
+
+/* Kit 0.1.12 switch: original 64×28 track and 40×24 white thumb.
+   Native checkbox semantics, explicit on/off only; consent and multi-select stay checkboxes. */
+:root{--td-switch-on:#30D158}
+:root[data-theme=light]{--td-switch-on:#34C759}
+.day-toggle.switch-row{justify-content:space-between;gap:12px}
+.day-toggle.switch-row>span,.day-toggle.switch-row>strong{flex:1;min-width:0}
+input[type=checkbox][role=switch],#app-settings input[role=switch]{
+  appearance:none;-webkit-appearance:none;position:relative;display:block;
+  width:var(--td-glass-switch-width);min-width:var(--td-glass-switch-width);min-height:var(--td-glass-switch-height);height:var(--td-glass-switch-height);
+  flex:none;margin:0;padding:0;border:0;border-radius:999px;background:var(--switch-off);cursor:pointer;transition:background .16s ease;
+}
+input[type=checkbox][role=switch]::after,#app-settings input[role=switch]::after{
+  content:"";position:absolute;top:2px;left:2px;width:var(--td-glass-switch-thumb-width);height:var(--td-glass-switch-thumb-height);
+  border-radius:999px;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .16s ease;
+}
+input[type=checkbox][role=switch]:checked,#app-settings input[role=switch]:checked{background:var(--td-switch-on)}
+input[type=checkbox][role=switch]:checked::after,#app-settings input[role=switch]:checked::after{
+  transform:translateX(calc(var(--td-glass-switch-width) - var(--td-glass-switch-thumb-width) - 4px))
+}
+input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disabled{opacity:.52;cursor:default}
+@media(prefers-reduced-motion:reduce){input[type=checkbox][role=switch],input[type=checkbox][role=switch]::after{transition:none}}
+/* Segments: single sliding neutral thumb; keyboard/buttons keep real pressed state. */
+.kit-segments{--td-seg-count:2;--td-seg-shift:0%;position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(var(--td-seg-count),minmax(0,1fr));gap:0;min-height:var(--td-glass-segment-height);padding:3px;border-radius:999px;background:var(--td-segment-track)}
+.kit-segments[data-count="3"]{--td-seg-count:3}
+.kit-segments[data-selected="1"]{--td-seg-shift:100%}
+.kit-segments[data-selected="2"]{--td-seg-shift:200%}
+.kit-segments::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--td-seg-count));border-radius:999px;background:var(--td-segment-thumb);transform:translateX(var(--td-seg-shift));transition:transform 270ms cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.kit-segments button.secondary,.signed-in .kit-segments button.secondary{min-height:38px;min-width:0;width:100%;padding:5px 3px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:14px;font-weight:500;line-height:1.15;overflow-wrap:anywhere}
+.kit-segments button[aria-pressed=true]{font-weight:650}
+@media(prefers-reduced-motion:reduce){.kit-segments::before{transition:none}}
+/* System <dialog> retains its scroll/focus/validation/close behavior. A nearly
+   opaque reading surface mirrors the kit popup without capturing private data. */
+.member-dialog,#recovery-reset-dialog,#recovery-create-dialog{
+  width:min(90%,420px);max-height:85dvh;overflow:auto;color:var(--text);background:var(--surface);
+  border:1px solid var(--td-card-rim);border-radius:var(--td-glass-popup-radius);
+  box-shadow:0 14px 40px #0004,inset 0 0 0 1px var(--line);padding:20px;
+}
+.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#recovery-create-dialog::backdrop{background:#0007}
+#recovery-reset-dialog,#recovery-create-dialog{padding:0}
+#recovery-reset-dialog .form-card,#recovery-create-dialog .form-card{border:0;border-radius:var(--td-glass-popup-radius);background:transparent;padding:20px;box-shadow:none}
+.member-dialog .primary,.member-dialog .secondary,.member-dialog .danger-button,#recovery-reset-dialog .primary,#recovery-reset-dialog .secondary,#recovery-create-dialog .primary,#recovery-create-dialog .secondary{min-height:var(--td-glass-control-height);border-radius:999px}

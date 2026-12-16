@@ -239,7 +239,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
     }
     if(confirmLogout){
-        AlertDialog(onDismissRequest={confirmLogout=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=surface,title={Text("Выйти из аккаунта?")},
+        TrenPopupDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
             text={if(isOffline)Text("Локальная копия будет удалена. Серверный выход без сети подтвердить нельзя.")},
             confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
@@ -314,7 +314,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
     }
     BackHandler(settingsOpen||history.isNotEmpty()||(selected==1&&(requestState.dirty||requestState.busy))){goBack()}
-    if(requestGuard)AlertDialog(onDismissRequest={requestGuard=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=surface,
+    if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
@@ -491,10 +491,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                                 val draft=cal.optJSONObject("draft")
                                 if(draft!=null&&cal.getString("role")=="trainer")item{
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                        DraftOption(if(cal.optJSONObject("publication")?.optString("state")=="published")"Расписание" else "Черновик",!showAlternatives,false){showAlternatives=false}
-                                        DraftOption("Заявки",showAlternatives,false){showAlternatives=true}
-                                    }
+                                    TrenSegments(listOf(if(cal.optJSONObject("publication")?.optString("state")=="published")"Расписание" else "Черновик","Заявки"),
+                                        if(showAlternatives)1 else 0){index->showAlternatives=index==1}
                                 }
                                 if(draft!=null&&!showAlternatives&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{

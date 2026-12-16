@@ -194,7 +194,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                 }
             }
         }
-        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
+        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),text={Text("Изменения настроек не сохранены.")},
             confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={discard=false}){Text("Продолжить")}})
@@ -271,7 +271,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
                 Spacer(Modifier.height(10.dp))
             }
         }
-        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
+        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),text={Text("Изменения рабочего графика будут потеряны.")},
             confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={discard=false}){Text("Продолжить")}})

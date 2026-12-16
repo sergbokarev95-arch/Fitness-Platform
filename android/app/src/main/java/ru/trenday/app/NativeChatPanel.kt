@@ -304,14 +304,14 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             confirmButton={TextButton(onClick=::closePhoto){Text("Готово")}})
     }
     pinConfirm?.takeUnless{offline||!foreground}?.let{(target,expected)->
-        AlertDialog(onDismissRequest={if(!sending)pinConfirm=null},
+        TrenPopupDialog(onDismissRequest={if(!sending)pinConfirm=null},
             title={Text(if(target==null)"Открепить сообщение?" else if(expected!=null)"Заменить закрепление?" else "Закрепить сообщение?")},
             text={Text("Изменение увидят все участники этой группы.")},
             confirmButton={TextButton(enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
             dismissButton={TextButton(enabled=!sending,onClick={pinConfirm=null}){Text("Отмена")}})
     }
     removeId?.takeUnless{offline||!foreground}?.let{id->
-        AlertDialog(onDismissRequest={if(!sending)removeId=null},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Удалить сообщение?")},
+        TrenPopupDialog(onDismissRequest={if(!sending)removeId=null},title={Text("Удалить сообщение?")},
             text={Text("В чате останется отметка об удалении без текста сообщения.")},
             confirmButton={TextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
             dismissButton={TextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})

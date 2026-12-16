@@ -44,4 +44,10 @@ internal object TrenDesignTokens {
     const val glassBlurMax = 16
     const val glassBlurDefault = 0
     const val glassLensDepth = 40
+    const val glassSwitchWidth = 64
+    const val glassSwitchHeight = 28
+    const val glassSwitchThumbWidth = 40
+    const val glassSwitchThumbHeight = 24
+    const val glassPopupRadius = 26
+    const val glassSegmentHeight = 44
 }

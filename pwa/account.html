@@ -80,12 +80,12 @@
 <div class="calendar-nav"><button id="calendar-archive-open" type="button" class="text-button" hidden>Архив недель</button><button id="calendar-history-open" type="button" class="text-button" hidden>История расписания</button></div>
 <div id="week-days" class="week-days"></div>
 <div class="calendar-nav"><strong id="day-label"></strong><button type="button" class="text-button" id="exception-open" hidden>Изменить день</button></div>
-<div id="calendar-mode" class="calendar-mode" hidden><button type="button" class="secondary" id="calendar-draft-mode">Черновик</button><button type="button" class="secondary" id="calendar-requests-mode">Заявки</button></div>
+<div id="calendar-mode" class="calendar-mode kit-segments" role="group" aria-label="Вид календаря" data-count="2" data-selected="0" hidden><button type="button" class="secondary" id="calendar-draft-mode" aria-pressed="true">Черновик</button><button type="button" class="secondary" id="calendar-requests-mode" aria-pressed="false">Заявки</button></div>
 <div id="day-calendar" class="day-calendar"></div>
 <p class="hint" id="calendar-note"></p>
 </section>
 <section class="view" id="exception" hidden><button class="back" data-go="calendar-back">‹ Календарь</button><div class="hero compact"><h1>Изменить день</h1><p id="exception-date"></p></div>
-<form id="exception-form" class="form-card" method="post"><label class="day-toggle"><input id="exception-closed" type="checkbox"> Выходной на эту дату</label>
+<form id="exception-form" class="form-card" method="post"><label class="day-toggle switch-row"><span>Выходной на эту дату</span><input id="exception-closed" type="checkbox" role="switch"></label>
 <div id="exception-fields" class="field"><h2>Дополнительные перерывы</h2><div id="exception-breaks" class="break-list"></div><button id="exception-add" class="text-button" type="button">+ Перерыв</button></div>
 <button type="submit" class="primary">Сохранить</button><button type="button" class="secondary" id="exception-reset">Вернуть обычный график</button></form></section>
 <section class="view" id="requests" hidden><h1 class="calendar-title">Заявки на неделю</h1>

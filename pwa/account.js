@@ -1129,9 +1129,9 @@ function openWork(){
   el("work-days").replaceChildren();
   weekdays.forEach((name,i)=>{
     const day=s?.days[i]||{enabled:false,start:"08:00",end:"18:00",breaks:[]};
-    const row=label("div","","work-day"), head=label("label","","day-toggle");
-    const enabled=document.createElement("input");enabled.type="checkbox";enabled.className="day-enabled";enabled.checked=day.enabled;
-    head.append(enabled,label("strong",name));row.append(head);
+    const row=label("div","","work-day"), head=label("label","","day-toggle switch-row");
+    const enabled=document.createElement("input");enabled.type="checkbox";enabled.setAttribute("role","switch");enabled.className="day-enabled";enabled.checked=day.enabled;
+    head.append(label("strong",name),enabled);row.append(head);
     const fields=label("div","","day-fields"), times=label("div","","time-pair");
     times.append(timeField(day.start||"08:00","С","day-start"),timeField(day.end||"18:00","До","day-end"));fields.append(times);
     const breaks=label("div","","break-list");for(const b of day.breaks||[])addBreak(breaks,b);fields.append(breaks);
@@ -1697,6 +1697,7 @@ function renderCalendar(navigate=true){
   el("exception-open").disabled=Boolean(offlineSnapshot)||data.publication?.state==="published";
   const draft=data.role==="trainer"?data.draft:null;
   el("calendar-mode").hidden=!draft;
+  el("calendar-mode").dataset.selected=showAlternatives?"1":"0";
   el("calendar-draft-mode").textContent=data.publication?.state==="published"?"Расписание":"Черновик";
   el("calendar-draft-mode").classList.toggle("chosen",!showAlternatives);el("calendar-requests-mode").classList.toggle("chosen",showAlternatives);
   el("calendar-draft-mode").setAttribute("aria-pressed",String(!showAlternatives));el("calendar-requests-mode").setAttribute("aria-pressed",String(showAlternatives));
@@ -1801,25 +1802,39 @@ function requestSummary(r){
     block.append(label("div",displayDate(date,{weekday:"short",day:"numeric",month:"short"})+": "+times.join(", "),"request-times"));
   return block;
 }
+// Local optimizer choices. A pressed tab changes only the pending value; it
+// never submits the schedule. During a mutation/offline, ignore further changes.
+function optimizerSegments(title,values,selected){
+  const wrapper=label("div","","field"),group=label("div","","kit-segments");
+  group.setAttribute("role","group");group.setAttribute("aria-label",title);
+  group.dataset.count=String(values.length);
+  let index=values.findIndex(([value])=>String(value)===String(selected));
+  if(index<0)index=0;
+  const buttons=values.map(([,name],i)=>{
+    const b=label("button",name,"secondary");b.type="button";b.disabled=busy||Boolean(offlineSnapshot);
+    b.addEventListener("click",()=>{if(busy||offlineSnapshot||b.disabled)return;index=i;paint();});
+    return b;
+  });
+  function paint(){group.dataset.selected=String(index);buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(index===i)));}
+  group.append(...buttons);paint();wrapper.append(label("span",title),group);
+  return {element:wrapper,get value(){return String(values[index][0]);}};
+}
 function scheduleDraftPanel(data){
   const card=label("div","","form-card"), draft=data.draft;
   if(data.publication?.state==="published"){card.append(label("h2","Расписание опубликовано"),label("p","Посмотреть его можно в календаре.","hint"));return card;}
   card.append(label("h2","Расписание · черновик"),label("p","Только для тренера. Клиенты пока не видят назначения.","hint"));
   const controls=label("div","","form-card");controls.hidden=Boolean(draft)||Boolean(offlineSnapshot);
-  function selectField(title,values,selected){
-    const wrapper=label("label","","field"),select=document.createElement("select");
-    for(const [value,name] of values){const option=label("option",name);option.value=String(value);select.append(option);}
-    select.value=String(selected);wrapper.append(label("span",title),select);controls.append(wrapper);return select;
-  }
-  const cap=selectField("Максимум клиентов на обычной тренировке",[[1,"1"],[2,"2"],[3,"3"]],draft?.capacity||3);
+  const cap=optimizerSegments("Максимум клиентов на обычной тренировке",[[1,"1"],[2,"2"],[3,"3"]],draft?.capacity||3);
+  controls.append(cap.element);
   controls.append(label("strong","Дни личной тренировки тренера"),label("p","Выбери дни для окна между занятиями. Если дни не выбраны — расчёт без личных окон.","hint"));
   const days=[];
   for(let i=0;i<7;i++){
-    const row=label("label","","day-toggle"),check=document.createElement("input");check.type="checkbox";
+    const row=label("label","","day-toggle switch-row"),check=document.createElement("input");check.type="checkbox";check.setAttribute("role","switch");
     check.checked=Boolean(draft?.personalDays?.includes(i));days.push(check);
-    row.append(check,label("span",displayDate(shiftDay(data.week,i),{weekday:"long",day:"numeric",month:"long"})));controls.append(row);
+    row.append(label("span",displayDate(shiftDay(data.week,i),{weekday:"long",day:"numeric",month:"long"})),check);controls.append(row);
   }
-  const duration=selectField("Длительность личного окна",[[60,"60 мин"],[90,"90 мин"]],draft?.windowDuration||60);
+  const duration=optimizerSegments("Длительность личного окна",[[60,"60 мин"],[90,"90 мин"]],draft?.windowDuration||60);
+  controls.append(duration.element);
   const generate=actionButton("Рассчитать расписание",async()=>{
     const personalDays=days.flatMap((check,i)=>check.checked?[i]:[]);
     await api("/groups/"+currentGroup.id+"/schedule/generate",{week:data.week,revision:draft?.revision||0,capacity:Number(cap.value),windowDuration:Number(duration.value),personalDays});
@@ -1933,9 +1948,9 @@ function renderRequests(){
   }
   body.append(label("p",trainingLabel(data.trainingType)+" тренировка · "+data.duration+" мин","hint"));
   body.append(label("p","Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка, а не несколько.","hint"));
-  const skip=label("label","","day-toggle");const input=document.createElement("input");input.type="checkbox";input.checked=requestSkip;input.disabled=Boolean(offlineSnapshot);
+  const skip=label("label","","day-toggle switch-row");const input=document.createElement("input");input.type="checkbox";input.setAttribute("role","switch");input.checked=requestSkip;input.disabled=Boolean(offlineSnapshot);
   input.addEventListener("change",()=>{if(offlineSnapshot)return;requestSkip=input.checked;reqDirty(true);renderRequests();});
-  skip.append(input,label("strong","Не тренируюсь на этой неделе"));body.append(skip);
+  skip.append(label("strong","Не тренируюсь на этой неделе"),input);body.append(skip);
   if(!requestSkip){
     const week=label("div","","week-days");
     data.days.forEach((d,i)=>{

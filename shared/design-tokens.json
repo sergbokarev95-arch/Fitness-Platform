@@ -45,6 +45,12 @@
     "glass-control-height": 48,
     "glass-blur-max": 16,
     "glass-blur-default": 0,
-    "glass-lens-depth": 40
+    "glass-lens-depth": 40,
+    "glass-switch-width": 64,
+    "glass-switch-height": 28,
+    "glass-switch-thumb-width": 40,
+    "glass-switch-thumb-height": 24,
+    "glass-popup-radius": 26,
+    "glass-segment-height": 44
   }
 }
