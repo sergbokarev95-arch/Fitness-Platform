@@ -142,6 +142,37 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
         return reply(result)
 
 
+@native_router.get("/groups/{group_id}/requests/history")
+@router.get("/groups/{group_id}/requests/history")
+def request_history(group_id: UUID, request: Request, week: str, clientId: UUID | None = None,
+                    before: int = 101):
+    """Read immutable submissions, scoped to one current client and week."""
+    chosen=collection_week(week)
+    if not 1<=before<=101:
+        fail(400,"Некорректная граница истории.")
+    with db() as c:
+        a=account_of(c,request)
+        g=lock_group(c,group_id,a)
+        if g["role"]=="trainer":
+            if clientId is None or not c.execute("""SELECT 1 FROM td_auth.memberships
+                WHERE group_id=%s AND account_id=%s AND role='client'""",(group_id,clientId)).fetchone():
+                fail(404,"Клиент не найден.")
+            aid=clientId
+        else:
+            if clientId is not None and clientId!=a["id"]:
+                fail(404,"Клиент не найден.")
+            aid=a["id"]
+        row=week_row(c,group_id,chosen)
+        if not row:
+            return reply({"items":[],"next":None,"timezone":None})
+        rows=c.execute("""SELECT revision,training_type,no_training,selections,submitted_at
+            FROM td_auth.request_revisions WHERE group_id=%s AND week=%s AND account_id=%s AND revision<%s
+            ORDER BY revision DESC LIMIT 11""",(group_id,chosen,aid,before)).fetchall()
+        return reply({"items":[public_request(r) for r in rows[:10]],
+                      "next":rows[9]["revision"] if len(rows)>10 else None,
+                      "timezone":row["snapshot"]["timezone"]})
+
+
 @native_router.post("/groups/{group_id}/requests/open")
 def native_open_requests(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
     return open_requests(group_id, request, data)

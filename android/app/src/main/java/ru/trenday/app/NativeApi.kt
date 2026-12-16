@@ -127,6 +127,9 @@ internal object NativeApi {
     fun saveTariff(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/tariff",token,body).getJSONObject("tariff")
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
     fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"requests",it)}
+    fun requestHistory(token:String,id:String,week:java.time.LocalDate,clientId:String?,before:Int?=null)=
+        call("/groups/"+groupId(id)+"/requests/history?week=$week"+(clientId?.let{"&clientId="+groupId(it)}?:"")+
+            (before?.let{"&before=$it"}?:""),token)
     fun changeCollection(token:String,id:String,week:String,open:Boolean){
         check(call("/groups/"+groupId(id)+"/requests/"+(if(open)"open" else "close"),token,JSONObject().put("week",week)).getBoolean("ok"))
     }
@@ -168,3 +171,4 @@ internal object NativeApi {
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
         call("/groups/"+groupId(id)+"/calendar?attendance=true"+(week?.let{"&week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
 }
+

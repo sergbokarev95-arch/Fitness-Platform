@@ -496,6 +496,60 @@ class AccountTests(unittest.TestCase):
         _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
         self.assertEqual(len(cal["days"][0]["slots"]),16)
 
+    def test_request_history_paging_and_privacy(self):
+        from datetime import date, timedelta
+        credentials=self.registration("trainer")
+        trainer,_=self.register(credentials)
+        outsider,_=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Synthetic request history"},trainer,201)
+        base="/groups/"+group["group"]["id"]
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        member_credentials=self.registration("client",invite["token"])
+        client,ca=self.register(member_credentials)
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        peer,cb=self.register(self.registration("client",invite["token"]))
+        today=date.today()
+        week=(today-timedelta(days=today.weekday())+timedelta(days=14)).isoformat()
+        work={"timezone":"UTC","duration":60,"step":30,
+              "days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]} for _ in range(7)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        path=base+"/requests/history?week="+week
+        target="&clientId="+ca["id"]
+        self.assertEqual(self.call("GET",path,cookie=client)[1],{"items":[],"next":None,"timezone":None})
+        self.call("POST",base+"/requests/open",{"week":week},trainer,201)
+        for rev in range(12):
+            skip=bool(rev%2)
+            payload={"week":week,"revision":rev,"noTraining":skip,"selections":{} if skip else {week:["08:00"]}}
+            _,saved=self.call("POST",base+"/requests/submit",payload,client)
+            self.assertEqual(saved["response"]["revision"],rev+1)
+        _,page=self.call("GET",path,cookie=client)
+        self.assertEqual(page["timezone"],"UTC")
+        self.assertEqual([r["revision"] for r in page["items"]],list(range(12,2,-1)))
+        self.assertEqual(page["next"],3)
+        self.assertEqual(set(page["items"][0]),{"revision","trainingType","noTraining","selections","submittedAt"})
+        self.assertTrue(page["items"][0]["noTraining"])
+        self.assertEqual(page["items"][1]["selections"],{week:["08:00"]})
+        _,older=self.call("GET",path+"&before=3",cookie=client)
+        self.assertEqual([r["revision"] for r in older["items"]],[2,1])
+        self.assertIsNone(older["next"])
+        self.assertEqual(self.call("GET",path+target,cookie=trainer)[1],page)
+        self.assertEqual(self.call("GET",path+"&clientId="+cb["id"],cookie=trainer)[1]["items"],[])
+        self.call("GET",path+target,cookie=peer,expected=404)
+        self.call("GET",path+target,cookie=outsider,expected=404)
+        self.call("GET",path,cookie=trainer,expected=404)
+        self.call("GET",path+"&before=0",cookie=client,expected=400)
+        for creds,suffix,expected in [(credentials,target,page),(member_credentials,"",page)]:
+            status,_,login=request("POST","/api/native/v1/login",{"email":creds["email"],"password":PASSWORD},origin=None)
+            self.assertEqual(status,200)
+            status,headers,native=request("GET","/api/native/v1"+path+suffix,origin=None,bearer=login["accessToken"])
+            self.assertEqual((status,native),(200,expected))
+            self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.call("POST",base+"/requests/close",{"week":week},trainer)
+        self.assertEqual(self.call("GET",path,cookie=client)[1],page)
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",path,cookie=client,expected=404)
+        self.call("GET",path+target,cookie=trainer,expected=404)
+
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")

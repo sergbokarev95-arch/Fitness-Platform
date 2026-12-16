@@ -58,6 +58,11 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
+    if(route.endsWith("/requests/history")){
+      assert.equal(path.includes("clientId=u2"),true);
+      const older=path.includes("&before=2");
+      return {ok:true,json:async()=>({timezone:"UTC",items:[{revision:older?1:2,trainingType:"regular",noTraining:older,selections:older?{}:{[req.week]:["08:00"]},submittedAt:"2026-12-15T00:00:00Z"}],next:older?null:2})};
+    }
     if(route.endsWith("/requests/remind")){req.remindableCount=0;return {ok:true,json:async()=>({queued:1})};}
     const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
@@ -157,9 +162,22 @@ function check(view,tab){
   remindButton.click();await settled();
   assert.match(elements["requests-feedback"].textContent,/Созданы напоминания: 1/);
   assert.equal(elements["requests-body"].children.some(e=>e.textContent?.startsWith("Напомнить не ответившим")),false);
+  req.clients[0].response={revision:2,trainingType:"regular",noTraining:false,selections:{[req.week]:["08:00"]}};
+  elements["requests-refresh"].click();await settled();
+  const responseCard=elements["requests-body"].children.find(e=>e.children[0]?.textContent==="Synthetic Client");
+  const historyPanel=responseCard.children[2],historyButton=historyPanel.children[0],historyContent=historyPanel.children[1];
+  assert.equal(historyButton.textContent,"История заявки");
+  historyButton.click();await settled();
+  assert.equal(historyContent.children[0].children[0].textContent,"Версия 2");
+  historyContent.children.find(e=>e.textContent==="Более ранние версии").click();await settled();
+  assert.equal(historyContent.children[0].children[0].textContent,"Версия 1");
+  assert.match(historyContent.children[0].children[2].children[0].textContent,/Не тренируется/);
+  historyContent.children.find(e=>e.textContent==="К последним версиям").click();await settled();
+  assert.equal(historyContent.children[0].children[0].textContent,"Версия 2");
   req.clients=[];
   dock[3].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
+  assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   assert.equal(elements["members"].children.length,1);
   assert.equal(elements["members"].children[0].children[0].children[0].textContent,"Synthetic Client");
   const button=new Element();button.dataset.go="settings";docHandlers.click({target:button});

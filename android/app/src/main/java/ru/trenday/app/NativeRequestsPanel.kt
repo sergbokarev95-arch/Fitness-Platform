@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private fun trainingLabel(value:String)=if(value=="personal")"Персональная" else "Обычная"
 
@@ -42,6 +45,54 @@ private fun RequestSummary(response:JSONObject?){
     selections.keys().asSequence().sorted().forEach{date->
         val times=selections.getJSONArray(date)
         Text(TrenCalendarText.day(LocalDate.parse(date))+": "+(0 until times.length()).joinToString(", "){times.getString(it)},fontSize=14.sp)
+    }
+}
+
+@Composable
+private fun RequestHistory(token:String,groupId:String,week:LocalDate,clientId:String?,revision:Int,enabled:Boolean,foreground:Boolean,onAuthFailure:()->Unit){
+    // Local to the card and cleared on navigation, new submission, offline or background.
+    if(!foreground)return
+    key(token,groupId,week,clientId,revision,enabled){
+        val scope=rememberCoroutineScope()
+        var page by remember{mutableStateOf<JSONObject?>(null)}
+        var cursor by remember{mutableStateOf<Int?>(null)}
+        var loading by remember{mutableStateOf(false)}
+        var error by remember{mutableStateOf<String?>(null)}
+        fun load(before:Int?){
+            if(!enabled||loading)return
+            loading=true;error=null
+            scope.launch{
+                try{
+                    val data=withContext(Dispatchers.IO){NativeApi.requestHistory(token,groupId,week,clientId,before)}
+                    page=data;cursor=before
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    page=null
+                    error="Не удалось загрузить историю. Обнови данные и повтори."
+                    if((e as? NativeFailure)?.status in listOf(401,403,404)||e is java.io.IOException)onAuthFailure()
+                }finally{loading=false}
+            }
+        }
+        ShellButton(if(page!=null)"Скрыть историю" else "История заявки",{
+            if(page!=null){page=null;cursor=null;error=null}else load(null)
+        },enabled=enabled&&!loading)
+        if(loading)Text("Загрузка истории…",fontSize=13.sp)
+        error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+        page?.let{data->
+            val items=data.getJSONArray("items").objects()
+            if(items.isEmpty())Text("История пуста.",fontSize=13.sp)
+            val zone=data.optString("timezone")
+            items.forEach{item->
+                Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("Версия "+item.getInt("revision"),fontWeight=FontWeight.SemiBold)
+                    val stamp=runCatching{OffsetDateTime.parse(item.getString("submittedAt")).atZoneSameInstant(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))+" · "+zone}.getOrDefault(item.getString("submittedAt"))
+                    Text(stamp,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    RequestSummary(item)
+                }
+            }
+            if(!data.isNull("next"))ShellButton("Более ранние версии",{load(data.getInt("next"))},enabled=enabled&&!loading)
+            if(cursor!=null)ShellButton("К последним версиям",{load(null)},enabled=enabled&&!loading)
+        }
     }
 }
 
@@ -163,6 +214,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     RequestCard{
                         Text(client.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
                         RequestSummary(client.optJSONObject("response"))
+                        client.optJSONObject("response")?.let{RequestHistory(token,groupId,week,client.getString("id"),it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                         if(collection=="not_open"){
                             val personal=client.getString("trainingType")=="personal"
                             Text("Формат: "+trainingLabel(client.getString("trainingType")),fontSize=13.sp,color=scheme.onSurfaceVariant)
@@ -175,7 +227,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             }else if(collection!="open"){
                 RequestCard{
                     Text(if(collection=="closed")"Приём заявок завершён." else "Тренер ещё не открыл сбор на эту неделю.")
-                    data.optJSONObject("response")?.let{RequestSummary(it)}
+                    data.optJSONObject("response")?.let{RequestSummary(it);RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 }
             }else{
                 Text(trainingLabel(data.getString("trainingType"))+" тренировка · "+data.getInt("duration")+" мин",fontWeight=FontWeight.SemiBold)
@@ -234,6 +286,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     }
                     Text("Выбрано дней: "+state.draft.choices.count{it.value.isNotEmpty()},color=scheme.onSurfaceVariant,fontSize=13.sp)
                 }
+                if(!state.dirty)data.optJSONObject("response")?.let{RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 val existing=data.optJSONObject("response")!=null
                 if(existing||state.dirty)Text(if(state.dirty)"Есть несохранённые изменения." else "Заявка отправлена. Можно изменить до закрытия сбора.",fontSize=13.sp,color=scheme.onSurfaceVariant)
                 ShellButton(if(existing)"Сохранить изменения" else "Отправить заявку",{
@@ -253,3 +306,4 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         state.note?.let{Text(it,color=scheme.primary,fontSize=13.sp)}
     }
 }
+

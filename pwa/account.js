@@ -49,7 +49,7 @@ function updateShell(){
   el("notifications-open").disabled=Boolean(offlineSnapshot);
   el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
-  if(!signed||offlineSnapshot){closeNotifications();setNotificationCount(0);setChatUnread({});}
+  if(!signed||offlineSnapshot){closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
   el("public-footer").hidden=!navReady||signed;
@@ -76,7 +76,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();}
+  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
@@ -1501,7 +1501,45 @@ function scheduleDraftPanel(data){
   }
   return card;
 }
+// History is read-only, scoped to the current view, never persisted to the offline store.
+let requestHistoryOpen=null;
+function closeRequestHistory(){
+  if(requestHistoryOpen){requestHistoryOpen.clear();requestHistoryOpen=null;}
+}
+function requestHistoryPanel(data,clientId,response){
+  const panel=label("div","","request-summary"),content=label("div","","request-summary");
+  if(!response)return panel;
+  const uid=account?.id,gid=currentGroup?.id;
+  let before=null,opened=false;
+  const valid=()=>opened&&account?.id===uid&&currentGroup?.id===gid&&requestData===data&&activeView==="requests"&&!offlineSnapshot;
+  const clear=()=>{opened=false;before=null;content.replaceChildren();button.textContent="История заявки";};
+  async function load(){
+    const result=await api("/groups/"+encodeURIComponent(gid)+"/requests/history?week="+encodeURIComponent(data.week)
+      +(clientId?"&clientId="+encodeURIComponent(clientId):"")+(before?"&before="+before:""));
+    if(!valid())return;
+    content.replaceChildren();
+    if(!result.items.length)content.append(label("small","История пуста."));
+    for(const item of result.items){
+      const timestamp=new Date(item.submittedAt).toLocaleString("ru-RU",{timeZone:result.timezone||data.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+      const card=label("div","","form-card");
+      card.append(label("strong","Версия "+item.revision),label("small",timestamp+" · "+(result.timezone||data.timezone)),requestSummary(item));content.append(card);
+    }
+    if(result.next)content.append(actionButton("Более ранние версии",()=>changePage(result.next),"text-button"));
+    if(before)content.append(actionButton("К последним версиям",()=>changePage(null),"text-button"));
+  }
+  async function changePage(cursor){
+    before=cursor;
+    try{await load();}catch(e){closeRequestHistory();throw e;}
+  }
+  const button=actionButton("История заявки",async()=>{
+    if(opened){closeRequestHistory();return;}
+    closeRequestHistory();opened=true;requestHistoryOpen={clear};button.textContent="Скрыть историю";
+    try{await load();}catch(e){closeRequestHistory();throw e;}
+  },"text-button");
+  panel.append(button,content);return panel;
+}
 function renderRequests(){
+  closeRequestHistory();
   const data=requestData, body=el("requests-body");body.replaceChildren();
   el("requests-week").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(data.week,6),{day:"numeric",month:"short",year:"numeric"});
   el("requests-zone").textContent=data.timezone;
@@ -1532,6 +1570,7 @@ function renderRequests(){
     if(data.state==="closed")body.append(scheduleDraftPanel(data));
     for(const c of data.clients){
       const card=label("div","","form-card");card.append(label("strong",c.name),requestSummary(c.response));
+      if(c.response)card.append(requestHistoryPanel(data,c.id,c.response));
       if(data.state==="not_open"){
         card.append(label("small","Формат: "+trainingLabel(c.trainingType)));
         card.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
@@ -1546,7 +1585,7 @@ function renderRequests(){
   }
   if(data.state!=="open"){
     body.append(label("p",data.state==="closed"?"Приём заявок завершён.":"Тренер ещё не открыл сбор на эту неделю.","calendar-empty"));
-    if(data.response)body.append(requestSummary(data.response));return;
+    if(data.response)body.append(requestSummary(data.response),requestHistoryPanel(data,null,data.response));return;
   }
   body.append(label("p",trainingLabel(data.trainingType)+" тренировка · "+data.duration+" мин","hint"));
   body.append(label("p","Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка, а не несколько.","hint"));
@@ -1574,6 +1613,7 @@ function renderRequests(){
     const count=Object.values(requestChoices).filter(v=>v.length).length;
     body.append(label("p","Выбрано дней: "+count,"hint"));
   }
+  if(data.response&&!requestDirty)body.append(requestHistoryPanel(data,null,data.response));
   if(data.response)body.append(label("p",requestDirty?"Есть несохранённые изменения.":"Заявка отправлена. Можно изменить до закрытия сбора.","hint"));
   body.append(actionButton(data.response?"Сохранить изменения":"Отправить заявку",async()=>{
     await api(requestPath()+"/submit",{week:data.week,revision:data.response?.revision||0,noTraining:requestSkip,selections:requestSkip?{}:requestChoices});
@@ -1931,7 +1971,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
