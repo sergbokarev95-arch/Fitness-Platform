@@ -8,6 +8,28 @@ def overlap(a,b):
     return a["a"] < b["b"] and b["a"] < a["b"]
 
 
+def draft_detail(visit, candidates, sessions, capacity):
+    """Describe this solution only. Never return other groups' reservations."""
+    if not candidates:
+        return "unavailable"
+    reasons=set()
+    for slot, _ in candidates:
+        busy=next((s for s in sessions if overlap(slot,s)),None)
+        if busy is None:
+            return "conflict"  # A time-limited solution may still have room.
+        if busy["trainingType"]=="window":
+            reasons.add("window")
+        elif busy["trainingType"]=="personal":
+            reasons.add("personal")
+        elif busy["a"]!=slot["a"] or visit["trainingType"]=="personal":
+            reasons.add("occupied")
+        elif len(busy["members"])>=capacity:
+            reasons.add("full")
+        else:
+            return "conflict"
+    return next(iter(reasons)) if len(reasons)==1 else "occupied"
+
+
 def solve(visits, slots, windows, personal_days, occupied, trainer, capacity=3, seconds=4):
     # All a/b fields are absolute UTC minutes. Each visit is one client/day.
     if capacity not in (1,2,3) or len(visits)>700:
@@ -118,6 +140,7 @@ def solve(visits, slots, windows, personal_days, occupied, trainer, capacity=3, 
     for s,p in personal:
         if best.value(p):result.append({**s,"trainingType":"window","members":[]})
     missing=[{"id":v["id"],"name":v["name"],"date":v["date"],"times":v["times"],
+              "detail":draft_detail(v,edges[i],result,capacity),
               "reason":"conflict" if choices[i] else "unavailable"} for i,v in enumerate(visits) if i not in assigned]
     window_dates={s["date"] for s in result if s["trainingType"]=="window"}
     return {"status":"optimal" if proven==len(levels) else "feasible","provenLevels":proven,

@@ -15,6 +15,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+internal fun draftReason(v:JSONObject):String = when(v.optString("detail",v.optString("reason"))){
+    "full" -> "Все места на подходящее время заняты"
+    "personal" -> "В это время уже стоит персональная тренировка"
+    "window" -> "Время занято личным окном тренера"
+    "occupied" -> "Подходящее время пересекается с другими занятиями или окном тренера"
+    "unavailable" -> "Нет доступного времени по заявке"
+    "manual" -> "Не назначено после ручной правки"
+    else -> "Не вошло в найденный вариант"
+}
+
 @Composable
 internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onClick:()->Unit){
     val scheme=MaterialTheme.colorScheme
@@ -81,7 +91,7 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
                 val unassigned=draft.getJSONArray("unassigned").objects()
                 if(unassigned.isNotEmpty()){
                     Text("Не распределены",fontWeight=FontWeight.Bold,color=scheme.error)
-                    for(v in unassigned)Text(v.getString("name")+" · "+TrenCalendarText.day(LocalDate.parse(v.getString("date")))+": "+(if(v.getString("reason")=="unavailable")"Нет доступного времени" else "Не вошло в найденный вариант"),fontSize=13.sp)
+                    for(v in unassigned)Text(v.getString("name")+" · "+TrenCalendarText.day(LocalDate.parse(v.getString("date")))+": "+draftReason(v),fontSize=13.sp)
                 }
                 Text("Перед будущей публикацией черновик будет повторно проверен. Изменения графика и состава группы не обновляют его автоматически.",fontSize=12.sp,color=scheme.onSurfaceVariant)
             }

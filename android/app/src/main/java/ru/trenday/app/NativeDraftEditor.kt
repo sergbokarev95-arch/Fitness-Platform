@@ -164,7 +164,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         val missing=draft.getJSONArray("unassigned").objects().filter{it.getString("date")==date}
         if(missing.isNotEmpty()){
             Text("Не распределены",fontWeight=FontWeight.SemiBold,color=scheme.error)
-            for(v in missing)Text(v.getString("name")+" · "+v.getJSONArray("times").let{a->(0 until a.length()).joinToString(", "){a.getString(it)}},fontSize=13.sp)
+            for(v in missing)Text(v.getString("name")+" · "+v.getJSONArray("times").let{a->(0 until a.length()).joinToString(", "){a.getString(it)}}+" — "+draftReason(v),fontSize=13.sp)
         }
         if(draft.getJSONArray("missingWindows").let{a->(0 until a.length()).any{a.getString(it)==date}})
             Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)

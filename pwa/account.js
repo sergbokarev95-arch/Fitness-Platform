@@ -935,6 +935,17 @@ async function loadCalendar(week="",selected=""){
 }
 
 function draftKind(kind){return kind==="window"?"Личная тренировка тренера":kind==="personal"?"Персональная":"Обычная";}
+function draftReason(v){
+  switch(v.detail||v.reason){
+    case "full": return "Все места на подходящее время заняты";
+    case "personal": return "В это время уже стоит персональная тренировка";
+    case "window": return "Время занято личным окном тренера";
+    case "occupied": return "Подходящее время пересекается с другими занятиями или окном тренера";
+    case "unavailable": return "Нет доступного времени по заявке";
+    case "manual": return "Не назначено после ручной правки";
+    default: return "Не вошло в найденный вариант";
+  }
+}
 function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
   list.append(label("strong",published?"Расписание опубликовано":"Черновик · не опубликован","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
@@ -961,7 +972,7 @@ function renderDraftDay(list,cal,day){
   }
   if(!offlineSnapshot&&rows.some(({session:s})=>!published||s.id&&s.a>Date.now()/60000))list.append(label("small","Удерживай карточку для переноса.","hint"));
   const missing=draft.unassigned.filter(v=>v.date===day.date);
-  if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", "),"hint"));}
+  if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", ")+" — "+draftReason(v),"hint"));}
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
   if(published){
     list.append(label("p","Клиенты видят только собственные занятия. Время: "+cal.publication.timezone,"hint"));
@@ -1406,7 +1417,7 @@ function scheduleDraftPanel(data){
       card.append(label("p",s.start+"–"+s.end+" · "+(s.trainingType==="window"?"Личная тренировка тренера":s.trainingType==="personal"?"Персональная: "+names:names),"request-times"));
     }
     if(draft.unassigned.length)card.append(label("strong","Не распределены"));
-    for(const v of draft.unassigned)card.append(label("p",v.name+" · "+displayDate(v.date,{weekday:"long",day:"numeric",month:"long"})+": "+(v.reason==="unavailable"?"Нет доступного времени":"Не вошло в найденный вариант"),"hint"));
+    for(const v of draft.unassigned)card.append(label("p",v.name+" · "+displayDate(v.date,{weekday:"long",day:"numeric",month:"long"})+": "+draftReason(v),"hint"));
     card.append(label("p","Перед будущей публикацией черновик будет повторно проверен. Изменения графика и состава группы не обновляют его автоматически.","hint"));
   }
   return card;

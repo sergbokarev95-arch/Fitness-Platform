@@ -11,6 +11,25 @@ def visit(id,times,day=DAY,kind="regular"):
 def run(v,s,windows=(),days=(),occupied=(),capacity=3):
     return solve(v,s,windows,days,occupied,"trainer",capacity,seconds=4)
 class OptimizerTests(unittest.TestCase):
+    def test_draft_details(self):
+        from backend.optimizer import draft_detail
+        a=slot("08:00","09:00")
+        b=slot("09:00","10:00")
+        v=visit("a",["08:00","09:00"])
+        full={**a,"trainingType":"regular","members":[{},{}]}
+        personal={**b,"trainingType":"personal"}
+        def detail(sessions,options=(a,),client=v):
+            return draft_detail(client,[(s,None) for s in options],sessions,2)
+        self.assertEqual(detail([full]),"full")
+        self.assertEqual(detail([full],client={**v,"trainingType":"personal"}),"occupied")
+        self.assertEqual(detail([personal],[b]),"personal")
+        self.assertEqual(detail([{**a,"trainingType":"window"}]),"window")
+        self.assertEqual(detail([full,personal],[a,b]),"occupied")
+        self.assertEqual(detail([full],[slot("08:30","09:30")]),"occupied")
+        self.assertEqual(detail([full],[a,b]),"conflict")
+        self.assertEqual(detail([{**full,"members":[{}]}]),"conflict")
+        self.assertEqual(detail([],[]),"unavailable")
+
     def test_pairs_and_alternatives(self):
         slots=[slot("08:00","09:00"),slot("08:30","09:30"),slot("09:00","10:00"),
                slot("08:00","09:00",NEXT,1440)]
@@ -47,6 +66,7 @@ class OptimizerTests(unittest.TestCase):
         result=run(v,slots,capacity=2)
         self.assertEqual(result["assigned"],2)
         self.assertEqual(len(result["unassigned"]),2)
+        self.assertCountEqual([v["detail"] for v in result["unassigned"]],["full","unavailable"])
         self.assertEqual(next(x for x in result["unassigned"] if x["id"]=="d")["reason"],"unavailable")
     def test_empty(self):
         result=run([],[])
