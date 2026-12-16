@@ -133,6 +133,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable("dock-five-v1") { mutableIntStateOf(0) }
+    var dockReset by remember { mutableIntStateOf(0) }
     var history by rememberSaveable("dock-five-v1") { mutableStateOf(intArrayOf()) }
     val requestState=remember(group?.id,group?.role,token){NativeRequestsState()}
     var requestGuard by remember{mutableStateOf(false)}
@@ -305,7 +306,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
-    val backdrop=if(Build.VERSION.SDK_INT>=33) rememberLayerBackdrop() else null
+    val backdrop=rememberLayerBackdrop()
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tappableBottom=WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
@@ -313,7 +314,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val direction=LocalLayoutDirection.current
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
-        Column(Modifier.fillMaxSize().then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
+        Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
                 Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
@@ -347,7 +348,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
-                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+TrenLiquidDockTabs.dockHeightDp.dp)+16.dp),
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
@@ -633,12 +634,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
             }
         }
-        if(!settingsOpen)TrenLiquidGlassBottomBar(
-            dark=dark,selected=selected,backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            modifier=Modifier.align(Alignment.BottomCenter)
-                .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
-            onSelect=::navigate
-        )
+        if(!settingsOpen)key(dockReset){
+            TrenLiquidGlassBottomBar(
+                dark=dark,selected=selected,backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                modifier=Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
+                onSelect={index->
+                    val before=selected
+                    navigate(index)
+                    // A vetoed navigation must restore the kit's optical selection.
+                    if(index!=before && selected==before)dockReset++
+                }
+            )
+        }
     }
 }
 

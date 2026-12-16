@@ -29,13 +29,13 @@
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .section-heading h1{margin-bottom:5px!important}
 .diagnostic-link{display:grid;place-items:center;text-align:center}
-/* App Store-inspired web dock; equal safe-area margins and a full capsule. */
+/* Apple UI Kit 0.1.12 web adaptation: 64px bar, 56px lens; browser-specific optics. */
 .dock{position:absolute;z-index:5;--dock-count:5;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
 .dock-filters{position:absolute;pointer-events:none}
 .dock-glass,.dock-lens{position:absolute;inset:0;border-radius:999px;pointer-events:none}
 .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.84);border:.75px solid #ffffff38;box-shadow:0 6px 22px #00000038,inset 0 1px 0 #ffffff32,inset 0 -1px 0 #ffffff13}
-.dock-lens-track{position:absolute;left:0;top:3px;width:calc(100% / var(--dock-count));height:calc(var(--dock-height) - 6px);pointer-events:none;z-index:1;will-change:transform}
-.dock-lens{left:2px;right:2px;--lens-matte:1;background:linear-gradient(155deg,#ffffff2b,#ffffff0a 43%,#00000012 80%,#ffffff18),rgba(65,65,68,.62);border:.75px solid #ffffff4a;box-shadow:0 2px 8px #0003,inset 0 1px 1px #ffffff42,inset 0 -1px 2px #ffffff1b;will-change:transform}
+.dock-lens-track{position:absolute;left:0;top:4px;width:calc(100% / var(--dock-count));height:calc(var(--dock-height) - 8px);pointer-events:none;z-index:1;will-change:transform}
+.dock-lens{left:4px;right:4px;--lens-matte:1;background:linear-gradient(155deg,#ffffff2b,#ffffff0a 43%,#00000012 80%,#ffffff18),rgba(65,65,68,.62);border:.75px solid #ffffff4a;box-shadow:0 2px 8px #0003,inset 0 1px 1px #ffffff42,inset 0 -1px 2px #ffffff1b;will-change:transform}
 :root[data-theme=light] .dock-glass{background:linear-gradient(180deg,#ffffff30,#ffffff09,#a8a8ad09),rgba(242,243,247,.88);border-color:#ffffffd0;box-shadow:0 5px 20px #24242830,inset 0 1px 1px #fff,inset 0 -1px 0 #8d8d9340}
 :root[data-theme=light] .dock-lens{background:linear-gradient(145deg,#fff9,#fff2 45%,#99999f1c 95%),rgba(211,211,216,.65);border-color:#fff;box-shadow:0 2px 8px #33333824,inset 0 1px 1px #fff,inset 0 -1px 1px #97979d55}
 @supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
@@ -46,8 +46,8 @@
 }
 .dock[data-optics=svg] .dock-glass{backdrop-filter:blur(2px) saturate(140%) url(#td-bar-refraction)}
 .dock[data-optics=svg] .dock-lens{backdrop-filter:blur(1.5px) saturate(150%) url(#td-lens-refraction)}
-.dock-item{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:var(--dock-height);min-height:44px;padding:4px 1px;color:#edeef1;background:transparent;border:0;border-radius:999px;font-size:11px;font-weight:650;white-space:nowrap;line-height:1.15;text-shadow:0 1px 3px #0008}
-.dock-item svg{width:25px;height:25px;flex:none}
+.dock-item{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:var(--dock-height);min-height:44px;padding:4px 1px;color:#edeef1;background:transparent;border:0;border-radius:999px;font-size:11px;font-weight:650;white-space:nowrap;line-height:1.15;text-shadow:0 1px 3px #0008}
+.dock-item svg{width:28px;height:28px;flex:none}
 .dock-item span{color:#b8bac0}
 .dock-item[aria-current=page],.dock-item[aria-current=page] span{color:var(--accent-text)}
 :root[data-theme=light] .dock-item{color:#292c31;text-shadow:0 1px 2px #fff9}
@@ -74,7 +74,7 @@
   bottom:max(3px,env(safe-area-inset-bottom,0px));
 }
 :root[data-dock-platform=android] .signed-in .content-inner{
-  padding-bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)));
+  padding-bottom:calc(84px + max(3px,env(safe-area-inset-bottom,0px)));
 }
 :root[data-dock-platform=android] .signed-in .view{animation:none}
 .dock[data-optics=android-lite] .dock-glass{
@@ -155,7 +155,7 @@
 :root[data-theme=light] .dock[data-optics=webkit] .dock-lens{border-color:#ffffffd8;background:linear-gradient(145deg,#fff8,#fff2 50%,#99999f16),rgba(211,211,216,.52)}
 @media(max-width:350px){.dock{--dock-inset:max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}.dock-item{font-size:10px}.dock-item svg{width:23px;height:23px}}
 /* Keep legacy Android browser fallback compact. Native APK is unchanged. */
-:root[data-dock-platform=android] .dock{--dock-height:56px}
+/* Mobile web retains the same 64px geometry and lightweight optics. */
 
 .form-card select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--td-field-radius);background:var(--bg);color:var(--text);font:inherit}
 

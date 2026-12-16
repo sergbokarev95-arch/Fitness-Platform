@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "TrenDay"
-include(":app")
+include(":app", ":glassui")

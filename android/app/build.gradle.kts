@@ -46,8 +46,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("io.github.kyant0:backdrop:1.0.6")
-    implementation("io.github.kyant0:shapes:1.2.0")
+    implementation(project(":glassui"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }
