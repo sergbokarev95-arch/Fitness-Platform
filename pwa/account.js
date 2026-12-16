@@ -763,7 +763,12 @@ function renderPayments(){
   body.append(label("h3","Оплаты и баланс"));
   body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
   if(Number.isInteger(d.remainingUnits)){
-    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"),label("p","Посещения: "+d.presentCount+" · Пропуски: "+d.absentCount+" (все форматы)","hint"),label("p","Общий остаток обычных тренировок; сроки пакетов пока не применяются.","hint"));
+    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"),label("p","Посещения: "+d.presentCount+" · Пропуски: "+d.absentCount+" (все форматы)","hint"));
+    if(Number.isInteger(d.expiredUnits)){
+      if(d.unmatchedUnits)body.append(label("p","Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.","draft-warning"));
+      else body.append(label("p","Из остатка бессрочно: "+d.prepaidUnits+" · Сгорело: "+d.expiredUnits+" · Ещё не действует: "+d.futureUnits,"hint"));
+      body.append(label("p","Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.","hint"));
+    }
     body.append(label("h3","История списаний"));
     if(!d.chargeEvents?.length)body.append(label("p","Пока нет списаний.","hint"));
     for(const e of d.chargeEvents||[])body.append(label("p",(e.delta===1?"Списано 1 занятие":"Возвращено 1 занятие")+" · неделя "+e.week+" · "+displayDate(e.createdAt.slice(0,10),{day:"numeric",month:"long",year:"numeric"}),"hint"));

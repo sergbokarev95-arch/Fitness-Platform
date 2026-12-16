@@ -1,16 +1,7 @@
 """Append-only regular session debits and reversals. Caller holds the group lock."""
 from backend.accounts import fail
 
-def purchased(c,gid,aid):
-    row=c.execute("""SELECT COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'units')::bigint
-        ELSE -(payload->>'units')::bigint END),0) AS units
-        FROM td_auth.payment_events WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
-    return int(row["units"])
-
-def consumed(c,gid,aid):
-    row=c.execute("""SELECT COALESCE(SUM(delta),0) AS units FROM td_auth.attendance_charge_events
-        WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
-    return int(row["units"])
+from backend.entitlements import balance
 
 def charged_for_week(c,gid,week):
     rows=c.execute("""SELECT session_id,account_id FROM td_auth.attendance_charge_events
@@ -32,8 +23,8 @@ def changes_for(c,gid,week,sid,session,old,new,changes,explicit):
         if charge and (session["trainingType"]!="regular" or status=="unmarked"):
             fail(400,"Списание доступно только для отмеченной обычной тренировки.")
         if charge:
-            if not before.get(aid) and purchased(c,gid,aid)<=consumed(c,gid,aid):
-                fail(422,"Недостаточно оплаченных занятий. Сними списание, чтобы сохранить факт посещения.")
+            if not before.get(aid) and balance(c,gid,aid,session["date"],extra_day=session["date"])["unmatchedUnits"]:
+                fail(422,"Нет оплаченного занятия на эту дату. Сними списание, чтобы сохранить факт посещения.")
             after[aid]=True
         else:after.pop(aid,None)
     return before,after
@@ -44,8 +35,7 @@ def append_changes(c,gid,week,sid,revision,before,after,actor):
         c.execute("""INSERT INTO td_auth.attendance_charge_events(group_id,week,session_id,attendance_revision,account_id,delta,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s)""",(gid,week,sid,revision,aid,delta,actor))
 
-def summary(c,gid,aid,purchased_units):
-    used=consumed(c,gid,aid)
+def summary(c,gid,aid,today):
     counts=c.execute("""WITH latest AS (
         SELECT DISTINCT ON (week,session_id) statuses FROM td_auth.attendance_revisions
         WHERE group_id=%s ORDER BY week,session_id,revision DESC
@@ -55,7 +45,7 @@ def summary(c,gid,aid,purchased_units):
     rows=c.execute("""SELECT week,session_id,attendance_revision,delta,created_at
         FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s
         ORDER BY created_at DESC,week DESC,session_id,attendance_revision DESC LIMIT 101""",(gid,aid)).fetchall()
-    return {"usedUnits":used,"remainingUnits":purchased_units-used,
+    return {**balance(c,gid,aid,today),
         "presentCount":int(counts["present"]),"absentCount":int(counts["absent"]),
         "chargeEvents":[{"week":r["week"].isoformat(),"sessionId":str(r["session_id"]),
             "attendanceRevision":r["attendance_revision"],"delta":r["delta"],"createdAt":r["created_at"].isoformat()} for r in rows[:100]],

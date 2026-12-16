@@ -9,7 +9,8 @@ from backend.accounts_db import db
 from backend.requests import lock_group
 from backend.tariffs import current_tariff,MAX_PRICE_MINOR
 from backend.personal_payments import personal_view,record_personal
-from backend.charge_ledger import consumed,purchased,summary
+from backend.charge_ledger import summary
+from backend.entitlements import balance
 from backend.client_cards import card_view,save_profile
 
 def parse_id(value):
@@ -39,14 +40,15 @@ def receipt_view(c,gid,aid,trainer):
         COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'units')::bigint
         ELSE -(payload->>'units')::bigint END),0) AS units
         FROM td_auth.payment_events WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
+    today=group_today(c,gid).isoformat()
     events=[]
     for row in rows[:100]:
         events.append({"revision":row["revision"],"receiptId":str(row["receipt_id"]),"kind":row["kind"],
             "createdAt":row["created_at"].isoformat(),**row["payload"]})
     return {"revision":rows[0]["revision"] if rows else 0,"paidMinor":int(totals["money"]),"purchasedUnits":int(totals["units"]),
         "events":events,"hasOlder":len(rows)>100,"tariff":current_tariff(c,gid) if trainer else None,
-        "today":group_today(c,gid).isoformat(),"personal":personal_view(c,gid,aid,trainer),
-        **summary(c,gid,aid,int(totals["units"])),"card":card_view(c,gid,aid)}
+        "today":today,"personal":personal_view(c,gid,aid,trainer),
+        **summary(c,gid,aid,today),"card":card_view(c,gid,aid)}
 
 @native_router.get("/groups/{group_id}/payments")
 @router.get("/groups/{group_id}/payments")
@@ -116,7 +118,7 @@ def record(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 WHERE group_id=%s AND account_id=%s AND receipt_id=%s ORDER BY revision DESC LIMIT 1""",(group_id,aid,receipt)).fetchone()
             if not original or original["kind"]!="receipt":fail(409,"Оплата не найдена или уже сторнирована.")
             payload=original["payload"]
-            if purchased(c,group_id,aid)-payload["units"]<consumed(c,group_id,aid):
+            if balance(c,group_id,aid,group_today(c,group_id).isoformat(),exclude=receipt)["unmatchedUnits"]:
                 fail(409,"Сначала исправь связанные списания: после отмены оплаты не хватит оплаченных занятий.")
         c.execute("""INSERT INTO td_auth.payment_events(group_id,account_id,revision,operation_id,receipt_id,kind,payload,request_body,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,current+1,op,receipt,action,Jsonb(payload),Jsonb(data),account["id"]))

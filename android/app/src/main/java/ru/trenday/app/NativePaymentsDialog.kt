@@ -157,7 +157,11 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Text("Осталось: "+current.optLong("remainingUnits"),fontWeight=FontWeight.Bold,fontSize=20.sp)
                             Text("Использовано: "+current.optLong("usedUnits")+" из "+current.optLong("purchasedUnits"))
                             Text("Посещения: "+current.optLong("presentCount")+" · Пропуски: "+current.optLong("absentCount")+" (все форматы)",fontSize=13.sp)
-                            Text("Общий остаток обычных тренировок; сроки пакетов пока не применяются.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(current.has("expiredUnits")){
+                                if(current.optLong("unmatchedUnits")>0L) Text("Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.",color=MaterialTheme.colorScheme.error)
+                                else Text("Из остатка бессрочно: "+current.optLong("prepaidUnits")+" · Сгорело: "+current.optLong("expiredUnits")+" · Ещё не действует: "+current.optLong("futureUnits"),fontSize=13.sp)
+                                Text("Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Text("История списаний",fontWeight=FontWeight.Bold)
                             val debits=current.optJSONArray("chargeEvents")?.objects().orEmpty()
                             if(debits.isEmpty())Text("Пока нет списаний.")

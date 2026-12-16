@@ -8,6 +8,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from backend.app import app
+from backend.test_entitlements import PeriodTests  # Included in the accounts CI suite.
 from backend import accounts
 from backend.accounts_db import db, initialize
 
@@ -1257,6 +1258,25 @@ class AccountTests(unittest.TestCase):
             rows=c.execute("SELECT account_id,SUM(delta) AS net,COUNT(*) AS events FROM td_auth.attendance_charge_events WHERE group_id=%s GROUP BY account_id",(gid,)).fetchall()
             self.assertEqual(len(rows),2)
             self.assertTrue(all(r["net"]==0 and r["events"]==2 for r in rows))
+
+        # Expired subscriptions cannot fund a later session. A backdated
+        # mark on the last eligible day is valid even after the period ends.
+        self.call("POST",base+"/tariff",{"revision":1,"mode":"monthly","currency":"RUB",
+            "priceMinor":100000,"sessionCount":2,"personalPriceMinor":250000},trainer)
+        def monthly(day):
+            v=view(a)
+            return self.call("POST",path,{"action":"receipt","clientId":a,"operationId":str(uuid4()),
+                "revision":v["revision"],"tariffRevision":2,"amountMinor":100000,"units":2,
+                "paidOn":v["today"],"periodStart":day,"periodEnd":day},trainer)
+        monthly((at.date()-timedelta(days=2)).isoformat())
+        self.assertEqual(view(a)["expiredUnits"],2)
+        self.assertEqual(view(a)["remainingUnits"],0)
+        debit={**body,"revision":2,"statuses":{a:"present"},"charges":{a:True}}
+        self.call("POST",url,debit,trainer,422)
+        monthly(at.date().isoformat())
+        self.call("POST",url,debit,trainer)
+        self.assertEqual(view(a)["usedUnits"],1)
+        self.assertEqual(view(a)["unmatchedUnits"],0)
 
     def test_attendance_revision_and_privacy(self):
         from datetime import datetime, timezone, timedelta
