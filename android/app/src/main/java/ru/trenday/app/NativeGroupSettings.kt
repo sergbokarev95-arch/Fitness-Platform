@@ -1,5 +1,8 @@
 package ru.trenday.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +46,13 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     val scope=rememberCoroutineScope()
     var name by remember{mutableStateOf(detail.getJSONObject("group").getString("name"))}
     var savedName by remember{mutableStateOf(name)}
+    var profile by remember{mutableStateOf(detail.optJSONObject("profile"))}
+    var gym by remember{mutableStateOf(profile?.optString("gym").orEmpty())}
+    var address by remember{mutableStateOf(profile?.optString("address").orEmpty())}
+    var logo by remember{mutableStateOf(NativeGroupLogo.value(profile))}
+    fun profileDirty()=gym.trim()!=profile?.optString("gym").orEmpty()||
+        address.trim()!=profile?.optString("address").orEmpty()||logo!=NativeGroupLogo.value(profile)
+
     var saved by remember{mutableStateOf(detail.optJSONObject("workSettings"))}
     var tariff by remember{mutableStateOf(detail.optJSONObject("tariff"))}
     fun priceText(key:String):String=tariff?.takeUnless{it.isNull(key)}?.optLong(key)?.let{java.math.BigDecimal.valueOf(it,2).stripTrailingZeros().toPlainString()}?:""
@@ -58,6 +68,36 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     var error by remember{mutableStateOf<String?>(null)}
     var success by remember{mutableStateOf<String?>(null)}
     var discard by remember{mutableStateOf(false)}
+    val context=LocalContext.current
+    val logoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null&&!busy){
+            busy=true;error=null;success=null
+            scope.launch{
+                try{logo=withContext(Dispatchers.IO){NativeGroupLogo.prepare(context.contentResolver,uri)}}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){error="Не удалось обработать логотип. Выбери PNG или JPEG до 15 МБ."}
+                finally{busy=false}
+            }
+        }
+    }
+    fun saveProfile(){
+        if(busy)return
+        val body=JSONObject().put("revision",profile?.optInt("revision")?:0).put("gym",gym.trim()).put("address",address.trim())
+        if(logo!=NativeGroupLogo.value(profile))body.put("logo",if(logo.isBlank())JSONObject.NULL else logo)
+        busy=true;error=null;success=null
+        scope.launch{
+            try{
+                profile=withContext(Dispatchers.IO){NativeApi.saveGroupProfile(token,groupId,body)}
+                gym=profile?.optString("gym").orEmpty();address=profile?.optString("address").orEmpty();logo=NativeGroupLogo.value(profile)
+                success="Данные группы сохранены.";onChanged()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                error=if((e as? NativeFailure)?.status==409)"Данные группы изменились. Открой настройки заново." else (e as? NativeFailure)?.detail?:settingsError(e)
+                if((e as? NativeFailure)?.status in listOf(401,403,404))onAuthFailure()
+            }finally{busy=false}
+        }
+    }
+
     fun saveName(){
         if(busy)return
         val value=name.trim()
@@ -102,7 +142,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
         NativeWorkEditor(token,groupId,saved,dark,onDismiss={work=false},onSaved={saved=it;work=false;success="Рабочий график сохранён.";onChanged()},onAuthFailure=onAuthFailure)
         return
     }
-    fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty())discard=true else onDismiss()}}
+    fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty()||profileDirty())discard=true else onDismiss()}}
     Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
@@ -116,6 +156,17 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                         OutlinedTextField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
                             shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("Название")})
                         ShellButton("Сохранить название",::saveName,enabled=!busy&&name.trim().length in 1..80&&name.trim()!=savedName,primary=true)
+                    }
+                    SettingsPanel{
+                        Text("Зал и логотип",fontWeight=FontWeight.SemiBold)
+                        OutlinedTextField(gym,{if(it.length<=100)gym=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                            label={Text("Название зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                        OutlinedTextField(address,{if(it.length<=240)address=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                            label={Text("Адрес зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                        if(logo.isNotBlank())NativeGroupLogoView(logo)
+                        ShellButton("Выбрать логотип",{logoPicker.launch("image/*")},enabled=!busy)
+                        if(logo.isNotBlank())ShellButton("Удалить логотип",{logo=""},enabled=!busy,danger=true)
+                        ShellButton("Сохранить данные группы",::saveProfile,enabled=!busy&&profileDirty(),primary=true)
                     }
                     SettingsPanel{
                         Text("Рабочий график",fontWeight=FontWeight.SemiBold)
@@ -284,3 +335,4 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
         confirmButton={action?.let{chosen->TextButton(enabled=!busy,onClick={confirm(chosen)}){Text("Подтвердить",color=if(chosen.action=="unblock")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}}},
         dismissButton={TextButton(enabled=!busy,onClick={if(action!=null){action=null;error=null}else onDismiss()}){Text("Отмена")}})
 }
+

@@ -205,3 +205,8 @@
 .chat-pinned{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--td-slot-radius);background:var(--surface);padding:10px 12px;max-height:180px;overflow:auto;overflow-wrap:anywhere;display:grid;gap:4px}.chat-pinned p{margin:0}.chat-pinned[hidden]{display:none}
 
 .chat-photo-actions,.chat-photo-view,#chat-reply{grid-column:1/-1}.chat-photo-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chat-photo-actions input{max-width:100%}.chat-photo-view{display:grid;gap:6px}.chat-photo-view img{max-width:100%;max-height:45vh;object-fit:contain}.chat-photo-view[hidden]{display:none}
+.group-profile-details{display:flex;align-items:center;gap:12px;margin:6px 0 12px}
+.group-profile-details[hidden],.group-logo[hidden]{display:none}
+.group-profile-details p{margin:2px 0;overflow-wrap:anywhere}
+.group-logo{display:block;width:76px;height:76px;object-fit:contain;flex:0 0 auto;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+#group-profile-file{max-width:100%}

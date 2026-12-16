@@ -399,7 +399,8 @@ class AccountTests(unittest.TestCase):
         self.call("GET","/me",cookie=replacement,expected=401)
 
     def test_group_settings_and_membership_lifecycle(self):
-        trainer, a = self.register(self.registration("trainer"))
+        credentials=self.registration("trainer")
+        trainer, a = self.register(credentials)
         outsider, _ = self.register(self.registration("trainer"))
         _, group = self.call("POST","/groups",{"name":"Settings test"},trainer,201)
         gid = group["group"]["id"]
@@ -412,6 +413,51 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/rename",{"name":"Forbidden"},outsider,404)
         _, detail = self.call("GET",base,cookie=client)
         self.assertEqual(detail["group"]["name"],"Renamed")
+        self.assertNotIn("profile",detail)
+        import base64,io
+        from PIL import Image,PngImagePlugin
+        image=Image.new("RGBA",(400,200),(210,20,30,0))
+        image.putpixel((200,100),(210,20,30,255))
+        metadata=PngImagePlugin.PngInfo();metadata.add_text("secret","Synthetic metadata")
+        out=io.BytesIO();image.save(out,format="PNG",pnginfo=metadata)
+        payload={"revision":0,"gym":"  Synthetic gym  ","address":"Synthetic address","logo":base64.b64encode(out.getvalue()).decode()}
+        profile_path=base+"/group-profile"
+        self.call("POST",profile_path,payload,client,404)
+        self.call("POST",profile_path,payload,outsider,404)
+        self.call("POST",profile_path,{**payload,"logo":base64.b64encode(b"<svg/>").decode()},trainer,400)
+        self.call("POST",profile_path,{**payload,"address":"x"*241},trainer,400)
+        self.call("POST",profile_path,{**payload,"revision":True},trainer,400)
+        self.call("POST",profile_path,payload,trainer,403,origin="https://invalid.test")
+        _,saved_profile=self.call("POST",profile_path,payload,trainer)
+        profile=saved_profile["profile"]
+        self.assertEqual(profile["revision"],1)
+        self.assertEqual(profile["gym"],"Synthetic gym")
+        self.assertEqual(profile["address"],"Synthetic address")
+        with Image.open(io.BytesIO(base64.b64decode(profile["logo"]))) as decoded:
+            self.assertEqual(decoded.format,"PNG")
+            self.assertEqual(decoded.size,(256,128))
+            self.assertEqual(decoded.mode,"RGBA")
+            self.assertEqual(decoded.getpixel((0,0))[3],0)
+            self.assertNotIn("secret",decoded.info)
+        _,detail=self.call("GET",base,cookie=client)
+        self.assertEqual(detail["profile"],profile)
+        self.assertNotIn("members",detail)
+        self.call("GET",base,cookie=outsider,expected=404)
+        self.call("POST",profile_path,payload,trainer,409)
+        _,updated=self.call("POST",profile_path,{"revision":1,"gym":"Renamed gym","address":""},trainer)
+        self.assertEqual(updated["profile"]["logo"],profile["logo"])
+        self.assertEqual(updated["profile"]["address"],"")
+        status,_,login=request("POST","/api/native/v1/login",{"email":credentials["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,headers,native=request("POST","/api/native/v1"+profile_path,{"revision":2,"gym":"Renamed gym","address":"","logo":None},origin=None,bearer=login["accessToken"])
+        self.assertEqual(status,200,native)
+        self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.assertEqual(native["profile"]["revision"],3)
+        self.assertIsNone(native["profile"]["logo"])
+        self.assertEqual(self.call("GET",base,cookie=client)[1]["profile"],native["profile"])
+        _,me=self.call("GET","/me",cookie=client)
+        self.assertNotIn("profile",me["groups"][0])
+
         work = {"timezone":"Asia/Vladivostok","duration":60,"step":30,
                 "days":[{"enabled":True,"start":"08:00","end":"18:00",
                          "breaks":[{"start":"12:00","end":"13:00"}]}]+

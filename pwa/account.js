@@ -9,7 +9,7 @@ const views = ["loading","welcome","registration","login","dashboard","join","gr
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
-let newToken = "", workSettings = null, groupTariff = null;
+let newToken = "", workSettings = null, groupTariff = null, groupProfile = null, removeGroupLogo = false;
 let settingsReturn="welcome";
 const ROOT_TABS=new Set(["dashboard","calendar","requests","chat","group","profile"]);
 const NAV_VERSION = 1;
@@ -83,6 +83,7 @@ function show(name) {
   if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
+  if(!account||!currentGroup||offlineSnapshot){groupProfile=null;renderGroupProfile();clearGroupProfileEditor();}
   activeView=name;
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
@@ -303,12 +304,52 @@ async function refreshMe() {
   dashboard();
   if(invite){el("join-token").value=invite;show("join");}
 }
+function groupLogoSrc(value){
+  return typeof value==="string"&&value.length<=174764&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)?"data:image/png;base64,"+value:"";
+}
+function setGroupLogo(id,value){
+  const img=el(id),src=groupLogoSrc(value);
+  img.hidden=!src;
+  if(src)img.src=src;else img.removeAttribute("src");
+}
+function renderGroupProfile(){
+  const p=groupProfile;
+  el("group-profile-details").hidden=!p||!(p.gym||p.address||groupLogoSrc(p.logo));
+  el("group-gym").textContent=p?.gym||"";el("group-gym").hidden=!p?.gym;
+  el("group-address").textContent=p?.address||"";el("group-address").hidden=!p?.address;
+  setGroupLogo("group-logo",p?.logo);
+}
+function clearGroupProfileEditor(){
+  removeGroupLogo=false;el("group-profile-gym").value="";el("group-profile-address").value="";
+  el("group-profile-file").value="";el("group-profile-note").textContent="";
+  el("group-profile-remove").hidden=true;setGroupLogo("group-profile-preview",null);
+}
+function renderGroupProfileEditor(){
+  clearGroupProfileEditor();
+  el("group-profile-gym").value=groupProfile?.gym||"";el("group-profile-address").value=groupProfile?.address||"";
+  setGroupLogo("group-profile-preview",groupProfile?.logo);
+  el("group-profile-remove").hidden=!groupLogoSrc(groupProfile?.logo);
+}
+async function prepareGroupLogo(file){
+  if(!file||file.size<1||file.size>15*1024*1024||!["image/png","image/jpeg"].includes(file.type))throw Error("Выбери PNG или JPEG до 15 МБ.");
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("Не удалось прочитать логотип."));img.src=url;});
+    if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>50000000)throw Error("Слишком большое разрешение.");
+    const scale=Math.min(1,256/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Не удалось обработать логотип.");
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const png=canvas.toDataURL("image/png").split(",")[1];if(png&&png.length<=699052)return png;
+    throw Error("Не удалось уменьшить логотип.");
+  }finally{URL.revokeObjectURL(url);}
+}
 async function openGroup(id, preserve=false, render=true) {
   const local=offlineSnapshot&&!offlineChecking;
   const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
   if(!result.group)throw Error("Группа недоступна.");
   if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){closePayments();clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
-  currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;el("group-title").textContent=currentGroup.name;
+  currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;groupProfile=local?null:result.profile||null;renderGroupProfile();el("group-title").textContent=currentGroup.name;
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";el("my-payments").hidden=local||currentGroup.role!=="client";el("exercise-open").disabled=Boolean(local);
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
@@ -929,6 +970,7 @@ el("payments-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)
 function openSettings(){
   if(offlineSnapshot)return;
   el("rename-name").value=currentGroup.name;
+  renderGroupProfileEditor();
   el("work-summary").textContent=workSettings?workSettings.days.filter(d=>d.enabled).length+" рабочих дней · "+workSettings.duration+" мин · шаг "+workSettings.step+" мин":"График пока не настроен.";
   renderTariff();
   show("settings");
@@ -965,6 +1007,29 @@ bindForm("tariff-form",async(data)=>{
   groupTariff=result.tariff;renderTariff();message("Тарифы сохранены.");
 });
 bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();message("Название сохранено.");});
+el("group-profile-file").addEventListener("change",()=>{
+  if(offlineSnapshot||busy)return;
+  removeGroupLogo=false;const file=el("group-profile-file").files?.[0];
+  el("group-profile-note").textContent=file?"Новый логотип будет сохранён после подтверждения.":"";
+  el("group-profile-remove").hidden=!file&&!groupLogoSrc(groupProfile?.logo);
+  setGroupLogo("group-profile-preview",groupProfile?.logo);
+});
+el("group-profile-remove").addEventListener("click",()=>{
+  if(offlineSnapshot||busy)return;
+  removeGroupLogo=true;el("group-profile-file").value="";setGroupLogo("group-profile-preview",null);
+  el("group-profile-remove").hidden=true;el("group-profile-note").textContent="Логотип будет удалён после сохранения.";
+});
+bindForm("group-profile-form",async()=>{
+  if(offlineSnapshot||currentGroup?.role!=="trainer")return;
+  const gid=currentGroup.id,uid=account?.id,body={revision:groupProfile?.revision||0,gym:el("group-profile-gym").value,address:el("group-profile-address").value};
+  const file=el("group-profile-file").files?.[0];
+  if(file)body.logo=await prepareGroupLogo(file);else if(removeGroupLogo)body.logo=null;
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
+  const result=await api("/groups/"+gid+"/group-profile",body);
+  if(currentGroup?.id!==gid||account?.id!==uid)return;
+  groupProfile=result.profile;renderGroupProfile();renderGroupProfileEditor();message("Данные группы сохранены.");
+});
+
 const weekdays=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
 function timeField(value,caption,cls){
   const wrap=label("label","","time-field");wrap.append(label("span",caption));

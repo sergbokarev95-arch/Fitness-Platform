@@ -35,6 +35,7 @@ const days=Array.from({length:7},(_,i)=>({date:"2026-12-"+(14+i),working:true,st
 const calendar={week:"2026-12-14",today:"2026-12-14",timezone:"UTC",role:"trainer",configured:true,duration:60,step:30,days};
 const members=[{id:"u1",role:"trainer",name:"Synthetic Trainer",status:"active"},{id:"u2",role:"client",name:"Synthetic Client",status:"active"}];
 let callCount=0;
+let simulatedProfile={revision:1,gym:"Synthetic gym",address:"Synthetic address",logo:"AA=="};let profilePayload=null;
 let offline=true, rejectSession=false, supportUnavailable=false;
 const req={week:calendar.week,timezone:"UTC",role:"trainer",state:"open",clients:[],configured:true};
 let stack=[null], index=0;
@@ -46,12 +47,16 @@ const media={matches:false,addEventListener:(name,fn)=>{if(name==="change")theme
 const context=vm.createContext({
   TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;}},
-  URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
+  FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
-  fetch:async path=>{
+  fetch:async (path,options)=>{
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(route.endsWith("/group-profile")){
+      profilePayload=JSON.parse(options.body);simulatedProfile={...simulatedProfile,...profilePayload,revision:profilePayload.revision+1};
+      return {ok:true,json:async()=>({profile:simulatedProfile})};
+    }
     if(path==="/api/accounts/groups/g1/payments?history=training&before=cursor&clientId=u2")
       return {ok:true,json:async()=>({items:[{date:"2026-01-01"}],next:null})};
     if(path==="/api/accounts/groups/g1/payments?history=payments&before=2&clientId=u2")
@@ -80,7 +85,7 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({timezone:"UTC",items:[{revision:older?1:2,trainingType:"regular",noTraining:older,selections:older?{}:{[req.week]:["08:00"]},submittedAt:"2026-12-15T00:00:00Z"}],next:older?null:2})};
     }
     if(route.endsWith("/requests/remind")){req.remindableCount=0;return {ok:true,json:async()=>({queued:1})};}
-    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
+    const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[],profile:simulatedProfile}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
 });
@@ -209,8 +214,26 @@ function check(view,tab){
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   assert.equal(elements["members"].children.length,1);
   assert.equal(elements["members"].children[0].children[0].children[0].textContent,"Synthetic Client");
+  assert.equal(elements["group-gym"].textContent,"Synthetic gym");
+  assert.equal(elements["group-address"].textContent,"Synthetic address");
+  assert.equal(elements["group-logo"].hidden,false);
+
   const button=new Element();button.dataset.go="settings";docHandlers.click({target:button});
   await settled();check("settings","group");
+  assert.equal(elements["group-profile-gym"].value,"Synthetic gym");
+  assert.equal(elements["group-profile-address"].value,"Synthetic address");
+  assert.equal(elements["group-profile-preview"].hidden,false);
+  const beforeProfile=callCount;
+  elements["group-profile-gym"].value="New gym";
+  elements["group-profile-remove"].click();
+  assert.equal(elements["group-profile-preview"].hidden,true);
+  assert.equal(callCount,beforeProfile,"removing preview does not save before confirmation");
+  elements["group-profile-form"].handlers.submit[0]({preventDefault(){}});
+  await settled();
+  assert.deepEqual(profilePayload,{revision:1,gym:"New gym",address:"Synthetic address",logo:null});
+  assert.equal(elements["group-gym"].textContent,"New gym");
+  assert.equal(elements["group-logo"].hidden,true);
+
   elements["header-back"].click();await settled();check("group","group");
   history.back();await settled();check("requests","requests");
   vm.runInContext("requestDirty=true",context);

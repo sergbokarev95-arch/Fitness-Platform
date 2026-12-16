@@ -33,7 +33,7 @@ internal object NativeApi {
             }
             if(body!=null){
                 val bytes=body.toString().toByteArray(Charsets.UTF_8)
-                require(bytes.size<=if(path.endsWith("/chat/photo"))720000 else if(path.endsWith("/requests/submit"))32768 else 8192)
+                require(bytes.size<=if(path.endsWith("/chat/photo")||path.endsWith("/group-profile"))720000 else if(path.endsWith("/requests/submit"))32768 else 8192)
                 connection.requestMethod="POST"
                 connection.doOutput=true
                 connection.setRequestProperty("Content-Type","application/json")
@@ -98,6 +98,7 @@ internal object NativeApi {
     fun revokeInvitation(token:String,id:String,inviteId:String){
         check(call("/groups/"+groupId(id)+"/invitations/"+groupId(inviteId)+"/revoke",token,JSONObject()).getBoolean("ok"))
     }
+    fun saveGroupProfile(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/group-profile",token,body).getJSONObject("profile")
     fun renameGroup(token:String,id:String,name:String){
         check(call("/groups/"+groupId(id)+"/rename",token,JSONObject().put("name",name)).getBoolean("ok"))
     }

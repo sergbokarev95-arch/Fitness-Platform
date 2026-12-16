@@ -1,4 +1,7 @@
 """Restricted synthetic-account pilot. Server-owned roles and cookie sessions."""
+import base64
+import binascii
+import io
 import hashlib
 import hmac
 import json
@@ -44,7 +47,7 @@ async def json_body(request: Request):
 async def read_json(request: Request):
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         fail(415, "Требуется JSON.")
-    limit = 720000 if request.url.path.endswith("/chat/photo") else 32768 if request.url.path.endswith(("/requests/submit","/programs")) else 8192
+    limit = 720000 if request.url.path.endswith(("/chat/photo","/group-profile")) else 32768 if request.url.path.endswith(("/requests/submit","/programs")) else 8192
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > limit:
@@ -446,13 +449,81 @@ def create_group(request: Request, data: dict = Depends(json_body)):
         return reply({"group": public_group({"id":gid,"name":name,"role":"trainer"})}, 201)
 
 
+def group_profile(c,group_id):
+    row=c.execute("SELECT revision,gym,address,logo FROM td_auth.group_profiles WHERE group_id=%s",(group_id,)).fetchone()
+    if row is None:return None
+    return {"revision":row["revision"],"gym":row["gym"],"address":row["address"],
+            "logo":base64.b64encode(row["logo"]).decode("ascii") if row["logo"] is not None else None}
+
+
+def optional_group_text(value,limit,label):
+    if isinstance(value,str) and not value.strip():return ""
+    return text_of(value,limit,label)
+
+
+def normalize_group_logo(encoded):
+    """Bounded PNG/JPEG input, metadata-free resized PNG output, transparency preserved."""
+    from PIL import Image,ImageOps
+    if not isinstance(encoded,str) or not 1<=len(encoded)<=699052:
+        fail(400,"Выбери логотип PNG или JPEG размером до 512 КБ после обработки.")
+    try:raw=base64.b64decode(encoded,validate=True)
+    except (ValueError,binascii.Error):fail(400,"Некорректный файл логотипа.")
+    if not 1<=len(raw)<=524288:fail(400,"Логотип слишком большой.")
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            if im.format not in ("PNG","JPEG") or getattr(im,"n_frames",1)!=1 or not 1<=im.width<=2048 or not 1<=im.height<=2048:
+                fail(400,"Нужен обычный PNG или JPEG до 2048 × 2048.")
+            im=ImageOps.exif_transpose(im).convert("RGBA")
+            im.thumbnail((256,256),Image.Resampling.LANCZOS)
+            clean=Image.new("RGBA",im.size)
+            clean.paste(im)
+            for size in (256,192,128):
+                clean.thumbnail((size,size),Image.Resampling.LANCZOS)
+                out=io.BytesIO()
+                clean.save(out,format="PNG",optimize=True)
+                if out.tell()<=131072:return out.getvalue()
+    except (OSError,ValueError,Image.DecompressionBombError):
+        fail(400,"Не удалось прочитать логотип. Выбери PNG или JPEG.")
+    fail(400,"Не удалось уменьшить логотип.")
+
+
+@native_router.post("/groups/{group_id}/group-profile")
+def native_update_group_profile(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return update_group_profile(group_id,request,data)
+
+
+@router.post("/groups/{group_id}/group-profile")
+def update_group_profile(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    revision=data.get("revision")
+    if type(revision) is not int or not 0<=revision<2147483647:fail(400,"Проверь версию данных группы.")
+    gym=optional_group_text(data.get("gym"),100,"Название зала — до 100 символов.")
+    address=optional_group_text(data.get("address"),240,"Адрес — до 240 символов.")
+    with db() as c:
+        a=account_of(c,request)
+        member_group(c,a,group_id,True)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
+        member_group(c,a,group_id,True)
+        rate(("group-profile:"+str(a["id"]),30))
+        old=c.execute("SELECT revision,logo FROM td_auth.group_profiles WHERE group_id=%s",(group_id,)).fetchone()
+        if revision!=(old["revision"] if old else 0):fail(409,"Данные группы изменились. Открой настройки заново.")
+        logo=old["logo"] if old else None
+        if "logo" in data:logo=None if data["logo"] is None else normalize_group_logo(data["logo"])
+        c.execute("""INSERT INTO td_auth.group_profiles(group_id,revision,gym,address,logo) VALUES (%s,%s,%s,%s,%s)
+            ON CONFLICT(group_id) DO UPDATE SET revision=EXCLUDED.revision,gym=EXCLUDED.gym,address=EXCLUDED.address,
+            logo=EXCLUDED.logo,updated_at=now()""",(group_id,revision+1,gym,address,logo))
+        return reply({"profile":group_profile(c,group_id)})
+
+
 @native_router.get("/groups/{group_id}")
 @router.get("/groups/{group_id}")
 def group_detail(group_id: UUID, request: Request):
     with db() as c:
         a = account_of(c, request)
-        g = member_group(c, a, group_id)
+        from backend.requests import lock_group
+        g = lock_group(c,group_id,a)
         result = {"group": public_group(g)}
+        profile=group_profile(c,group_id)
+        if profile is not None:result["profile"]=profile
         if g["role"] == "trainer":
             rows = c.execute("""SELECT a.id,a.display_name,m.role FROM td_auth.memberships m
                 JOIN td_auth.accounts a ON a.id=m.account_id WHERE m.group_id=%s
@@ -674,3 +745,4 @@ def save_work_settings(group_id: UUID, request: Request, data: dict = Depends(js
             DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
             (group_id,Jsonb(settings)))
         return reply({"settings":settings})
+

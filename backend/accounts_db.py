@@ -57,6 +57,14 @@ DDL = (
         owner_id uuid NOT NULL REFERENCES td_auth.accounts(id),
         created_at timestamptz NOT NULL DEFAULT now()
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.group_profiles (
+        group_id uuid PRIMARY KEY REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        revision integer NOT NULL CHECK(revision>0),
+        gym text NOT NULL CHECK(char_length(gym)<=100),
+        address text NOT NULL CHECK(char_length(address)<=240),
+        logo bytea CHECK(logo IS NULL OR octet_length(logo)<=131072),
+        updated_at timestamptz NOT NULL DEFAULT now()
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.memberships (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id) ON DELETE CASCADE,

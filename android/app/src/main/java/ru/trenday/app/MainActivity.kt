@@ -573,7 +573,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy&&!isOffline,primary=true)
                                     ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
                                     if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
-                                    if(group?.role=="trainer"){
+                                    if(!isOffline&&group!=null){
+                                detail?.takeIf{it.optJSONObject("group")?.optString("id")==group.id}?.optJSONObject("profile")?.let{profile->
+                                    item{NativeGroupProfileSummary(profile)}
+                                }
+                            }
+                            if(group?.role=="trainer"){
                                         ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&!isOffline&&trainerDetail!=null)
                                         ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
                                         ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy&&!isOffline)
