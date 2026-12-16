@@ -697,13 +697,24 @@ class AccountTests(unittest.TestCase):
     def test_published_member_replacement_and_notifications(self):
         from datetime import date,timedelta
         credentials=self.registration("trainer")
-        trainer,_=self.register(credentials)
+        trainer,trainer_account=self.register(credentials)
+        created_ids=[trainer_account["id"]]
+        created_groups=[]
+        def cleanup_synthetic():
+            # Only this scenario's explicit synthetic IDs in the gated disposable CI DB.
+            with db() as c:
+                for gid in created_groups:
+                    c.execute("DELETE FROM td_auth.groups WHERE id=%s AND owner_id=%s",(gid,trainer_account["id"]))
+                c.execute("DELETE FROM td_auth.accounts WHERE id=ANY(%s::uuid[]) AND email LIKE %s",(created_ids,"%@example.test"))
+        self.addCleanup(cleanup_synthetic)
         _,group=self.call("POST","/groups",{"name":"Published replacement"},trainer,201)
+        created_groups.append(group["group"]["id"])
         base="/groups/"+group["group"]["id"]
         clients=[]
         for i in range(4):
             _,invite=self.call("POST",base+"/invitations",{},trainer,201)
             clients.append(self.register({**self.registration("client",invite["token"]),"name":"Synthetic client "+str(i)}))
+            created_ids.append(clients[-1][1]["id"])
         (removed,old),(partner,remaining),(new,candidate),(unrelated,other)=clients
         today=date.today()
         week=(today-timedelta(days=today.weekday())+timedelta(days=14)).isoformat()
