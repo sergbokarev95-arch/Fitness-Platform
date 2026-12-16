@@ -52,6 +52,8 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(path==="/api/accounts/groups/g1/payments?history=payments&before=2&clientId=u2")
+      return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
     const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
@@ -119,6 +121,20 @@ function check(view,tab){
   elements["startup-retry"].click();await settled();
   assert.equal(elements["startup-screen"].hidden,true);
   check("calendar","calendar");
+  {
+    const page=vm.runInContext('paymentPage={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{paymentsBefore:"2",events:[{revision:2}]}}',context);
+    const list=new Element();
+    context.olderOperations(list,page,"payments",page.data,page.data.events,e=>e.revision);
+    const more=list.children[0];
+    let removed=false,inserted=[];
+    more.before=(...rows)=>inserted.push(...rows);
+    more.remove=()=>{removed=true;};
+    more.click();more.click();await settled();
+    assert.deepEqual(inserted,[1]);
+    assert.equal(page.data.events.length,2);
+    assert.ok(removed);
+    vm.runInContext("paymentPage=null",context);
+  }
   assert.equal(elements["header-back"].hidden,true);
   dock[1].click();await settled();check("requests","requests");
   dock[3].click();await settled();check("group","group");

@@ -1,4 +1,6 @@
 """Append-only regular session debits and reversals. Caller holds the group lock."""
+from datetime import date
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from backend.accounts import fail
 
@@ -97,11 +99,27 @@ def charge_event(row):
     return event
 
 
-def summary(c,gid,aid,today):
-    stats=attendance_stats(c,gid,aid)
+def charge_page(c,gid,aid,before=None):
+    # The timestamp alone is not unique. Resolve the last row of the previous
+    # page using the client's composite key, then seek in display order.
+    boundary=""
+    params=(gid,aid)
+    if before is not None:
+        try:
+            week,sid,rev=before.split(".")
+            key=(date.fromisoformat(week),UUID(sid),int(rev))
+            if not 0<key[2]<=2147483647:raise ValueError()
+        except ValueError:
+            fail(400,"Некорректная граница истории.")
+        anchor=c.execute("""SELECT created_at FROM td_auth.attendance_charge_events
+            WHERE group_id=%s AND account_id=%s AND week=%s AND session_id=%s
+            AND attendance_revision=%s""",params+key).fetchone()
+        if not anchor:fail(400,"Обнови историю списаний.")
+        boundary=" AND (created_at,week,session_id,attendance_revision)<(%s,%s,%s,%s)"
+        params+=(anchor["created_at"],*key)
     # Keep the original attendance revision on each event, even after a correction.
-    rows=c.execute("""WITH recent AS (
-        SELECT * FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s
+    rows=c.execute(f"""WITH recent AS (
+        SELECT * FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s{boundary}
         ORDER BY created_at DESC,week DESC,session_id,attendance_revision DESC LIMIT 101
     )
     SELECT e.week,e.session_id,e.attendance_revision,e.delta,e.created_at,
@@ -116,7 +134,16 @@ def summary(c,gid,aid,today):
     ) p ON true
     LEFT JOIN LATERAL jsonb_array_elements(p.payload->'sessions') s
         ON s->>'id'=e.session_id::text
-    ORDER BY e.created_at DESC,e.week DESC,e.session_id,e.attendance_revision DESC""",(gid,aid)).fetchall()
-    return {**balance(c,gid,aid,today),**stats,
-        "chargeEvents":[charge_event(r) for r in rows[:100]],
-        "hasOlderCharges":len(rows)>100}
+    ORDER BY e.created_at DESC,e.week DESC,e.session_id,e.attendance_revision DESC""",params).fetchall()
+    cursor=None
+    if len(rows)>100:
+        last=rows[99]
+        cursor=f"{last['week']}.{last['session_id']}.{last['attendance_revision']}"
+    return {"items":[charge_event(r) for r in rows[:100]],"next":cursor}
+
+
+def summary(c,gid,aid,today):
+    stats=attendance_stats(c,gid,aid)
+    page=charge_page(c,gid,aid)
+    return {**balance(c,gid,aid,today),**stats,"chargeEvents":page["items"],
+            "hasOlderCharges":bool(page["next"]),"chargesBefore":page["next"]}

@@ -139,6 +139,70 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(two["purchasedUnits"],0)
         self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":2},trainer,409)
 
+    def test_older_payment_pages(self):
+        from psycopg.types.json import Jsonb
+        credentials=self.registration("trainer")
+        trainer,ta=self.register(credentials)
+        _,result=self.call("POST","/groups",{"name":"Synthetic history"},trainer,201)
+        gid=result["group"]["id"]
+        base="/groups/"+gid
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",invite["token"]))
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        other,_=self.register(self.registration("client",invite["token"]))
+        aid=ca["id"];actor=ta["id"];sid=str(uuid4())
+        path=base+"/payments"
+        payload=Jsonb({"amountMinor":1000,"units":1,"periodStart":None,"periodEnd":None,"paidOn":"2026-01-05"})
+        with db() as c:
+            c.execute("""INSERT INTO td_auth.payment_events
+                (group_id,account_id,revision,operation_id,receipt_id,kind,payload,request_body,actor_id)
+                SELECT %s,%s,i,gen_random_uuid(),gen_random_uuid(),'receipt',%s,'{}',%s
+                FROM generate_series(1,202) i""",(gid,aid,payload,actor))
+            c.execute("""INSERT INTO td_auth.personal_payment_events
+                (group_id,account_id,revision,operation_id,session_id,kind,payload,request_body,actor_id)
+                SELECT %s,%s,i,gen_random_uuid(),gen_random_uuid(),'receipt',%s,'{}',%s
+                FROM generate_series(1,202) i""",(gid,aid,Jsonb({"amountMinor":1000}),actor))
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot) VALUES (%s,'2026-01-05','{}')",(gid,))
+            c.execute("""INSERT INTO td_auth.attendance_revisions
+                (group_id,week,session_id,revision,statuses,actor_id)
+                SELECT %s,'2026-01-05',%s,i,%s,%s FROM generate_series(1,202) i""",
+                (gid,sid,Jsonb({aid:"present"}),actor))
+            # Every entry has the same timestamp, so the revision is essential.
+            c.execute("""INSERT INTO td_auth.attendance_charge_events
+                (group_id,week,session_id,attendance_revision,account_id,delta,actor_id)
+                SELECT %s,'2026-01-05',%s,i,%s,CASE WHEN mod(i,2)=1 THEN 1 ELSE -1 END,%s
+                FROM generate_series(1,202) i""",(gid,sid,aid,actor))
+        _,first=self.call("GET",path,cookie=client)
+        self.assertEqual(first["remainingUnits"],202)
+        with db() as c:
+            c.execute("""INSERT INTO td_auth.payment_events
+                (group_id,account_id,revision,operation_id,receipt_id,kind,payload,request_body,actor_id)
+                VALUES (%s,%s,203,gen_random_uuid(),gen_random_uuid(),'receipt',%s,'{}',%s)""",(gid,aid,payload,actor))
+        status,_,login=request("POST","/api/native/v1/login",{"email":credentials["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        for kind,source,items,key in [("charges",first,"chargeEvents","attendanceRevision"),
+                ("payments",first,"events","revision"),("personal",first["personal"],"events","revision")]:
+            cursor=source[kind+"Before"]
+            records=list(source[items])
+            self.assertEqual(len(records),100)
+            for size in (100,2):
+                url=path+"?history="+kind+"&before="+cursor
+                _,page=self.call("GET",url,cookie=client)
+                self.assertEqual(len(page["items"]),size)
+                self.assertEqual(set(page),{"items","next"})
+                self.call("GET",url+"&clientId="+aid,cookie=other,expected=404)
+                status,_,native=request("GET","/api/native/v1"+url+"&clientId="+aid,
+                                        bearer=login["accessToken"],origin=None)
+                self.assertEqual(status,200)
+                self.assertEqual(native,page)
+                records.extend(page["items"])
+                cursor=page["next"]
+            self.assertIsNone(cursor)
+            self.assertEqual([r[key] for r in records],list(range(202,0,-1)))
+        self.call("GET",path+"?history=charges&before="+first["chargesBefore"],cookie=other,expected=400)
+        for query in ("payments&before=0","charges&before=bad","personal&before=-1","unknown&before=2","payments"):
+            self.call("GET",path+"?history="+query,cookie=client,expected=400)
+
     def test_payment_receipts_and_reversal(self):
         trainer_data=self.registration("trainer")
         trainer,_=self.register(trainer_data)

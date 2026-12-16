@@ -9,7 +9,7 @@ from backend.accounts_db import db
 from backend.requests import lock_group
 from backend.tariffs import current_tariff,MAX_PRICE_MINOR
 from backend.personal_payments import personal_view,record_personal
-from backend.charge_ledger import summary
+from backend.charge_ledger import summary,charge_page
 from backend.entitlements import balance
 from backend.client_cards import card_view,save_profile
 
@@ -32,27 +32,41 @@ def group_today(c,gid):
     row=c.execute("SELECT settings FROM td_auth.group_work_settings WHERE group_id=%s",(gid,)).fetchone()
     return datetime.now(ZoneInfo(row["settings"]["timezone"]) if row else timezone.utc).date()
 
+def payment_page(c,gid,aid,personal=False,before=None):
+    params=(gid,aid)
+    if before is not None:
+        if not before.isascii() or not before.isdigit() or not 1<=int(before)<=2147483647:
+            fail(400,"Некорректная граница истории.")
+        params+=(int(before),)
+    # Both table and ID column are constants, never supplied by the request.
+    table,column,key=("personal_payment_events","session_id","sessionId") if personal else ("payment_events","receipt_id","receiptId")
+    boundary=" AND revision<%s" if before is not None else ""
+    rows=c.execute(f"""SELECT revision,{column},kind,payload,created_at
+        FROM td_auth.{table} WHERE group_id=%s AND account_id=%s{boundary}
+        ORDER BY revision DESC LIMIT 101""",params).fetchall()
+    events=[{"revision":r["revision"],key:str(r[column]),"kind":r["kind"],
+             "createdAt":r["created_at"].isoformat(),**r["payload"]} for r in rows[:100]]
+    return {"items":events,"next":str(rows[99]["revision"]) if len(rows)>100 else None}
+
+
 def receipt_view(c,gid,aid,trainer):
-    rows=c.execute("""SELECT revision,receipt_id,kind,payload,created_at FROM td_auth.payment_events
-        WHERE group_id=%s AND account_id=%s ORDER BY revision DESC LIMIT 101""",(gid,aid)).fetchall()
+    page=payment_page(c,gid,aid)
+    events=page["items"]
     totals=c.execute("""SELECT COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'amountMinor')::bigint
         ELSE -(payload->>'amountMinor')::bigint END),0) AS money,
         COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'units')::bigint
         ELSE -(payload->>'units')::bigint END),0) AS units
         FROM td_auth.payment_events WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
     today=group_today(c,gid).isoformat()
-    events=[]
-    for row in rows[:100]:
-        events.append({"revision":row["revision"],"receiptId":str(row["receipt_id"]),"kind":row["kind"],
-            "createdAt":row["created_at"].isoformat(),**row["payload"]})
-    return {"revision":rows[0]["revision"] if rows else 0,"paidMinor":int(totals["money"]),"purchasedUnits":int(totals["units"]),
-        "events":events,"hasOlder":len(rows)>100,"tariff":current_tariff(c,gid) if trainer else None,
+    return {"revision":events[0]["revision"] if events else 0,"paidMinor":int(totals["money"]),"purchasedUnits":int(totals["units"]),
+        "events":events,"hasOlder":bool(page["next"]),"paymentsBefore":page["next"],"tariff":current_tariff(c,gid) if trainer else None,
         "today":today,"personal":personal_view(c,gid,aid,trainer),
         **summary(c,gid,aid,today),"card":card_view(c,gid,aid)}
 
 @native_router.get("/groups/{group_id}/payments")
 @router.get("/groups/{group_id}/payments")
-def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None):
+def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None,
+                 history:str|None=None,before:str|None=None):
     with db() as c:
         account=account_of(c,request)
         g=lock_group(c,group_id,account)
@@ -61,6 +75,11 @@ def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None):
         if aid is None or (not trainer and clientId is not None and clientId!=aid):
             fail(404,"Клиент недоступен.")
         client_access(c,group_id,aid)
+        if history is not None or before is not None:
+            if history not in ("charges","payments","personal") or not before or len(before)>80:
+                fail(400,"Некорректная страница истории.")
+            if history=="charges":return reply(charge_page(c,group_id,aid,before))
+            return reply(payment_page(c,group_id,aid,history=="personal",before))
         return reply(receipt_view(c,group_id,aid,trainer))
 
 @native_router.post("/groups/{group_id}/payments")

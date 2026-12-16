@@ -798,6 +798,27 @@ function renderAttendanceStats(body,data){
   show(data);
   body.append(summary);
 }
+function olderOperations(body,p,kind,source,items,render){
+  const key=kind+"Before";
+  if(!source[key])return;
+  const data=p.data;
+  const more=actionButton("Показать более ранние операции",async()=>{
+    const before=source[key];
+    if(!before||paymentPage!==p||p.data!==data||offlineSnapshot)return;
+    const query=new URLSearchParams({history:kind,before});
+    if(p.trainer)query.set("clientId",p.member.id);
+    const page=await api(p.path+"?"+query);
+    if(paymentPage!==p||p.data!==data||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot||source[key]!==before)return;
+    if(!Array.isArray(page.items)||page.next===before)throw Error("Обнови историю операций.");
+    const nodes=page.items.map(render);
+    more.before(...nodes);
+    items.push(...page.items);
+    source[key]=page.next;
+    if(!page.next)more.remove();
+    el("payments-note").textContent="";
+  });
+  body.append(more);
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
@@ -816,7 +837,7 @@ function renderPayments(){
     body.append(label("h3","История списаний"));
     if(!d.chargeEvents?.length)body.append(label("p","Пока нет списаний.","hint"));
     for(const e of d.chargeEvents||[])body.append(chargeRow(e));
-    if(d.hasOlderCharges)body.append(label("p","Последние 100 операций; итог включает всю историю.","hint"));
+    olderOperations(body,p,"charges",d,d.chargeEvents,chargeRow);
   }else body.append(label("p","Остаток пока недоступен.","hint"));
   const t=d.tariff;
   if(p.trainer&&t){
@@ -842,17 +863,19 @@ function renderPayments(){
   }else if(p.trainer)body.append(label("p","Сначала настрой тариф группы.","hint"));
   body.append(label("h3","История оплат"));
   if(!d.events.length)body.append(label("p","Пока нет оплат.","hint"));
-  const reversed=new Set(d.events.filter(e=>e.kind==="reverse").map(e=>e.receiptId));
-  for(const e of d.events){
+  const reversed=new Set();
+  function receiptRow(e){
+    if(e.kind==="reverse")reversed.add(e.receiptId);
     const row=label("div","","form-card");
     row.append(label("strong",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)),label("p",e.paidOn+" · "+e.units+" занятий","hint"));
     if(e.periodStart)row.append(label("p",e.periodStart+" — "+e.periodEnd,"hint"));
     if(p.trainer&&e.kind==="receipt"&&!reversed.has(e.receiptId))row.append(actionButton("Сторнировать запись",async()=>{
       if(window.confirm("Отменить ошибочную запись оплаты? Это не банковский возврат."))await submitPayment({action:"reverse",receiptId:e.receiptId});
     },"danger-button"));
-    body.append(row);
+    return row;
   }
-  if(d.hasOlder)body.append(label("p","Показаны последние 100 операций; итог включает всю историю.","hint"));
+  for(const e of d.events)body.append(receiptRow(e));
+  olderOperations(body,p,"payments",d,d.events,receiptRow);
   if(d.personal){
     const personal=d.personal,price=t?.personalPriceMinor;
     body.append(label("h3","Персональные тренировки"),label("strong","Оплачено отдельно: "+paymentMoney(personal.paidMinor)),label("p","Не расходуют абонемент. Оплата привязана к завершённому занятию.","hint"));
@@ -873,8 +896,10 @@ function renderPayments(){
       body.append(row);
     }
     body.append(label("h3","История персональных оплат"));
-    for(const e of personal.events)body.append(label("p",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)+" · "+e.date+" "+e.start+" · "+e.paidOn,"hint"));
-    if(personal.hasOlder)body.append(label("p","Показаны последние 100 занятий и операций; итог включает всю историю.","hint"));
+    const personalRow=e=>label("p",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)+" · "+e.date+" "+e.start+" · "+e.paidOn,"hint");
+    for(const e of personal.events)body.append(personalRow(e));
+    olderOperations(body,p,"personal",personal,personal.events,personalRow);
+    if(personal.hasOlderSessions)body.append(label("p","В списке тренировок показаны последние 100 занятий.","hint"));
   }
 }
 async function submitPayment(fields){

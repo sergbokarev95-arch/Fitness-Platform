@@ -118,6 +118,11 @@ internal object NativeApi {
     fun exercises(token:String,id:String)=call("/groups/"+groupId(id)+"/exercises",token)
     fun saveExercise(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/exercises",token,body)
     fun payments(token:String,id:String,clientId:String?=null)=call("/groups/"+groupId(id)+"/payments"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
+    fun olderOperations(token:String,id:String,clientId:String?,kind:String,before:String):JSONObject {
+        val query=android.net.Uri.Builder().appendQueryParameter("history",kind).appendQueryParameter("before",before)
+        if(clientId!=null)query.appendQueryParameter("clientId",groupId(clientId))
+        return call("/groups/"+groupId(id)+"/payments?"+query.build().encodedQuery,token)
+    }
     fun recordPayment(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/payments",token,body)
     fun saveTariff(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/tariff",token,body).getJSONObject("tariff")
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")

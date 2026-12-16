@@ -84,6 +84,11 @@ private fun AttendanceStats(data:JSONObject){
         Text("Персональные · посещено: "+row.optLong("personalPresent")+" · пропущено: "+row.optLong("personalAbsent"),fontSize=13.sp)
 }
 
+private class LedgerRows(source:JSONObject?,val kind:String,key:String){
+    val items=source?.optJSONArray(key)?.objects().orEmpty().toMutableStateList()
+    var before by mutableStateOf(if(source==null||source.isNull(kind+"Before"))"" else source.getString(kind+"Before"))
+}
+
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,onDismiss:()->Unit,onAuthFailure:()->Unit){
     val scope=rememberCoroutineScope()
@@ -138,6 +143,28 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure);return}
     if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure);return}
     val current=data
+    val charges=remember(current){LedgerRows(current,"charges","chargeEvents")}
+    val receipts=remember(current){LedgerRows(current,"payments","events")}
+    val individual=remember(current){LedgerRows(current?.optJSONObject("personal"),"personal","events")}
+    fun older(rows:LedgerRows){
+        val before=rows.before
+        if(busy||before.isEmpty()||pending!=null)return
+        busy=true;error=null
+        scope.launch{
+            try{
+                val page=withContext(Dispatchers.IO){NativeApi.olderOperations(token,groupId,clientId,rows.kind,before)}
+                if(data!==current||rows.before!=before)return@launch
+                val next=if(page.isNull("next"))"" else page.getString("next")
+                check(next!=before)
+                rows.items.addAll(page.getJSONArray("items").objects())
+                rows.before=next
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if(e is NativeFailure && e.status==401)onAuthFailure()
+                else error="Не удалось загрузить историю. Попробуй ещё раз."
+            }finally{busy=false}
+        }
+    }
     val tariff=current?.optJSONObject("tariff")
     val price=tariff?.optLong("priceMinor")?:0L
     val value=minor(amount)
@@ -215,10 +242,10 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 Text("Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text("История списаний",fontWeight=FontWeight.Bold)
-                            val debits=current.optJSONArray("chargeEvents")?.objects().orEmpty()
+                            val debits=charges.items
                             if(debits.isEmpty())Text("Пока нет списаний.")
                             debits.forEach{e->ChargeRow(e)}
-                            if(current.optBoolean("hasOlderCharges"))Text("Последние 100 операций; итог включает всю историю.",fontSize=12.sp)
+                            if(charges.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(charges)},enabled=!busy&&pending==null)
                         }else Text("Остаток пока недоступен.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(clientId!=null&&tariff!=null){
                             Text("Зарегистрировать оплату",fontWeight=FontWeight.Bold)
@@ -233,7 +260,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             ShellButton("Подтвердить оплату",::prepare,enabled=!busy&&pending==null&&units in 1L..10000L,primary=true)
                         }else if(clientId!=null)Text("Сначала настрой тариф группы.")
                         Text("История оплат",fontWeight=FontWeight.Bold)
-                        val events=current.optJSONArray("events")?.objects().orEmpty()
+                        val events=receipts.items
                         val reversed=events.filter{it.optString("kind")=="reverse"}.map{it.optString("receiptId")}.toSet()
                         if(events.isEmpty())Text("Пока нет оплат.")
                         events.forEach{e->
@@ -247,7 +274,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 }
                             }
                         }
-                        if(current.optBoolean("hasOlder"))Text("Показаны последние 100 операций; итог включает всю историю.",fontSize=12.sp)
+                        if(receipts.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(receipts)},enabled=!busy&&pending==null)
                         current.optJSONObject("personal")?.let{personal->
                             val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
                             Text("Персональные тренировки",fontWeight=FontWeight.Bold)
@@ -268,10 +295,11 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 }
                             }
                             Text("История персональных оплат",fontWeight=FontWeight.Bold)
-                            personal.optJSONArray("events")?.objects().orEmpty().forEach{e->
+                            individual.items.forEach{e->
                                 Text((if(e.optString("kind")=="reverse")"Сторно: " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
                             }
-                            if(personal.optBoolean("hasOlder"))Text("Показаны последние 100 занятий и операций; итог включает всю историю.",fontSize=12.sp)
+                            if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
+                            if(personal.optBoolean("hasOlderSessions"))Text("В списке тренировок показаны последние 100 занятий.",fontSize=12.sp)
                         }
                     }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

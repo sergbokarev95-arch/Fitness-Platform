@@ -8,14 +8,12 @@ from backend.schedules import publication_for
 from backend.tariffs import current_tariff
 
 def personal_view(c,gid,aid,trainer):
-    rows=c.execute("""SELECT revision,session_id,kind,payload,created_at
-        FROM td_auth.personal_payment_events WHERE group_id=%s AND account_id=%s
-        ORDER BY revision DESC LIMIT 101""",(gid,aid)).fetchall()
+    from backend.payments import payment_page
+    page=payment_page(c,gid,aid,personal=True)
+    events=page["items"]
     total=c.execute("""SELECT COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'amountMinor')::bigint
         ELSE -(payload->>'amountMinor')::bigint END),0) AS money
         FROM td_auth.personal_payment_events WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
-    events=[{"revision":r["revision"],"sessionId":str(r["session_id"]),"kind":r["kind"],
-        "createdAt":r["created_at"].isoformat(),**r["payload"]} for r in rows[:100]]
     # Only current published revisions, and only this client's completed personal sessions.
     slots=c.execute("""WITH latest AS (
         SELECT DISTINCT ON (week) week,revision,payload FROM td_auth.schedule_publications
@@ -39,8 +37,9 @@ def personal_view(c,gid,aid,trainer):
         sessions.append({"sessionId":s["id"],"week":row["week"].isoformat(),"publicationRevision":row["revision"],
             "date":s["date"],"start":s["start"],"timezone":row["zone"],"paid":paid,
             "amountMinor":e["payload"]["amountMinor"] if paid else None})
-    return {"revision":rows[0]["revision"] if rows else 0,"paidMinor":int(total["money"]),"events":events,
-        "sessions":sessions,"hasOlder":len(rows)>100 or len(slots)>100}
+    return {"revision":events[0]["revision"] if events else 0,"paidMinor":int(total["money"]),"events":events,
+        "sessions":sessions,"hasOlder":bool(page["next"]) or len(slots)>100,
+        "personalBefore":page["next"],"hasOlderSessions":len(slots)>100}
 
 def record_personal(group_id,request,data):
     # Local import keeps the common receipts module independent at load time.
