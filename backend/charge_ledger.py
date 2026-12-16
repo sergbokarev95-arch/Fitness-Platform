@@ -35,18 +35,59 @@ def append_changes(c,gid,week,sid,revision,before,after,actor):
         c.execute("""INSERT INTO td_auth.attendance_charge_events(group_id,week,session_id,attendance_revision,account_id,delta,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s)""",(gid,week,sid,revision,aid,delta,actor))
 
+def attendance_stats(c,gid,aid):
+    # Filter by account AFTER selecting the latest revision. Removing a mark
+    # deletes the key from statuses and must never resurrect the old value.
+    rows=c.execute("""WITH latest AS (
+        SELECT DISTINCT ON (week,session_id) week,session_id,statuses->>%s AS mark
+        FROM td_auth.attendance_revisions WHERE group_id=%s
+        ORDER BY week,session_id,revision DESC
+    ), charged AS (
+        SELECT week,session_id FROM td_auth.attendance_charge_events
+        WHERE group_id=%s AND account_id=%s GROUP BY week,session_id HAVING SUM(delta)=1
+    ), publications AS (
+        SELECT DISTINCT ON (week) week,payload FROM td_auth.schedule_publications
+        WHERE group_id=%s ORDER BY week,revision DESC
+    )
+    SELECT left(item->>'date',7) AS period,item->>'trainingType' AS kind,
+           l.mark, ch.session_id IS NOT NULL AS debited,count(*) AS n
+    FROM latest l
+    LEFT JOIN charged ch USING (week,session_id)
+    LEFT JOIN publications p ON p.week=l.week
+    LEFT JOIN LATERAL jsonb_array_elements(p.payload->'sessions') AS item
+        ON item->>'id'=l.session_id::text
+    WHERE l.mark IN ('present','absent')
+    GROUP BY 1,2,3,4""",(str(aid),gid,gid,aid,gid)).fetchall()
+    return attendance_totals(rows)
+
+
+def attendance_totals(rows):
+    def empty():
+        return dict(presentCount=0,absentCount=0,chargedPresent=0,unchargedPresent=0,
+                    chargedAbsent=0,unchargedAbsent=0,personalPresent=0,personalAbsent=0)
+    total=empty()
+    months={}
+    for row in rows:
+        mark=row["mark"]
+        kind=row["kind"]
+        buckets=[total]
+        if row["period"]:
+            buckets.append(months.setdefault(row["period"],empty()))
+        for counts in buckets:
+            counts[mark+"Count"]+=row["n"]
+            if kind in ("personal","regular"):
+                prefix="personal" if kind=="personal" else ("charged" if row["debited"] else "uncharged")
+                counts[prefix+mark.capitalize()]+=row["n"]
+    return {**total,"attendanceMonths":[{"month":month,**months[month]} for month in sorted(months,reverse=True)]}
+
+
 def summary(c,gid,aid,today):
-    counts=c.execute("""WITH latest AS (
-        SELECT DISTINCT ON (week,session_id) statuses FROM td_auth.attendance_revisions
-        WHERE group_id=%s ORDER BY week,session_id,revision DESC
-        )
-        SELECT COUNT(*) FILTER(WHERE statuses->>%s='present') AS present,
-        COUNT(*) FILTER(WHERE statuses->>%s='absent') AS absent FROM latest""",(gid,str(aid),str(aid))).fetchone()
+    stats=attendance_stats(c,gid,aid)
     rows=c.execute("""SELECT week,session_id,attendance_revision,delta,created_at
         FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s
         ORDER BY created_at DESC,week DESC,session_id,attendance_revision DESC LIMIT 101""",(gid,aid)).fetchall()
     return {**balance(c,gid,aid,today),
-        "presentCount":int(counts["present"]),"absentCount":int(counts["absent"]),
+        **stats,
         "chargeEvents":[{"week":r["week"].isoformat(),"sessionId":str(r["session_id"]),
             "attendanceRevision":r["attendance_revision"],"delta":r["delta"],"createdAt":r["created_at"].isoformat()} for r in rows[:100]],
         "hasOlderCharges":len(rows)>100}

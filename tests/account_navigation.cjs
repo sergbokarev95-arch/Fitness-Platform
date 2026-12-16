@@ -72,6 +72,22 @@ function check(view,tab){
 }
 (async()=>{
   vm.runInContext(source,context);
+  const stats=new Element();
+  const totals={presentCount:2,absentCount:1,chargedPresent:2,unchargedPresent:0,
+    chargedAbsent:1,unchargedAbsent:0,personalPresent:0,personalAbsent:0};
+  context.renderAttendanceStats(stats,{...totals,attendanceMonths:[
+    {...totals,month:"2027-01",presentCount:0,chargedPresent:0},
+    {...totals,month:"2026-12",absentCount:0,chargedAbsent:0}]});
+  const [,period,summary]=stats.children;
+  assert.equal(period.children.length,3);
+  assert.match(summary.children[0].textContent,/Посещено: 2/);
+  period.selectedIndex=1;period.handlers.change[0]();
+  assert.match(summary.children[0].textContent,/Посещено: 0/);
+  assert.match(summary.children[3].textContent,/со списанием: 1/);
+  period.selectedIndex=2;period.handlers.change[0]();
+  assert.match(summary.children[3].textContent,/со списанием: 0/);
+  period.selectedIndex=0;period.handlers.change[0]();
+  assert.match(summary.children[0].textContent,/Пропущено: 1/);
   elements["app-theme-system"].click();
   assert.equal(storedTheme,"system");
   assert.equal(doc.documentElement.dataset.theme,"light");

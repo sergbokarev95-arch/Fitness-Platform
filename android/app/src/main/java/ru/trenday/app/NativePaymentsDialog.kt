@@ -23,6 +23,9 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 private fun rub(minor:Long)=BigDecimal.valueOf(minor,2).toPlainString()+" ₽"
@@ -31,6 +34,39 @@ private fun minor(value:String):Long?=try{
     require(Regex("[0-9]{1,8}(\\.[0-9]{1,2})?").matches(text))
     text.toBigDecimal().movePointRight(2).longValueExact().takeIf{it in 1L..1000000000L}
 }catch(_:Exception){null}
+
+@Composable
+private fun AttendanceStats(data:JSONObject){
+    val months=data.optJSONArray("attendanceMonths")?.objects().orEmpty()
+    val formatter=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
+    var selected by remember(data){mutableStateOf(-1)}
+    var expanded by remember(data){mutableStateOf(false)}
+    val row=months.getOrNull(selected)?:data
+    fun title(item:JSONObject)=YearMonth.parse(item.getString("month")).format(formatter)
+    Text("Посещаемость",fontWeight=FontWeight.Bold)
+    if(months.isNotEmpty()){
+        Box{
+            ShellButton(if(selected<0)"За всё время" else title(row),{expanded=true})
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                DropdownMenuItem(text={Text("За всё время")},onClick={selected=-1;expanded=false})
+                months.forEachIndexed{i,item->
+                    DropdownMenuItem(text={Text(title(item))},onClick={selected=i;expanded=false})
+                }
+            }
+        }
+    }
+    Text("Посещено: "+row.optLong("presentCount")+" · Пропущено: "+row.optLong("absentCount"),fontWeight=FontWeight.SemiBold)
+    if(!data.has("attendanceMonths"))return
+    if(row.optLong("presentCount")+row.optLong("absentCount")==0L){
+        Text("Пока нет отметок.",fontSize=13.sp)
+        return
+    }
+    Text("Обычные занятия",fontSize=13.sp)
+    Text("Посещено со списанием: "+row.optLong("chargedPresent")+" · без списания: "+row.optLong("unchargedPresent"),fontSize=14.sp)
+    Text("Пропущено со списанием: "+row.optLong("chargedAbsent")+" · без списания: "+row.optLong("unchargedAbsent"),fontSize=14.sp)
+    if(row.optLong("personalPresent")+row.optLong("personalAbsent")>0L)
+        Text("Персональные · посещено: "+row.optLong("personalPresent")+" · пропущено: "+row.optLong("personalAbsent"),fontSize=13.sp)
+}
 
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,onDismiss:()->Unit,onAuthFailure:()->Unit){
@@ -150,13 +186,13 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         }
                         ShellButton("Программа тренировок",{showPrograms=true},enabled=!busy&&pending==null)
                         ShellButton("Прогресс",{showProgress=true},enabled=!busy&&pending==null)
+                        if(current.has("presentCount"))AttendanceStats(current)
                         Text("Оплаты и баланс",fontWeight=FontWeight.Bold)
                         Text("Оплачено: "+rub(current.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                         Text("Начислено занятий: "+current.optLong("purchasedUnits"),fontWeight=FontWeight.SemiBold)
                         if(current.has("remainingUnits")){
                             Text("Осталось: "+current.optLong("remainingUnits"),fontWeight=FontWeight.Bold,fontSize=20.sp)
                             Text("Использовано: "+current.optLong("usedUnits")+" из "+current.optLong("purchasedUnits"))
-                            Text("Посещения: "+current.optLong("presentCount")+" · Пропуски: "+current.optLong("absentCount")+" (все форматы)",fontSize=13.sp)
                             if(current.has("expiredUnits")){
                                 if(current.optLong("unmatchedUnits")>0L) Text("Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.",color=MaterialTheme.colorScheme.error)
                                 else Text("Из остатка бессрочно: "+current.optLong("prepaidUnits")+" · Сгорело: "+current.optLong("expiredUnits")+" · Ещё не действует: "+current.optLong("futureUnits"),fontSize=13.sp)

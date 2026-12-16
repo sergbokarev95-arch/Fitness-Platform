@@ -755,15 +755,43 @@ function renderProgress(){
   }else body.append(label("p","Нет записанных фактических нагрузок.","hint"));
   if(d.hasOlderWorkouts)body.append(label("p","Последние 100 дат с записью выполнения.","hint"));
 }
+function renderAttendanceStats(body,data){
+  const months=data.attendanceMonths;
+  body.append(label("h3","Посещаемость"));
+  const summary=label("div","");
+  function show(row){
+    summary.replaceChildren(label("strong","Посещено: "+row.presentCount+" · Пропущено: "+row.absentCount));
+    if(!Array.isArray(months))return;
+    if(!row.presentCount&&!row.absentCount){
+      summary.append(label("p","Пока нет отметок.","hint"));
+      return;
+    }
+    summary.append(label("p","Обычные занятия","hint"),
+      label("p","Посещено со списанием: "+row.chargedPresent+" · без списания: "+row.unchargedPresent),
+      label("p","Пропущено со списанием: "+row.chargedAbsent+" · без списания: "+row.unchargedAbsent));
+    if(row.personalPresent||row.personalAbsent)summary.append(label("p","Персональные · посещено: "+row.personalPresent+" · пропущено: "+row.personalAbsent,"hint"));
+  }
+  if(months?.length){
+    const select=label("select","");
+    select.setAttribute("aria-label","Период посещаемости");
+    select.append(label("option","За всё время"));
+    for(const row of months)select.append(label("option",displayDate(row.month+"-01",{month:"long",year:"numeric"})));
+    select.addEventListener("change",()=>show(months[select.selectedIndex-1]||data));
+    body.append(select);
+  }
+  show(data);
+  body.append(summary);
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
   renderClientCard(p,body);
   body.append(actionButton("Программа тренировок",async()=>{await openPrograms(p); }),actionButton("Прогресс",async()=>{await openProgress(p); }));
+  if(Number.isInteger(d.presentCount))renderAttendanceStats(body,d);
   body.append(label("h3","Оплаты и баланс"));
   body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
   if(Number.isInteger(d.remainingUnits)){
-    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"),label("p","Посещения: "+d.presentCount+" · Пропуски: "+d.absentCount+" (все форматы)","hint"));
+    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"));
     if(Number.isInteger(d.expiredUnits)){
       if(d.unmatchedUnits)body.append(label("p","Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.","draft-warning"));
       else body.append(label("p","Из остатка бессрочно: "+d.prepaidUnits+" · Сгорело: "+d.expiredUnits+" · Ещё не действует: "+d.futureUnits,"hint"));

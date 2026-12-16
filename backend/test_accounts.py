@@ -1184,6 +1184,18 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(oa["id"],json.dumps(mine))
         self.assertNotIn("absent",json.dumps(hist))
 
+    def test_attendance_months(self):
+        from backend.charge_ledger import attendance_totals
+        stats=attendance_totals([
+            dict(period="2026-12",kind="regular",mark="absent",debited=True,n=2),
+            dict(period="2027-01",kind="regular",mark="absent",debited=False,n=1),
+            dict(period="2027-01",kind="personal",mark="present",debited=False,n=3)])
+        jan,dec=stats["attendanceMonths"]
+        self.assertEqual((jan["month"],dec["month"]),("2027-01","2026-12"))
+        self.assertEqual((jan["personalPresent"],jan["unchargedPresent"],jan["unchargedAbsent"]),(3,0,1))
+        self.assertEqual((dec["chargedAbsent"],dec["presentCount"]),(2,0))
+        self.assertEqual((stats["absentCount"],stats["presentCount"]),(3,3))
+
     def test_atomic_regular_charges_balance_and_reversals(self):
         from datetime import datetime, timezone, timedelta
         from psycopg.types.json import Jsonb
@@ -1236,10 +1248,18 @@ class AccountTests(unittest.TestCase):
         self.assertEqual((va["usedUnits"],va["remainingUnits"],va["presentCount"]),(1,0,1))
         self.assertEqual((vb["usedUnits"],vb["remainingUnits"],vb["absentCount"],vb["presentCount"]),(1,0,1,0))
         self.assertEqual(len(va["chargeEvents"]),1)
+        self.assertEqual((va["chargedPresent"],va["chargedAbsent"]),(1,0))
+        self.assertEqual((vb["chargedAbsent"],vb["unchargedAbsent"]),(1,0))
+        self.assertEqual([m["month"] for m in vb["attendanceMonths"]],[at.strftime("%Y-%m")])
+        _,own=self.call("GET",path,cookie=partner)
+        self.assertEqual(own["attendanceMonths"],vb["attendanceMonths"])
+        self.assertEqual(own["attendanceMonths"][0]["chargedAbsent"],1)
+        self.assertNotIn(a,json.dumps(own))
         self.call("POST",url,{**body,"sessionId":personal,"statuses":{a:"present"},"charges":{a:True}},trainer,400)
         self.call("POST",url,{**body,"sessionId":other,"statuses":{a:"present"},"charges":{a:True}},trainer,422)
         self.call("POST",url,{**body,"sessionId":other,"statuses":{a:"present"},"charges":{a:False}},trainer)
         self.assertEqual(view(a)["presentCount"],2)
+        self.assertEqual(view(a)["unchargedPresent"],1)
         reverse={"action":"reverse","clientId":a,"operationId":str(uuid4()),"revision":1,"receiptId":receipt_a["operationId"]}
         self.call("POST",path,reverse,trainer,409)
         self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked"},"charges":{}},trainer,409)
@@ -1247,6 +1267,14 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(fixed["attendance"]["charges"],{})
         self.assertEqual((view(a)["remainingUnits"],view(a)["presentCount"]),(1,1))
         self.assertEqual((view(b)["remainingUnits"],view(b)["absentCount"]),(1,1))
+        corrected=view(b)
+        self.assertEqual((corrected["chargedAbsent"],corrected["unchargedAbsent"]),(0,1))
+        self.assertEqual(corrected["attendanceMonths"][0]["unchargedAbsent"],1)
+        self.assertEqual(view(a)["chargedPresent"],0)
+        self.call("POST",url,{**body,"sessionId":personal,"statuses":{a:"absent"},"charges":{}},trainer)
+        personal_stats=view(a)
+        self.assertEqual((personal_stats["personalAbsent"],personal_stats["unchargedAbsent"]),(1,0))
+        self.assertEqual(personal_stats["attendanceMonths"][0]["personalAbsent"],1)
         self.assertEqual([x["delta"] for x in view(a)["chargeEvents"]],[-1,1])
         _,mine=self.call("GET",path,cookie=client)
         self.assertNotIn(b,json.dumps(mine))
@@ -1334,6 +1362,9 @@ class AccountTests(unittest.TestCase):
         _,fixed=self.call("POST",base+"/attendance",{**body,"revision":1,"statuses":{ca["id"]:"unmarked"}},trainer)
         self.assertEqual(fixed["attendance"]["revision"],2)
         self.assertEqual(fixed["attendance"]["statuses"],{pa["id"]:"absent"})
+        _,own=self.call("GET",base+"/payments",cookie=client)
+        self.assertEqual(own["attendanceMonths"],[])
+        self.assertEqual((own["presentCount"],own["absentCount"]),(0,0))
         with db() as c:
             history=c.execute("SELECT revision,statuses,actor_id FROM td_auth.attendance_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
             self.assertEqual(len(history),2)
