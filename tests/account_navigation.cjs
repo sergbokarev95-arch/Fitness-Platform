@@ -10,7 +10,7 @@ let saved=null,epoch="e1",pending=false;
 const offlineStore={epoch:()=>epoch,marker:"test-epoch",clear:async()=>{saved=null;epoch+="x";},pending:()=>pending,signedOut:()=>{pending=false;},signOut:async()=>{pending=true;await offlineStore.clear();return true;},load:async()=>saved?structuredClone(saved):null,me:async(data,e)=>{if(e===epoch)saved=snapshots.verify(saved,data);},put:async(id,kind,data,e,uid)=>{if(e===epoch&&saved?.uid===uid)saved=snapshots.put(saved,id,kind,structuredClone(data));},forgetGroup:async(id)=>{if(saved)delete saved.entries[id];}};
 const html=fs.readFileSync("pwa/account.html","utf8");
 class Element {
-  constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){}};this.value="";this.disabled=false;}
+  constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){}};this.value="";this.disabled=false;this.style={setProperty:(name,value)=>{this.style[name]=value;}};}
   addEventListener(name,fn){(this.handlers[name]||=[]).push(fn);}
   click(){for(const fn of this.handlers.click||[])fn({target:this});}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -42,11 +42,11 @@ let stack=[null], index=0;
 const history={get state(){return stack[index];},replaceState(s){stack[index]=structuredClone(s);},
   pushState(s){stack=stack.slice(0,index+1);stack.push(structuredClone(s));index++;},
   back(){if(index>0){index--;winHandlers.popstate({state:stack[index]});}}};
-let themeChanged,storedTheme=null;
+let themeChanged,storedTheme=null,storedBlur="7";
 const media={matches:false,addEventListener:(name,fn)=>{if(name==="change")themeChanged=fn;}};
 const context=vm.createContext({
   TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
-  location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:()=>storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;}},
+  location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:k=>k==="trenday-glass-blur"?storedBlur:storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;else if(k==="trenday-glass-blur")storedBlur=v;}},
   FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
   fetch:async (path,options)=>{
@@ -143,6 +143,18 @@ function check(view,tab){
   media.matches=false;themeChanged();media.matches=true;themeChanged();
   assert.equal(doc.documentElement.dataset.theme,"light");
   elements["app-theme-dark"].click();assert.equal(doc.documentElement.dataset.theme,"dark");
+  assert.equal(doc.documentElement.dataset.themeMode,"dark");
+  assert.equal(elements["app-glass-blur"].value,"7");
+  assert.equal(doc.documentElement.style["--td-glass-blur"],"7px");
+  const blur=elements["app-glass-blur"];
+  blur.value="16";for(const handler of blur.handlers.input)handler({target:blur});
+  assert.equal(storedBlur,"16");assert.equal(doc.documentElement.style["--td-glass-blur"],"16px");
+  assert.equal(elements["app-glass-blur-value"].textContent,"16 dp");
+  blur.value="-10";for(const handler of blur.handlers.input)handler({target:blur});
+  assert.equal(storedBlur,"0");assert.equal(doc.documentElement.style["--td-glass-blur"],"0px");
+  blur.value="invalid";for(const handler of blur.handlers.input)handler({target:blur});
+  assert.equal(storedBlur,"0");
+  assert.equal(vm.runInContext("normalizeGlassBlur(50)",context),16);
   assert.equal(vm.runInContext('noticeText({kind:"chat_message",week:"2026-12-14",data:{}})[0]',context),"Новое сообщение");
   for(let i=0;i<50&&state().busy;i++)await new Promise(r=>setImmediate(r));
   assert.equal(state().navReady,false);

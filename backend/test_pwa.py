@@ -90,7 +90,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.59", body)
+        self.assertIn(b"trenday-probe-v0.0.60", body)
         self.assertIn(('const VERSION = "'+VERSION+'"').encode(),body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
@@ -158,6 +158,9 @@ class PwaTests(unittest.TestCase):
         self.assertNotIn(b'id="calendar-refresh"', body)
         self.assertNotIn(b'id="calendar-zone"', body)
         self.assertNotIn(b'id="theme-profile"', body)
+        self.assertIn(b'id="app-glass-blur"', body)
+        self.assertIn(b'type="range" min="0" max="16" step="1" value="0"', body)
+        self.assertNotIn(b'id="app-glass-depth"', body)
         _, _, tokens = get("/api/pwa/tokens.css")
         self.assertIn(b"--bg:#f2f3f7;", tokens)
         self.assertIn(b"--surface:#ffffff;", tokens)
@@ -166,6 +169,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn(b"--bg:#101012;", tokens)
         self.assertNotIn(b"#c9f85c", tokens)
         self.assertIn(b"--td-switch-width:51px;", tokens)
+        self.assertIn(b"--td-glass-lens-depth:40px;", tokens)
+        self.assertIn(b"--td-glass-blur-max:16px;", tokens)
         self.assertIn(b"td-icon-settings", body)
         for name in ("settings", "chevron-left", "chevron-right"):
             status, headers, icon = get("/api/pwa/icon-" + name + ".svg")
@@ -243,6 +248,7 @@ class PwaTests(unittest.TestCase):
                      b"repeat(var(--dock-count),minmax(0,1fr))", b"width:calc(100% / var(--dock-count))",
                      b"top:4px;width:calc(100% / var(--dock-count));height:calc(var(--dock-height) - 8px)",
                      b".dock-lens{left:4px;right:4px;", b".dock-item svg{width:28px;height:28px;",
+                     b"blur(calc(var(--td-glass-blur, 0px) * 2))", b".theme-picker::before",
                      b"touch-action:none", b".dock[data-optics=webkit]", b"backdrop-filter:none;-webkit-backdrop-filter:none"):
             self.assertIn(rule, css)
         _, _, manifest = get("/api/pwa/manifest.webmanifest")

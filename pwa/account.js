@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("chat")||!el("chat-form")){
+if(!el("chat")||!el("chat-form")||!el("app-glass-blur")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -98,6 +98,7 @@ function theme(value) {
   themeMode=["light","dark","system"].includes(value)?value:"dark";
   const dark=themeMode==="system"?(themeMedia?.matches??true):themeMode==="dark";
   document.documentElement.dataset.theme=dark?"dark":"light";
+  document.documentElement.dataset.themeMode=themeMode;
   for(const mode of ["light","dark","system"])el("app-theme-"+mode).setAttribute("aria-pressed",String(mode===themeMode));
   el("app-theme-caption").textContent=themeMode==="system"?"Как в системе · "+(dark?"ночной":"дневной"):""+(dark?"Ночной режим":"Дневной режим");
   document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
@@ -107,6 +108,26 @@ for(const mode of ["light","dark","system"])el("app-theme-"+mode).addEventListen
 const followSystemTheme=()=>{if(themeMode==="system")theme("system");};
 if(themeMedia?.addEventListener)themeMedia.addEventListener("change",followSystemTheme);
 else themeMedia?.addListener?.(followSystemTheme);
+// Local appearance preference: no API, no account data, no network requirement.
+// The kit's optical depth is fixed at 40dp on native; browsers only approximate blur.
+const blurInput=el("app-glass-blur");
+const GLASS_BLUR_KEY="trenday-glass-blur";
+const MAX_GLASS_BLUR=16;
+function normalizeGlassBlur(value) {
+  const num=Number(value);
+  return Number.isFinite(num)?Math.max(0,Math.min(MAX_GLASS_BLUR,Math.round(num))):0;
+}
+function applyGlassBlur(value,save=false){
+  const blur=normalizeGlassBlur(value);
+  document.documentElement.style.setProperty("--td-glass-blur",blur+"px");
+  blurInput.style.setProperty("--td-blur-progress",(blur/MAX_GLASS_BLUR*100)+"%");
+  blurInput.value=String(blur);
+  blurInput.setAttribute("aria-valuetext",blur+" dp");
+  el("app-glass-blur-value").textContent=blur+" dp";
+  if(save)try{localStorage.setItem(GLASS_BLUR_KEY,String(blur));}catch{}
+}
+try{applyGlassBlur(localStorage.getItem(GLASS_BLUR_KEY));}catch{applyGlassBlur(0);}
+blurInput.addEventListener("input",()=>applyGlassBlur(blurInput.value,true));
 let pushPrefs=null,pushDevice=null,pushLoading=false,pushGeneration=0;
 function resetPushSettings(){
   pushGeneration++;pushPrefs=null;pushDevice=null;pushLoading=false;

@@ -40,6 +40,11 @@
     "switch-width": 51,
     "switch-height": 31,
     "switch-knob": 27,
-    "dialog-radius": 24
+    "dialog-radius": 24,
+    "glass-card-radius": 24,
+    "glass-control-height": 48,
+    "glass-blur-max": 16,
+    "glass-blur-default": 0,
+    "glass-lens-depth": 40
   }
 }

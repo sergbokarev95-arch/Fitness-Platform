@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.appleuikit.glass.GlassDock
-import dev.appleuikit.glass.GlassTheme
 
 // Apple UI Kit 0.1.12 owns the resting 64dp bar, 56dp lens and motion.
 // TrenDay owns navigation, brand accent, icons, and unread badge.
@@ -54,7 +53,7 @@ fun TrenLiquidGlassBottomBar(
         icons = icons,
         selected = selected,
         backdrop = backdrop,
-        theme = GlassTheme(dark = dark, accent = TrenLiquidDockTabs.activeInk(dark)),
+        theme = LocalTrenGlassTheme.current.copy(dark = dark, accent = TrenLiquidDockTabs.activeInk(dark)),
         onSelect = onSelect,
         modifier = modifier
     )

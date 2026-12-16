@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.appleuikit.glass.GlassCard
 import java.time.LocalDate
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         val storedMode=TrenThemeMode.normalize(prefs.getString("theme_mode",null)
             ?:if(prefs.getBoolean("dark",true))"dark" else "light")
+        val storedBlur=TrenGlassAppearance.normalize(runCatching { prefs.getInt("glass_blur",TrenGlassAppearance.DEFAULT_BLUR) }.getOrDefault(TrenGlassAppearance.DEFAULT_BLUR))
         val initialSystemDark=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
         val initialDark=TrenThemeMode.resolve(storedMode,initialSystemDark)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle=initialStyle,navigationBarStyle=initialStyle)
         setContent {
             var themeMode by rememberSaveable { mutableStateOf(storedMode) }
+            var glassBlur by rememberSaveable { mutableIntStateOf(storedBlur) }
             val dark=TrenThemeMode.resolve(themeMode,isSystemInDarkTheme())
             SideEffect {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -97,11 +100,20 @@ class MainActivity : ComponentActivity() {
                     themeMode=TrenThemeMode.normalize(mode)
                     prefs.edit().putString("theme_mode",themeMode).apply()
                 }
-                Surface(Modifier.fillMaxSize(),color=bg){
-                    NativeSessionGate(dark,themeMode,setTheme,foreground){account,token,reload,logout,busy,message,offline->
-                        key(account.id){
-                            NativeShell(dark,bg,surface,ink,muted,accent,themeMode,setTheme,foreground,
-                                account,token,reload,logout,busy,message,offline)
+                val setBlur:(Int)->Unit={value->
+                    val normalized=TrenGlassAppearance.normalize(value)
+                    if(glassBlur!=normalized){
+                        glassBlur=normalized
+                        prefs.edit().putInt("glass_blur",normalized).apply()
+                    }
+                }
+                CompositionLocalProvider(LocalTrenGlassTheme provides TrenGlassAppearance.theme(dark,glassBlur,brand)){
+                    Surface(Modifier.fillMaxSize(),color=bg){
+                        NativeSessionGate(dark,themeMode,setTheme,foreground){account,token,reload,logout,busy,message,offline->
+                            key(account.id){
+                                NativeShell(dark,bg,surface,ink,muted,accent,themeMode,setTheme,glassBlur,setBlur,foreground,
+                                    account,token,reload,logout,busy,message,offline)
+                            }
                         }
                     }
                 }
@@ -111,7 +123,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,themeMode:String,onTheme:(String)->Unit,
+private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Color,accent:Color,themeMode:String,onTheme:(String)->Unit,glassBlur:Int,onGlassBlur:(Int)->Unit,
     foreground:Boolean,account:NativeAccount,token:String,onReload:()->Unit,onLogout:()->Unit,busy:Boolean,sessionMessage:String?,offline:JSONObject?) {
     val isOffline=offline!=null
     var chatUnread by remember(token){mutableStateOf<Map<String,Int>>(emptyMap())}
@@ -307,6 +319,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         confirmButton={TextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=rememberLayerBackdrop()
+    val controlBackdrop=rememberLayerBackdrop()
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tappableBottom=WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
@@ -314,6 +327,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val direction=LocalLayoutDirection.current
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
+        // The controls sample a static sibling layer; only the floating dock samples scrolling content.
+        Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
+        CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
         Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
@@ -367,18 +383,20 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                     if(settingsOpen){
                         item{
-                            Panel(surface){
+                            Panel{
                                 Text("Оформление",fontWeight=FontWeight.Bold,fontSize=16.sp)
                                 TrenThemePicker(themeMode,dark,onTheme)
+                                HorizontalDivider(color=line)
+                                TrenGlassBlurSetting(glassBlur,onGlassBlur)
                             }
                         }
                         item{
-                            Panel(surface){
+                            Panel{
                                 NativePushSettings(token,dark,foreground,isOffline,onReload)
                             }
                         }
                         item{
-                            Panel(surface){
+                            Panel{
                                 Text("Синхронизация",fontWeight=FontWeight.Bold,fontSize=16.sp)
                                 Text("Данные обновляются автоматически при открытии календаря или группы и во время просмотра.",
                                     color=muted,fontSize=13.sp)
@@ -393,7 +411,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         item{
-                            Panel(surface){
+                            Panel{
                                 Text("Диагностика",fontWeight=FontWeight.Bold,fontSize=16.sp)
                                 Text(when(val state=connection){
                                     ProbeStatus.Loading->"Проверка соединения…"
@@ -403,15 +421,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(surface,ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=4&&selected!=3&&group==null){
-                        item{InfoCard(surface,ink,muted,"Нет групп","Создай группу или прими приглашение.")}
+                        item{InfoCard(ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{ShellButton("Мои группы",{navigate(3)},primary=true)}
                     }else when(selected){
                         0 -> {
                             val cal=calendar
                             if(cal==null){
-                                item{InfoCard(surface,ink,muted,"Календарь",if(isOffline)"Нет сохранённого календаря. Обнови при подключении." else dataError?:"Загрузка календаря…")}
+                                item{InfoCard(ink,muted,"Календарь",if(isOffline)"Нет сохранённого календаря. Обнови при подключении." else dataError?:"Загрузка календаря…")}
                                 if(dataError!=null)item{Text("Проверка соединения и ручная синхронизация — в настройках.",color=muted,fontSize=12.sp)}
                             }else{
                                 val days=cal.getJSONArray("days").objects()
@@ -501,16 +519,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }else if(cal.getString("role")=="client"){
                                     val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()+current?.optJSONArray("cancelledSessions")?.objects().orEmpty()
-                                    if(sessions.isEmpty())item{InfoCard(surface,ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
+                                    if(sessions.isEmpty())item{InfoCard(ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
                                     else{
                                         item{Text("Мои тренировки · "+cal.getString("timezone"),fontSize=13.sp,color=muted)}
                                         items(sessions){session->NativePublishedSessionCard(session)}
                                     }
                                 }else if(!cal.getBoolean("configured")){
-                                    item{InfoCard(surface,ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
+                                    item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
                                     item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline,primary=true)}
                                 }else if(current==null||!current.optBoolean("working")){
-                                    item{InfoCard(surface,ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
+                                    item{InfoCard(ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
                                     val slots=current.optJSONArray("slots")?.objects().orEmpty()
                                     item{
@@ -575,7 +593,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             item{
-                                Panel(surface){
+                                Panel{
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy&&!isOffline,primary=true)
                                     ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
                                     if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
@@ -612,14 +630,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         else -> {
                             item{
-                                Panel(surface){
+                                Panel{
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
                                     ShellButton("Мои группы",{navigate(3)})
                                 }
                             }
                             item{
-                                Panel(surface){
+                                Panel{
                                     Text("Только вымышленные данные",color=muted,fontSize=13.sp)
                                     ShellButton("Системные объявления",{showAnnouncements=true},enabled=!busy&&!isOffline)
                                     if(account.canCreateGroup)ShellButton("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
@@ -633,6 +651,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                 }
             }
+        }
         }
         if(!settingsOpen)key(dockReset){
             TrenLiquidGlassBottomBar(
@@ -650,13 +669,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
 }
 
-@Composable private fun InfoCard(surface:Color,ink:Color,muted:Color,title:String,body:String){
-    Surface(color=surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth(),
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(title,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-            Text(body,color=muted,fontSize=14.sp)
-        }
+@Composable private fun InfoCard(ink:Color,muted:Color,title:String,body:String){
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=6.dp){
+        Text(title,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+        Text(body,color=muted,fontSize=14.sp)
     }
 }
 
@@ -667,11 +683,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
     TrenIconButton(if(symbol=="‹") R.drawable.ic_chevron_left else R.drawable.ic_chevron_right,label,onClick)
 }
-@Composable private fun Panel(color:Color,content:@Composable ColumnScope.()->Unit){
-    Surface(color=color,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth(),
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
-    }
+@Composable private fun Panel(content:@Composable ColumnScope.()->Unit){
+    // Reading surfaces remain opaque. The kit's static card fallback avoids recursive capture.
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=10.dp,content=content)
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun CalendarSlotCard(slot:JSONObject,surface:Color,ink:Color,muted:Color,line:Color){

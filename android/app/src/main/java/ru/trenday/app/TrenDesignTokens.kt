@@ -39,4 +39,9 @@ internal object TrenDesignTokens {
     const val switchHeight = 31
     const val switchKnob = 27
     const val dialogRadius = 24
+    const val glassCardRadius = 24
+    const val glassControlHeight = 48
+    const val glassBlurMax = 16
+    const val glassBlurDefault = 0
+    const val glassLensDepth = 40
 }
