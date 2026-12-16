@@ -1654,7 +1654,8 @@ class AccountTests(unittest.TestCase):
     def test_client_card_profile_and_private_history(self):
         from datetime import datetime,timezone,timedelta
         from psycopg.types.json import Jsonb
-        trainer,_=self.register(self.registration("trainer"))
+        credentials=self.registration("trainer")
+        trainer,_=self.register(credentials)
         outsider,_=self.register(self.registration("trainer"))
         _,created=self.call("POST","/groups",{"name":"Synthetic card"},trainer,201)
         gid=created["group"]["id"];base="/groups/"+gid
@@ -1670,7 +1671,7 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,{**body,"medical":"not supported"},trainer,400)
         self.call("POST",path,{**body,"preferredDays":[1,1]},trainer,400)
         _,one=self.call("POST",path,body,trainer)
-        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":"","age":None,"heightCm":None})
+        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":""})
         _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
         self.call("POST",path,{**body,"goal":"fitness"},trainer,409)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],one["card"]["profile"])
@@ -1688,14 +1689,45 @@ class AccountTests(unittest.TestCase):
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],two["card"]["profile"])
         _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["fullName"],"")
         self.assertIsNone(theirs["card"]["profile"]["age"])
-        _,three=self.call("POST",path,{**body,"revision":2,"goal":"fitness"},trainer)
+        preferences={**extended,"revision":2,"monthlyGoal":"Synthetic technique goal","preferredStart":"09:00","preferredEnd":"11:30"}
+        for invalid in ({**preferences,"monthlyGoal":"x"*241},{**preferences,"monthlyGoal":4},
+                        {**preferences,"preferredStart":"9:00"},{**preferences,"preferredEnd":"24:00"},
+                        {**preferences,"preferredEnd":"09:00"},{**preferences,"preferredEnd":""},
+                        {**preferences,"preferredStart":"12:00"},{**preferences,"preferredEnd":None},
+                        {**preferences,"medical":"forbidden"}):
+            self.call("POST",path,invalid,trainer,400)
+        self.call("POST",path,preferences,client,404)
+        self.call("POST",path,preferences,outsider,404)
+        self.call("POST",path,preferences,trainer,403,origin="https://invalid.example")
+        status,_,login=request("POST","/api/native/v1/login",{"email":credentials["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,headers,new=request("POST","/api/native/v1"+path,preferences,bearer=login["accessToken"],origin=None)
+        self.assertEqual(status,200,new);self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.assertEqual(new["card"]["profile"]["revision"],3)
+        for k in ("monthlyGoal","preferredStart","preferredEnd"):
+            self.assertEqual(new["card"]["profile"][k],preferences[k])
+        _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],new["card"]["profile"])
+        _,same=self.call("POST",path,preferences,trainer);self.assertEqual(new,same)
+        _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["monthlyGoal"],"")
+        self.call("GET",path+"?clientId="+ca["id"],cookie=outsider,expected=404)
+        for route in ("/me",base):
+            _,public=self.call("GET",route,cookie=client)
+            self.assertNotIn("Synthetic technique goal",json.dumps(public))
+        _,three=self.call("POST",path,{**body,"revision":3,"goal":"fitness"},trainer)
         self.assertEqual(three["card"]["profile"]["fullName"],"Synthetic Full Name")
         self.assertEqual(three["card"]["profile"]["age"],32)
         self.assertEqual(three["card"]["profile"]["heightCm"],175)
+        for k in ("monthlyGoal","preferredStart","preferredEnd"):
+            self.assertEqual(three["card"]["profile"][k],preferences[k])
         self.call("POST",path,{**extended,"fullName":"Stale Name"},trainer,409)
-        _,four=self.call("POST",path,{**extended,"revision":3,"goal":"fitness","fullName":"","age":None,"heightCm":None},trainer)
+        _,four=self.call("POST",path,{**extended,"revision":4,"goal":"fitness","fullName":"","age":None,"heightCm":None},trainer)
         self.assertEqual(four["card"]["profile"]["fullName"],"")
         self.assertIsNone(four["card"]["profile"]["age"]);self.assertIsNone(four["card"]["profile"]["heightCm"])
+        self.assertEqual(four["card"]["profile"]["monthlyGoal"],preferences["monthlyGoal"])
+        _,cleared=self.call("POST",path,{**preferences,"revision":5,"goal":"fitness","fullName":"","age":None,"heightCm":None,
+                                        "monthlyGoal":"","preferredStart":"","preferredEnd":""},trainer)
+        for k in ("monthlyGoal","preferredStart","preferredEnd"):
+            self.assertEqual(cleared["card"]["profile"][k],"")
         at=datetime.now(timezone.utc)-timedelta(hours=3);week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
         sid=str(uuid4())
         def slot(id,people):

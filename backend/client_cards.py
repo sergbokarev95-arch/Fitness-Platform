@@ -1,5 +1,6 @@
 """Group-scoped non-medical card, trainer-owned edits and private client history."""
 from datetime import datetime, timezone
+import re
 from psycopg.types.json import Jsonb
 from backend.accounts import account_of,fail,reply,rate,text_of
 from backend.accounts_db import db
@@ -12,7 +13,7 @@ EXPERIENCE=("","beginner","some","regular")
 def card_profile(c,gid,aid):
     row=c.execute("""SELECT revision,profile FROM td_auth.client_card_revisions
         WHERE group_id=%s AND account_id=%s ORDER BY revision DESC LIMIT 1""",(gid,aid)).fetchone()
-    defaults={"fullName":"","age":None,"heightCm":None}
+    defaults={"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":""}
     return {**defaults,"revision":row["revision"],**row["profile"]} if row else {**defaults,"revision":0,"goal":"","experience":"","preferredDays":[]}
 
 def card_view(c,gid,aid):
@@ -69,7 +70,8 @@ def save_profile(group_id,request,data):
     goal=data.get("goal");experience=data.get("experience");days=data.get("preferredDays")
     legacy={"action","clientId","revision","goal","experience","preferredDays"}
     extended={"fullName","age","heightCm"}
-    if set(data) not in (legacy,legacy|extended):
+    preferences={"monthlyGoal","preferredStart","preferredEnd"}
+    if set(data) not in (legacy,legacy|extended,legacy|extended|preferences):
         fail(400,"Неизвестные поля карточки.")
     if type(revision) is not int or revision<0 or goal not in GOALS or experience not in EXPERIENCE or not isinstance(days,list) or len(days)>7 or any(type(d) is not int or not 1<=d<=7 for d in days) or len(set(days))!=len(days):
         fail(400,"Проверь данные карточки.")
@@ -84,6 +86,17 @@ def save_profile(group_id,request,data):
         if height is not None and (type(height) is not int or not 30<=height<=250):
             fail(400,"Рост — целое число от 30 до 250 см.")
         extra={"fullName":full_name,"age":age,"heightCm":height}
+    preferred=None
+    if preferences.issubset(data):
+        monthly=data["monthlyGoal"];start=data["preferredStart"];end=data["preferredEnd"]
+        if not isinstance(monthly,str):
+            fail(400,"Цель на месяц — до 240 символов.")
+        monthly=text_of(monthly,240,"Цель на месяц — до 240 символов.") if monthly.strip() else ""
+        def clock(value):
+            return isinstance(value,str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]",value)
+        if not (start==end=="" or (clock(start) and clock(end) and start<end)):
+            fail(400,"Укажи оба времени ЧЧ:ММ, начало раньше конца, или оставь оба пустыми.")
+        preferred={"monthlyGoal":monthly,"preferredStart":start,"preferredEnd":end}
     profile={"goal":goal,"experience":experience,"preferredDays":sorted(days)}
     with db() as c:
         account=account_of(c,request);lock_group(c,group_id,account,True)
@@ -91,6 +104,7 @@ def save_profile(group_id,request,data):
         old=card_profile(c,group_id,aid);current=old.pop("revision")
         # Previous app versions do not send the extended fields. Preserve them.
         profile.update(extra if extra is not None else {key:old[key] for key in extended})
+        profile.update(preferred if preferred is not None else {key:old[key] for key in preferences})
         if old==profile and revision in (current,current-1):return reply(receipt_view(c,group_id,aid,True))
         if current!=revision:fail(409,"Карточка изменилась. Обнови данные.")
         c.execute("""INSERT INTO td_auth.client_card_revisions(group_id,account_id,revision,profile,actor_id)

@@ -26,6 +26,11 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     var fullName by remember(revision,card.optString("name")){mutableStateOf(optionalText("fullName"))}
     var age by remember(revision,card.optString("name")){mutableStateOf(optionalText("age"))}
     var height by remember(revision,card.optString("name")){mutableStateOf(optionalText("heightCm"))}
+    var monthlyGoal by remember(revision,card.optString("name")){mutableStateOf(optionalText("monthlyGoal"))}
+    var preferredStart by remember(revision,card.optString("name")){mutableStateOf(optionalText("preferredStart"))}
+    var preferredEnd by remember(revision,card.optString("name")){mutableStateOf(optionalText("preferredEnd"))}
+    val clock=Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+    val timesValid=(preferredStart.isEmpty()&&preferredEnd.isEmpty())||(clock.matches(preferredStart)&&clock.matches(preferredEnd)&&preferredStart<preferredEnd)
     val ageValid=age.isBlank()||age.toIntOrNull()?.let{it in 1..120}==true
     val heightValid=height.isBlank()||height.toIntOrNull()?.let{it in 30..250}==true
     var goal by remember(revision,card.optString("name")){mutableStateOf(profile.optString("goal"))}
@@ -43,6 +48,11 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
         Text("Вес записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
         CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
         CardChoice("Опыт тренировок",experienceOptions,experience,enabled){experience=it}
+        OutlinedTextField(monthlyGoal,{if(it.length<=240)monthlyGoal=it},label={Text("Цель на ближайший месяц (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(preferredStart,{if(it.length<=5)preferredStart=it},label={Text("Предпочтительное время с (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(preferredEnd,{if(it.length<=5)preferredEnd=it},label={Text("Предпочтительное время до (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth())
+        if(!timesValid)Text("Укажи оба времени, начало раньше конца, или оставь оба пустыми.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+        Text("Время по часовому поясу группы, справочно. Не заменяет недельную заявку.",fontSize=13.sp)
         Text("Предпочтительные дни",fontWeight=FontWeight.Medium)
         dayNames.chunked(4).forEachIndexed{row,labels->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -52,7 +62,7 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
                 }
             }
         }
-        ShellButton("Сохранить анкету",{onSave(JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL))},enabled=enabled&&ageValid&&heightValid,primary=true)
+        ShellButton("Сохранить анкету",{onSave(JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd))},enabled=enabled&&ageValid&&heightValid&&timesValid,primary=true)
         ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
         if(formatConfirm)AlertDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
@@ -64,6 +74,8 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
         Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
         Text("Цель: "+(goals[goal]?:"Не указана"))
         Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
+        Text("Цель на ближайший месяц: "+monthlyGoal.ifEmpty{"Не указана"})
+        Text("Предпочтительное время (время группы): "+if(preferredStart.isEmpty()||preferredEnd.isEmpty())"Не указано" else "$preferredStart–$preferredEnd")
         Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})
     }
     var showHistory by remember{mutableStateOf(false)}

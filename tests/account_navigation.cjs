@@ -27,7 +27,7 @@ const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[
 const dock=["calendar","requests","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
-  createElement:()=>new Element(),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
+  createElement:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
   addEventListener:(name,fn)=>{docHandlers[name]=fn;}};
 const group={id:"g1",name:"Test group",role:"trainer"};
 const account={id:"u1",name:"Synthetic Trainer",email:"trainer@example.test",canCreateGroup:true};
@@ -35,7 +35,7 @@ const days=Array.from({length:7},(_,i)=>({date:"2026-12-"+(14+i),working:true,st
 const calendar={week:"2026-12-14",today:"2026-12-14",timezone:"UTC",role:"trainer",configured:true,duration:60,step:30,days};
 const members=[{id:"u1",role:"trainer",name:"Synthetic Trainer",status:"active"},{id:"u2",role:"client",name:"Synthetic Client",status:"active"}];
 let callCount=0;
-let simulatedProfile={revision:1,gym:"Synthetic gym",address:"Synthetic address",logo:"AA=="};let profilePayload=null;
+let simulatedProfile={revision:1,gym:"Synthetic gym",address:"Synthetic address",logo:"AA=="};let profilePayload=null,cardPayload=null;
 let offline=true, rejectSession=false, supportUnavailable=false;
 const req={week:calendar.week,timezone:"UTC",role:"trainer",state:"open",clients:[],configured:true};
 let stack=[null], index=0;
@@ -56,6 +56,9 @@ const context=vm.createContext({
     if(route.endsWith("/group-profile")){
       profilePayload=JSON.parse(options.body);simulatedProfile={...simulatedProfile,...profilePayload,revision:profilePayload.revision+1};
       return {ok:true,json:async()=>({profile:simulatedProfile})};
+    }
+    if(route.endsWith("/payments")&&options?.method==="POST"){
+      cardPayload=JSON.parse(options.body);return {ok:true,json:async()=>({})};
     }
     if(path==="/api/accounts/groups/g1/payments?history=training&before=cursor&clientId=u2")
       return {ok:true,json:async()=>({items:[{date:"2026-01-01"}],next:null})};
@@ -173,6 +176,25 @@ function check(view,tab){
     button.click();await settled();
     assert.equal(size,1);assert.ok(removed);
     vm.runInContext("paymentPage=null",context);
+  }
+  {
+    const profile={revision:3,fullName:"",age:null,heightCm:null,goal:"strength",experience:"some",preferredDays:[1],monthlyGoal:"Synthetic technique goal",preferredStart:"09:00",preferredEnd:"11:30"};
+    const card={name:"Synthetic Client",trainingType:"regular",profile,history:[]};
+    const p={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{card}};
+    const view=new Element();
+    context.renderClientCard(p,view);
+    const field=title=>view.children.find(e=>e.textContent===title).children[0];
+    const monthly=field("Цель на ближайший месяц (необязательно)");
+    const start=field("Предпочтительное время с (необязательно)"),end=field("Предпочтительное время до (необязательно)");
+    assert.equal(monthly.value,profile.monthlyGoal);assert.equal(start.value,"09:00");assert.equal(end.value,"11:30");
+    const save=view.children.find(e=>e.textContent==="Сохранить анкету");
+    end.value="08:00";save.click();await settled();assert.equal(cardPayload,null);
+    end.value="12:30";monthly.value="Synthetic revised goal";save.click();await settled();
+    assert.equal(cardPayload.monthlyGoal,"Synthetic revised goal");assert.equal(cardPayload.preferredStart,"09:00");assert.equal(cardPayload.preferredEnd,"12:30");
+    const read=new Element();context.renderClientCard({...p,trainer:false},read);
+    assert.ok(read.children.some(e=>e.textContent==="Цель на ближайший месяц: Synthetic technique goal"));
+    assert.ok(read.children.some(e=>e.textContent.includes("09:00–11:30")));
+    assert.ok(!read.children.some(e=>e.textContent==="Сохранить анкету"));
   }
   assert.equal(elements["header-back"].hidden,true);
   req.remindableCount=1;

@@ -635,10 +635,19 @@ function renderClientCard(p,body){
     const select=(options,value)=>{const s=document.createElement("select");for(const [v,t] of options){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
     const goal=select(cardGoals,profile.goal),experience=select(cardExperience,profile.experience);
     const chosen=new Set(profile.preferredDays);
-    const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else input.maxLength=max;wrap.append(input);body.append(wrap);return input;};
+    const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else if(type==="text")input.maxLength=max;wrap.append(input);body.append(wrap);return input;};
     const fullName=field("ФИО (необязательно)",profile.fullName,"text",120);
     const age=field("Возраст, лет (необязательно)",profile.age,"number",120,1);
     const height=field("Рост, см (необязательно)",profile.heightCm,"number",250,30);
+    const monthlyGoal=field("Цель на ближайший месяц (необязательно)",profile.monthlyGoal,"text",240);
+    const preferredStart=field("Предпочтительное время с (необязательно)",profile.preferredStart,"time");
+    const preferredEnd=field("Предпочтительное время до (необязательно)",profile.preferredEnd,"time");
+    body.append(label("p","Время по часовому поясу группы, справочно. Не заменяет недельную заявку. Медицинские сведения здесь не указывай.","hint"));
+    const preferredTimes=()=>{
+      const start=preferredStart.value,end=preferredEnd.value,valid=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+      if(!(start===""&&end===""||valid.test(start)&&valid.test(end)&&start<end))throw Error("Укажи оба времени, начало раньше конца, или оставь оба пустыми.");
+      return {preferredStart:start,preferredEnd:end};
+    };
     const optionalInt=(input,min,max)=>{const raw=input.value.trim();if(!raw)return null;const n=Number(raw);if(!/^\d+$/.test(raw)||!Number.isInteger(n)||n<min||n>max)throw Error("Допустимое значение: "+min+"–"+max+".");return n;};
     body.append(label("p","Вес записывается в разделе замеров; медицинские данные здесь не вводятся.","hint"));
     body.append(label("label","Цель тренировок"),goal,label("label","Опыт тренировок"),experience,label("label","Предпочтительные дни"));
@@ -648,7 +657,7 @@ function renderClientCard(p,body){
     }
     body.append(actionButton("Сохранить анкету",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
-      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250)});
+      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Карточка сохранена.";
     },"primary"));
     body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
@@ -658,7 +667,7 @@ function renderClientCard(p,body){
       const next=await api(p.path+"?clientId="+encodeURIComponent(p.member.id));
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Формат изменён.";
     }));
-  }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
+  }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Цель на ближайший месяц: "+(profile.monthlyGoal||"Не указана")),label("p","Предпочтительное время (время группы): "+(profile.preferredStart&&profile.preferredEnd?profile.preferredStart+"–"+profile.preferredEnd:"Не указано")),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
   const history=document.createElement("details");const heading=label("summary","");
   const count=()=>{heading.textContent="История тренировок · "+c.history.length+(c.trainingBefore?"+":"");};
   count();history.append(heading);body.append(history);
