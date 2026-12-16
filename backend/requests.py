@@ -142,6 +142,42 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
         return reply(result)
 
 
+@native_router.get("/groups/{group_id}/weeks")
+@router.get("/groups/{group_id}/weeks")
+def saved_weeks(group_id: UUID, request: Request, kind: str, before: str=""):
+    """List only weeks with actual records the current member may discover."""
+    if kind not in ("calendar","requests"):
+        fail(400,"Неизвестный раздел.")
+    boundary=collection_week(before) if before else None
+    with db() as c:
+        account=account_of(c,request)
+        g=lock_group(c,group_id,account)
+        query="SELECT w.week FROM td_auth.request_weeks w WHERE w.group_id=%s"
+        args=[group_id]
+        if g["role"]!="trainer":
+            aid=account["id"]
+            if kind=="requests":
+                query+=""" AND EXISTS (SELECT 1 FROM td_auth.request_revisions r
+                    WHERE r.group_id=w.group_id AND r.week=w.week AND r.account_id=%s)"""
+                args.append(aid)
+            else:
+                # Any immutable published snapshot containing this client's
+                # session (even if later cancelled/withdrawn); never drafts.
+                query+=""" AND EXISTS (SELECT 1 FROM td_auth.schedule_publications p
+                    WHERE p.group_id=w.group_id AND p.week=w.week AND
+                    (p.payload @> %s OR p.payload @> %s))"""
+                member={"members":[{"id":str(aid)}]}
+                args.extend((Jsonb({"sessions":[member]}),Jsonb({"cancelledSessions":[member]})))
+        # Trainer may discover any real collection; its calendar can show
+        # requests, draft or publication using the existing week view.
+        if boundary is not None:
+            query+=" AND w.week<%s"
+            args.append(boundary)
+        rows=c.execute(query+" ORDER BY w.week DESC LIMIT 21",args).fetchall()
+        return reply({"items":[{"week":r["week"].isoformat()} for r in rows[:20]],
+                      "next":rows[19]["week"].isoformat() if len(rows)>20 else None})
+
+
 @native_router.get("/groups/{group_id}/requests/history")
 @router.get("/groups/{group_id}/requests/history")
 def request_history(group_id: UUID, request: Request, week: str, clientId: UUID | None = None,

@@ -58,6 +58,17 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
+    if(route.endsWith("/weeks")){
+      assert.ok(path.includes("kind=calendar")||path.includes("kind=requests"));
+      const past=path.includes("&before=2026-12-07");
+      return {ok:true,json:async()=>({items:[{week:past?"2026-11-30":"2026-12-07"}],next:past?null:"2026-12-07"})};
+    }
+    if(route.endsWith("/calendar")&&path.includes("week=2026-11-30")){
+      const archiveDays=days.map((d,i)=>({...d,date:new Date(Date.UTC(2026,10,30+i)).toISOString().slice(0,10)}));
+      return {ok:true,json:async()=>({...calendar,week:"2026-11-30",days:archiveDays,draft:null,publication:null})};
+    }
+    if(route.endsWith("/requests")&&path.includes("week=2026-11-30"))
+      return {ok:true,json:async()=>({...req,week:"2026-11-30",state:"closed",clients:[],draft:null})};
     if(route.endsWith("/schedule/history")){
       const event={revision:2,operation:"move",at:"2026-12-15T00:00:00Z",timezone:"UTC"};
       if(path.includes("&revision=2"))return {ok:true,json:async()=>({event,sessions:[{id:"session-1",date:calendar.week,start:"09:00",end:"10:00",trainingType:"regular",members:["Synthetic Client"],previous:{date:calendar.week,start:"08:00",end:"09:00"}}],cancelledSessions:[],affectedSessionId:"session-1"})};
@@ -179,6 +190,19 @@ function check(view,tab){
   assert.match(historyContent.children[0].children[2].children[0].textContent,/Не тренируется/);
   historyContent.children.find(e=>e.textContent==="К последним версиям").click();await settled();
   assert.equal(historyContent.children[0].children[0].textContent,"Версия 2");
+  vm.runInContext("reqDirty(true)",context);
+  assert.equal(elements["requests-archive-open"].disabled,true);
+  const oldCalls=callCount;elements["requests-archive-open"].click();await settled();assert.equal(callCount,oldCalls);
+  vm.runInContext("reqDirty(false)",context);
+  elements["requests-archive-open"].click();await settled();
+  assert.equal(elements["week-archive-dialog"].open,true);
+  const archiveBody=elements["week-archive-body"];
+  archiveBody.children.find(e=>e.textContent==="Более ранние недели").click();await settled();
+  archiveBody.children[0].click();await settled();
+  assert.equal(vm.runInContext("requestData.week",context),"2026-11-30");
+  assert.equal(elements["week-archive-dialog"].open,false);
+  assert.equal(archiveBody.children.length,0);
+  await vm.runInContext("loadRequests()",context);await settled();
   req.clients=[];
   dock[3].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
@@ -312,6 +336,16 @@ function check(view,tab){
   assert.equal(elements["publication-history-dialog"].open,false);
   assert.equal(historyBody.children.length,0);
   assert.equal(saved?.entries.g1["schedule/history"],undefined);
+  elements["calendar-archive-open"].click();await settled();
+  assert.equal(elements["week-archive-dialog"].open,true);
+  archiveBody.children.find(e=>e.textContent==="Более ранние недели").click();await settled();
+  archiveBody.children[0].click();await settled();
+  assert.equal(vm.runInContext("calendarData.week",context),"2026-11-30");
+  assert.equal(vm.runInContext("selectedDate",context),"2026-11-30");
+  assert.equal(archiveBody.children.length,0);
+  assert.equal(saved?.entries.g1.weeks,undefined);
+  await vm.runInContext("loadCalendar()",context);await settled();
+
   // Client sees own session + partner display name, not the trainer draft.
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
   assert.equal(elements["calendar-mode"].hidden,true);
@@ -325,6 +359,7 @@ function check(view,tab){
   vm.runInContext('navReady=false;account=null;currentGroup=null;activeView="loading";calendarData=null;requestData=null;startSession()',context);await settled();
   check("calendar","calendar");assert.equal(elements["connection-banner"].hidden,false);
   assert.equal(elements["week-prev"].disabled,true);
+  assert.equal(elements["calendar-archive-open"].disabled,true);
   assert.equal(elements["notifications-open"].disabled,true);
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["week-days"].children.length,7);

@@ -496,6 +496,62 @@ class AccountTests(unittest.TestCase):
         _, cal = self.call("GET",base+"/calendar"+week,cookie=trainer)
         self.assertEqual(len(cal["days"][0]["slots"]),16)
 
+    def test_saved_weeks_paging_group_and_client_scope(self):
+        from datetime import date,timedelta
+        from psycopg.types.json import Jsonb
+        credentials=self.registration("trainer")
+        trainer,_=self.register(credentials)
+        outsider,_=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic archive paging"},trainer,201)
+        gid=created["group"]["id"]
+        base="/groups/"+gid
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        creds=self.registration("client",invite["token"])
+        client,ca=self.register(creds)
+        _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+        peer,cb=self.register(self.registration("client",invite["token"]))
+        path=base+"/weeks?kind="
+        self.assertEqual(self.call("GET",path+"requests",cookie=trainer)[1],{"items":[],"next":None})
+        today=date.today()
+        latest=today-timedelta(days=today.weekday())-timedelta(days=7)
+        weeks=[latest-timedelta(weeks=i) for i in range(23)]
+        # Synthetic archived request collections in the disposable integration DB.
+        with db() as c:
+            for i,week in enumerate(weeks):
+                snapshot={"timezone":"UTC","duration":60,"step":30,
+                          "days":[{"date":(week+timedelta(days=j)).isoformat(),"slots":[{"start":"08:00","end":"09:00"}]} for j in range(7)]}
+                c.execute("""INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at)
+                    VALUES (%s,%s,%s,now())""",(gid,week,Jsonb(snapshot)))
+                aid=ca["id"] if i<21 else cb["id"]
+                c.execute("""INSERT INTO td_auth.request_revisions(group_id,week,account_id,revision,training_type,no_training,selections)
+                    VALUES (%s,%s,%s,1,'regular',true,%s)""",(gid,week,aid,Jsonb({})))
+        def values(page):return [r["week"] for r in page["items"]]
+        _,first=self.call("GET",path+"requests",cookie=trainer)
+        self.assertEqual(values(first),[w.isoformat() for w in weeks[:20]])
+        self.assertEqual(first["next"],weeks[19].isoformat())
+        _,older=self.call("GET",path+"requests&before="+first["next"],cookie=trainer)
+        self.assertEqual(values(older),[w.isoformat() for w in weeks[20:]])
+        self.assertIsNone(older["next"])
+        self.assertEqual(self.call("GET",path+"calendar",cookie=trainer)[1],first)
+        _,own=self.call("GET",path+"requests",cookie=client)
+        self.assertEqual(own,first)
+        _,own_older=self.call("GET",path+"requests&before="+own["next"],cookie=client)
+        self.assertEqual(values(own_older),[weeks[20].isoformat()])
+        self.assertIsNone(own_older["next"])
+        _,peer_page=self.call("GET",path+"requests",cookie=peer)
+        self.assertEqual(values(peer_page),[w.isoformat() for w in weeks[21:]])
+        self.assertEqual(self.call("GET",path+"calendar",cookie=client)[1],{"items":[],"next":None})
+        self.call("GET",path+"calendar",cookie=outsider,expected=404)
+        self.call("GET",path+"bogus",cookie=trainer,expected=400)
+        self.call("GET",path+"requests&before="+(latest+timedelta(days=1)).isoformat(),cookie=trainer,expected=400)
+        status,_,login=request("POST","/api/native/v1/login",{"email":creds["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,headers,native=request("GET","/api/native/v1"+path+"requests",origin=None,bearer=login["accessToken"])
+        self.assertEqual((status,native),(200,own))
+        self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",path+"requests",cookie=client,expected=404)
+
     def test_request_history_paging_and_privacy(self):
         from datetime import date, timedelta
         credentials=self.registration("trainer")
@@ -576,6 +632,9 @@ class AccountTests(unittest.TestCase):
         _,draft=self.call("POST",base+"/schedule/generate",{**body,"revision":0,"capacity":3,"personalDays":[],"windowDuration":60},trainer)
         self.assertEqual(self.call("GET",path,cookie=trainer)[1],{"items":[],"next":None})
         self.assertEqual(self.call("GET",path,cookie=client)[1]["items"],[])
+        archive=base+"/weeks?kind="
+        self.assertEqual(self.call("GET",archive+"calendar",cookie=client)[1]["items"],[])
+        self.assertEqual(self.call("GET",archive+"requests",cookie=client)[1]["items"],[{"week":week}])
         self.call("POST",base+"/schedule/publish",{**body,"revision":draft["draft"]["revision"],"publicationRevision":0,"acceptIncomplete":False},trainer)
         _,first=self.call("GET",path+"&revision=1",cookie=trainer)
         self.assertEqual(first["event"]["operation"],"published")
@@ -619,14 +678,20 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(withdrawn["cancelledSessions"],[])
         _,calendar=self.call("GET",base+"/calendar?week="+week,cookie=client)
         self.assertTrue(all(not d["sessions"] for d in calendar["days"]))
+        self.assertEqual(self.call("GET",archive+"calendar",cookie=client)[1]["items"],[{"week":week}])
+        self.assertEqual(self.call("GET",archive+"calendar",cookie=peer)[1]["items"],[{"week":week}])
         for creds,expected in [(credentials,all_events),(client_credentials,a_events)]:
             status,_,login=request("POST","/api/native/v1/login",{"email":creds["email"],"password":PASSWORD},origin=None)
             self.assertEqual(status,200)
             status,headers,native=request("GET","/api/native/v1"+path,origin=None,bearer=login["accessToken"])
             self.assertEqual((status,native),(200,expected))
             self.assertEqual(headers.get(b"cache-control"),b"no-store")
+            status,headers,native_archive=request("GET","/api/native/v1"+archive+"calendar",origin=None,bearer=login["accessToken"])
+            self.assertEqual((status,native_archive),(200,{"items":[{"week":week}],"next":None}))
+            self.assertEqual(headers.get(b"cache-control"),b"no-store")
         self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
         self.call("GET",path,cookie=client,expected=404)
+        self.call("GET",archive+"calendar",cookie=client,expected=404)
         self.assertEqual(self.call("GET",path,cookie=trainer)[1],all_events)
 
     def test_weekly_requests_lifecycle_and_privacy(self):
@@ -828,6 +893,8 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("publication",published)
         _, unrelated=self.call("GET",calendar_path,cookie=client2)
         self.assertTrue(all(not d["sessions"] for d in unrelated["days"]))
+        self.assertEqual(self.call("GET",base+"/weeks?kind=calendar",cookie=client2)[1]["items"],[])
+        self.assertEqual(self.call("GET",base+"/weeks?kind=calendar",cookie=client)[1]["items"],[{"week":week}])
         self.call("GET",calendar_path,cookie=outsider,expected=404)
         self.call("POST",base+"/schedule/edit",{**body,"revision":added["draft"]["revision"],"operation":"clear"},trainer,409)
         self.call("POST",base+"/schedule/generate",{**generation,"revision":added["draft"]["revision"]},trainer,409)

@@ -425,8 +425,18 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }
                                 if(group!=null)item{
-                                    NativePublicationHistoryButton(token,group.id,LocalDate.parse(cal.getString("week")),
-                                        cal.getString("role")=="trainer",foreground,isOffline,onReload)
+                                    val week=LocalDate.parse(cal.getString("week"))
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                        Box(Modifier.weight(1f)){
+                                            NativeWeekArchiveButton(token,group.id,"calendar",week,foreground,!isOffline&&!busy,onReload){chosen->
+                                                requestedWeek=chosen;dayIndex=0;dataRefresh++
+                                            }
+                                        }
+                                        Box(Modifier.weight(1f)){
+                                            NativePublicationHistoryButton(token,group.id,week,
+                                                cal.getString("role")=="trainer",foreground,isOffline,onReload)
+                                        }
+                                    }
                                 }
                                 item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){

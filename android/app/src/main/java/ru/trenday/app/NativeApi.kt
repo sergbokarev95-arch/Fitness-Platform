@@ -139,6 +139,10 @@ internal object NativeApi {
         require(kind=="regular"||kind=="personal")
         check(call("/groups/"+groupId(id)+"/members/"+groupId(clientId)+"/training-type",token,JSONObject().put("trainingType",kind)).getBoolean("ok"))
     }
+    fun savedWeeks(token:String,id:String,kind:String,before:java.time.LocalDate?=null):JSONObject {
+        require(kind=="calendar"||kind=="requests")
+        return call("/groups/"+groupId(id)+"/weeks?kind=$kind"+(before?.let{"&before=$it"}?:""),token)
+    }
     fun publicationHistory(token:String,id:String,week:java.time.LocalDate,before:Int?=null,revision:Int?=null)=
         call("/groups/"+groupId(id)+"/schedule/history?week=$week"+(before?.let{"&before=$it"}?:"")+
             (revision?.let{"&revision=$it"}?:""),token)

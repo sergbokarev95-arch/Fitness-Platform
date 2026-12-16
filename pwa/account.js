@@ -15,7 +15,7 @@ const ROOT_TABS=new Set(["dashboard","calendar","requests","chat","group","profi
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
 let startupBusy=false, offlineSnapshot=null, offlineChecking=false;
-let publicationHistory=null;
+let publicationHistory=null,weekArchive=null;
 const offlineStore=globalThis.TrenOffline;
 const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
 const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"]);
@@ -50,7 +50,7 @@ function updateShell(){
   el("notifications-open").disabled=Boolean(offlineSnapshot);
   el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
-  if(!signed||offlineSnapshot){closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
+  if(!signed||offlineSnapshot){closeWeekArchive();closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
   el("public-footer").hidden=!navReady||signed;
@@ -66,7 +66,9 @@ function updateShell(){
   for(const id of ["week-prev","week-next","calendar-today","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
   el("exception-open").disabled=Boolean(offlineSnapshot)||calendarData?.publication?.state==="published";
   el("calendar-history-open").hidden=!calendarData;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
-  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
+  el("calendar-archive-open").hidden=!calendarData;el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
+  el("requests-archive-open").hidden=!requestData;el("requests-archive-open").disabled=Boolean(offlineSnapshot)||requestDirty;
+  for(const id of ["requests-prev","requests-next","requests-refresh","requests-archive-open"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
     b.disabled=!currentGroup&&["calendar","requests","chat"].includes(b.dataset.dock);
@@ -78,7 +80,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();}
+  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
@@ -560,7 +562,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null;
 function closePayments(){
-  closePublicationHistory();closeAnnouncements();closeSupport();
+  closeWeekArchive();closePublicationHistory();closeAnnouncements();closeSupport();
   progressPage=null;
   programPage=null;
   closeExercises();
@@ -1006,7 +1008,7 @@ const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
 async function loadCalendar(week="",selected=""){
-  closePublicationHistory();
+  closeWeekArchive();closePublicationHistory();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
   if(!data){calendarData=null;selectedDate="";el("calendar-mode").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
@@ -1015,6 +1017,47 @@ async function loadCalendar(week="",selected=""){
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
 }
+
+function closeWeekArchive(){
+  weekArchive=null;el("week-archive-body").replaceChildren();
+  if(el("week-archive-dialog").open)el("week-archive-dialog").close();
+}
+function archiveCurrent(p){
+  return weekArchive===p&&account?.id===p.uid&&currentGroup?.id===p.gid&&activeView===p.kind&&
+    !offlineSnapshot&&(p.kind!=="requests"||!requestDirty);
+}
+async function archivePage(p,before=""){
+  let result;
+  try{result=await api("/groups/"+encodeURIComponent(p.gid)+"/weeks?kind="+p.kind+(before?"&before="+encodeURIComponent(before):""));}
+  catch(e){if(weekArchive===p)closeWeekArchive();throw e;}
+  if(!archiveCurrent(p))return;
+  const body=el("week-archive-body");body.replaceChildren();
+  if(!result.items.length)body.append(label("p","Нет недель с сохранёнными данными."));
+  for(const item of result.items){
+    const week=item.week,selected=week===p.selected;
+    const title=displayDate(week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(week,6),{day:"numeric",month:"short",year:"numeric"});
+    const button=actionButton(title+(selected?" · Выбрано":""),async()=>{
+      if(!archiveCurrent(p))return;
+      closeWeekArchive();
+      if(p.kind==="calendar")await loadCalendar(week,week);else await loadRequests(week);
+    },"secondary");
+    body.append(button);
+  }
+  if(result.next)body.append(actionButton("Более ранние недели",()=>archivePage(p,result.next),"text-button"));
+  if(before)body.append(actionButton("К последним неделям",()=>archivePage(p),"text-button"));
+}
+async function openWeekArchive(kind){
+  if(!account||!currentGroup||offlineSnapshot||activeView!==kind||(kind==="requests"&&requestDirty))return;
+  const data=kind==="calendar"?calendarData:requestData;
+  if(!data)return;
+  closeWeekArchive();
+  const p={gid:currentGroup.id,uid:account.id,kind,selected:data.week};
+  weekArchive=p;el("week-archive-dialog").showModal();await archivePage(p);
+}
+el("calendar-archive-open").addEventListener("click",()=>run(()=>openWeekArchive("calendar"),el("calendar-archive-open")));
+el("requests-archive-open").addEventListener("click",()=>run(()=>openWeekArchive("requests"),el("requests-archive-open")));
+el("week-archive-close").addEventListener("click",()=>{if(!busy)closeWeekArchive();});
+el("week-archive-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeWeekArchive();});
 
 function closePublicationHistory(){
   publicationHistory=null;el("publication-history-body").replaceChildren();
@@ -1501,9 +1544,10 @@ const trainingLabel=t=>t==="personal"?"Персональная":"Обычная
 function reqNote(text,error=false){el("requests-feedback").textContent=text;el("requests-feedback").dataset.error=String(error);}
 function reqDirty(value){
   requestDirty=value;
-  for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=value||Boolean(offlineSnapshot);
+  for(const id of ["requests-prev","requests-next","requests-refresh","requests-archive-open"])el(id).disabled=value||Boolean(offlineSnapshot);
 }
 async function loadRequests(week=""){
+  closeWeekArchive();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.requests?.data:await api(requestPath()+(week?"?week="+encodeURIComponent(week):""));
   if(!data){requestData=null;reqDirty(false);el("requests-week").textContent="";el("requests-zone").textContent="";el("requests-state").textContent="";el("requests-body").replaceChildren(label("p","Нет сохранённых заявок.","calendar-empty"));show("requests");return;}
@@ -2011,7 +2055,7 @@ setInterval(chatWaitTick,800);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor||publicationHistory)return;
+     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor||publicationHistory||weekArchive)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -2035,7 +2079,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
@@ -2098,6 +2142,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
 }));
 function appBack(){
   if(busy||!mayLeaveRequests())return;
+  if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}

@@ -169,6 +169,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
+            NativeWeekArchiveButton(token,groupId,"requests",week,foreground,!offline&&!state.busy&&!state.dirty,onAuthFailure){chosen->load(chosen)}
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     Text(when(collection){"open"->"Сбор открыт";"closed"->"Сбор завершён";else->"Сбор не открыт"},
