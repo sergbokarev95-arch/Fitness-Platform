@@ -58,6 +58,11 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
+    if(route.endsWith("/schedule/history")){
+      const event={revision:2,operation:"move",at:"2026-12-15T00:00:00Z",timezone:"UTC"};
+      if(path.includes("&revision=2"))return {ok:true,json:async()=>({event,sessions:[{id:"session-1",date:calendar.week,start:"09:00",end:"10:00",trainingType:"regular",members:["Synthetic Client"],previous:{date:calendar.week,start:"08:00",end:"09:00"}}],cancelledSessions:[],affectedSessionId:"session-1"})};
+      return {ok:true,json:async()=>({items:[path.includes("&before=2")?{...event,revision:1,operation:"published"}:event],next:path.includes("&before=2")?null:2})};
+    }
     if(route.endsWith("/requests/history")){
       assert.equal(path.includes("clientId=u2"),true);
       const older=path.includes("&before=2");
@@ -293,6 +298,20 @@ function check(view,tab){
   assert.equal(vm.runInContext("draftEditor.published",context),true);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   assert.equal(elements["exception-open"].disabled,true);
+  elements["calendar-history-open"].click();await settled();
+  assert.equal(elements["publication-history-dialog"].open,true);
+  const historyBody=elements["publication-history-body"];
+  assert.equal(historyBody.children[1].children[0].textContent,"Тренировка перенесена");
+  historyBody.children[1].children[3].click();await settled();
+  assert.match(historyBody.children[4].children[0].textContent,/09:00–10:00/);
+  assert.match(historyBody.children[4].children[3].textContent,/08:00/);
+  historyBody.children[0].click();await settled();
+  historyBody.children.find(e=>e.textContent==="Более ранние события").click();await settled();
+  assert.equal(historyBody.children[1].children[0].textContent,"Расписание опубликовано");
+  elements["publication-history-close"].click();
+  assert.equal(elements["publication-history-dialog"].open,false);
+  assert.equal(historyBody.children.length,0);
+  assert.equal(saved?.entries.g1["schedule/history"],undefined);
   // Client sees own session + partner display name, not the trainer draft.
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
   assert.equal(elements["calendar-mode"].hidden,true);

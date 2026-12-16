@@ -15,6 +15,7 @@ const ROOT_TABS=new Set(["dashboard","calendar","requests","chat","group","profi
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
 let startupBusy=false, offlineSnapshot=null, offlineChecking=false;
+let publicationHistory=null;
 const offlineStore=globalThis.TrenOffline;
 const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
 const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"]);
@@ -49,7 +50,7 @@ function updateShell(){
   el("notifications-open").disabled=Boolean(offlineSnapshot);
   el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
-  if(!signed||offlineSnapshot){closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
+  if(!signed||offlineSnapshot){closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed;
   el("public-footer").hidden=!navReady||signed;
@@ -64,6 +65,7 @@ function updateShell(){
   el("connection-retry").textContent=offlineChecking?"Проверяем…":"Обновить";
   for(const id of ["week-prev","week-next","calendar-today","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
   el("exception-open").disabled=Boolean(offlineSnapshot)||calendarData?.publication?.state==="published";
+  el("calendar-history-open").hidden=!calendarData;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
   for(const id of ["requests-prev","requests-next","requests-refresh"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":activeView==="exception"?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
   for(const b of document.querySelectorAll("[data-dock]")){
@@ -76,7 +78,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();}
+  if(name!==activeView){closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   activeView=name;
@@ -558,7 +560,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null;
 function closePayments(){
-  closeAnnouncements();closeSupport();
+  closePublicationHistory();closeAnnouncements();closeSupport();
   progressPage=null;
   programPage=null;
   closeExercises();
@@ -1004,14 +1006,75 @@ const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
 async function loadCalendar(week="",selected=""){
+  closePublicationHistory();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
-  if(!data){calendarData=null;selectedDate="";el("calendar-mode").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";show("calendar");return;}
+  if(!data){calendarData=null;selectedDate="";el("calendar-mode").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
   if(local&&week&&week!==data.week){message("Эта неделя не сохранена.",true);return;}
   if(calendarData?.week!==data.week||Boolean(calendarData?.draft)!==Boolean(data.draft))showAlternatives=false;
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
 }
+
+function closePublicationHistory(){
+  publicationHistory=null;el("publication-history-body").replaceChildren();
+  if(el("publication-history-dialog").open)el("publication-history-dialog").close();
+}
+function historyEventText(e){
+  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена"})[e.operation]||"Изменение расписания";
+}
+function historyEventTime(e){
+  return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
+}
+function publicationHistoryCurrent(p){
+  return publicationHistory===p&&account?.id===p.uid&&currentGroup?.id===p.gid&&calendarData?.week===p.week&&activeView==="calendar"&&!offlineSnapshot;
+}
+async function publicationHistoryFetch(p,query){
+  try{
+    const result=await api("/groups/"+encodeURIComponent(p.gid)+"/schedule/history?week="+encodeURIComponent(p.week)+query);
+    return publicationHistoryCurrent(p)?result:null;
+  }catch(e){if(publicationHistory===p)closePublicationHistory();throw e;}
+}
+async function publicationHistoryPage(p,before=null){
+  const result=await publicationHistoryFetch(p,before?"&before="+before:"");if(!result)return;
+  p.before=before;
+  const body=el("publication-history-body");body.replaceChildren(label("p",displayDate(p.week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(p.week,6),{day:"numeric",month:"short",year:"numeric"}),"hint"));
+  if(!result.items.length)body.append(label("p","Нет событий истории за эту неделю."));
+  for(const item of result.items){
+    const row=label("div","","form-card");
+    row.append(label("strong",historyEventText(item)),label("small",historyEventTime(item)));
+    if(p.trainer)row.append(label("small","Версия "+item.revision));
+    row.append(actionButton("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision),"text-button"));body.append(row);
+  }
+  if(result.next)body.append(actionButton("Более ранние события",()=>publicationHistoryPage(p,result.next),"secondary"));
+  if(before)body.append(actionButton("К последним событиям",()=>publicationHistoryPage(p),"text-button"));
+}
+async function publicationHistoryDetail(p,revision){
+  const result=await publicationHistoryFetch(p,"&revision="+revision);if(!result)return;
+  const body=el("publication-history-body");body.replaceChildren(actionButton("К истории",()=>publicationHistoryPage(p,p.before),"text-button"),
+    label("strong",historyEventText(result.event)),label("small",historyEventTime(result.event)),
+    label("p",result.event.operation==="withdrawn"?"Расписание перед снятием публикации. Не является действующим.":"Исторический снимок, только просмотр.","hint"));
+  const rows=[...result.sessions,...result.cancelledSessions].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+  if(!rows.length)body.append(label("p","Нет назначенных тренировок."));
+  for(const s of rows){
+    const card=label("div","","form-card");
+    card.append(label("strong",displayDate(s.date,{weekday:"short",day:"numeric",month:"short"})+" · "+s.start+"–"+s.end),label("span",draftKind(s.trainingType)+(s.cancelled?" · Отменено":"")));
+    const names=p.trainer?s.members:s.partners;
+    if(names?.length)card.append(label("small",(p.trainer?"":"Вместе с: ")+names.join(", ")));
+    if(s.previous)card.append(label("small","Перенесено: "+s.previous.date+" · "+s.previous.start));
+    if(s.id===result.affectedSessionId)card.append(label("small","Изменено в этой версии"));
+    body.append(card);
+  }
+}
+async function openPublicationHistory(){
+  if(offlineSnapshot||!account||!currentGroup||!calendarData||activeView!=="calendar")return;
+  closePublicationHistory();
+  const p={gid:currentGroup.id,uid:account.id,week:calendarData.week,trainer:calendarData.role==="trainer",before:null};
+  publicationHistory=p;el("publication-history-dialog").showModal();await publicationHistoryPage(p);
+}
+el("calendar-history-open").addEventListener("click",()=>run(openPublicationHistory,el("calendar-history-open")));
+el("publication-history-close").addEventListener("click",()=>{if(!busy)closePublicationHistory();});
+el("publication-history-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePublicationHistory();});
 
 function draftKind(kind){return kind==="window"?"Личная тренировка тренера":kind==="personal"?"Персональная":"Обычная";}
 function draftReason(v){
@@ -1340,6 +1403,7 @@ el("draft-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)clo
 
 function renderCalendar(navigate=true){
   const data=calendarData,day=data.days.find(d=>d.date===selectedDate);
+  el("calendar-history-open").hidden=false;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
   el("week-label").textContent=displayDate(data.week,{day:"numeric",month:"short"})+" — "+displayDate(data.days[6].date,{day:"numeric",month:"short",year:"numeric"});
   el("week-days").replaceChildren();
   data.days.forEach((d,i)=>{
@@ -1947,7 +2011,7 @@ setInterval(chatWaitTick,800);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor)return;
+     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor||publicationHistory)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -1971,7 +2035,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
@@ -2034,6 +2098,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
 }));
 function appBack(){
   if(busy||!mayLeaveRequests())return;
+  if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
   if(draftEditor){closeDraftEditor();return;}
   if(el("announcements-dialog").open){closeAnnouncements();return;}

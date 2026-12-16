@@ -259,6 +259,80 @@ def client_sessions(pub,aid,active,cancelled=False):
             for s in (pub.get("cancelledSessions",[]) if cancelled else pub["sessions"]) if s["trainingType"]!="window" and any(m["id"]==aid for m in s["members"])]
 
 
+def history_event(row):
+    payload=row["payload"]
+    changed=payload.get("lastChange")
+    if payload["state"]=="withdrawn":
+        operation,at="withdrawn",payload["withdrawnAt"]
+    elif changed:
+        operation,at=changed["operation"],payload["changedAt"]
+    else:
+        operation,at="published",payload["publishedAt"]
+    return {"revision":row["revision"],"operation":operation,"at":at,"timezone":payload["timezone"]}
+
+
+@native_router.get("/groups/{group_id}/schedule/history")
+@router.get("/groups/{group_id}/schedule/history")
+def publication_history(group_id: UUID, request: Request, week: str,
+                        before: int | None=None, revision: int | None=None):
+    """Read published snapshots only; clients receive solely their affected versions."""
+    chosen=collection_week(week)
+    if (before is not None and not 1<=before<=2147483647 or
+        revision is not None and not 1<=revision<=2147483647 or
+        before is not None and revision is not None):
+        fail(400,"Некорректная версия истории.")
+    with db() as c:
+        account=account_of(c,request)
+        g=lock_group(c,group_id,account)
+        trainer=g["role"]=="trainer"
+        query="""SELECT p.revision,p.payload FROM td_auth.schedule_publications p
+            WHERE p.group_id=%s AND p.week=%s"""
+        args=[group_id,chosen]
+        if not trainer:
+            # Publication/withdrawal affects the participant's active slots only.
+            # Amendments affect only the targeted session, including cancellations.
+            query+=""" AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+                CASE WHEN p.payload->>'state'='withdrawn' OR NOT (p.payload ? 'lastChange')
+                     THEN p.payload->'sessions'
+                     ELSE (p.payload->'sessions') || COALESCE(p.payload->'cancelledSessions','[]'::jsonb) END
+                ) AS s(value)
+                WHERE s.value->'members' @> %s
+                AND s.value->>'trainingType'<>'window'
+                AND (p.payload->>'state'='withdrawn' OR NOT (p.payload ? 'lastChange')
+                     OR s.value->>'id'=p.payload->'lastChange'->>'sessionId'))"""
+            args.append(Jsonb([{"id":str(account["id"])}]))
+        if revision is not None:
+            row=c.execute(query+" AND p.revision=%s",(*args,revision)).fetchone()
+            if not row:fail(404,"Версия расписания не найдена.")
+            payload=row["payload"]
+            event=history_event(row)
+            # A withdrawn snapshot is explicitly shown as the last state before
+            # withdrawal, never as an active calendar. No draft or attendance data.
+            if trainer:
+                def trainer_session(s):
+                    result={k:s[k] for k in ("id","date","start","end","trainingType")}
+                    result["members"]=[m["name"] for m in s["members"]]
+                    if s.get("changes"):result["previous"]=s["changes"][-1]
+                    return result
+                sessions=[trainer_session(s) for s in payload["sessions"]]
+                cancelled=[{**trainer_session(s),"cancelled":True} for s in payload.get("cancelledSessions",[])]
+            else:
+                active={str(r["account_id"]) for r in c.execute("""SELECT account_id
+                    FROM td_auth.memberships WHERE group_id=%s AND role='client'""",(group_id,)).fetchall()}
+                snapshot={**payload,"state":"published"}
+                sessions=client_sessions(snapshot,str(account["id"]),active)
+                cancelled=client_sessions(snapshot,str(account["id"]),active,cancelled=True)
+            return reply({"event":event,"sessions":sessions,"cancelledSessions":cancelled,
+                          "affectedSessionId":payload.get("lastChange",{}).get("sessionId")
+                          if event["operation"] in ("move","cancel") else None})
+        if before is not None:
+            query+=" AND p.revision<%s"
+            args.append(before)
+        rows=c.execute(query+" ORDER BY p.revision DESC LIMIT 21",args).fetchall()
+        return reply({"items":[history_event(r) for r in rows[:20]],
+                      "next":rows[19]["revision"] if len(rows)>20 else None})
+
+
 @native_router.post("/groups/{group_id}/schedule/publish")
 def native_publish(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
     return publish(group_id,request,data)
@@ -456,3 +530,4 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             emit(c,group_id,"session_moved" if operation=="move" else "session_cancelled",
                  f"publication:{week}:{current+1}",week,recipients,details)
         return reply({**publication_result({**payload,"revision":current+1,"draftRevision":revision}),"draft":{**draft_payload,"revision":revision}})
+

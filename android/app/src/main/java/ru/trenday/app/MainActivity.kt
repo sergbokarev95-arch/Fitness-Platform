@@ -424,6 +424,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{requestedWeek=LocalDate.parse(cal.getString("week")).plusWeeks(1);dayIndex=0},enabled=!isOffline)
                                     }
                                 }
+                                if(group!=null)item{
+                                    NativePublicationHistoryButton(token,group.id,LocalDate.parse(cal.getString("week")),
+                                        cal.getString("role")=="trainer",foreground,isOffline,onReload)
+                                }
                                 item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                         days.forEachIndexed{index,d->
@@ -716,3 +720,4 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }){Text("Сохранить")}},
         dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }
+
