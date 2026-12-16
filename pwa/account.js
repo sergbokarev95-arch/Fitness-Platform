@@ -1382,13 +1382,29 @@ function draftRegroupOptions(cal,index,memberId=""){
   return {targets,slots:slots.filter(t=>source.members.length>1&&source.members.some(m=>m.id===memberId)&&eligible(t,memberId)&&
     !sessions.some(s=>s.date===source.date&&t.start<s.end&&s.start<t.end))};
 }
+function draftSwapTargets(cal,index){
+  const sessions=cal.draft.sessions,source=sessions[index];
+  const clientTraining=s=>s&&["regular","personal"].includes(s.trainingType);
+  if(!clientTraining(source))return [];
+  const slots=cal.days.find(d=>d.date===source.date)?.slots||[];
+  const fits=(session,start)=>session.members.every(m=>slots.find(t=>t.start===start)?.requests?.some(p=>p.id===m.id&&p.trainingType===session.trainingType));
+  return sessions.map((s,i)=>({s,i})).filter(({s,i})=>i!==index&&clientTraining(s)&&s.date===source.date&&fits(source,s.start)&&fits(s,source.start));
+}
 function renderDraftRegroup(e,body,options){
   const source=e.original;
   const {targets,slots}=draftRegroupOptions(e.cal,e.index,e.splitMember);
   body.append(label("p",source.start+" · "+source.members.map(m=>m.name).join(", "),"hint"));
   const back=label("button","Назад","text-button");back.type="button";
   back.addEventListener("click",()=>{if(!busy){e.regroup=null;renderDraftEditor();}});body.append(back);
-  if(e.regroup==="merge"){
+  if(e.regroup==="swap"){
+    const swaps=draftSwapTargets(e.cal,e.index);
+    if(!swaps.length){body.append(label("p","Нет тренировок, которые можно поменять местами.","hint"));return;}
+    options("Поменять местами с",[["","Выбрать тренировку"],...swaps.map(({s,i})=>[String(i),s.start+" · "+s.members.map(m=>m.name).join(", ")])],e.swapTarget??"",v=>{e.swapTarget=v;});
+    const target=swaps.find(t=>String(t.i)===e.swapTarget);
+    if(target)body.append(label("p",source.start+" → "+target.s.start+" · "+source.members.map(m=>m.name).join(", ")+"; "+target.s.start+" → "+source.start+" · "+target.s.members.map(m=>m.name).join(", "),"hint"));
+    const save=label("button","Поменять местами","primary");save.type="button";save.disabled=!target;
+    save.addEventListener("click",()=>submitDraftEditor({operation:"swap",index:e.index,targetIndex:Number(e.swapTarget)}));body.append(save);
+  }else if(e.regroup==="merge"){
     if(!targets.length){body.append(label("p","Нет подходящих тренировок для объединения.","hint"));return;}
     options("Объединить с",[["","Выбрать тренировку"],...targets.map(({s,i})=>[String(i),s.start+" · "+s.members.map(m=>m.name).join(", ")])],e.mergeTarget??"",v=>{e.mergeTarget=v;});
     const save=label("button","Объединить","primary");save.type="button";save.disabled=!targets.some(t=>String(t.i)===e.mergeTarget);
@@ -1447,6 +1463,10 @@ function renderDraftEditor(){
   const save=label("button","Сохранить","primary");save.type="button";
   save.disabled=!slot||e.remove||e.kind!=="window"&&(!e.members.size||e.members.size>limit||[...e.members].some(id=>!candidates.some(p=>p.id===id)));
   save.addEventListener("click",()=>submitDraftEditor({operation:e.index<0?"add":"replace",index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]}));body.append(save);
+  if(e.index>=0&&["regular","personal"].includes(e.original?.trainingType)&&!e.remove){
+    const button=label("button","Поменять тренировки местами","text-button");button.type="button";
+    button.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.regroup="swap";e.swapTarget="";renderDraftEditor();}});body.append(button);
+  }
   if(e.index>=0&&e.original?.trainingType==="regular"&&!e.remove){
     for(const [mode,title] of [["merge","Объединить тренировки"],["split","Разделить тренировку"]]){
       if(mode==="split"&&e.original.members.length<2)continue;

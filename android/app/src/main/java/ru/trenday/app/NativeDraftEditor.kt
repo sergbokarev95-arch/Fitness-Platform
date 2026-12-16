@@ -228,6 +228,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
     var remove by remember{mutableStateOf(false)}
     var regroup by remember{mutableStateOf("")}
     var mergeTarget by remember{mutableStateOf(-1)}
+    var swapTarget by remember{mutableStateOf(-1)}
     var splitMember by remember{mutableStateOf("")}
     var splitStart by remember{mutableStateOf("")}
     val originalMembers=original?.getJSONArray("members")?.objects().orEmpty()
@@ -240,6 +241,15 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
         i!=index&&s.getString("date")==originalDay&&s.getString("trainingType")=="regular"&&
             s.getJSONArray("members").length()+originalMembers.size<=draft.getInt("capacity")&&
             (originalMembers+s.getJSONArray("members").objects()).all{m->eligible(originalSlots.firstOrNull{it.getString("start")==s.getString("start")},m.getString("id"))}
+    }
+    fun clientTraining(session:JSONObject?)=session?.optString("trainingType") in listOf("regular","personal")
+    fun fits(session:JSONObject,time:String)=session.getJSONArray("members").objects().all{m->
+        originalSlots.firstOrNull{it.getString("start")==time}?.optJSONArray("requests")?.objects().orEmpty()
+            .any{it.getString("id")==m.getString("id")&&it.getString("trainingType")==session.getString("trainingType")}
+    }
+    val swapTargets=sessions.withIndex().filter{(i,s)->
+        original!=null&&i!=index&&clientTraining(original)&&clientTraining(s)&&s.getString("date")==originalDay&&
+            fits(original,s.getString("start"))&&fits(s,original.getString("start"))
     }
     val splitSlots=originalSlots.filter{slot->
         originalMembers.size>1&&originalMembers.any{it.getString("id")==splitMember}&&eligible(slot,splitMember)&&
@@ -261,7 +271,16 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                 if(regroup.isNotEmpty()){
                     Text(original?.getString("start").orEmpty()+" · "+originalMembers.joinToString(", "){it.getString("name")})
                     TextButton(onClick={regroup=""},enabled=!busy){Text("Назад")}
-                    if(regroup=="merge"){
+                    if(regroup=="swap"){
+                        Text("Поменять местами с",fontWeight=FontWeight.SemiBold)
+                        if(swapTargets.isEmpty())Text("Нет тренировок, которые можно поменять местами.")
+                        for((i,session) in swapTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{swapTarget=i},enabled=!busy,primary=swapTarget==i)
+                        val selectedTarget=swapTargets.firstOrNull{it.index==swapTarget}?.value
+                        if(original!=null&&selectedTarget!=null){
+                            Text(original.getString("start")+" → "+selectedTarget.getString("start")+" · "+sessionNames(original))
+                            Text(selectedTarget.getString("start")+" → "+original.getString("start")+" · "+sessionNames(selectedTarget))
+                        }
+                    }else if(regroup=="merge"){
                         Text("Объединить с",fontWeight=FontWeight.SemiBold)
                         if(mergeTargets.isEmpty())Text("Нет подходящих тренировок для объединения.")
                         for((i,session) in mergeTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{mergeTarget=i},enabled=!busy,primary=mergeTarget==i)
@@ -311,6 +330,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                         }
                     }
                 }
+                if(clientTraining(original)&&!remove)ShellButton("Поменять тренировки местами",{regroup="swap";swapTarget=-1},enabled=!busy)
                 if(original?.getString("trainingType")=="regular"&&!remove){
                     ShellButton("Объединить тренировки",{regroup="merge";mergeTarget=-1},enabled=!busy)
                     if(originalMembers.size>1)ShellButton("Разделить тренировку",{regroup="split";splitMember="";splitStart=""},enabled=!busy)
@@ -327,6 +347,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
         },
         confirmButton={
             when(regroup){
+                "swap"->TextButton(enabled=!busy&&swapTargets.any{it.index==swapTarget},onClick={onSave(body("swap").put("targetIndex",swapTarget))}){Text("Поменять местами")}
                 "merge"->TextButton(enabled=!busy&&mergeTargets.any{it.index==mergeTarget},onClick={onSave(body("merge").put("targetIndex",mergeTarget))}){Text("Объединить")}
                 "split"->TextButton(enabled=!busy&&splitSlots.any{it.getString("start")==splitStart},onClick={onSave(body("split").put("start",splitStart).put("members",JSONArray(listOf(splitMember))))}){Text("Разделить")}
                 else->TextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}

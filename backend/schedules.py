@@ -114,6 +114,13 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
         replacement={"date":date,"start":start,"trainingType":kind,"members":[{"id":m} for m in members]}
         if operation=="add":sessions.append(replacement)
         else:sessions[index]=replacement
+    elif operation=="swap":
+        if type(target_index) is not int or not 0<=target_index<len(sessions) or target_index==index:
+            fail(400,"Выбери другую тренировку.")
+        source,target=sessions[index],sessions[target_index]
+        if source["date"]!=target["date"] or any(s["trainingType"] not in ("regular","personal") for s in (source,target)):
+            fail(409,"Выбери тренировку с участниками в тот же день.")
+        source["start"],target["start"]=target["start"],source["start"]
     elif operation in ("merge","split"):
         source=sessions[index]
         if source["trainingType"]!="regular":fail(409,"Объединять и разделять можно только обычные тренировки.")
@@ -178,7 +185,7 @@ def native_edit(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     operation=data.get("operation")
-    if operation not in ("add","replace","delete","clear","merge","split"):fail(400,"Неизвестное действие.")
+    if operation not in ("add","replace","delete","clear","merge","split","swap"):fail(400,"Неизвестное действие.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -206,7 +213,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if week+timedelta(days=6)<datetime.now(ZoneInfo(settings["timezone"])).date():
             fail(409,"Неделя уже закончилась.")
         index=data.get("index")
-        if operation in ("replace","delete","merge","split") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
+        if operation in ("replace","delete","merge","split","swap") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
             fail(400,"Занятие не найдено.")
         date=start=kind=None;members=[]
         if operation in ("add","replace"):

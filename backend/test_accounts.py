@@ -728,7 +728,19 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(len(separate["sessions"]),2)
         self.assertEqual(separate["assigned"],2)
         self.call("POST",base+"/schedule/edit",split,trainer,409)
-        merge={**body,"revision":separate["revision"],"operation":"merge","index":0,"targetIndex":1}
+        swap={**body,"revision":separate["revision"],"operation":"swap","index":0,"targetIndex":1}
+        self.call("POST",base+"/schedule/edit",swap,clients[0][0],404)
+        self.call("POST",base+"/schedule/edit",{**swap,"targetIndex":0},trainer,400)
+        _,unchanged=self.call("GET",base+"/requests?week="+week,cookie=trainer)
+        self.assertEqual(unchanged["draft"],separate)
+        _,result=self.call("POST",base+"/schedule/edit",swap,trainer)
+        swapped=result["draft"]
+        self.assertEqual(swapped["revision"],separate["revision"]+1)
+        self.assertEqual(swapped["assigned"],2)
+        self.assertEqual([s["start"] for s in swapped["sessions"]],[s["start"] for s in separate["sessions"]])
+        self.assertEqual([s["members"] for s in swapped["sessions"]],[s["members"] for s in reversed(separate["sessions"])])
+        self.call("POST",base+"/schedule/edit",swap,trainer,409)
+        merge={**body,"revision":swapped["revision"],"operation":"merge","index":0,"targetIndex":1}
         self.call("POST",base+"/schedule/edit",{**merge,"targetIndex":0},trainer,400)
         _,result=self.call("POST",base+"/schedule/edit",merge,trainer)
         combined=result["draft"]

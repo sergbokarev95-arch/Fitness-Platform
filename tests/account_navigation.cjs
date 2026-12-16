@@ -303,6 +303,40 @@ function check(view,tab){
     return [result.targets.map(t=>t.i).join(","),result.slots.map(t=>t.start).join(","),full.targets.length,draftRegroupOptions(cal,0,"unknown").slots.length].join("|");
   })()`,context);
   assert.equal(regroup,"1|10:00|0|0");
+  const swaps=vm.runInContext(`(()=>{
+    const source={date:calendarData.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"a"},{id:"b"}]};
+    const target={...source,start:"09:00",end:"10:00",trainingType:"personal",members:[{id:"c"}]};
+    const requests=[{id:"a",trainingType:"regular"},{id:"b",trainingType:"regular"},{id:"c",trainingType:"personal"}];
+    const slots=[{start:"08:00",end:"09:00",requests},{start:"09:00",end:"10:00",requests}];
+    const cal={draft:{capacity:2,sessions:[source,target,{...target,start:"10:00",trainingType:"window",members:[]},{...target,date:"2099-01-01"}]},days:[{date:source.date,slots}]};
+    const valid=draftSwapTargets(cal,0).map(t=>t.i).join(",");
+    const reverse=draftSwapTargets(cal,1).map(t=>t.i).join(",");
+    slots[0]={...slots[0],requests:requests.filter(p=>p.id!=="c")};
+    const invalid=draftSwapTargets(cal,0).length;
+    return [valid,reverse,invalid,draftSwapTargets(cal,2).length].join("|");
+  })()`,context);
+  assert.equal(swaps,"1|0|0|0");
+  const originalSwapRequests=calendar.days[0].slots[0].requests;
+  const swapDay={...calendar.days[0],slots:[{start:"08:00",end:"09:00",requests:[...originalSwapRequests,{id:"u3",name:"Partner",trainingType:"regular"}]},{start:"09:00",end:"10:00",requests:[...originalSwapRequests,{id:"u3",name:"Partner",trainingType:"regular"}]}]};
+  context.swapCal={...calendar,days:[swapDay,...calendar.days.slice(1)],draft:{...sampleDraft,sessions:[...sampleDraft.sessions,{...sampleDraft.sessions[0],start:"09:00",end:"10:00",members:[{id:"u3",name:"Partner"}]}]}};
+  vm.runInContext("openDraftEditor(swapCal,0,swapCal.week)",context);
+  const swapPanel=elements["draft-dialog-body"];
+  const beforeSwap=callCount;
+  swapPanel.children.find(e=>e.textContent==="Поменять тренировки местами").click();
+  assert.equal(vm.runInContext("draftEditor.regroup",context),"swap");
+  assert.equal(swapPanel.children.find(e=>e.textContent==="Поменять местами").disabled,true);
+  const swapSelect=swapPanel.children.find(e=>e.children[0]?.textContent==="Поменять местами с").children[1];
+  swapSelect.value="1";swapSelect.handlers.change[0]();
+  assert.equal(swapPanel.children.find(e=>e.textContent==="Поменять местами").disabled,false);
+  assert.equal(callCount,beforeSwap,"selecting a swap does not send mutation");
+  vm.runInContext("const originalSwapSubmit=submitDraftEditor; submitDraftEditor=fields=>{globalThis.swapPayload=fields}",context);
+  swapPanel.children.find(e=>e.textContent==="Поменять местами").click();
+  assert.equal(JSON.stringify(context.swapPayload),JSON.stringify({operation:"swap",index:0,targetIndex:1}));
+  vm.runInContext("submitDraftEditor=originalSwapSubmit",context);
+  elements["draft-dialog-cancel"].click();
+  assert.equal(elements["draft-dialog"].open,false);
+
+
   // A move candidate keeps the original participants and excludes the source slot.
   calendar.days[0].slots.push({start:"09:00",end:"10:00",requests:[{id:"u2",name:"Synthetic Client",trainingType:"regular"}]});
   calendar.days[0].slots.push({start:"10:00",end:"11:00",requests:[]});

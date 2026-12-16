@@ -126,6 +126,32 @@ class ManualDraftTests(unittest.TestCase):
         self.assertEqual(len(merged["sessions"][0]["members"]),2)
 
 
+    def test_atomic_swap(self):
+        from fastapi import HTTPException
+        visits=[visit("a",["08:00","09:00"]),visit("b",["08:00","09:00"],kind="personal")]
+        separate={**self.prev,"sessions":[self.prev["sessions"][0],{**self.slots[2],"trainingType":"personal","members":[{"id":"b","name":"b"}]}]}
+        def swap(prev=separate,available=visits,target=1,occupied=None):
+            return self.edit(prev,available,self.slots,[],[],occupied or [],"trainer","swap",0,None,None,None,[],target)
+        result=swap()
+        self.assertEqual([(s["start"],s["trainingType"],[m["id"] for m in s["members"]]) for s in result["sessions"]],
+                         [("08:00","personal",["b"]),("09:00","regular",["a"])])
+        self.assertEqual(result["assigned"],2)
+        self.assertEqual(separate["sessions"][0]["start"],"08:00")
+        self.assertEqual(separate["sessions"][1]["start"],"09:00")
+        for kwargs in [
+            {"target":0},{"target":True},{"target":2},
+            {"available":[visits[0],visit("b",["09:00"],kind="personal")]},
+            {"available":[visit("a",["08:00"]),visits[1]]},
+            {"occupied":[{"a":540,"b":600,"people":{"a"}}]},
+            {"prev":{**separate,"sessions":[separate["sessions"][0],{**separate["sessions"][1],"date":NEXT}]}},
+            {"prev":{**separate,"sessions":[separate["sessions"][0],{**separate["sessions"][1],"trainingType":"window","members":[]}]}},
+        ]:
+            with self.subTest(kwargs=kwargs),self.assertRaises(HTTPException):
+                swap(**kwargs)
+        self.assertEqual(separate["sessions"][0]["start"],"08:00")
+        self.assertEqual(separate["sessions"][1]["start"],"09:00")
+
+
 class PublicationProjectionTests(unittest.TestCase):
     def test_only_own_sessions_and_partner_names(self):
         from backend.schedules import client_sessions,can_withdraw
