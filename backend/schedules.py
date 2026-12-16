@@ -103,7 +103,7 @@ def inputs(c,group_id,week,settings,snapshot,personal,duration):
     return visits,slots,windows,personal_dates,occupied
 
 
-def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,operation,index,date,start,kind,members):
+def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,operation,index,date,start,kind,members,target_index=None):
     """Validate all assignments against fresh data; a revision identifies the exact list/index."""
     sessions=[{**s} for s in prev["sessions"]]
     if operation=="clear":
@@ -114,6 +114,23 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
         replacement={"date":date,"start":start,"trainingType":kind,"members":[{"id":m} for m in members]}
         if operation=="add":sessions.append(replacement)
         else:sessions[index]=replacement
+    elif operation in ("merge","split"):
+        source=sessions[index]
+        if source["trainingType"]!="regular":fail(409,"Объединять и разделять можно только обычные тренировки.")
+        if operation=="merge":
+            if type(target_index) is not int or not 0<=target_index<len(sessions) or target_index==index:
+                fail(400,"Выбери другую тренировку.")
+            target=sessions[target_index]
+            if target["trainingType"]!="regular" or target["date"]!=source["date"]:
+                fail(409,"Выбери обычную тренировку в тот же день.")
+            target["members"]=[*target["members"],*source["members"]]
+            sessions.pop(index)
+        else:
+            ids=[m["id"] for m in source["members"]]
+            if len(members)!=1 or members[0] not in ids or len(ids)<2:
+                fail(409,"Выбери одного участника для отдельной тренировки.")
+            source["members"]=[m for m in source["members"] if m["id"]!=members[0]]
+            sessions.append({"date":source["date"],"start":start,"trainingType":"regular","members":[{"id":members[0]}]})
     slotmap={(s["date"],s["start"]):s for s in slots}
     windowmap={(s["date"],s["start"]):s for s in windows}
     requested={(v["id"],v["date"]):v for v in visits}
@@ -161,7 +178,7 @@ def native_edit(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     operation=data.get("operation")
-    if operation not in ("add","replace","delete","clear"):fail(400,"Неизвестное действие.")
+    if operation not in ("add","replace","delete","clear","merge","split"):fail(400,"Неизвестное действие.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -189,7 +206,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if week+timedelta(days=6)<datetime.now(ZoneInfo(settings["timezone"])).date():
             fail(409,"Неделя уже закончилась.")
         index=data.get("index")
-        if operation in ("replace","delete") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
+        if operation in ("replace","delete","merge","split") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
             fail(400,"Занятие не найдено.")
         date=start=kind=None;members=[]
         if operation in ("add","replace"):
@@ -200,8 +217,14 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 fail(400,"Проверь время и участников.")
             try:members=[str(UUID(m)) for m in members]
             except ValueError:fail(400,"Некорректный участник.")
+        elif operation=="split":
+            start=data.get("start");members=data.get("members")
+            if not isinstance(start,str) or len(start)!=5 or not isinstance(members,list) or len(members)!=1 or not isinstance(members[0],str):
+                fail(400,"Выбери время и одного участника.")
+            try:members=[str(UUID(members[0]))]
+            except ValueError:fail(400,"Некорректный участник.")
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
-        payload=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),operation,index,date,start,kind,members)
+        payload=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),operation,index,date,start,kind,members,data.get("targetIndex"))
         revision=prev["revision"]+1
         c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,%s,%s)",(group_id,week,revision,Jsonb(payload)))
         return reply({"draft":{**payload,"revision":revision}})

@@ -292,6 +292,17 @@ function check(view,tab){
   elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
+  // Regroup options use the original session, same day, shared availability and free slots.
+  const regroup=vm.runInContext(`(()=>{
+    const source={date:calendarData.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"a"},{id:"b"}]};
+    const target={...source,start:"09:00",end:"10:00",members:[{id:"c"}]};
+    const requests=["a","b","c"].map(id=>({id,trainingType:"regular"}));
+    const cal={draft:{capacity:3,sessions:[source,target]},days:[{date:source.date,slots:[{start:"08:00",end:"09:00",requests},{start:"09:00",end:"10:00",requests},{start:"10:00",end:"11:00",requests}]}]};
+    const result=draftRegroupOptions(cal,0,"a");
+    const full=draftRegroupOptions({...cal,draft:{...cal.draft,capacity:2}},0,"a");
+    return [result.targets.map(t=>t.i).join(","),result.slots.map(t=>t.start).join(","),full.targets.length,draftRegroupOptions(cal,0,"unknown").slots.length].join("|");
+  })()`,context);
+  assert.equal(regroup,"1|10:00|0|0");
   // A move candidate keeps the original participants and excludes the source slot.
   calendar.days[0].slots.push({start:"09:00",end:"10:00",requests:[{id:"u2",name:"Synthetic Client",trainingType:"regular"}]});
   calendar.days[0].slots.push({start:"10:00",end:"11:00",requests:[]});

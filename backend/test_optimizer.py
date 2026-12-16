@@ -99,6 +99,33 @@ class ManualDraftTests(unittest.TestCase):
         self.assertEqual(self.change(time="10:00",kind="personal",members=["c"])["assigned"],2)
 
 
+    def test_atomic_merge_and_split(self):
+        from fastapi import HTTPException
+        def edit(prev,op,index=0,start=None,members=None,target=None,occupied=None):
+            return self.edit(prev,self.visits,self.slots,[],[],occupied or [],"trainer",op,index,None,start,None,members or [],target)
+        separate={**self.prev,"sessions":[*self.prev["sessions"],{**self.slots[2],"trainingType":"regular","members":[{"id":"b","name":"b"}]}]}
+        merged=edit(separate,"merge",target=1)
+        self.assertEqual(len(separate["sessions"]),2)
+        self.assertEqual(len(merged["sessions"]),1)
+        self.assertEqual(merged["sessions"][0]["start"],"09:00")
+        self.assertEqual(merged["assigned"],2)
+        split=edit(merged,"split",start="08:00",members=["a"])
+        self.assertEqual([(s["start"],[m["id"] for m in s["members"]]) for s in split["sessions"]],[("08:00",["a"]),("09:00",["b"])])
+        self.assertEqual(split["assigned"],2)
+        for args in [
+            (separate,"merge",{"target":0}), (separate,"merge",{"index":1,"target":0}),
+            ({**separate,"capacity":1},"merge",{"target":1}),
+            (merged,"split",{"start":"08:30","members":["a"]}),
+            (merged,"split",{"start":"08:00","members":["b"]}),
+            (merged,"split",{"start":"08:00","members":["unknown"]}),
+            (merged,"split",{"start":"08:00","members":["a"],"occupied":[{"a":480,"b":540,"people":{"trainer"}}]}),
+            ({**separate,"sessions":[{**separate["sessions"][0],"trainingType":"personal"},separate["sessions"][1]]},"merge",{"target":1})
+        ]:
+            with self.subTest(args=args),self.assertRaises(HTTPException):
+                edit(args[0],args[1],**args[2])
+        self.assertEqual(len(merged["sessions"][0]["members"]),2)
+
+
 class PublicationProjectionTests(unittest.TestCase):
     def test_only_own_sessions_and_partner_names(self):
         from backend.schedules import client_sessions,can_withdraw
@@ -141,3 +168,4 @@ class PublishedAmendmentTests(unittest.TestCase):
                 change(**kw)
         with self.assertRaises(HTTPException):
             change("cancel",now=480)
+

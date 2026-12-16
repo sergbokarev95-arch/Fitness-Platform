@@ -226,6 +226,25 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
     var start by remember{mutableStateOf(original?.getString("start")?:"")}
     var selected by remember{mutableStateOf(original?.getJSONArray("members")?.objects()?.map{it.getString("id")}?.toSet().orEmpty())}
     var remove by remember{mutableStateOf(false)}
+    var regroup by remember{mutableStateOf("")}
+    var mergeTarget by remember{mutableStateOf(-1)}
+    var splitMember by remember{mutableStateOf("")}
+    var splitStart by remember{mutableStateOf("")}
+    val originalMembers=original?.getJSONArray("members")?.objects().orEmpty()
+    val sessions=draft.getJSONArray("sessions").objects()
+    val originalDay=original?.getString("date")
+    val originalSlots=days.firstOrNull{it.getString("date")==originalDay}?.optJSONArray("slots")?.objects().orEmpty()
+    fun eligible(slot:JSONObject?,id:String)=slot?.optJSONArray("requests")?.objects().orEmpty()
+        .any{it.getString("id")==id&&it.getString("trainingType")=="regular"}
+    val mergeTargets=sessions.withIndex().filter{(i,s)->
+        i!=index&&s.getString("date")==originalDay&&s.getString("trainingType")=="regular"&&
+            s.getJSONArray("members").length()+originalMembers.size<=draft.getInt("capacity")&&
+            (originalMembers+s.getJSONArray("members").objects()).all{m->eligible(originalSlots.firstOrNull{it.getString("start")==s.getString("start")},m.getString("id"))}
+    }
+    val splitSlots=originalSlots.filter{slot->
+        originalMembers.size>1&&originalMembers.any{it.getString("id")==splitMember}&&eligible(slot,splitMember)&&
+            sessions.none{s->s.getString("date")==originalDay&&slot.getString("start")<s.getString("end")&&s.getString("start")<slot.getString("end")}
+    }
     val day=days.first{it.getString("date")==date}
     val slots=day.optJSONArray(if(kind=="window")"windowSlots" else "slots")?.objects().orEmpty()
         .filter{kind=="window"||it.optJSONArray("requests")?.objects().orEmpty().any{p->p.getString("trainingType")==kind}}
@@ -239,6 +258,24 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
         title={Text(if(index<0)"Добавить тренировку" else "Изменить тренировку")},
         text={
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(regroup.isNotEmpty()){
+                    Text(original?.getString("start").orEmpty()+" · "+originalMembers.joinToString(", "){it.getString("name")})
+                    TextButton(onClick={regroup=""},enabled=!busy){Text("Назад")}
+                    if(regroup=="merge"){
+                        Text("Объединить с",fontWeight=FontWeight.SemiBold)
+                        if(mergeTargets.isEmpty())Text("Нет подходящих тренировок для объединения.")
+                        for((i,session) in mergeTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{mergeTarget=i},enabled=!busy,primary=mergeTarget==i)
+                    }else{
+                        Text("Отделить участника",fontWeight=FontWeight.SemiBold)
+                        for(person in originalMembers)ShellButton(person.getString("name"),{splitMember=person.getString("id");splitStart=""},enabled=!busy,primary=splitMember==person.getString("id"))
+                        Text("Новое время",fontWeight=FontWeight.SemiBold)
+                        if(splitMember.isNotEmpty()&&splitSlots.isEmpty())Text("Нет свободного времени, выбранного участником.")
+                        for(row in splitSlots.chunked(3))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            row.forEach{s->val time=s.getString("start");DraftOption(time,time==splitStart,busy){splitStart=time}}
+                            repeat(3-row.size){Spacer(Modifier.weight(1f))}
+                        }
+                    }
+                }else{
                 Text("День",fontWeight=FontWeight.SemiBold)
                 days.chunked(4).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     row.forEach{d->
@@ -274,16 +311,27 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                         }
                     }
                 }
+                if(original?.getString("trainingType")=="regular"&&!remove){
+                    ShellButton("Объединить тренировки",{regroup="merge";mergeTarget=-1},enabled=!busy)
+                    if(originalMembers.size>1)ShellButton("Разделить тренировку",{regroup="split";splitMember="";splitStart=""},enabled=!busy)
+                }
                 if(index>=0)TextButton(onClick={remove=true},enabled=!busy){Text("Удалить тренировку",color=MaterialTheme.colorScheme.error)}
                 if(remove){
                     Text("Снять это назначение? Заявка клиента останется.")
                     ShellButton("Подтвердить удаление",{onSave(body("delete"))},enabled=!busy,danger=true)
                     TextButton(onClick={remove=false},enabled=!busy){Text("Отмена удаления")}
                 }
+                }
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
             }
         },
-        confirmButton={TextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}},
+        confirmButton={
+            when(regroup){
+                "merge"->TextButton(enabled=!busy&&mergeTargets.any{it.index==mergeTarget},onClick={onSave(body("merge").put("targetIndex",mergeTarget))}){Text("Объединить")}
+                "split"->TextButton(enabled=!busy&&splitSlots.any{it.getString("start")==splitStart},onClick={onSave(body("split").put("start",splitStart).put("members",JSONArray(listOf(splitMember))))}){Text("Разделить")}
+                else->TextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}
+            }
+        },
         dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }
 
@@ -421,3 +469,4 @@ internal fun NativePublishedSessionCard(session:JSONObject){
         }
     }
 }
+

@@ -694,6 +694,51 @@ class AccountTests(unittest.TestCase):
         self.call("GET",archive+"calendar",cookie=client,expected=404)
         self.assertEqual(self.call("GET",path,cookie=trainer)[1],all_events)
 
+    def test_atomic_draft_regroup(self):
+        from datetime import date,timedelta
+        trainer,_=self.register(self.registration("trainer"))
+        _,group=self.call("POST","/groups",{"name":"Atomic regroup"},trainer,201)
+        base="/groups/"+group["group"]["id"]
+        clients=[]
+        for i in range(2):
+            _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+            clients.append(self.register(self.registration("client",invite["token"])))
+        today=date.today()
+        week=(today-timedelta(days=today.weekday())+timedelta(days=14)).isoformat()
+        body={"week":week}
+        work={"timezone":"UTC","duration":60,"step":30,"days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]}]+[{"enabled":False} for _ in range(6)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        self.call("POST",base+"/requests/open",body,trainer,201)
+        for cookie,_ in clients:
+            self.call("POST",base+"/requests/submit",{**body,"revision":0,"noTraining":False,"selections":{week:["08:00","09:00"]}},cookie)
+        self.call("POST",base+"/requests/close",body,trainer)
+        _,result=self.call("POST",base+"/schedule/generate",{**body,"revision":0,"capacity":2,"personalDays":[],"windowDuration":60},trainer)
+        draft=result["draft"]
+        self.assertEqual(len(draft["sessions"]),1)
+        self.assertEqual(draft["assigned"],2)
+        source=draft["sessions"][0]
+        split={**body,"revision":draft["revision"],"operation":"split","index":0,"start":"09:00" if source["start"]=="08:00" else "08:00","members":[clients[0][1]["id"]]}
+        self.call("POST",base+"/schedule/edit",split,clients[0][0],404)
+        self.call("POST",base+"/schedule/edit",{**split,"start":source["start"]},trainer,409)
+        _,unchanged=self.call("GET",base+"/requests?week="+week,cookie=trainer)
+        self.assertEqual(unchanged["draft"],draft)
+        _,result=self.call("POST",base+"/schedule/edit",split,trainer)
+        separate=result["draft"]
+        self.assertEqual(separate["revision"],draft["revision"]+1)
+        self.assertEqual(len(separate["sessions"]),2)
+        self.assertEqual(separate["assigned"],2)
+        self.call("POST",base+"/schedule/edit",split,trainer,409)
+        merge={**body,"revision":separate["revision"],"operation":"merge","index":0,"targetIndex":1}
+        self.call("POST",base+"/schedule/edit",{**merge,"targetIndex":0},trainer,400)
+        _,result=self.call("POST",base+"/schedule/edit",merge,trainer)
+        combined=result["draft"]
+        self.assertEqual(len(combined["sessions"]),1)
+        self.assertEqual(combined["assigned"],2)
+        self.assertEqual(combined["sessions"][0]["start"],separate["sessions"][1]["start"])
+        self.assertEqual({m["id"] for m in combined["sessions"][0]["members"]},{a["id"] for _,a in clients})
+        _,private=self.call("GET",base+"/requests?week="+week,cookie=clients[0][0])
+        self.assertNotIn("draft",private)
+
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")

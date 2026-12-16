@@ -1370,6 +1370,37 @@ function renderScheduleMove(){
     submitDraftEditor(fields);
   });body.append(save);
 }
+// Only suggest same-day regular sessions and free slots; the server checks all conflicts again.
+function draftRegroupOptions(cal,index,memberId=""){
+  const sessions=cal.draft.sessions,source=sessions[index];
+  if(!source||source.trainingType!=="regular")return {targets:[],slots:[]};
+  const day=cal.days.find(d=>d.date===source.date);
+  const slots=day?.slots||[];
+  const eligible=(slot,id)=>slot?.requests?.some(p=>p.id===id&&p.trainingType==="regular");
+  const targets=sessions.map((s,i)=>({s,i})).filter(({s,i})=>i!==index&&s.date===source.date&&s.trainingType==="regular"&&
+    s.members.length+source.members.length<=cal.draft.capacity&&[...s.members,...source.members].every(m=>eligible(slots.find(t=>t.start===s.start),m.id)));
+  return {targets,slots:slots.filter(t=>source.members.length>1&&source.members.some(m=>m.id===memberId)&&eligible(t,memberId)&&
+    !sessions.some(s=>s.date===source.date&&t.start<s.end&&s.start<t.end))};
+}
+function renderDraftRegroup(e,body,options){
+  const source=e.original;
+  const {targets,slots}=draftRegroupOptions(e.cal,e.index,e.splitMember);
+  body.append(label("p",source.start+" · "+source.members.map(m=>m.name).join(", "),"hint"));
+  const back=label("button","Назад","text-button");back.type="button";
+  back.addEventListener("click",()=>{if(!busy){e.regroup=null;renderDraftEditor();}});body.append(back);
+  if(e.regroup==="merge"){
+    if(!targets.length){body.append(label("p","Нет подходящих тренировок для объединения.","hint"));return;}
+    options("Объединить с",[["","Выбрать тренировку"],...targets.map(({s,i})=>[String(i),s.start+" · "+s.members.map(m=>m.name).join(", ")])],e.mergeTarget??"",v=>{e.mergeTarget=v;});
+    const save=label("button","Объединить","primary");save.type="button";save.disabled=!targets.some(t=>String(t.i)===e.mergeTarget);
+    save.addEventListener("click",()=>submitDraftEditor({operation:"merge",index:e.index,targetIndex:Number(e.mergeTarget)}));body.append(save);
+  }else{
+    options("Отделить участника",[["","Выбрать участника"],...source.members.map(m=>[m.id,m.name])],e.splitMember??"",v=>{e.splitMember=v;e.splitStart="";});
+    options("Новое время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.splitStart??"",v=>{e.splitStart=v;});
+    if(e.splitMember&&!slots.length)body.append(label("p","Нет свободного времени, выбранного участником.","hint"));
+    const save=label("button","Разделить","primary");save.type="button";save.disabled=!slots.some(s=>s.start===e.splitStart);
+    save.addEventListener("click",()=>submitDraftEditor({operation:"split",index:e.index,start:e.splitStart,members:[e.splitMember]}));body.append(save);
+  }
+}
 function renderDraftEditor(){
   const e=draftEditor;if(!e)return;
   if(e.moveOnly){renderScheduleMove();return;}
@@ -1382,6 +1413,7 @@ function renderDraftEditor(){
     select.addEventListener("change",()=>{if(!busy&&!offlineSnapshot){change(select.value);renderDraftEditor();}});
     wrap.append(label("strong",title),select);body.append(wrap);
   }
+  if(e.regroup){renderDraftRegroup(e,body,options);return;}
   options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";if(!e.published)e.members.clear();});
   if(e.published){
     body.append(label("p",draftKind(e.kind)+(e.original.members.length?" · "+e.original.members.map(m=>m.name).join(", "):""),"hint"));
@@ -1415,6 +1447,13 @@ function renderDraftEditor(){
   const save=label("button","Сохранить","primary");save.type="button";
   save.disabled=!slot||e.remove||e.kind!=="window"&&(!e.members.size||e.members.size>limit||[...e.members].some(id=>!candidates.some(p=>p.id===id)));
   save.addEventListener("click",()=>submitDraftEditor({operation:e.index<0?"add":"replace",index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]}));body.append(save);
+  if(e.index>=0&&e.original?.trainingType==="regular"&&!e.remove){
+    for(const [mode,title] of [["merge","Объединить тренировки"],["split","Разделить тренировку"]]){
+      if(mode==="split"&&e.original.members.length<2)continue;
+      const button=label("button",title,"text-button");button.type="button";
+      button.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.regroup=mode;e.mergeTarget="";e.splitMember="";e.splitStart="";renderDraftEditor();}});body.append(button);
+    }
+  }
   if(e.index>=0){
     const del=label("button",e.remove?"Подтвердить удаление":"Удалить тренировку","danger-button");del.type="button";
     del.addEventListener("click",()=>{if(busy||offlineSnapshot)return;if(e.remove)submitDraftEditor({operation:"delete",index:e.index});else{e.remove=true;renderDraftEditor();}});body.append(del);
