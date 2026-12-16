@@ -130,6 +130,7 @@ internal object NativeApi {
     fun changeCollection(token:String,id:String,week:String,open:Boolean){
         check(call("/groups/"+groupId(id)+"/requests/"+(if(open)"open" else "close"),token,JSONObject().put("week",week)).getBoolean("ok"))
     }
+    fun remindRequests(token:String,id:String,week:String)=call("/groups/"+groupId(id)+"/requests/remind",token,JSONObject().put("week",week)).getInt("queued")
     fun submitRequest(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/requests/submit",token,body).getJSONObject("response")
     fun setTrainingType(token:String,id:String,clientId:String,kind:String){
         require(kind=="regular"||kind=="personal")

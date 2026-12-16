@@ -80,14 +80,14 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             catch(e:Exception){failure(e);if(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true)onAuthFailure()}finally{state.busy=false}
         }
     }
-    fun mutate(message:String,action:suspend ()->Unit){
+    fun mutate(message:String?,action:suspend ()->Unit){
         if(offline||state.busy)return
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{
                 action()
                 onChanged()
-                state.note=message
+                if(message!=null)state.note=message
                 try{fetch(state.week)}catch(e:CancellationException){throw e}
                 catch(e:Exception){
                     failure(e)
@@ -135,7 +135,16 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=!state.busy&&!offline,primary=true)
                         else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
                         Text("Перед открытием назначь формат занятий клиентам при необходимости.",color=scheme.onSurfaceVariant,fontSize=12.sp)
-                    }else if(collection=="open")ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy&&!offline,danger=true)
+                    }else if(collection=="open"){
+                        val remindable=data.optInt("remindableCount")
+                        if(remindable>0)ShellButton("Напомнить не ответившим ($remindable)",{
+                            mutate(null){
+                                val count=withContext(Dispatchers.IO){NativeApi.remindRequests(token,groupId,weekText)}
+                                state.note=if(count>0)"Созданы напоминания: $count." else "Нет новых получателей."
+                            }
+                        },enabled=!state.busy&&!offline)
+                        ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy&&!offline,danger=true)
+                    }
                 }
                 if(closeConfirm&&!offline)AlertDialog(onDismissRequest={closeConfirm=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
                     containerColor=scheme.surface,title={Text("Закрыть сбор заявок?")},

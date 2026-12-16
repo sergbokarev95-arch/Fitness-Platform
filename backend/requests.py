@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import router, native_router, account_of, member_group, json_body, native_json_body, fail, reply
+from backend.accounts import router, native_router, account_of, member_group, json_body, native_json_body, fail, reply, rate
 from backend.accounts_db import db
 from backend.notifications import emit
 from backend.calendar import parse_day, settings_for, day_availability, valid_local
@@ -62,6 +62,20 @@ def public_request(row):
             "submittedAt":row["submitted_at"].isoformat()}
 
 
+# Only active, unblocked clients without a response or an earlier reminder.
+# Shared by the preview count and the transactional mutation.
+REMINDABLE = """FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
+    WHERE m.group_id=%s AND m.role='client' AND NOT a.blocked
+    AND NOT EXISTS (SELECT 1 FROM td_auth.request_revisions r
+        WHERE r.group_id=m.group_id AND r.account_id=m.account_id AND r.week=%s)
+    AND NOT EXISTS (SELECT 1 FROM td_auth.notifications n
+        WHERE n.group_id=m.group_id AND n.account_id=m.account_id AND n.event_key=%s)"""
+
+
+def request_reminder_key(week):
+    return f"requests:{week}:remind"
+
+
 def future_slots(snapshot):
     now=datetime.now(timezone.utc)
     tz=ZoneInfo(snapshot["timezone"])
@@ -113,6 +127,10 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
             from backend.schedules import draft_for,publication_for,publication_summary
             result["publication"]=publication_summary(publication_for(c,group_id,chosen)) if row else None
             result["draft"]=draft_for(c,group_id,chosen) if row else None
+            result["remindableCount"]=0
+            if opened and any(d["slots"] for d in future_slots(row["snapshot"])):
+                result["remindableCount"]=c.execute("SELECT count(*) AS n "+REMINDABLE,
+                    (group_id,chosen,request_reminder_key(chosen))).fetchone()["n"]
             result["canOpen"]=settings is not None and row is None and monday(today)<=chosen<=monday(today)+timedelta(weeks=12)
         else:
             mine=public_request(latest(c,group_id,chosen,a["id"])) if row else None
@@ -166,6 +184,37 @@ def open_requests(group_id: UUID, request: Request, data: dict=Depends(json_body
         return reply({"ok":True},201)
 
 
+@native_router.post("/groups/{group_id}/requests/remind")
+def native_remind_requests(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return remind_requests(group_id, request, data)
+
+
+@router.post("/groups/{group_id}/requests/remind")
+def remind_requests(group_id: UUID, request: Request, data: dict=Depends(json_body)):
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        week=collection_week(data.get("week"))
+        row=week_row(c,group_id,week)
+        if not active_collection(row) or not any(d["slots"] for d in future_slots(row["snapshot"])):
+            fail(409,"Сбор заявок не открыт или доступных тренировок больше нет.")
+        rate(("requests-remind:"+str(a["id"]),10))
+        key=request_reminder_key(week)
+        inserted=c.execute("""INSERT INTO td_auth.notifications(group_id,account_id,event_key,kind,week)
+            SELECT m.group_id,m.account_id,%s,'requests_reminder',%s """+REMINDABLE+"""
+            ON CONFLICT(group_id,account_id,event_key) DO NOTHING""",
+            (key,week,group_id,week,key))
+        return reply({"queued":inserted.rowcount})
+
+
+def dismiss_request_reminder(c,gid,week,aid=None):
+    # Keep the history, suppress any not-yet-sent delivery for obsolete reminders.
+    c.execute("""UPDATE td_auth.notifications SET read_at=now()
+        WHERE group_id=%s AND event_key=%s AND read_at IS NULL
+        AND (%s::uuid IS NULL OR account_id=%s::uuid)""",
+        (gid,request_reminder_key(week),aid,aid))
+
+
 @native_router.post("/groups/{group_id}/requests/close")
 def native_close_requests(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
     return close_requests(group_id, request, data)
@@ -183,6 +232,7 @@ def close_requests(group_id: UUID, request: Request, data: dict=Depends(json_bod
         updated=c.execute("""UPDATE td_auth.request_weeks SET closed_at=now()
             WHERE group_id=%s AND week=%s AND closed_at IS NULL""",(group_id,week))
         if updated.rowcount:
+            dismiss_request_reminder(c,group_id,week)
             emit(c,group_id,"requests_closed",f"requests:{week}:close",week)
         return reply({"ok":True})
 
@@ -232,6 +282,7 @@ def submit_request(group_id: UUID, request: Request, data: dict=Depends(json_bod
             VALUES (%s,%s,%s,%s,%s,%s,%s)
             RETURNING revision,training_type,no_training,selections,submitted_at""",
             (group_id,week,a["id"],revision+1,training_type,no_training,Jsonb(clean))).fetchone()
+        dismiss_request_reminder(c,group_id,week,a["id"])
         return reply({"response":public_request(result)})
 
 

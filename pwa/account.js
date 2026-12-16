@@ -1516,6 +1516,10 @@ function renderRequests(){
       else body.append(label("p",data.configured?"Выбери текущую или будущую неделю.":"Сначала настрой рабочий график.","calendar-empty"));
       body.append(label("p","Перед открытием назначь формат занятий клиентам при необходимости.","hint"));
     }else if(data.state==="open"){
+      if(data.remindableCount>0)body.append(actionButton("Напомнить не ответившим ("+data.remindableCount+")",async()=>{
+        const result=await api(requestPath()+"/remind",{week:data.week});
+        await loadRequests(data.week);reqNote(result.queued?"Созданы напоминания: "+result.queued+".":"Нет новых получателей.");
+      },"secondary"));
       const close=label("button","Закрыть сбор заявок","secondary");close.type="button";close.disabled=Boolean(offlineSnapshot);
       close.addEventListener("click",()=>{
         if(busy||offlineSnapshot)return;
@@ -1618,6 +1622,7 @@ function noticeText(n){
   const d=n.data||{};
   switch(n.kind){
     case "chat_message":return ["Новое сообщение","Открой чат группы."];
+    case "requests_reminder":return ["Напоминание о заявке","Неделя с "+week+". Выбери удобное время или отметь, что не тренируешься."];
     case "requests_open":return ["Открыт сбор заявок","Неделя с "+week+". Можно выбрать удобное время."];
     case "requests_closed":return ["Сбор заявок завершён","Неделя с "+week];
     case "schedule_published":return ["Расписание опубликовано","Неделя с "+week+". Проверь свои тренировки в календаре."];

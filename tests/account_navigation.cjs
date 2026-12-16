@@ -58,6 +58,7 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
     if(route.endsWith("/support-unread")&&supportUnavailable)return {ok:false,status:503,json:async()=>({detail:"Support unavailable"})};
+    if(route.endsWith("/requests/remind")){req.remindableCount=0;return {ok:true,json:async()=>({queued:1})};}
     const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[]}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
@@ -148,7 +149,15 @@ function check(view,tab){
     vm.runInContext("paymentPage=null",context);
   }
   assert.equal(elements["header-back"].hidden,true);
+  req.remindableCount=1;
+  req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:null}];
   dock[1].click();await settled();check("requests","requests");
+  const remindButton=elements["requests-body"].children.find(e=>e.textContent==="Напомнить не ответившим (1)");
+  assert.ok(remindButton);
+  remindButton.click();await settled();
+  assert.match(elements["requests-feedback"].textContent,/Созданы напоминания: 1/);
+  assert.equal(elements["requests-body"].children.some(e=>e.textContent?.startsWith("Напомнить не ответившим")),false);
+  req.clients=[];
   dock[3].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(elements["members"].children.length,1);

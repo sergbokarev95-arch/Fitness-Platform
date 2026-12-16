@@ -498,7 +498,8 @@ class AccountTests(unittest.TestCase):
 
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
-        trainer, _ = self.register(self.registration("trainer"))
+        trainer_data=self.registration("trainer")
+        trainer, _ = self.register(trainer_data)
         outsider, _ = self.register(self.registration("trainer"))
         _, group = self.call("POST","/groups",{"name":"Requests test"},trainer,201)
         base = "/groups/"+group["group"]["id"]
@@ -525,6 +526,7 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("days",waiting)
         self.call("GET",query,cookie=outsider,expected=404)
         self.call("POST",base+"/requests/open",body,client,404)
+        self.call("POST",base+"/requests/remind",body,trainer,409)
         self.call("POST",base+"/requests/open",body,trainer,201)
         self.call("POST",base+"/requests/open",body,trainer)
         _, notice=self.call("GET","/notifications",cookie=client)
@@ -567,6 +569,31 @@ class AccountTests(unittest.TestCase):
                               "selections":{week:["09:00","08:30","08:30"]}},client)
         self.assertEqual(changed["response"]["revision"],2)
         self.assertEqual(changed["response"]["selections"],{week:["08:30","09:00"]})
+        # Only the unanswered client receives a reminder; native and web share deduplication.
+        path=base+"/requests/remind"
+        self.call("POST",path,body,client,404)
+        self.call("POST",path,body,outsider,404)
+        self.call("POST",path,body,trainer,403,origin="https://invalid.example")
+        _, before_remind=self.call("GET",query,cookie=trainer)
+        self.assertEqual(before_remind["remindableCount"],1)
+        self.assertNotIn("remindableCount",opened)
+        _, queued=self.call("POST",path,body,trainer)
+        self.assertEqual(queued,{"queued":1})
+        _, again=self.call("POST",path,body,trainer)
+        self.assertEqual(again,{"queued":0})
+        status,_,login=request("POST","/api/native/v1/login",{"email":trainer_data["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,_,native_reminder=request("POST","/api/native/v1"+path,body,origin=None,bearer=login["accessToken"])
+        self.assertEqual((status,native_reminder),(200,{"queued":0}))
+        _, answered_notice=self.call("GET","/notifications",cookie=client)
+        self.assertNotIn("requests_reminder",[n["kind"] for n in answered_notice["notifications"]])
+        _, pending_notice=self.call("GET","/notifications",cookie=client2)
+        reminder=pending_notice["notifications"][0]
+        self.assertEqual(reminder["kind"],"requests_reminder")
+        self.assertEqual(reminder["data"],{})
+        self.assertFalse(reminder["read"])
+        _, after_remind=self.call("GET",query,cookie=trainer)
+        self.assertEqual(after_remind["remindableCount"],0)
         calendar_path = base+"/calendar?week="+week
         _, overlay = self.call("GET",calendar_path,cookie=trainer)
         self.assertEqual(overlay["requestState"],"open")
@@ -584,6 +611,8 @@ class AccountTests(unittest.TestCase):
         self.assertIsNone(other["response"])
         self.assertNotIn("clients",other)
         self.call("POST",base+"/requests/submit",{**body,"revision":0,"noTraining":True,"selections":{}},client2)
+        _, submitted_notice=self.call("GET","/notifications",cookie=client2)
+        self.assertTrue(next(n for n in submitted_notice["notifications"] if n["id"]==reminder["id"])["read"])
         _, trainer_view = self.call("GET",query,cookie=trainer)
         by_id = {c["id"]:c for c in trainer_view["clients"]}
         self.assertEqual(by_id[ca["id"]]["response"]["revision"],2)
@@ -593,6 +622,7 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/requests/close",body,client,404)
         self.call("POST",base+"/requests/close",body,trainer)
         self.call("POST",base+"/requests/close",body,trainer)
+        self.call("POST",base+"/requests/remind",body,trainer,409)
         self.call("POST",base+"/requests/submit",{**submission,"revision":2},client,409)
         self.call("POST",base+"/requests/open",body,trainer,409)
         _, closed = self.call("GET",query,cookie=client)

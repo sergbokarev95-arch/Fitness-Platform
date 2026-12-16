@@ -122,6 +122,7 @@ def claim():
 def deliver(subscription,kind,job_id):
     path,_=key_material()
     body="Новое сообщение в TrenDay." if kind=="chat_message" else ("Тестовое уведомление TrenDay." if kind is None else ("Скоро тренировка в TrenDay." if kind=="session_reminder" else "Обновление расписания или заявок в TrenDay."))
+    if kind=="requests_reminder":body="Не забудь подать заявку в TrenDay."
     if kind=="support_update":body="Новое событие технической поддержки TrenDay."
     tag=("td-support-" if kind=="support_update" else "td-")+str(job_id)
     with NoRedirectSession() as session:
