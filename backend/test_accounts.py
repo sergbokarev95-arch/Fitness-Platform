@@ -1184,6 +1184,22 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(oa["id"],json.dumps(mine))
         self.assertNotIn("absent",json.dumps(hist))
 
+    def test_charge_event_local_time_and_missing_session(self):
+        from datetime import date, datetime, timezone
+        from backend.charge_ledger import charge_event
+        row=dict(week=date(2026,12,28),session_id=uuid4(),attendance_revision=3,
+                 delta=-1,created_at=datetime(2026,12,31,16,5,tzinfo=timezone.utc),
+                 day="2026-12-30",start_time="10:00",end_time="11:00",
+                 mark=None,zone="Asia/Chita")
+        event=charge_event(row)
+        self.assertEqual(event["operationLocal"],"2027-01-01 01:05")
+        self.assertEqual((event["date"],event["markAtEvent"]),("2026-12-30","unmarked"))
+        old=charge_event({**row,"day":None,"zone":None})
+        self.assertNotIn("date",old)
+        self.assertNotIn("operationLocal",old)
+        self.assertEqual(old["week"],"2026-12-28")
+        self.assertEqual(old["createdAt"],row["created_at"].isoformat())
+
     def test_attendance_months(self):
         from backend.charge_ledger import attendance_totals
         stats=attendance_totals([
@@ -1254,6 +1270,15 @@ class AccountTests(unittest.TestCase):
         _,own=self.call("GET",path,cookie=partner)
         self.assertEqual(own["attendanceMonths"],vb["attendanceMonths"])
         self.assertEqual(own["attendanceMonths"][0]["chargedAbsent"],1)
+        event=own["chargeEvents"][0]
+        self.assertEqual((event["date"],event["start"],event["end"]),
+                         (at.date().isoformat(),at.strftime("%H:%M"),(at+timedelta(hours=1)).strftime("%H:%M")))
+        self.assertEqual((event["timezone"],event["markAtEvent"]),("UTC","absent"))
+        self.assertEqual(event["operationLocal"],datetime.fromisoformat(event["createdAt"]).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"))
+        self.assertNotIn("members",event)
+        self.assertNotIn("statuses",event)
+        self.assertNotIn("actor_id",event)
+        self.assertEqual(own["chargeEvents"],vb["chargeEvents"])
         self.assertNotIn(a,json.dumps(own))
         self.call("POST",url,{**body,"sessionId":personal,"statuses":{a:"present"},"charges":{a:True}},trainer,400)
         self.call("POST",url,{**body,"sessionId":other,"statuses":{a:"present"},"charges":{a:True}},trainer,422)
@@ -1275,7 +1300,13 @@ class AccountTests(unittest.TestCase):
         personal_stats=view(a)
         self.assertEqual((personal_stats["personalAbsent"],personal_stats["unchargedAbsent"]),(1,0))
         self.assertEqual(personal_stats["attendanceMonths"][0]["personalAbsent"],1)
-        self.assertEqual([x["delta"] for x in view(a)["chargeEvents"]],[-1,1])
+        events=view(a)["chargeEvents"]
+        self.assertEqual([x["delta"] for x in events],[-1,1])
+        self.assertEqual([x["markAtEvent"] for x in events],["unmarked","present"])
+        self.assertEqual([x["sessionId"] for x in events],[sid,sid])
+        self.assertEqual([x["markAtEvent"] for x in corrected["chargeEvents"]],["absent","absent"])
+        self.assertTrue(corrected["card"]["history"][0]["returned"])
+        self.assertFalse(corrected["card"]["history"][0]["charged"])
         _,mine=self.call("GET",path,cookie=client)
         self.assertNotIn(b,json.dumps(mine))
         self.assertEqual(mine["remainingUnits"],1)

@@ -34,7 +34,7 @@ def card_view(c,gid,aid):
         AND (cancelled OR (s->>'b')::bigint<=%s)
         ORDER BY (s->>'a')::bigint DESC,s->>'id' LIMIT 101
         )
-        SELECT x.week,x.zone,x.s,x.cancelled,a.status,COALESCE(ch.units,0) AS units
+        SELECT x.week,x.zone,x.s,x.cancelled,a.status,COALESCE(ch.units,0) AS units,ch.units=0 AS returned
         FROM selected x
         LEFT JOIN LATERAL (
           SELECT statuses->>%s AS status FROM td_auth.attendance_revisions
@@ -51,7 +51,7 @@ def card_view(c,gid,aid):
         s=r["s"]
         history.append({"date":s["date"],"start":s["start"],"end":s["end"],"timezone":r["zone"],
             "trainingType":s["trainingType"],"cancelled":r["cancelled"],
-            "attendanceStatus":r["status"] or "unmarked","charged":r["units"]==1})
+            "attendanceStatus":r["status"] or "unmarked","charged":r["units"]==1,"returned":bool(r["returned"])})
     return {"name":name,"trainingType":format_for(c,gid,aid),"profile":card_profile(c,gid,aid),
         "history":history,"hasOlderHistory":len(rows)>100}
 

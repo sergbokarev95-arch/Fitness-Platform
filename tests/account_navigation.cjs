@@ -72,6 +72,18 @@ function check(view,tab){
 }
 (async()=>{
   vm.runInContext(source,context);
+  const event={delta:-1,week:"2026-12-28",date:"2026-12-30",start:"10:00",end:"11:00",
+    createdAt:"2026-12-31T16:05:00+00:00",operationLocal:"2027-01-01 01:05",timezone:"Asia/Chita",markAtEvent:"absent"};
+  const charge=context.chargeRow(event).children;
+  assert.match(charge[0].textContent,/30.*2026.*10:00–11:00/);
+  assert.match(charge[1].textContent,/Возвращено.*Не пришёл/);
+  assert.match(charge[2].textContent,/2027.*01:05.*Asia\/Chita/);
+  const old=context.chargeRow({delta:1,week:event.week,createdAt:event.createdAt}).children;
+  assert.match(old[0].textContent,/Неделя с 28/);
+  assert.ok(old[2].textContent.includes(event.createdAt));
+  assert.match(context.sessionChargeText({trainingType:"regular",returned:true}),/отменено/);
+  assert.match(context.sessionChargeText({trainingType:"regular",attendanceStatus:"absent"}),/Без списания/);
+  assert.equal(context.sessionChargeText({trainingType:"personal",attendanceStatus:"absent"}),"");
   const stats=new Element();
   const totals={presentCount:2,absentCount:1,chargedPresent:2,unchargedPresent:0,
     chargedAbsent:1,unchargedAbsent:0,personalPresent:0,personalAbsent:0};

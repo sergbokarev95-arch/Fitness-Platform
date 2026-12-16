@@ -36,6 +36,22 @@ private fun minor(value:String):Long?=try{
 }catch(_:Exception){null}
 
 @Composable
+private fun ChargeRow(event:JSONObject){
+    val formatter=remember{DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))}
+    fun dateText(iso:String)=LocalDate.parse(iso).format(formatter)
+    val session=if(event.has("date"))dateText(event.getString("date"))+" · "+event.optString("start")+"–"+event.optString("end")
+        else "Неделя с "+dateText(event.getString("week"))
+    val mark=if(event.has("markAtEvent"))" · "+attendanceLabel(event.optString("markAtEvent")) else ""
+    val local=event.optString("operationLocal")
+    val operation=if(local.isNotEmpty())dateText(local.take(10))+" "+local.drop(11)+" · "+event.optString("timezone") else event.optString("createdAt")
+    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+        Text(session,fontWeight=FontWeight.Medium)
+        Text((if(event.optInt("delta")==1)"Списано 1 занятие" else "Возвращено 1 занятие")+mark,fontSize=14.sp)
+        Text("Операция: "+operation,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun AttendanceStats(data:JSONObject){
     val months=data.optJSONArray("attendanceMonths")?.objects().orEmpty()
     val formatter=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
@@ -201,7 +217,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Text("История списаний",fontWeight=FontWeight.Bold)
                             val debits=current.optJSONArray("chargeEvents")?.objects().orEmpty()
                             if(debits.isEmpty())Text("Пока нет списаний.")
-                            debits.forEach{e->Text((if(e.optInt("delta")==1)"Списано 1 занятие" else "Возвращено 1 занятие")+" · неделя "+e.optString("week")+" · "+e.optString("createdAt").take(10),fontSize=13.sp)}
+                            debits.forEach{e->ChargeRow(e)}
                             if(current.optBoolean("hasOlderCharges"))Text("Последние 100 операций; итог включает всю историю.",fontSize=12.sp)
                         }else Text("Остаток пока недоступен.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(clientId!=null&&tariff!=null){

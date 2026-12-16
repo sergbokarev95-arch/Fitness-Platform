@@ -73,7 +73,13 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     if(showHistory)history.forEach{s->
         Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
             Text(s.optString("date")+" · "+s.optString("start")+"–"+s.optString("end"),fontWeight=FontWeight.Medium)
-            Text(format(s.optString("trainingType"))+" · "+(if(s.optBoolean("cancelled"))"Отменено" else attendanceLabel(s.optString("attendanceStatus")))+(if(s.optBoolean("charged"))" · Списано 1 занятие" else ""),fontSize=13.sp)
+            Text(format(s.optString("trainingType"))+" · "+(if(s.optBoolean("cancelled"))"Отменено" else attendanceLabel(s.optString("attendanceStatus")))+when{
+                s.optBoolean("cancelled")||s.optString("trainingType")!="regular" -> ""
+                s.optBoolean("charged") -> " · Списано 1 занятие"
+                s.optBoolean("returned") -> " · Списание отменено"
+                s.optString("attendanceStatus")=="unmarked" -> ""
+                else -> " · Без списания"
+            },fontSize=13.sp)
         }
     }
     if(showHistory&&card.optBoolean("hasOlderHistory"))Text("Показаны последние 100 занятий.",fontSize=12.sp)

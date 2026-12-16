@@ -1,4 +1,5 @@
 """Append-only regular session debits and reversals. Caller holds the group lock."""
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from backend.accounts import fail
 
 from backend.entitlements import balance
@@ -81,13 +82,41 @@ def attendance_totals(rows):
     return {**total,"attendanceMonths":[{"month":month,**months[month]} for month in sorted(months,reverse=True)]}
 
 
+def charge_event(row):
+    event={"week":row["week"].isoformat(),"sessionId":str(row["session_id"]),
+           "attendanceRevision":row["attendance_revision"],"delta":row["delta"],
+           "createdAt":row["created_at"].isoformat(),"markAtEvent":row["mark"] or "unmarked"}
+    if row["day"] and row["start_time"] and row["end_time"]:
+        event.update(date=row["day"],start=row["start_time"],end=row["end_time"])
+    if row["zone"]:
+        try:
+            local=row["created_at"].astimezone(ZoneInfo(row["zone"]))
+        except (ValueError,ZoneInfoNotFoundError):
+            return event
+        event.update(timezone=row["zone"],operationLocal=local.strftime("%Y-%m-%d %H:%M"))
+    return event
+
+
 def summary(c,gid,aid,today):
     stats=attendance_stats(c,gid,aid)
-    rows=c.execute("""SELECT week,session_id,attendance_revision,delta,created_at
-        FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s
-        ORDER BY created_at DESC,week DESC,session_id,attendance_revision DESC LIMIT 101""",(gid,aid)).fetchall()
-    return {**balance(c,gid,aid,today),
-        **stats,
-        "chargeEvents":[{"week":r["week"].isoformat(),"sessionId":str(r["session_id"]),
-            "attendanceRevision":r["attendance_revision"],"delta":r["delta"],"createdAt":r["created_at"].isoformat()} for r in rows[:100]],
+    # Keep the original attendance revision on each event, even after a correction.
+    rows=c.execute("""WITH recent AS (
+        SELECT * FROM td_auth.attendance_charge_events WHERE group_id=%s AND account_id=%s
+        ORDER BY created_at DESC,week DESC,session_id,attendance_revision DESC LIMIT 101
+    )
+    SELECT e.week,e.session_id,e.attendance_revision,e.delta,e.created_at,
+           a.statuses->>(e.account_id::text) AS mark,p.payload->>'timezone' AS zone,
+           s->>'date' AS day,s->>'start' AS start_time,s->>'end' AS end_time
+    FROM recent e
+    JOIN td_auth.attendance_revisions a ON a.group_id=e.group_id AND a.week=e.week
+        AND a.session_id=e.session_id AND a.revision=e.attendance_revision
+    LEFT JOIN LATERAL (
+        SELECT payload FROM td_auth.schedule_publications
+        WHERE group_id=e.group_id AND week=e.week ORDER BY revision DESC LIMIT 1
+    ) p ON true
+    LEFT JOIN LATERAL jsonb_array_elements(p.payload->'sessions') s
+        ON s->>'id'=e.session_id::text
+    ORDER BY e.created_at DESC,e.week DESC,e.session_id,e.attendance_revision DESC""",(gid,aid)).fetchall()
+    return {**balance(c,gid,aid,today),**stats,
+        "chargeEvents":[charge_event(r) for r in rows[:100]],
         "hasOlderCharges":len(rows)>100}

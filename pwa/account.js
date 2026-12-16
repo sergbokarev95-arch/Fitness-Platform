@@ -618,7 +618,7 @@ function renderClientCard(p,body){
   if(!c.history.length)history.append(label("p","Нет завершённых или отменённых занятий.","hint"));
   for(const s of c.history){
     const row=label("div","","form-card");
-    row.append(label("strong",s.date+" · "+s.start+"–"+s.end),label("p",trainingLabel(s.trainingType)+" · "+(s.cancelled?"Отменено":attendanceText(s.attendanceStatus))+(s.charged?" · Списано 1 занятие":""),"hint"));
+    row.append(label("strong",s.date+" · "+s.start+"–"+s.end),label("p",trainingLabel(s.trainingType)+" · "+(s.cancelled?"Отменено":attendanceText(s.attendanceStatus))+sessionChargeText(s),"hint"));
     history.append(row);
   }
   if(c.hasOlderHistory)history.append(label("p","Показаны последние 100 занятий.","hint"));
@@ -755,6 +755,22 @@ function renderProgress(){
   }else body.append(label("p","Нет записанных фактических нагрузок.","hint"));
   if(d.hasOlderWorkouts)body.append(label("p","Последние 100 дат с записью выполнения.","hint"));
 }
+function sessionChargeText(s){
+  if(s.cancelled||s.trainingType!=="regular")return "";
+  if(s.charged)return " · Списано 1 занятие";
+  if(s.returned)return " · Списание отменено";
+  return s.attendanceStatus==="unmarked"?"":" · Без списания";
+}
+function chargeRow(e){
+  const row=label("div","","form-card");
+  const dateText=date=>displayDate(date,{day:"numeric",month:"long",year:"numeric"});
+  const session=e.date?dateText(e.date)+" · "+e.start+"–"+e.end:"Неделя с "+dateText(e.week);
+  const mark=e.markAtEvent?" · "+attendanceText(e.markAtEvent):"";
+  const operation=e.operationLocal?dateText(e.operationLocal.slice(0,10))+" "+e.operationLocal.slice(11)+" · "+e.timezone:e.createdAt;
+  row.append(label("strong",session),label("p",(e.delta===1?"Списано 1 занятие":"Возвращено 1 занятие")+mark),
+    label("p","Операция: "+operation,"hint"));
+  return row;
+}
 function renderAttendanceStats(body,data){
   const months=data.attendanceMonths;
   body.append(label("h3","Посещаемость"));
@@ -799,7 +815,7 @@ function renderPayments(){
     }
     body.append(label("h3","История списаний"));
     if(!d.chargeEvents?.length)body.append(label("p","Пока нет списаний.","hint"));
-    for(const e of d.chargeEvents||[])body.append(label("p",(e.delta===1?"Списано 1 занятие":"Возвращено 1 занятие")+" · неделя "+e.week+" · "+displayDate(e.createdAt.slice(0,10),{day:"numeric",month:"long",year:"numeric"}),"hint"));
+    for(const e of d.chargeEvents||[])body.append(chargeRow(e));
     if(d.hasOlderCharges)body.append(label("p","Последние 100 операций; итог включает всю историю.","hint"));
   }else body.append(label("p","Остаток пока недоступен.","hint"));
   const t=d.tariff;
