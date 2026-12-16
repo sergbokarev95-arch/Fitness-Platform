@@ -90,7 +90,7 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 }
 
 @Composable
-internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,onDismiss:()->Unit,onAuthFailure:()->Unit){
+internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -103,6 +103,8 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     var pending by remember{mutableStateOf<JSONObject?>(null)}
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
     var profileMessage by remember{mutableStateOf<String?>(null)}
+    var showHealth by remember{mutableStateOf(false)}
+    LaunchedEffect(foreground){if(!foreground)showHealth=false}
     var showPrograms by remember{mutableStateOf(false)}
     var showProgress by remember{mutableStateOf(false)}
     fun accept(result:JSONObject){
@@ -140,6 +142,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             finally{busy=false}
         }
     }
+    if(showHealth&&foreground){NativeHealthFormDialog(token,groupId,clientId,onDismiss={showHealth=false},onAuthFailure=onAuthFailure);return}
     if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure);return}
     if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure);return}
     val current=data
@@ -207,10 +210,10 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             NativeClientCardSection(card,clientId!=null,!busy&&pending==null,
                                 history=training.items,hasMore=training.before.isNotEmpty(),loadMore={older(training)},
                                 onSave={fields->
-                                    if(clientId!=null&&!busy&&pending==null){
+                                    if(!busy&&pending==null&&(clientId!=null||!card.optJSONObject("profile")!!.optBoolean("clientSubmitted"))){
                                         busy=true;error=null;profileMessage=null
                                         scope.launch{
-                                            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,fields.put("action","card_profile").put("clientId",clientId))});profileMessage="Карточка сохранена."}
+                                            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,fields.put("action",if(clientId==null)"card_initial" else "card_profile").apply{if(clientId!=null)put("clientId",clientId)})});profileMessage="Карточка сохранена."}
                                             catch(e:CancellationException){throw e}
                                             catch(e:Exception){failure(e)}
                                             finally{busy=false}
@@ -230,6 +233,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 })
                             profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                         }
+                        ShellButton("Медицинская анкета",{showHealth=true},enabled=foreground&&!busy&&pending==null)
                         ShellButton("Программа тренировок",{showPrograms=true},enabled=!busy&&pending==null)
                         ShellButton("Прогресс",{showProgress=true},enabled=!busy&&pending==null)
                         if(current.has("presentCount"))AttendanceStats(current)
@@ -330,3 +334,4 @@ private fun PayField(value:String,onChange:(String)->Unit,label:String,enabled:B
         keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Text),
         shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
 }
+

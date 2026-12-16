@@ -358,6 +358,15 @@ DDL = (
         created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(group_id,account_id,revision)
     )""",
+    """CREATE TABLE IF NOT EXISTS td_auth.client_health_forms (
+        group_id uuid NOT NULL, account_id uuid NOT NULL,
+        revision integer NOT NULL CHECK(revision>0), consent_version integer,
+        fields jsonb, consent_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(group_id,account_id),
+        FOREIGN KEY(group_id,account_id) REFERENCES td_auth.memberships(group_id,account_id) ON DELETE CASCADE,
+        CHECK ((consent_version IS NULL AND fields IS NULL AND consent_at IS NULL)
+            OR (consent_version IS NOT NULL AND consent_version=1 AND fields IS NOT NULL AND consent_at IS NOT NULL))
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.exercise_revisions (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         exercise_id uuid NOT NULL, revision integer NOT NULL CHECK(revision>0),
@@ -447,3 +456,4 @@ def initialize():
         conn.execute("SELECT pg_advisory_xact_lock(847120701)")
         for statement in DDL:
             conn.execute(statement)
+

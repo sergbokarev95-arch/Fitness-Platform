@@ -90,7 +90,7 @@ def native_record(group_id:UUID,request:Request,data:dict=Depends(native_json_bo
 
 @router.post("/groups/{group_id}/payments")
 def record(group_id:UUID,request:Request,data:dict=Depends(json_body)):
-    if data.get("action")=="card_profile":return save_profile(group_id,request,data)
+    if data.get("action") in ("card_profile","card_initial"):return save_profile(group_id,request,data)
     if data.get("action") in ("personal_receipt","personal_reverse"):
         return record_personal(group_id,request,data)
     aid=parse_id(data.get("clientId"))
@@ -144,3 +144,4 @@ def record(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         c.execute("""INSERT INTO td_auth.payment_events(group_id,account_id,revision,operation_id,receipt_id,kind,payload,request_body,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,current+1,op,receipt,action,Jsonb(payload),Jsonb(data),account["id"]))
         return reply(receipt_view(c,group_id,aid,True))
+

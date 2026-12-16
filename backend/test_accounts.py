@@ -1671,7 +1671,7 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,{**body,"medical":"not supported"},trainer,400)
         self.call("POST",path,{**body,"preferredDays":[1,1]},trainer,400)
         _,one=self.call("POST",path,body,trainer)
-        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":""})
+        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":"","initialWeightKg":None,"clientSubmitted":False})
         _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
         self.call("POST",path,{**body,"goal":"fitness"},trainer,409)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],one["card"]["profile"])
@@ -1728,6 +1728,49 @@ class AccountTests(unittest.TestCase):
                                         "monthlyGoal":"","preferredStart":"","preferredEnd":""},trainer)
         for k in ("monthlyGoal","preferredStart","preferredEnd"):
             self.assertEqual(cleared["card"]["profile"][k],"")
+        initial={**preferences,"action":"card_initial","revision":6,"initialWeightKg":72.5}
+        initial.pop("clientId")
+        self.call("POST",path,initial,trainer,404)
+        _,self_card=self.call("POST",path,initial,client)
+        self.assertTrue(self_card["card"]["profile"]["clientSubmitted"])
+        self.assertEqual(self_card["card"]["profile"]["initialWeightKg"],72.5)
+        self.assertIsNone(self_card["tariff"])
+        self.call("POST",path,{**initial,"revision":7,"initialWeightKg":75},client,409)
+        _,edited=self.call("POST",path,{**body,"revision":7,"goal":"fitness"},trainer)
+        self.assertTrue(edited["card"]["profile"]["clientSubmitted"])
+        self.assertEqual(edited["card"]["profile"]["initialWeightKg"],72.5)
+        health=base+"/health-form"
+        _,empty=self.call("GET",health,cookie=client);self.assertEqual(empty,{"revision":0,"consent":False,"consentVersion":1})
+        self.call("GET",health+"?clientId="+ca["id"],cookie=other,expected=404)
+        self.call("GET",health+"?clientId="+ca["id"],cookie=outsider,expected=404)
+        fields={k:"" for k in ("contraindications","operations","births","chronic","supplements","medications")}
+        fields["contraindications"]="Synthetic placeholder"
+        submit={"action":"submit","revision":0,"consentVersion":1,"acceptConsent":True,"fields":fields}
+        update={"action":"update","revision":0,"clientId":ca["id"],"fields":fields}
+        self.call("POST",health,update,trainer,409)
+        self.call("POST",health,submit,trainer,404)
+        self.call("POST",health,{**submit,"acceptConsent":False},client,400)
+        self.call("POST",health,{**submit,"fields":{**fields,"chronic":"x"*201}},client,400)
+        self.call("POST",health,submit,client,403,origin="https://invalid.example")
+        _,consented=self.call("POST",health,submit,client);self.assertTrue(consented["consent"])
+        self.assertEqual(consented["fields"],fields)
+        self.call("POST",health,{**submit,"revision":1},client,409)
+        self.call("POST",health,{**update,"revision":1},client,404)
+        self.call("POST",health,{"action":"revoke","revision":1},trainer,404)
+        changed={**fields,"chronic":"Synthetic update"}
+        status,headers,native=request("POST","/api/native/v1"+health,{**update,"revision":1,"fields":changed},bearer=login["accessToken"],origin=None)
+        self.assertEqual(status,200,native);self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.assertEqual(native["fields"],changed)
+        _,own=self.call("GET",health,cookie=client);self.assertEqual(own["fields"],changed)
+        _,foreign=self.call("GET",health,cookie=other);self.assertFalse(foreign["consent"])
+        _,payments=self.call("GET",path,cookie=client);self.assertNotIn("Synthetic update",json.dumps(payments))
+        _,revoked=self.call("POST",health,{"action":"revoke","revision":2},client);self.assertFalse(revoked["consent"]);self.assertNotIn("fields",revoked)
+        _,coach=self.call("GET",health+"?clientId="+ca["id"],cookie=trainer);self.assertEqual(coach,revoked)
+        self.call("POST",health,{**update,"revision":3},trainer,409)
+        with db() as c:
+            row=c.execute("SELECT fields,consent_at FROM td_auth.client_health_forms WHERE group_id=%s AND account_id=%s",(gid,ca["id"])).fetchone()
+            self.assertIsNone(row["fields"]);self.assertIsNone(row["consent_at"])
+        _,new_consent=self.call("POST",health,{**submit,"revision":3},client);self.assertTrue(new_consent["consent"])
         at=datetime.now(timezone.utc)-timedelta(hours=3);week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
         sid=str(uuid4())
         def slot(id,people):
@@ -1748,6 +1791,12 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(next(r for r in hist if not r["cancelled"])["attendanceStatus"],"present")
         self.assertNotIn(oa["id"],json.dumps(mine))
         self.assertNotIn("absent",json.dumps(hist))
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"block"},trainer)
+        self.call("GET",health,cookie=client,expected=404)
+        self.call("GET",health+"?clientId="+ca["id"],cookie=trainer,expected=404)
+        self.call("POST",base+"/members/"+ca["id"]+"/status",{"action":"unblock"},trainer)
+        _,returned=self.call("GET",health,cookie=client);self.assertFalse(returned["consent"])
+
 
     def test_charge_event_local_time_and_missing_session(self):
         from datetime import date, datetime, timezone

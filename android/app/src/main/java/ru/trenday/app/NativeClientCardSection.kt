@@ -31,6 +31,11 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     var preferredEnd by remember(revision,card.optString("name")){mutableStateOf(optionalText("preferredEnd"))}
     val clock=Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
     val timesValid=(preferredStart.isEmpty()&&preferredEnd.isEmpty())||(clock.matches(preferredStart)&&clock.matches(preferredEnd)&&preferredStart<preferredEnd)
+    var weight by remember(revision,card.optString("name")){mutableStateOf(optionalText("initialWeightKg"))}
+    val weightNumber=weight.replace(',','.').toDoubleOrNull()
+    val weightValid=weight.isBlank()||weightNumber?.let{it in 1.0..500.0}==true
+    val initial=!trainer&&profile.has("clientSubmitted")&&!profile.optBoolean("clientSubmitted")
+    var confirmInitial by remember{mutableStateOf(false)}
     val ageValid=age.isBlank()||age.toIntOrNull()?.let{it in 1..120}==true
     val heightValid=height.isBlank()||height.toIntOrNull()?.let{it in 30..250}==true
     var goal by remember(revision,card.optString("name")){mutableStateOf(profile.optString("goal"))}
@@ -40,12 +45,13 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     Text("Карточка клиента",fontWeight=FontWeight.Bold)
     Text(card.optString("name"),fontWeight=FontWeight.SemiBold)
     Text("Формат: "+format(kind))
-    if(trainer){
+    if(trainer||initial){
         OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth())
         if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-        Text("Вес записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
+        OutlinedTextField(weight,{if(it.length<=8)weight=it},label={Text("Первоначальный вес, кг (необязательно)")},enabled=enabled,singleLine=true,isError=!weightValid,modifier=Modifier.fillMaxWidth())
+        Text("История веса записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
         CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
         CardChoice("Опыт тренировок",experienceOptions,experience,enabled){experience=it}
         OutlinedTextField(monthlyGoal,{if(it.length<=240)monthlyGoal=it},label={Text("Цель на ближайший месяц (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -62,8 +68,13 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
                 }
             }
         }
-        ShellButton("Сохранить анкету",{onSave(JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd))},enabled=enabled&&ageValid&&heightValid&&timesValid,primary=true)
-        ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
+        fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
+        ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
+        if(confirmInitial)AlertDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
+            text={Text("После первого заполнения анкету ведёт тренер.")},
+            confirmButton={TextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
+            dismissButton={TextButton(onClick={confirmInitial=false}){Text("Отмена")}})
+        if(trainer)ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
         if(formatConfirm)AlertDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
             confirmButton={TextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
@@ -72,6 +83,7 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
         Text("ФИО: "+fullName.ifEmpty{"Не указано"})
         Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")
         Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
+        Text("Первоначальный вес: "+if(weight.isEmpty())"Не указан" else "$weight кг")
         Text("Цель: "+(goals[goal]?:"Не указана"))
         Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
         Text("Цель на ближайший месяц: "+monthlyGoal.ifEmpty{"Не указана"})
@@ -106,3 +118,4 @@ private fun CardChoice(title:String,options:Map<String,String>,value:String,enab
         }
     }
 }
+

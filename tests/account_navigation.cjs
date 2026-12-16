@@ -195,6 +195,27 @@ function check(view,tab){
     assert.ok(read.children.some(e=>e.textContent==="Цель на ближайший месяц: Synthetic technique goal"));
     assert.ok(read.children.some(e=>e.textContent.includes("09:00–11:30")));
     assert.ok(!read.children.some(e=>e.textContent==="Сохранить анкету"));
+    card.profile.clientSubmitted=false;card.profile.initialWeightKg=null;
+    const first=new Element();context.renderClientCard({...p,trainer:false,member:null},first);
+    assert.ok(first.children.some(e=>e.textContent==="Заполнить анкету один раз"));
+    assert.ok(!first.children.some(e=>e.textContent?.includes("Назначить персональный формат")));
+    first.children.find(e=>e.textContent==="Первоначальный вес, кг (необязательно)").children[0].value="75.5";
+    first.children.find(e=>e.textContent==="Заполнить анкету один раз").click();await settled();
+    assert.equal(cardPayload.action,"card_initial");assert.equal(cardPayload.initialWeightKg,75.5);assert.ok(!("clientId" in cardPayload));
+
+  }
+  {
+    vm.runInContext('paymentPage={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},data:{},pending:null};healthPage={p:paymentPage,path:"/groups/g1/health-form",data:{revision:0,consent:false,consentVersion:1}};renderHealth()',context);
+    assert.ok(elements["payments-body"].children.some(e=>e.textContent==="Клиент ещё не предоставил согласие или отозвал его."));
+    vm.runInContext('paymentPage.trainer=false;renderHealth()',context);
+    const form=elements["payments-body"].children;
+    assert.ok(form.some(e=>e.textContent==="БАДы (что, сколько, кем назначены) (необязательно)"));
+    assert.ok(form.some(e=>e.textContent==="Сохранить анкету и согласие"));
+    vm.runInContext('healthPage.data={revision:1,consent:true,fields:{chronic:"Synthetic private value"}};renderHealth()',context);
+    assert.ok(elements["payments-body"].children.some(e=>e.textContent==="Synthetic private value"));
+    assert.ok(elements["payments-body"].children.some(e=>e.textContent==="Отозвать согласие"));
+    assert.ok(!elements["payments-body"].children.some(e=>e.textContent==="Сохранить изменения"));
+    context.closePayments();assert.equal(elements["payments-body"].children.length,0);
   }
   assert.equal(elements["header-back"].hidden,true);
   req.remindableCount=1;
@@ -498,3 +519,4 @@ function check(view,tab){
   assert.equal(saved,null);
   console.log("App navigation, startup and offline recovery: OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+

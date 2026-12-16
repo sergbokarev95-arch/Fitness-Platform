@@ -118,6 +118,8 @@ internal object NativeApi {
     fun saveProgram(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/programs",token,body)
     fun exercises(token:String,id:String)=call("/groups/"+groupId(id)+"/exercises",token)
     fun saveExercise(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/exercises",token,body)
+    fun healthForm(token:String,id:String,clientId:String?)=call("/groups/"+groupId(id)+"/health-form"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
+    fun saveHealthForm(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/health-form",token,body)
     fun payments(token:String,id:String,clientId:String?=null)=call("/groups/"+groupId(id)+"/payments"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
     fun olderOperations(token:String,id:String,clientId:String?,kind:String,before:String):JSONObject {
         val query=android.net.Uri.Builder().appendQueryParameter("history",kind).appendQueryParameter("before",before)
@@ -179,4 +181,5 @@ internal object NativeApi {
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
         call("/groups/"+groupId(id)+"/calendar?attendance=true"+(week?.let{"&week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
 }
+
 

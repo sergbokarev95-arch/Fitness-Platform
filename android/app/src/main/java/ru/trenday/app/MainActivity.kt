@@ -192,14 +192,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
     memberEditor?.takeUnless{isOffline}?.let{member->
         if(group?.role=="trainer"){
-            key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,
+            key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,foreground,
                 onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
         }
     }
     if(showAnnouncements&&!isOffline)NativeAnnouncementsDialog(token,onDismiss={showAnnouncements=false},onAuthFailure=onReload)
     if(showSupport&&!isOffline&&account.canCreateGroup)NativeSupportDialog(token,onDismiss={showSupport=false},onAuthFailure=onReload)
     if(showExercises&&!isOffline&&group?.role=="trainer")key(group.id){NativeExerciseDialog(token,group.id,onDismiss={showExercises=false},onAuthFailure=onReload)}
-    if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",onDismiss={myPayments=false},onAuthFailure=onReload)}
+    if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",foreground,onDismiss={myPayments=false},onAuthFailure=onReload)}
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(isOffline||editBusy)return
@@ -735,4 +735,3 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }){Text("Сохранить")}},
         dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }
-

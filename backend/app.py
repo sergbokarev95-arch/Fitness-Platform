@@ -18,6 +18,7 @@ import backend.notifications  # recipient-only notification history
 import backend.attendance  # actual attendance, separate from billing
 import backend.tariffs  # versioned group tariff terms only
 import backend.payments  # external receipts and corrections
+import backend.health_forms  # isolated, explicitly consented synthetic questionnaire
 import backend.exercises  # group-scoped exercise catalogue
 import backend.programs  # individual dated training plans and actual execution
 import backend.progress  # private measurements and actual workload history
@@ -65,3 +66,4 @@ def health():
 @app.get("/api/version")
 def version():
     return {"app": "TrenDay", "version": VERSION}
+

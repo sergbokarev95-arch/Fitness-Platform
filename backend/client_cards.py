@@ -1,6 +1,7 @@
 """Group-scoped non-medical card, trainer-owned edits and private client history."""
 from datetime import datetime, timezone
 import re
+import math
 from psycopg.types.json import Jsonb
 from backend.accounts import account_of,fail,reply,rate,text_of
 from backend.accounts_db import db
@@ -13,7 +14,7 @@ EXPERIENCE=("","beginner","some","regular")
 def card_profile(c,gid,aid):
     row=c.execute("""SELECT revision,profile FROM td_auth.client_card_revisions
         WHERE group_id=%s AND account_id=%s ORDER BY revision DESC LIMIT 1""",(gid,aid)).fetchone()
-    defaults={"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":""}
+    defaults={"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":"","initialWeightKg":None,"clientSubmitted":False}
     return {**defaults,"revision":row["revision"],**row["profile"]} if row else {**defaults,"revision":0,"goal":"","experience":"","preferredDays":[]}
 
 def card_view(c,gid,aid):
@@ -65,13 +66,16 @@ def training_page(c,gid,aid,before=None):
 
 def save_profile(group_id,request,data):
     from backend.payments import parse_id,client_access,receipt_view
-    aid=parse_id(data.get("clientId"))
+    initial=data.get("action")=="card_initial"
+    aid=None if initial else parse_id(data.get("clientId"))
     revision=data.get("revision")
     goal=data.get("goal");experience=data.get("experience");days=data.get("preferredDays")
     legacy={"action","clientId","revision","goal","experience","preferredDays"}
+    if initial:legacy.remove("clientId")
     extended={"fullName","age","heightCm"}
     preferences={"monthlyGoal","preferredStart","preferredEnd"}
-    if set(data) not in (legacy,legacy|extended,legacy|extended|preferences):
+    latest=legacy|extended|preferences|{"initialWeightKg"}
+    if (initial and set(data)!=latest) or (not initial and set(data) not in (legacy,legacy|extended,legacy|extended|preferences,latest)):
         fail(400,"Неизвестные поля карточки.")
     if type(revision) is not int or revision<0 or goal not in GOALS or experience not in EXPERIENCE or not isinstance(days,list) or len(days)>7 or any(type(d) is not int or not 1<=d<=7 for d in days) or len(set(days))!=len(days):
         fail(400,"Проверь данные карточки.")
@@ -97,16 +101,26 @@ def save_profile(group_id,request,data):
         if not (start==end=="" or (clock(start) and clock(end) and start<end)):
             fail(400,"Укажи оба времени ЧЧ:ММ, начало раньше конца, или оставь оба пустыми.")
         preferred={"monthlyGoal":monthly,"preferredStart":start,"preferredEnd":end}
+    weight=data.get("initialWeightKg")
+    if weight is not None and (type(weight) not in (int,float) or not 1<=weight<=500 or not math.isfinite(weight)):
+        fail(400,"Проверь вес в килограммах.")
     profile={"goal":goal,"experience":experience,"preferredDays":sorted(days)}
     with db() as c:
-        account=account_of(c,request);lock_group(c,group_id,account,True)
+        account=account_of(c,request);group=lock_group(c,group_id,account,not initial)
+        if initial:
+            if group["role"]!="client":fail(404,"Клиент недоступен.")
+            aid=account["id"]
         client_access(c,group_id,aid);rate(("card:"+str(account["id"]),60))
         old=card_profile(c,group_id,aid);current=old.pop("revision")
         # Previous app versions do not send the extended fields. Preserve them.
         profile.update(extra if extra is not None else {key:old[key] for key in extended})
         profile.update(preferred if preferred is not None else {key:old[key] for key in preferences})
-        if old==profile and revision in (current,current-1):return reply(receipt_view(c,group_id,aid,True))
+        profile["initialWeightKg"]=weight if "initialWeightKg" in data else old["initialWeightKg"]
+        profile["clientSubmitted"]=initial or old["clientSubmitted"]
+        if old==profile and revision in (current,current-1):return reply(receipt_view(c,group_id,aid,not initial))
+        if initial and old["clientSubmitted"]:fail(409,"Анкета уже заполнена. Обратись к тренеру.")
         if current!=revision:fail(409,"Карточка изменилась. Обнови данные.")
         c.execute("""INSERT INTO td_auth.client_card_revisions(group_id,account_id,revision,profile,actor_id)
             VALUES (%s,%s,%s,%s,%s)""",(group_id,aid,current+1,Jsonb(profile),account["id"]))
-        return reply(receipt_view(c,group_id,aid,True))
+        return reply(receipt_view(c,group_id,aid,not initial))
+

@@ -287,16 +287,16 @@ private fun WorkField(value:String,onChange:(String)->Unit,label:String,enabled:
 
 internal data class MemberAction(val action:String,val label:String,val explanation:String)
 internal fun memberActions(status:String):List<MemberAction>{
-    val block=MemberAction("block","Заблокировать","Клиент потеряет доступ к группе до разблокировки.")
+    val block=MemberAction("block","Заблокировать","Клиент потеряет доступ к группе до разблокировки. Медицинская анкета и согласие будут сброшены.")
     return when(status){
-        "active"->listOf(block,MemberAction("remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению."))
+        "active"->listOf(block,MemberAction("remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению. Медицинская анкета и согласие будут сброшены."))
         "blocked"->listOf(MemberAction("unblock","Разблокировать","Вернуть клиенту доступ к группе?"))
         "removed"->listOf(MemberAction("block","Заблокировать","Запретить повторное вступление по приглашению?"))
         else->emptyList()
     }
 }
 @Composable
-internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,onDismiss:()->Unit,onChanged:()->Unit,onAuthFailure:()->Unit){
+internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,foreground:Boolean,onDismiss:()->Unit,onChanged:()->Unit,onAuthFailure:()->Unit){
     var payments by remember{mutableStateOf(false)}
     var action by remember{mutableStateOf<MemberAction?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -313,7 +313,7 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
         }
     }
     if(payments){
-        NativePaymentsDialog(token,groupId,member.getString("id"),member.getString("name"),onDismiss={payments=false},onAuthFailure=onAuthFailure)
+        NativePaymentsDialog(token,groupId,member.getString("id"),member.getString("name"),foreground,onDismiss={payments=false},onAuthFailure=onAuthFailure)
         return
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
@@ -335,4 +335,3 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,on
         confirmButton={action?.let{chosen->TextButton(enabled=!busy,onClick={confirm(chosen)}){Text("Подтвердить",color=if(chosen.action=="unblock")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}}},
         dismissButton={TextButton(enabled=!busy,onClick={if(action!=null){action=null;error=null}else onDismiss()}){Text("Отмена")}})
 }
-

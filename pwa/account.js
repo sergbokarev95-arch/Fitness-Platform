@@ -446,7 +446,7 @@ function memberDialog(m) {
   el("member-dialog-name").textContent=m.name;actions.replaceChildren();
   el("member-dialog-note").textContent="Действия относятся только к этой группе.";
   if(m.status==="active")actions.append(actionButton("Карточка клиента",async()=>{dialog.close();await openPayments(m); }));
-  const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению."]];
+  const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки. Медицинская анкета и согласие будут сброшены."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению. Медицинская анкета и согласие будут сброшены."]];
   for(const [action,title,description] of options){
     const button=label("button",title,action==="unblock"?"primary":"danger-button");button.type="button";
     button.addEventListener("click",()=>{
@@ -601,9 +601,10 @@ function renderSupport(){
 el("support-open").addEventListener("click",()=>run(openSupport,el("support-open")));
 el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
-let paymentPage=null;
+let paymentPage=null,healthPage=null;
 function closePayments(){
   closeWeekArchive();closePublicationHistory();closeAnnouncements();closeSupport();
+  healthPage=null;
   progressPage=null;
   programPage=null;
   closeExercises();
@@ -631,7 +632,8 @@ function renderClientCard(p,body){
   const profile=c.profile;
   body.append(label("h3","Карточка клиента"),label("strong",c.name),label("p","Формат: "+trainingLabel(c.trainingType),"hint"));
   const valueLabel=(options,value)=>options.find(x=>x[0]===value)?.[1]||"Не указано";
-  if(p.trainer){
+  const initial=!p.trainer&&profile.clientSubmitted===false;
+  if(p.trainer||initial){
     const select=(options,value)=>{const s=document.createElement("select");for(const [v,t] of options){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
     const goal=select(cardGoals,profile.goal),experience=select(cardExperience,profile.experience);
     const chosen=new Set(profile.preferredDays);
@@ -639,6 +641,7 @@ function renderClientCard(p,body){
     const fullName=field("ФИО (необязательно)",profile.fullName,"text",120);
     const age=field("Возраст, лет (необязательно)",profile.age,"number",120,1);
     const height=field("Рост, см (необязательно)",profile.heightCm,"number",250,30);
+    const initialWeight=field("Первоначальный вес, кг (необязательно)",profile.initialWeightKg,"number",500,1);initialWeight.step="any";
     const monthlyGoal=field("Цель на ближайший месяц (необязательно)",profile.monthlyGoal,"text",240);
     const preferredStart=field("Предпочтительное время с (необязательно)",profile.preferredStart,"time");
     const preferredEnd=field("Предпочтительное время до (необязательно)",profile.preferredEnd,"time");
@@ -649,25 +652,28 @@ function renderClientCard(p,body){
       return {preferredStart:start,preferredEnd:end};
     };
     const optionalInt=(input,min,max)=>{const raw=input.value.trim();if(!raw)return null;const n=Number(raw);if(!/^\d+$/.test(raw)||!Number.isInteger(n)||n<min||n>max)throw Error("Допустимое значение: "+min+"–"+max+".");return n;};
-    body.append(label("p","Вес записывается в разделе замеров; медицинские данные здесь не вводятся.","hint"));
+    body.append(label("p","История веса записывается в разделе замеров; медицинские данные здесь не вводятся.","hint"));
     body.append(label("label","Цель тренировок"),goal,label("label","Опыт тренировок"),experience,label("label","Предпочтительные дни"));
     for(let i=0;i<7;i++){
       const n=i+1,wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(n);
       check.addEventListener("change",()=>{if(check.checked)chosen.add(n);else chosen.delete(n);});wrap.append(check,document.createTextNode(" "+cardDays[i]));body.append(wrap);
     }
-    body.append(actionButton("Сохранить анкету",async()=>{
+    body.append(actionButton(initial?"Заполнить анкету один раз":"Сохранить анкету",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
-      const next=await api(p.path,{action:"card_profile",clientId:p.member.id,revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
+      if(initial&&!window.confirm("Сохранить первоначальную анкету? Дальше её ведёт тренер."))return;
+      const weight=initialWeight.value.trim()===""?null:Number(initialWeight.value);
+      if(weight!==null&&(!Number.isFinite(weight)||weight<1||weight>500))throw Error("Проверь вес в килограммах.");
+      const next=await api(p.path,{action:initial?"card_initial":"card_profile",...(initial?{}:{clientId:p.member.id}),revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),initialWeightKg:weight,monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Карточка сохранена.";
     },"primary"));
-    body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
+    if(p.trainer)body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
       if(!window.confirm("Изменить формат будущих заявок? Опубликованные занятия не изменятся."))return;
       await api("/groups/"+p.gid+"/members/"+p.member.id+"/training-type",{trainingType:c.trainingType==="personal"?"regular":"personal"});
       const next=await api(p.path+"?clientId="+encodeURIComponent(p.member.id));
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Формат изменён.";
     }));
-  }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Цель на ближайший месяц: "+(profile.monthlyGoal||"Не указана")),label("p","Предпочтительное время (время группы): "+(profile.preferredStart&&profile.preferredEnd?profile.preferredStart+"–"+profile.preferredEnd:"Не указано")),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
+  }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Первоначальный вес: "+(profile.initialWeightKg==null?"Не указан":profile.initialWeightKg+" кг")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Цель на ближайший месяц: "+(profile.monthlyGoal||"Не указана")),label("p","Предпочтительное время (время группы): "+(profile.preferredStart&&profile.preferredEnd?profile.preferredStart+"–"+profile.preferredEnd:"Не указано")),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
   const history=document.createElement("details");const heading=label("summary","");
   const count=()=>{heading.textContent="История тренировок · "+c.history.length+(c.trainingBefore?"+":"");};
   count();history.append(heading);body.append(history);
@@ -679,6 +685,50 @@ function renderClientCard(p,body){
   }
   for(const s of c.history)history.append(trainingRow(s));
   olderOperations(history,p,"training",c,c.history,trainingRow,count);
+}
+const healthFields=[["contraindications","Противопоказания"],["operations","Операции"],["births","Роды (КС/ЕР)"],["chronic","Хронические заболевания"],["supplements","БАДы (что, сколько, кем назначены)"],["medications","Лекарства (что, сколько, кем назначены)"]];
+const healthConsent="Добровольно разрешаю хранение указанных сведений и доступ моему тренеру в этой группе для учёта ограничений тренировок. Могу отозвать согласие в любое время.";
+async function openHealth(p){
+  if(paymentPage!==p||p.pending||offlineSnapshot)return;
+  const path="/groups/"+p.gid+"/health-form",query=p.trainer?"?clientId="+encodeURIComponent(p.member.id):"";
+  const opening={p,path,data:null};healthPage=opening;
+  try {
+    const data=await api(path+query);
+    if(healthPage!==opening||paymentPage!==p||document.visibilityState==="hidden"||offlineSnapshot)return;
+    opening.data=data;renderHealth();
+  } catch(e){if(healthPage===opening)healthPage=null;throw e;}
+}
+async function saveHealth(h,args){
+  try{return await api(h.path,args);}catch(e){if(healthPage===h)closePayments();throw e;}
+}
+function renderHealth(){
+  const h=healthPage;if(!h?.data||paymentPage!==h.p)return;
+  const p=h.p,d=h.data,body=el("payments-body");body.replaceChildren();
+  el("payments-title").textContent="Медицинская анкета";
+  body.append(actionButton("Назад в карточку",async()=>{healthPage=null;el("payments-title").textContent=p.trainer?p.member.name+" · Карточка":"Моя карточка";renderPayments();},"secondary",true));
+  body.append(label("p","Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.","hint"));
+  if(p.trainer&&!d.consent){body.append(label("p","Клиент ещё не предоставил согласие или отозвал его."));return;}
+  if(!p.trainer&&d.consent){
+    for(const [key,title] of healthFields)body.append(label("strong",title),label("p",d.fields?.[key]||"Не указано"));
+    body.append(label("p","Анкета заполнена. Изменения вносит тренер.","hint"),
+      actionButton("Отозвать согласие",async()=>{
+        if(!window.confirm("Отозвать согласие и удалить текущие медицинские сведения из анкеты?"))return;
+        const next=await saveHealth(h,{action:"revoke",revision:d.revision});if(healthPage!==h)return;h.data=next;renderHealth();
+      },"danger"));
+    return;
+  }
+  const inputs={};
+  for(const [key,title] of healthFields){const wrap=label("label",title+" (необязательно)"),field=document.createElement("input");field.type="text";field.maxLength=200;field.autocomplete="off";field.value=d.fields?.[key]||"";wrap.append(field);body.append(wrap);inputs[key]=field;}
+  const check=document.createElement("input");check.type="checkbox";
+  if(!p.trainer){const wrap=label("label","");wrap.append(check,document.createTextNode(" "+healthConsent));body.append(wrap);}
+  const save=actionButton(p.trainer?"Сохранить изменения":"Сохранить анкету и согласие",async()=>{
+    if(!p.trainer&&!check.checked)throw Error("Необходимо отдельное согласие.");
+    if(!p.trainer&&!window.confirm("Сохранить? После этого изменения вносит тренер."))return;
+    const fields=Object.fromEntries(healthFields.map(([key])=>[key,inputs[key].value.trim()]));
+    const args=p.trainer?{action:"update",clientId:p.member.id}:{action:"submit",consentVersion:d.consentVersion,acceptConsent:true};
+    const next=await saveHealth(h,{...args,revision:d.revision,fields});if(healthPage!==h)return;h.data=next;renderHealth();el("payments-note").textContent="Анкета сохранена.";
+  },"primary");
+  body.append(save);
 }
 let programPage=null;
 async function openPrograms(p){
@@ -881,6 +931,7 @@ function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
   renderClientCard(p,body);
+  body.append(actionButton("Медицинская анкета",async()=>{await openHealth(p);}));
   body.append(actionButton("Программа тренировок",async()=>{await openPrograms(p); }),actionButton("Прогресс",async()=>{await openProgress(p); }));
   if(Number.isInteger(d.presentCount))renderAttendanceStats(body,d);
   body.append(label("h3","Оплаты и баланс"));
@@ -2246,7 +2297,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){if(healthPage)closePayments();closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
