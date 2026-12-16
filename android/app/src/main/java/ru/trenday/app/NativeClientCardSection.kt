@@ -70,15 +70,15 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
         }
         fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
         ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
-        if(confirmInitial)AlertDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
+        if(confirmInitial)TrenPopupDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
             text={Text("После первого заполнения анкету ведёт тренер.")},
-            confirmButton={TextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
-            dismissButton={TextButton(onClick={confirmInitial=false}){Text("Отмена")}})
+            confirmButton={TrenTextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
+            dismissButton={TrenTextButton(onClick={confirmInitial=false}){Text("Отмена")}})
         if(trainer)ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
-        if(formatConfirm)AlertDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
+        if(formatConfirm)TrenPopupDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
-            confirmButton={TextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
-            dismissButton={TextButton(onClick={formatConfirm=false}){Text("Отмена")}})
+            confirmButton={TrenTextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
+            dismissButton={TrenTextButton(onClick={formatConfirm=false}){Text("Отмена")}})
     }else{
         Text("ФИО: "+fullName.ifEmpty{"Не указано"})
         Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")

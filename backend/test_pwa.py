@@ -90,7 +90,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.61", body)
+        self.assertIn(b"trenday-probe-v0.0.62", body)
         self.assertIn(('const VERSION = "'+VERSION+'"').encode(),body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
@@ -253,7 +253,7 @@ class PwaTests(unittest.TestCase):
                      b"repeat(var(--dock-count),minmax(0,1fr))", b"width:calc(100% / var(--dock-count))",
                      b"top:4px;width:calc(100% / var(--dock-count));height:calc(var(--dock-height) - 8px)",
                      b".dock-lens{left:4px;right:4px;", b".dock-item svg{width:28px;height:28px;",
-                     b"blur(calc(var(--td-glass-blur, 0px) * 2))", b".theme-picker::before",
+                     b"blur(calc(var(--td-glass-blur, 0px) * 2))", b".theme-picker::before", b"--td-action-rim", b"--td-popup-fill", b"backdrop-filter:blur(26px)",
                      b"touch-action:none", b".dock[data-optics=webkit]", b"backdrop-filter:none;-webkit-backdrop-filter:none"):
             self.assertIn(rule, css)
         _, _, manifest = get("/api/pwa/manifest.webmanifest")

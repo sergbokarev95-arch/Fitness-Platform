@@ -68,7 +68,7 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
     Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Техническая поддержка",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Техническая поддержка",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){

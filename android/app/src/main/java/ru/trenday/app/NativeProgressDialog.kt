@@ -65,7 +65,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={close()},enabled=!busy){Text("Назад")}}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick={close()},enabled=!busy){Text("Назад")}}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -118,7 +118,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                 }
             }
         }
-        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TextButton(onClick={discard=false}){Text("Отмена")}})
+        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
     }
 }
 @Composable

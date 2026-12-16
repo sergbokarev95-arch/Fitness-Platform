@@ -3,7 +3,9 @@ package ru.trenday.app
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -28,36 +31,98 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import dev.appleuikit.glass.GlassButton
-import dev.appleuikit.glass.GlassButtonStyle
+import com.kyant.backdrop.catalog.components.LiquidButton
 import dev.appleuikit.glass.GlassSegments
 import dev.appleuikit.glass.GlassSlider
 import dev.appleuikit.glass.GlassSwitch
 import kotlin.math.roundToInt
 
-/** TrenDay's own Apple-inspired controls; geometry and icon paths shared with PWA. */
+/** All action sizes use the approved capsule and press motion, including dialogs and icons.
+ * An independent static layer is safe when the control has no shell backdrop. */
 @Composable
-internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:Boolean=true){
-    Surface(onClick=onClick,enabled=enabled,modifier=Modifier.size(TrenDesignTokens.iconHit.dp)
-        .semantics{contentDescription=label},shape=CircleShape,
-        color=MaterialTheme.colorScheme.surface){
-        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-            Icon(painterResource(drawable),contentDescription=null,
-                tint=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .38f),modifier=Modifier.size(TrenDesignTokens.iconSize.dp))
+internal fun TrenGlassAction(
+    onClick:()->Unit,
+    modifier:Modifier=Modifier,
+    enabled:Boolean=true,
+    primary:Boolean=false,
+    danger:Boolean=false,
+    compact:Boolean=false,
+    contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=8.dp),
+    minHeight:Dp=TrenDesignTokens.glassControlHeight.dp,
+    content:@Composable RowScope.()->Unit
+){
+    val theme=LocalTrenGlassTheme.current
+    val scheme=MaterialTheme.colorScheme
+    val shared=LocalTrenControlBackdrop.current
+    val own=rememberLayerBackdrop()
+    val base=theme.card
+    val tint=androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.14f)
+    val wash=if(theme.dark) Color.White.copy(alpha=.12f) else Color.Black.copy(alpha=.065f)
+    val rim=if(theme.dark) Color.White.copy(alpha=.23f) else Color(0xFF82838C).copy(alpha=.24f)
+    val ink=when{danger->scheme.error;primary->Color.White;compact->scheme.primary;else->theme.text}
+    Box(modifier,contentAlignment=Alignment.Center,propagateMinConstraints=true){
+        if(enabled && theme.enabled && Build.VERSION.SDK_INT>=33){
+            if(shared==null)Box(Modifier.matchParentSize().layerBackdrop(own).background(base,CircleShape))
+            CompositionLocalProvider(LocalContentColor provides ink){
+                ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=ink)){
+                    LiquidButton(onClick=onClick,backdrop=shared?:own,
+                        modifier=Modifier.border(.65.dp,rim,CircleShape),
+                        tint=if(primary)tint else Color.Unspecified,tintOpacity=.94f,
+                        surfaceColor=if(primary)Color.Unspecified else wash,
+                        opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f,
+                        minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,content=content)
+                }
+            }
+        }else{
+            Surface(onClick=onClick,enabled=enabled,shape=CircleShape,
+                color=if(primary&&enabled)tint else wash.compositeOver(base),
+                contentColor=ink.copy(alpha=if(enabled)1f else .38f),border=BorderStroke(.65.dp,rim)){
+                Row(Modifier.heightIn(min=minHeight).padding(contentPadding),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
+                    verticalAlignment=Alignment.CenterVertically){
+                    val color=LocalContentColor.current
+                    ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=color)){content()}
+                }
+            }
         }
     }
 }
 
-/** Use kit switch visuals, but route changes through a real accessible toggleable.
- * The pinned kit's raw drag cancellation invokes onSelect; a scroll/cancel must
- * never change a request, work day or notification preference. The visual
- * receives only committed state, and its own gesture surface is covered. */
+@Composable
+internal fun TrenTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
+    contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=6.dp),
+    content:@Composable RowScope.()->Unit){
+    TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,compact=true,
+        contentPadding=contentPadding,minHeight=40.dp,content=content)
+}
+
+@Composable
+internal fun TrenGlassIconButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,content:@Composable RowScope.()->Unit){
+    TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,contentPadding=PaddingValues(0.dp),
+        minHeight=TrenDesignTokens.iconHit.dp,content=content)
+}
+
+@Composable
+internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:Boolean=true){
+    TrenGlassIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(TrenDesignTokens.iconHit.dp)
+        .semantics{contentDescription=label}){
+        Icon(painterResource(drawable),contentDescription=null,
+            tint=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .38f),modifier=Modifier.size(TrenDesignTokens.iconSize.dp))
+    }
+}
+
+/** Real horizontal kit drag; semantics provide keyboard/accessibility activation, not a touch overlay. */
 @Composable
 internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->Unit,enabled:Boolean=true,label:String="Тёмная тема"){
     val width=TrenDesignTokens.glassSwitchWidth
@@ -70,11 +135,15 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
     val ownSource=rememberLayerBackdrop()
     val interaction=remember{MutableInteractionSource()}
     Box(Modifier.size(width.dp,TrenDesignTokens.glassControlHeight.dp),contentAlignment=Alignment.Center){
-        if(enabled && Build.VERSION.SDK_INT>=33){
-            // A small independent static layer is safe inside a separate dialog window.
-            if(source==null)Box(Modifier.matchParentSize().layerBackdrop(ownSource).background(theme.card))
-            Box(Modifier.clearAndSetSemantics {}){
-                GlassSwitch(checked,theme.copy(dark=dark),source?:ownSource){ /* visual only */ }
+        if(enabled && theme.enabled && Build.VERSION.SDK_INT>=33){
+            if(source==null)Box(Modifier.matchParentSize().layerBackdrop(ownSource).background(theme.card,CircleShape))
+            Box(Modifier.clearAndSetSemantics {
+                contentDescription=label
+                role=Role.Switch
+                toggleableState=if(checked)ToggleableState.On else ToggleableState.Off
+                onClick { onCheckedChange(!checked);true }
+            }){
+                GlassSwitch(checked,theme.copy(dark=dark),source?:ownSource,onCheckedChange)
             }
         }else{
             val x by animateDpAsState((if(checked)width-thumbWidth-inset else inset).dp,tween(160),label="glass switch")
@@ -84,11 +153,10 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
                 Box(Modifier.align(Alignment.CenterStart).offset(x=x).size(thumbWidth.dp,thumbHeight.dp)
                     .shadow(1.dp,CircleShape).background(Color.White.copy(alpha=if(enabled)1f else .75f),CircleShape))
             }
+            Box(Modifier.matchParentSize().semantics{contentDescription=label}
+                .toggleable(value=checked,enabled=enabled,role=Role.Switch,interactionSource=interaction,
+                    indication=null,onValueChange=onCheckedChange))
         }
-        // Topmost sibling consumes actual touch; one callback, with keyboard/AT checked state.
-        Box(Modifier.matchParentSize().semantics{contentDescription=label}
-            .toggleable(value=checked,enabled=enabled,role=Role.Switch,interactionSource=interaction,
-                indication=null,onValueChange=onCheckedChange))
     }
 }
 
@@ -106,9 +174,12 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
         val compact=enabled&&selectedIndex in labels.indices&&fontScale<=1.15f&&
             labels.all{it.length<=12}&&slot>=56.dp
         if(compact){
-            val source=backdrop?:rememberLayerBackdrop()
-            GlassSegments(labels,selectedIndex,theme.copy(enabled=backdrop!=null),source){index->
-                if(latestEnabled&&index in labels.indices)latestSelect(index)
+            val ownSource=rememberLayerBackdrop()
+            Box(Modifier.fillMaxWidth()){
+                if(backdrop==null)Box(Modifier.matchParentSize().layerBackdrop(ownSource).background(theme.card,CircleShape))
+                GlassSegments(labels,selectedIndex,theme,backdrop?:ownSource){index->
+                    if(latestEnabled&&index in labels.indices)latestSelect(index)
+                }
             }
         }else{
             val track=if(theme.dark)Color(0xFF343438) else Color(0xFFE6E6E9)
@@ -132,22 +203,7 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
 
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
-    val backdrop=LocalTrenControlBackdrop.current
-    val theme=LocalTrenGlassTheme.current
-    // The pinned kit's LiquidButton has fixed height and no disabled API.
-    // Preserve disabled semantics, danger contrast and wrapping for large text/long labels.
-    if(enabled && !danger && backdrop!=null && LocalDensity.current.fontScale<=1.15f && label.length<=24){
-        GlassButton(label,backdrop,theme,Modifier.fillMaxWidth(),
-            if(primary)GlassButtonStyle.Primary else GlassButtonStyle.Neutral,onClick)
-        return
-    }
-    val scheme=MaterialTheme.colorScheme
-    val background=if(primary)scheme.primaryContainer else scheme.surfaceVariant
-    val ink=when{danger->scheme.error;primary->scheme.onPrimaryContainer;else->scheme.onSurface}
-    Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.glassControlHeight.dp),
-        shape=CircleShape,
-        colors=ButtonDefaults.buttonColors(containerColor=background,contentColor=ink),
-        elevation=null,contentPadding=PaddingValues(horizontal=10.dp,vertical=9.dp)){
+    TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
         Text(label,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
     }
 }
@@ -184,14 +240,16 @@ internal fun TrenGlassBlurSetting(blur:Int,onChange:(Int)->Unit){
     val update:(Float)->Unit={onChange(TrenGlassAppearance.normalize((it*max).roundToInt()))}
     val backdrop=LocalTrenControlBackdrop.current
     val theme=LocalTrenGlassTheme.current
+    val ownSource=rememberLayerBackdrop()
     Text("Размытие: $value dp",fontSize=14.sp,fontWeight=FontWeight.Medium)
-    if(backdrop!=null && Build.VERSION.SDK_INT>=33){
+    if(theme.enabled && Build.VERSION.SDK_INT>=33){
         Box(Modifier.fillMaxWidth().semantics{
             contentDescription="Размытие стекла"
             progressBarRangeInfo=ProgressBarRangeInfo(value.toFloat(),0f..max.toFloat(),max-1)
             setProgress{target->onChange(TrenGlassAppearance.normalize(target.roundToInt()));true}
         }){
-            GlassSlider(value.toFloat()/max,backdrop,theme,update)
+            if(backdrop==null)Box(Modifier.matchParentSize().layerBackdrop(ownSource).background(theme.card))
+            GlassSlider(value.toFloat()/max,backdrop?:ownSource,theme,update)
         }
     }else{
         Slider(value=value.toFloat(),onValueChange={onChange(TrenGlassAppearance.normalize(it.roundToInt()))},

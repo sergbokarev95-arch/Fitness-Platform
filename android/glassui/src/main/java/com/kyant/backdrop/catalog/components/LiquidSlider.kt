@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -79,7 +81,10 @@ fun LiquidSlider(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
-        var didDrag by remember { mutableStateOf(false) }
+        var dragging by remember { mutableStateOf(false) }
+        var initialFraction by remember { mutableStateOf(0f) }
+        val span = valueRange.endInclusive - valueRange.start
+        val thumbHit = with(LocalDensity.current) { 24.dp.toPx() }
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -88,49 +93,45 @@ fun LiquidSlider(
                 visibilityThreshold = visibilityThreshold,
                 initialScale = 1f,
                 pressedScale = 1.5f,
-                onDragStarted = {},
-                onDragStopped = {
-                    if (didDrag) {
-                        onValueChange(targetValue)
-                    }
-                },
-                onDrag = { _, dragAmount ->
-                    if (!didDrag) {
-                        didDrag = dragAmount.x != 0f
-                    }
-                    val delta = (valueRange.endInclusive - valueRange.start) * (dragAmount.x / trackWidth)
-                    onValueChange(
-                        if (isLtr) (targetValue + delta).coerceIn(valueRange)
-                        else (targetValue - delta).coerceIn(valueRange)
-                    )
-                }
+                onDragStarted = {}, onDragStopped = {}, onDrag = { _, _ -> }
             )
         }
         LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { value() }
-                .collectLatest { value ->
-                    if (dampedDragAnimation.targetValue != value) {
-                        dampedDragAnimation.updateValue(value)
-                    }
+            snapshotFlow { dragging to value() }
+                .collectLatest { (active, current) ->
+                    if (!active && dampedDragAnimation.targetValue != current) dampedDragAnimation.updateValue(current)
                 }
         }
-
+        Box(Modifier.fillMaxSize().liquidHorizontalGesture(
+            onStart = {
+                initialFraction = ((value() - valueRange.start) / span).coerceIn(0f, 1f)
+                dragging = true
+                dampedDragAnimation.press()
+            },
+            onMove = { startX, dx ->
+                val fraction = liquidSliderFraction(initialFraction, startX, dx, trackWidth.toFloat(), thumbHit, isLtr)
+                val target = valueRange.start + span * fraction
+                dampedDragAnimation.updateValue(target)
+                onValueChange(target)
+            },
+            onFinish = {
+                dragging = false
+                dampedDragAnimation.release()
+            },
+            onTap = { x ->
+                if (trackWidth > 0) {
+                    val fraction = (x / trackWidth).coerceIn(0f, 1f)
+                    val target = valueRange.start + span * (if (isLtr) fraction else 1f - fraction)
+                    dampedDragAnimation.animateToValue(target)
+                    onValueChange(target)
+                }
+            }
+        ), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.layerBackdrop(trackBackdrop)) {
             Box(
                 Modifier
                     .clip(ContinuousCapsule)
                     .background(trackColor)
-                    .pointerInput(animationScope) {
-                        detectTapGestures { position ->
-                            val delta = (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
-                            val targetValue =
-                                (if (isLtr) valueRange.start + delta
-                                else valueRange.endInclusive - delta)
-                                    .coerceIn(valueRange)
-                            dampedDragAnimation.animateToValue(targetValue)
-                            onValueChange(targetValue)
-                        }
-                    }
                     .height(6f.dp)
                     .fillMaxWidth()
             )
@@ -157,7 +158,6 @@ fun LiquidSlider(
                         (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
                             .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f) * if (isLtr) 1f else -1f
                 }
-                .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(
                         backdrop,
@@ -215,5 +215,6 @@ fun LiquidSlider(
                 )
                 .size(40f.dp, 24f.dp)
         )
+        }
     }
 }

@@ -40,7 +40,7 @@ internal fun NativeAnnouncementsDialog(token:String,onDismiss:()->Unit,onAuthFai
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("Системные объявления",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
+                    TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
                 }
                 ShellButton("Обновить",{if(!busy){busy=true;error=null;data=null;scope.launch{load()}}},enabled=!busy)
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

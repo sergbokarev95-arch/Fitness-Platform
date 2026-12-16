@@ -41,7 +41,7 @@ internal fun NativePublicationHistoryButton(token:String,groupId:String,week:Loc
     // Local to this week and session; dispose and cancel reads on group/week/foreground change.
     key(token,groupId,week,trainer,foreground,offline){
         var opened by remember{mutableStateOf(false)}
-        TextButton(onClick={opened=true},enabled=foreground&&!offline,modifier=Modifier.fillMaxWidth()){
+        TrenTextButton(onClick={opened=true},enabled=foreground&&!offline,modifier=Modifier.fillMaxWidth()){
             Text("История расписания")
         }
         if(opened&&foreground&&!offline)PublicationHistoryDialog(token,groupId,week,trainer,
@@ -76,7 +76,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
     LaunchedEffect(Unit){fetch()}
     val color=MaterialTheme.colorScheme
     val current=detail
-    AlertDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=color.surface,title={Text("История расписания")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -124,6 +124,6 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                 }
             }
         },
-        confirmButton={TextButton(onClick=onClose){Text("Готово")}},
-        dismissButton={if(current!=null)TextButton(onClick={detail=null},enabled=!busy){Text("К истории")}})
+        confirmButton={TrenTextButton(onClick=onClose){Text("Готово")}},
+        dismissButton={if(current!=null)TrenTextButton(onClick={detail=null},enabled=!busy){Text("К истории")}})
 }

@@ -158,10 +158,10 @@ internal fun NativeSessionGate(
     BackHandler(registration!=null&&!busy){cancelRegistration()}
     LaunchedEffect(foreground){if(!foreground)recoveryOpen=false}
     if(recoveryOpen&&foreground)NativeRecoveryResetDialog(email,{recoveryOpen=false},{email=it;password="";recoveryOpen=false;message="Пароль изменён. Войди с новым паролем."})
-    if(appearanceOpen)AlertDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
+    if(appearanceOpen)TrenPopupDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
         title={Text("Настройки")},text={
             TrenThemePicker(themeMode,dark,onTheme)
-        },confirmButton={TextButton(onClick={appearanceOpen=false}){Text("Готово")}})
+        },confirmButton={TrenTextButton(onClick={appearanceOpen=false}){Text("Готово")}})
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -173,7 +173,7 @@ internal fun NativeSessionGate(
             SettingsIcon{appearanceOpen=true}
         }
         val kind=registration
-        if(kind!=null)TextButton(onClick=::cancelRegistration,enabled=!busy){Text("‹ Вход")}
+        if(kind!=null)TrenTextButton(onClick=::cancelRegistration,enabled=!busy){Text("‹ Вход")}
         Text(when(kind){"trainer"->"Аккаунт тренера";"client"->"Аккаунт клиента";else->"Вход в TrenDay"},style=MaterialTheme.typography.headlineSmall)
         Text("Закрытый тест. Только вымышленные имена, адреса .test и тестовые пароли.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

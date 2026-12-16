@@ -241,8 +241,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     if(confirmLogout){
         TrenPopupDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
             text={if(isOffline)Text("Локальная копия будет удалена. Серверный выход без сети подтвердить нельзя.")},
-            confirmButton={TextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
+            confirmButton={TrenTextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TrenTextButton(onClick={confirmLogout=false}){Text("Отмена")}})
     }
     // Refresh on tab entry, foreground resume, date/group changes and every 30 s
     // while a data tab is visible. No background polling; do not clear successful
@@ -316,7 +316,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     BackHandler(settingsOpen||history.isNotEmpty()||(selected==1&&(requestState.dirty||requestState.busy))){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
-        confirmButton={TextButton(onClick={requestGuard=false}){Text("Готово")}})
+        confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
@@ -340,7 +340,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
                 }
                 if(settingsOpen){
-                    TextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
+                    TrenTextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
                 }else {
                     key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
                     SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
@@ -356,7 +356,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                             if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),fontSize=11.sp,color=muted)
                         }
-                        TextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
+                        TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
                     }
                 }
             }
@@ -372,7 +372,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.items[selected].label,
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                             if(!settingsOpen&&selected==0&&group!=null&&calendar!=null)
-                                TextButton(enabled=!isOffline,onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
+                                TrenTextButton(enabled=!isOffline,onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
                                     contentPadding=PaddingValues(horizontal=4.dp)){
                                     Text("Сегодня",fontWeight=FontWeight.SemiBold)
                                 }
@@ -483,7 +483,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))),
                                             color=ink,fontSize=14.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
-                                            TextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline&&cal.optJSONObject("publication")?.optString("state")!="published",
+                                            TrenTextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline&&cal.optJSONObject("publication")?.optString("state")!="published",
                                                 contentPadding=PaddingValues(horizontal=4.dp)){
                                                 Text("Изменить день",fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                                             }
@@ -720,7 +720,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         ?.map{it.getString("start") to it.getString("end")}.orEmpty())}
     val date=day.getString("date")
     val valid=closed||(intervals.isNotEmpty()&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second})
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,title={Text("Изменить день")},
+    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,title={Text("Изменить день")},
         text={
             Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -737,21 +737,21 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("С")})
                             OutlinedTextField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},
                                 modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("До")})
-                            TextButton(onClick={intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy,
+                            TrenTextButton(onClick={intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy,
                                 contentPadding=PaddingValues(0.dp)){Text("×")}
                         }
                     }
-                    TextButton(onClick={intervals=intervals+("" to "")},enabled=!busy&&intervals.size<6){Text("+ Перерыв")}
+                    TrenTextButton(onClick={intervals=intervals+("" to "")},enabled=!busy&&intervals.size<6){Text("+ Перерыв")}
                 }
                 if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 ShellButton("Вернуть обычный график",{onSave(JSONObject().put("date",date).put("reset",true))},!busy)
             }
         },
-        confirmButton={TextButton(enabled=valid&&!busy,onClick={
+        confirmButton={TrenTextButton(enabled=valid&&!busy,onClick={
             val breaks=org.json.JSONArray()
             if(!closed)intervals.forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
             onSave(JSONObject().put("date",date).put("closed",closed).put("breaks",breaks))
         }){Text("Сохранить")}},
-        dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
+        dismissButton={TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }

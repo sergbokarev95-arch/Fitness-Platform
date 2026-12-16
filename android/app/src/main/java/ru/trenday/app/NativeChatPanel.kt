@@ -205,7 +205,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(group.name,modifier=Modifier.weight(1f),fontSize=13.sp,color=scheme.onSurfaceVariant)
-            TextButton(onClick={scope.launch{load(before)}},enabled=!offline&&foreground&&!fetching&&!sending){Text("Обновить")}
+            TrenTextButton(onClick={scope.launch{load(before)}},enabled=!offline&&foreground&&!fetching&&!sending){Text("Обновить")}
         }
         if(offline||!foreground){
             Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
@@ -216,8 +216,8 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         Text("Закреплённое сообщение",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=13.sp)
                         Text(pinned.optString("author"),fontSize=12.sp,color=scheme.onSurfaceVariant)
                         Column(Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState())){Text(pinned.optString("text"),fontSize=14.sp)}
-                        if(pinned.optBoolean("hasPhoto"))TextButton(enabled=!sending&&!fetching,onClick={viewPhoto(pinned.getLong("id"))}){Text("Открыть фото")}
-                        if(page?.optBoolean("canModerate")==true)TextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,pinned.getLong("id"))}){Text("Открепить")}
+                        if(pinned.optBoolean("hasPhoto"))TrenTextButton(enabled=!sending&&!fetching,onClick={viewPhoto(pinned.getLong("id"))}){Text("Открыть фото")}
+                        if(page?.optBoolean("canModerate")==true)TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,pinned.getLong("id"))}){Text("Открепить")}
                     }
                 }
             }
@@ -241,7 +241,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                             }
                             Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
                                 color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
-                            if(!m.optBoolean("removed")&&m.optBoolean("hasPhoto"))TextButton(enabled=!sending&&!fetching,onClick={viewPhoto(m.getLong("id"))}){Text("Открыть фото")}
+                            if(!m.optBoolean("removed")&&m.optBoolean("hasPhoto"))TrenTextButton(enabled=!sending&&!fetching,onClick={viewPhoto(m.getLong("id"))}){Text("Открыть фото")}
                             if(!m.optBoolean("removed")){
                                 val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
                                 val mineReaction=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
@@ -257,7 +257,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                                     }
                                 }
                                 Box{
-                                    TextButton(enabled=!sending&&!fetching,onClick={expanded=true}){Text(if(mineReaction==null)"Реакция" else "Изменить реакцию",fontSize=12.sp)}
+                                    TrenTextButton(enabled=!sending&&!fetching,onClick={expanded=true}){Text(if(mineReaction==null)"Реакция" else "Изменить реакцию",fontSize=12.sp)}
                                     DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
                                         chatReactions.forEach{(kind,emoji)->DropdownMenuItem(text={Text(emoji)},onClick={expanded=false;react(m.getLong("id"),kind)})}
                                         if(mineReaction!=null)DropdownMenuItem(text={Text("Убрать реакцию")},onClick={expanded=false;react(m.getLong("id"),null)})
@@ -268,12 +268,12 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                                 val time=runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
                                 Text(time,fontSize=11.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))
                                 if(before==0L&&!m.optBoolean("removed"))
-                                    TextButton(enabled=!sending&&!fetching,onClick={replyId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Ответить",fontSize=12.sp)}
+                                    TrenTextButton(enabled=!sending&&!fetching,onClick={replyId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Ответить",fontSize=12.sp)}
                                 if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed"))
-                                    TextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
+                                    TrenTextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
                             }
                             if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed")&&page?.optJSONObject("pinned")?.optLong("id")!=m.getLong("id"))
-                                TextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(m.getLong("id"),page?.optJSONObject("pinned")?.getLong("id"))}){Text("Закрепить",fontSize=12.sp)}
+                                TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(m.getLong("id"),page?.optJSONObject("pinned")?.getLong("id"))}){Text("Закрепить",fontSize=12.sp)}
                         }
                     }
                 }
@@ -281,15 +281,15 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             val unread=page?.optInt("unread")?:0
             if(unread>0)Text("Непрочитанных: "+unread,fontSize=12.sp,color=scheme.onSurfaceVariant)
             if(before==0L&&page!=null){
-                TextButton(enabled=!sending&&!fetching,onClick={photoPicker.launch("image/*")}){Text(if(photoUri==null)"Выбрать фото" else "Заменить фото")}
+                TrenTextButton(enabled=!sending&&!fetching,onClick={photoPicker.launch("image/*")}){Text(if(photoUri==null)"Выбрать фото" else "Заменить фото")}
                 if(photoUri!=null){
                     Text("Фото выбрано",fontSize=12.sp)
                     ShellButton("Отправить фото",::sendPhoto,enabled=!sending&&!fetching)
-                    TextButton(enabled=!sending,onClick={photoUri=null;photoPending=null}){Text("Отмена")}
+                    TrenTextButton(enabled=!sending,onClick={photoUri=null;photoPending=null}){Text("Отмена")}
                 }
                 messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
                     Text("Ответ: "+q.optString("author")+" · "+q.optString("text").take(160),fontSize=12.sp,color=scheme.onSurfaceVariant)
-                    TextButton(onClick={replyId=null},enabled=!sending){Text("Отменить ответ")}
+                    TrenTextButton(onClick={replyId=null},enabled=!sending){Text("Отменить ответ")}
                 }
                 OutlinedTextField(value=text,onValueChange={if(it.length<=1000)text=it},label={Text("Сообщение")},minLines=2,maxLines=4,
                     enabled=!sending,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp))
@@ -299,21 +299,21 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
     }
     photoBitmap?.takeUnless{offline||!foreground}?.let{bitmap->
-        AlertDialog(onDismissRequest=::closePhoto,title={Text("Фотография")},
+        TrenPopupDialog(onDismissRequest=::closePhoto,title={Text("Фотография")},
             text={Image(bitmap.asImageBitmap(),"Фото из группового чата",modifier=Modifier.fillMaxWidth().heightIn(max=400.dp))},
-            confirmButton={TextButton(onClick=::closePhoto){Text("Готово")}})
+            confirmButton={TrenTextButton(onClick=::closePhoto){Text("Готово")}})
     }
     pinConfirm?.takeUnless{offline||!foreground}?.let{(target,expected)->
         TrenPopupDialog(onDismissRequest={if(!sending)pinConfirm=null},
             title={Text(if(target==null)"Открепить сообщение?" else if(expected!=null)"Заменить закрепление?" else "Закрепить сообщение?")},
             text={Text("Изменение увидят все участники этой группы.")},
-            confirmButton={TextButton(enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
-            dismissButton={TextButton(enabled=!sending,onClick={pinConfirm=null}){Text("Отмена")}})
+            confirmButton={TrenTextButton(enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
+            dismissButton={TrenTextButton(enabled=!sending,onClick={pinConfirm=null}){Text("Отмена")}})
     }
     removeId?.takeUnless{offline||!foreground}?.let{id->
         TrenPopupDialog(onDismissRequest={if(!sending)removeId=null},title={Text("Удалить сообщение?")},
             text={Text("В чате останется отметка об удалении без текста сообщения.")},
-            confirmButton={TextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
-            dismissButton={TextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})
+            confirmButton={TrenTextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
+            dismissButton={TrenTextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})
     }
 }

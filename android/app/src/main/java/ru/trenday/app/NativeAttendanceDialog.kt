@@ -21,7 +21,7 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
     val regular=session.optString("trainingType")=="regular"
     var charges by remember(session.getString("id"),marks.getInt("revision")){mutableStateOf(members.associateWith{marks.optJSONObject("charges")?.optBoolean(it)==true})}
     val scheme=MaterialTheme.colorScheme
-    AlertDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
+    TrenPopupDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(session.getString("date")+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
             for(person in session.getJSONArray("members").objects()){
@@ -43,6 +43,6 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
             Text(if(regular)"Списание отдельно для каждого клиента. Без оплаченного остатка можно сохранить факт посещения без списания." else "Персональная оплата ведётся отдельно. Абонемент не расходуется.",fontSize=12.sp,color=scheme.onSurfaceVariant)
             error?.let{Text(it,color=scheme.error)}
         }
-    },confirmButton={TextButton(enabled=!busy&&members.isNotEmpty(),onClick={onSave(JSONObject(selected),JSONObject(charges))}){Text(if(busy)"Сохранение…" else "Сохранить")}},
-    dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
+    },confirmButton={TrenTextButton(enabled=!busy&&members.isNotEmpty(),onClick={onSave(JSONObject(selected),JSONObject(charges))}){Text(if(busy)"Сохранение…" else "Сохранить")}},
+    dismissButton={TrenTextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
 }

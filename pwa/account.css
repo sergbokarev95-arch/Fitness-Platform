@@ -272,3 +272,50 @@ input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disa
 #recovery-reset-dialog,#recovery-create-dialog{padding:0}
 #recovery-reset-dialog .form-card,#recovery-create-dialog .form-card{border:0;border-radius:var(--td-glass-popup-radius);background:transparent;padding:20px;box-shadow:none}
 .member-dialog .primary,.member-dialog .secondary,.member-dialog .danger-button,#recovery-reset-dialog .primary,#recovery-reset-dialog .secondary,#recovery-create-dialog .primary,#recovery-create-dialog .secondary{min-height:var(--td-glass-control-height);border-radius:999px}
+
+/* 0.0.71: one glass material for all action buttons, including header,
+   calendar arrows, dialogs, destructive actions and long system labels.
+   Native range input keeps its full hit area and continuous browser dragging. */
+:root{--td-action-fill:#ffffff12;--td-action-rim:#ffffff35;--td-action-glint:#ffffff24;--td-action-shadow:#00000025;--td-popup-fill:#1c1c20ee}
+:root[data-theme=light]{--td-action-fill:#77798312;--td-action-rim:#8a8b962e;--td-action-glint:#ffffffec;--td-action-shadow:#00000013;--td-popup-fill:#ffffffed}
+:is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.icon-button,.text-button,.back),
+:is(.top,.account-top) .icon-button{
+  border-radius:999px;
+  border:1px solid var(--td-action-rim);
+  box-shadow:inset 0 1px 1px var(--td-action-glint),0 2px 6px var(--td-action-shadow);
+  transition:transform .19s cubic-bezier(.15,.8,.25,1),box-shadow .19s ease,filter .19s ease;
+}
+:is(.signed-in,#app-settings,dialog) :is(.secondary,.danger-button,.icon-button,.text-button,.back),
+:is(.top,.account-top) .icon-button{
+  background:linear-gradient(155deg,var(--td-action-glint),transparent 40%),var(--td-action-fill);
+}
+:is(.signed-in,#app-settings,dialog) .text-button{padding:7px 12px}
+:is(.signed-in,#app-settings,dialog) .primary{
+  background:linear-gradient(160deg,#ffffff22,transparent 55%),var(--accent);
+  color:var(--on-accent);
+}
+:is(.signed-in,#app-settings,dialog) .danger-button{color:var(--danger)}
+:is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.icon-button,.text-button,.back):active:not(:disabled),
+:is(.top,.account-top) .icon-button:active:not(:disabled){transform:scale(1.035);filter:brightness(1.04)}
+:is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.icon-button,.text-button,.back):disabled{opacity:.52;transform:none;filter:none}
+:is(.signed-in,#app-settings,dialog) :is(.kit-segments,.theme-picker) button:is(.secondary,.primary,button){
+  box-shadow:none;border:0;background:transparent;transform:none;filter:none;
+}
+:is(.signed-in,#app-settings,dialog) :is(.calendar-mode,.move-days,.move-targets) button:is(.chosen,.move-chosen){
+  background:var(--accent);color:var(--on-accent);
+}
+dialog,.member-dialog,#recovery-reset-dialog,#recovery-create-dialog{
+  background:var(--td-popup-fill);color:var(--text);border-radius:var(--td-glass-popup-radius);
+  border:1px solid var(--td-action-rim);
+  box-shadow:0 12px 40px #0005,inset 0 1px 1px var(--td-action-glint);
+  -webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);
+}
+dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#recovery-create-dialog::backdrop{background:#0005}
+#app-settings #app-glass-blur{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#app-glass-blur:active::-webkit-slider-thumb{transform:scale(1.12);transition:transform .15s ease;background:#ffffffec}
+#app-glass-blur:active::-moz-range-thumb{transform:scale(1.12);transition:transform .15s ease;background:#ffffffec}
+@media(prefers-reduced-motion:reduce){
+  :is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.icon-button,.text-button,.back),:is(.top,.account-top) .icon-button{transition:none;transform:none}
+  #app-glass-blur:active::-webkit-slider-thumb{transform:none;transition:none}
+  #app-glass-blur:active::-moz-range-thumb{transform:none;transition:none}
+}

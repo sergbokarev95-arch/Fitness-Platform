@@ -65,7 +65,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("Справочник упражнений",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
+                    TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -109,10 +109,10 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
             }
         }
         confirm?.let{item->
-            AlertDialog(onDismissRequest={confirm=null},title={Text(if(item.optBoolean("archived"))"Восстановить упражнение?" else "Убрать в архив?")},
+            TrenPopupDialog(onDismissRequest={confirm=null},title={Text(if(item.optBoolean("archived"))"Восстановить упражнение?" else "Убрать в архив?")},
                 text={Text("История упражнения сохраняется.")},
-                confirmButton={TextButton(onClick={confirm=null;save(exerciseBody(item,item.getString("name"),item.getString("category"),item.getString("unit"),!item.getBoolean("archived")))}){Text("Подтвердить")}},
-                dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})
+                confirmButton={TrenTextButton(onClick={confirm=null;save(exerciseBody(item,item.getString("name"),item.getString("category"),item.getString("unit"),!item.getBoolean("archived")))}){Text("Подтвердить")}},
+                dismissButton={TrenTextButton(onClick={confirm=null}){Text("Отмена")}})
         }
     }
 }

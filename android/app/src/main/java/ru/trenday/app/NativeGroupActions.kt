@@ -36,7 +36,7 @@ internal fun GroupActionDialog(action:String,busy:Boolean,error:String?,onDismis
     var value by remember(action){mutableStateOf("")}
     val create=action=="create"
     val valid=if(create)value.trim().length in 1..80 else NativeApi.validToken(value.trim())
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=MaterialTheme.colorScheme.surface,
         title={Text(if(create)"Создать группу" else "Вступить в группу")},
         text={
@@ -49,8 +49,8 @@ internal fun GroupActionDialog(action:String,busy:Boolean,error:String?,onDismis
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
-        confirmButton={TextButton(enabled=valid&&!busy,onClick={onSave(value.trim())}){Text(if(create)"Создать" else "Вступить")}},
-        dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
+        confirmButton={TrenTextButton(enabled=valid&&!busy,onClick={onSave(value.trim())}){Text(if(create)"Создать" else "Вступить")}},
+        dismissButton={TrenTextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
 }
 
 @Composable
@@ -84,16 +84,16 @@ internal fun NativeInvitationDialog(token:String,groupId:String,groupName:String
         }
     }
     revokeId?.let{id->
-        AlertDialog(onDismissRequest={revokeId=null},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+        TrenPopupDialog(onDismissRequest={revokeId=null},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
             containerColor=MaterialTheme.colorScheme.surface,title={Text("Отозвать приглашение?")},
             text={Text("Клиент больше не сможет вступить по этому коду.")},
-            confirmButton={TextButton(onClick={revokeId=null;mutate{
+            confirmButton={TrenTextButton(onClick={revokeId=null;mutate{
                 withContext(Dispatchers.IO){NativeApi.revokeInvitation(token,groupId,id)}
                 if(fresh?.optString("id")==id)fresh=null
             }}){Text("Отозвать",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick={revokeId=null}){Text("Отмена")}})
+            dismissButton={TrenTextButton(onClick={revokeId=null}){Text("Отмена")}})
     }
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=MaterialTheme.colorScheme.surface,title={Text("Приглашения")},
         text={
             Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()),
@@ -131,5 +131,5 @@ internal fun NativeInvitationDialog(token:String,groupId:String,groupName:String
                 }
             }
         },
-        confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Готово")}})
+        confirmButton={TrenTextButton(enabled=!busy,onClick=onDismiss){Text("Готово")}})
 }

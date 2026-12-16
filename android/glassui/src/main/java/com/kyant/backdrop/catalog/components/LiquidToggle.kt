@@ -71,59 +71,53 @@ fun LiquidToggle(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val dragWidth = with(density) { 20f.dp.toPx() }
     val animationScope = rememberCoroutineScope()
-    var didDrag by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    var initial by remember { mutableFloatStateOf(0f) }
     var fraction by remember { mutableFloatStateOf(if (selected()) 1f else 0f) }
     val dampedDragAnimation = remember(animationScope) {
         DampedDragAnimation(
             animationScope = animationScope,
-            initialValue = fraction,
-            valueRange = 0f..1f,
-            visibilityThreshold = 0.001f,
-            initialScale = 1f,
-            pressedScale = 1.5f,
-            onDragStarted = {},
-            onDragStopped = {
-                if (didDrag) {
-                    fraction = if (targetValue >= 0.5f) 1f else 0f
-                    onSelect(fraction == 1f)
-                    didDrag = false
-                } else {
-                    fraction = if (selected()) 0f else 1f
-                    onSelect(fraction == 1f)
-                }
-            },
-            onDrag = { _, dragAmount ->
-                if (!didDrag) {
-                    didDrag = dragAmount.x != 0f
-                }
-                val delta = dragAmount.x / dragWidth
-                fraction =
-                    if (isLtr) (fraction + delta).fastCoerceIn(0f, 1f)
-                    else (fraction - delta).fastCoerceIn(0f, 1f)
-            }
+            initialValue = fraction, valueRange = 0f..1f, visibilityThreshold = 0.001f,
+            initialScale = 1f, pressedScale = 1.5f,
+            onDragStarted = {}, onDragStopped = {}, onDrag = { _, _ -> }
         )
     }
     LaunchedEffect(dampedDragAnimation) {
-        snapshotFlow { fraction }
-            .collectLatest { fraction ->
+        snapshotFlow { dragging to selected() }.collectLatest { (active, checked) ->
+            if (!active) {
+                fraction = if (checked) 1f else 0f
                 dampedDragAnimation.updateValue(fraction)
             }
-    }
-    LaunchedEffect(selected) {
-        snapshotFlow { selected() }
-            .collectLatest { isSelected ->
-                val target = if (isSelected) 1f else 0f
-                if (target != fraction) {
-                    fraction = target
-                    dampedDragAnimation.animateToValue(target)
-                }
-            }
+        }
     }
 
     val trackBackdrop = rememberLayerBackdrop()
 
     Box(
-        modifier,
+        modifier.liquidHorizontalGesture(
+            onStart = {
+                initial = if (selected()) 1f else 0f
+                dragging = true
+                dampedDragAnimation.press()
+            },
+            onMove = { _, dx ->
+                fraction = (initial + (if (isLtr) dx else -dx) / dragWidth).coerceIn(0f, 1f)
+                dampedDragAnimation.updateValue(fraction)
+            },
+            onFinish = { committed ->
+                val next = if (committed) fraction >= .5f else selected()
+                if (committed && next != selected()) onSelect(next)
+                fraction = if (next) 1f else 0f
+                dampedDragAnimation.updateValue(fraction)
+                dragging = false
+                dampedDragAnimation.release()
+            },
+            onTap = {
+                val next = !selected()
+                dampedDragAnimation.animateToValue(if (next) 1f else 0f)
+                onSelect(next)
+            }
+        ),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -149,7 +143,6 @@ fun LiquidToggle(
                 .semantics {
                     role = Role.Switch
                 }
-                .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(
                         backdrop,

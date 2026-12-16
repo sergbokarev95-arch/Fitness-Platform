@@ -148,7 +148,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("Настройки группы",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TextButton(onClick=::close,enabled=!busy){Text("Готово")}
+                    TrenTextButton(onClick=::close,enabled=!busy){Text("Готово")}
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     SettingsPanel{
@@ -196,8 +196,8 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
         }
         if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             text={Text("Изменения настроек не сохранены.")},
-            confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick={discard=false}){Text("Продолжить")}})
+            confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TrenTextButton(onClick={discard=false}){Text("Продолжить")}})
     }
 }
 
@@ -229,7 +229,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("Рабочий график",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TextButton(onClick=::close,enabled=!busy){Text("Отмена")}
+                    TrenTextButton(onClick=::close,enabled=!busy){Text("Отмена")}
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     SettingsPanel{
@@ -257,10 +257,10 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                         WorkField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
                                         WorkField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
-                                        TextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)}
+                                        TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)}
                                     }
                                 }
-                                TextButton(onClick={update(i,day.copy(breaks=day.breaks+WorkInterval()))},enabled=!busy&&day.breaks.size<6){Text("+ Перерыв")}
+                                TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks+WorkInterval()))},enabled=!busy&&day.breaks.size<6){Text("+ Перерыв")}
                             }
                         }
                     }
@@ -273,8 +273,8 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
         }
         if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             text={Text("Изменения рабочего графика будут потеряны.")},
-            confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick={discard=false}){Text("Продолжить")}})
+            confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TrenTextButton(onClick={discard=false}){Text("Продолжить")}})
     }
 }
 
@@ -316,7 +316,7 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,fo
         NativePaymentsDialog(token,groupId,member.getString("id"),member.getString("name"),foreground,onDismiss={payments=false},onAuthFailure=onAuthFailure)
         return
     }
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=MaterialTheme.colorScheme.surface,title={Text(member.getString("name"))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -332,6 +332,6 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,fo
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             }
         },
-        confirmButton={action?.let{chosen->TextButton(enabled=!busy,onClick={confirm(chosen)}){Text("Подтвердить",color=if(chosen.action=="unblock")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}}},
-        dismissButton={TextButton(enabled=!busy,onClick={if(action!=null){action=null;error=null}else onDismiss()}){Text("Отмена")}})
+        confirmButton={action?.let{chosen->TrenTextButton(enabled=!busy,onClick={confirm(chosen)}){Text("Подтвердить",color=if(chosen.action=="unblock")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}}},
+        dismissButton={TrenTextButton(enabled=!busy,onClick={if(action!=null){action=null;error=null}else onDismiss()}){Text("Отмена")}})
 }

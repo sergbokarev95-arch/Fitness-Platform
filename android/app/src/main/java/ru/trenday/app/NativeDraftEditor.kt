@@ -175,7 +175,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         }else{
             ShellButton("Утвердить расписание",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
             ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
-            TextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
+            TrenTextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
         if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
@@ -191,8 +191,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 if(missing+windows>0)Text("Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.",color=scheme.error)
             }
             error?.let{Text(it,color=scheme.error)}
-        }},confirmButton={TextButton(enabled=!busy,onClick={changePublication(confirmed,withdrawing)}){Text(if(busy)"Сохранение…" else if(withdrawing)"Снять" else "Утвердить")}},
-        dismissButton={TextButton(enabled=!busy,onClick={publicationTarget=null}){Text("Отмена")}})
+        }},confirmButton={TrenTextButton(enabled=!busy,onClick={changePublication(confirmed,withdrawing)}){Text(if(busy)"Сохранение…" else if(withdrawing)"Снять" else "Утвердить")}},
+        dismissButton={TrenTextButton(enabled=!busy,onClick={publicationTarget=null}){Text("Отмена")}})
     }
     attendanceTarget?.takeUnless{offline||!published}?.let{edit->
         val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
@@ -212,8 +212,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     }
     if(clearConfirm&&!offline)TrenPopupDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
         text={Column{Text("Все назначения этой недели будут сняты. Заявки и предыдущие версии сохранятся.");error?.let{Text(it,color=scheme.error)}}},
-        confirmButton={TextButton(enabled=!busy,onClick={save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision")).put("operation","clear"))}){Text("Очистить",color=scheme.error)}},
-        dismissButton={TextButton(enabled=!busy,onClick={clearConfirm=false}){Text("Отмена")}})
+        confirmButton={TrenTextButton(enabled=!busy,onClick={save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision")).put("operation","clear"))}){Text("Очистить",color=scheme.error)}},
+        dismissButton={TrenTextButton(enabled=!busy,onClick={clearConfirm=false}){Text("Отмена")}})
 }
 
 @Composable
@@ -264,13 +264,13 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
     val valid=slot!=null&&(kind=="window"||selected.isNotEmpty()&&selected.size<=limit&&selected.all{id->candidates.any{it.getString("id")==id}})
     fun body(operation:String)=JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision"))
         .put("operation",operation).put("index",index)
-    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         title={Text(if(index<0)"Добавить тренировку" else "Изменить тренировку")},
         text={
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(regroup.isNotEmpty()){
                     Text(original?.getString("start").orEmpty()+" · "+originalMembers.joinToString(", "){it.getString("name")})
-                    TextButton(onClick={regroup=""},enabled=!busy){Text("Назад")}
+                    TrenTextButton(onClick={regroup=""},enabled=!busy){Text("Назад")}
                     if(regroup=="swap"){
                         Text("Поменять местами с",fontWeight=FontWeight.SemiBold)
                         if(swapTargets.isEmpty())Text("Нет тренировок, которые можно поменять местами.")
@@ -335,11 +335,11 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                     ShellButton("Объединить тренировки",{regroup="merge";mergeTarget=-1},enabled=!busy)
                     if(originalMembers.size>1)ShellButton("Разделить тренировку",{regroup="split";splitMember="";splitStart=""},enabled=!busy)
                 }
-                if(index>=0)TextButton(onClick={remove=true},enabled=!busy){Text("Удалить тренировку",color=MaterialTheme.colorScheme.error)}
+                if(index>=0)TrenTextButton(onClick={remove=true},enabled=!busy){Text("Удалить тренировку",color=MaterialTheme.colorScheme.error)}
                 if(remove){
                     Text("Снять это назначение? Заявка клиента останется.")
                     ShellButton("Подтвердить удаление",{onSave(body("delete"))},enabled=!busy,danger=true)
-                    TextButton(onClick={remove=false},enabled=!busy){Text("Отмена удаления")}
+                    TrenTextButton(onClick={remove=false},enabled=!busy){Text("Отмена удаления")}
                 }
                 }
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
@@ -347,13 +347,13 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
         },
         confirmButton={
             when(regroup){
-                "swap"->TextButton(enabled=!busy&&swapTargets.any{it.index==swapTarget},onClick={onSave(body("swap").put("targetIndex",swapTarget))}){Text("Поменять местами")}
-                "merge"->TextButton(enabled=!busy&&mergeTargets.any{it.index==mergeTarget},onClick={onSave(body("merge").put("targetIndex",mergeTarget))}){Text("Объединить")}
-                "split"->TextButton(enabled=!busy&&splitSlots.any{it.getString("start")==splitStart},onClick={onSave(body("split").put("start",splitStart).put("members",JSONArray(listOf(splitMember))))}){Text("Разделить")}
-                else->TextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}
+                "swap"->TrenTextButton(enabled=!busy&&swapTargets.any{it.index==swapTarget},onClick={onSave(body("swap").put("targetIndex",swapTarget))}){Text("Поменять местами")}
+                "merge"->TrenTextButton(enabled=!busy&&mergeTargets.any{it.index==mergeTarget},onClick={onSave(body("merge").put("targetIndex",mergeTarget))}){Text("Объединить")}
+                "split"->TrenTextButton(enabled=!busy&&splitSlots.any{it.getString("start")==splitStart},onClick={onSave(body("split").put("start",splitStart).put("members",JSONArray(listOf(splitMember))))}){Text("Разделить")}
+                else->TrenTextButton(enabled=valid&&!busy&&!remove,onClick={onSave(body(if(index<0)"add" else "replace").put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))}){Text(if(busy)"Сохранение…" else "Сохранить")}
             }
         },
-        dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
+        dismissButton={TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }
 
 
@@ -376,7 +376,7 @@ private fun ScheduleMoveDialog(calendar:JSONObject,index:Int,busy:Boolean,error:
     val currentSlots=rememberUpdatedState(slots.map{it.getString("start")}.toSet())
     val valid=slots.any{it.getString("start")==start}
     fun hit(p:Offset):String?=rects.entries.firstOrNull{(id,rect)->id in currentSlots.value&&rect.width>0&&rect.height>0&&rect.contains(p)}?.key
-    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Перенос тренировки")},
+    TrenPopupDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Перенос тренировки")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Выбери день, перетащи карточку на время или нажми на слот. Затем подтверди перенос.",fontSize=12.sp,color=scheme.onSurfaceVariant)
             for(row in days.chunked(4))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -420,14 +420,14 @@ private fun ScheduleMoveDialog(calendar:JSONObject,index:Int,busy:Boolean,error:
             Text(if(start.isBlank())"Время не выбрано." else "Выбрано: "+date+" · "+start,fontSize=12.sp,color=scheme.onSurfaceVariant)
             error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
         }},
-        confirmButton={TextButton(enabled=valid&&!busy&&!dragging,onClick={
+        confirmButton={TrenTextButton(enabled=valid&&!busy&&!dragging,onClick={
             val body=JSONObject().put("date",date).put("start",start)
             if(published)body.put("operation","move").put("sessionId",original.getString("id"))
             else body.put("week",calendar.getString("week")).put("revision",draft.getInt("revision")).put("operation","replace")
                 .put("index",index).put("trainingType",kind).put("members",JSONArray(members))
             onSave(body)
         }){Text(if(busy)"Сохранение…" else "Подтвердить перенос")}},
-        dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
+        dismissButton={TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
 }
 
 @Composable
@@ -460,12 +460,12 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
     }
     val valid=slots.any{it.getString("start")==start}&&(date!=original.getString("date")||start!=original.getString("start"))
     fun body(operation:String)=JSONObject().put("sessionId",original.getString("id")).put("operation",operation)
-    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Изменить тренировку")},
+    TrenPopupDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Изменить тренировку")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(titleFor(kind)+(if(kind!="window")" · "+sessionNames(original) else ""))
             if(replacing){
                 Text(original.getString("date")+" · "+original.getString("start")+" — "+original.getString("end"))
-                TextButton(onClick={replacing=false},enabled=!busy){Text("Назад")}
+                TrenTextButton(onClick={replacing=false},enabled=!busy){Text("Назад")}
                 Text("Кого заменить",fontWeight=FontWeight.SemiBold)
                 for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,primary=removedMember==person.getString("id"))
                 Text("Новый участник",fontWeight=FontWeight.SemiBold)
@@ -492,21 +492,21 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
                 repeat(3-row.size){Spacer(Modifier.weight(1f))}
             }
             if(!cancel&&kind!="window")ShellButton("Заменить участника",{replacing=true;removedMember="";newMember="";confirmOutside=false},enabled=!busy)
-            if(!cancel)TextButton(onClick={cancel=true},enabled=!busy){Text("Отменить тренировку",color=MaterialTheme.colorScheme.error)}
+            if(!cancel)TrenTextButton(onClick={cancel=true},enabled=!busy){Text("Отменить тренировку",color=MaterialTheme.colorScheme.error)}
             else{
                 Text("Тренировка будет отменена. Списаний не будет.")
                 ShellButton("Подтвердить отмену",{onSave(body("cancel"))},enabled=!busy,danger=true)
-                TextButton(onClick={cancel=false},enabled=!busy){Text("Назад")}
+                TrenTextButton(onClick={cancel=false},enabled=!busy){Text("Назад")}
             }
             }
             error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
         }},confirmButton={
-            if(replacing)TextButton(enabled=replacementValid&&!busy,onClick={
+            if(replacing)TrenTextButton(enabled=replacementValid&&!busy,onClick={
                 onSave(body("replaceMember").put("removedMemberId",removedMember).put("newMemberId",newMember).put("confirmOutsideRequest",confirmOutside))
             }){Text("Подтвердить замену")}
-            else TextButton(enabled=valid&&!busy&&!cancel,onClick={onSave(body("move").put("date",date).put("start",start))}){Text(if(busy)"Сохранение…" else "Подтвердить перенос")}
+            else TrenTextButton(enabled=valid&&!busy&&!cancel,onClick={onSave(body("move").put("date",date).put("start",start))}){Text(if(busy)"Сохранение…" else "Подтвердить перенос")}
         },
-        dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Закрыть")}})
+        dismissButton={TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Закрыть")}})
 }
 
 @Composable

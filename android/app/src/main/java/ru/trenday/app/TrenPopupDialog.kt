@@ -1,33 +1,46 @@
 package ru.trenday.app
 
 import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.appleuikit.glass.frostedPopupSurface
+import androidx.compose.ui.window.DialogWindowProvider
 
-/**
- * Short confirmations keep a real system modal window (focus, Back, outside
- * dismiss and disabled actions). The kit popup surface samples a static,
- * separate surface in the dialog itself, never sensitive screen content or
- * its own controls. Long editors and secure medical dialogs remain native.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
+ * Fixed frosted material is independent of the adjustable dock/control blur.
+ * Android's window compositor blurs the background where supported; no screen
+ * content is read into an application bitmap or shared backdrop. */
+@Composable
+private fun TrenPopupWindowEffects(){
+    val view=LocalView.current
+    val blurPx=with(LocalDensity.current){26.dp.roundToPx()}
+    SideEffect {
+        val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setDimAmount(.28f)
+        if(Build.VERSION.SDK_INT>=31){
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val params=window.attributes
+            if(params.blurBehindRadius!=blurPx){
+                params.blurBehindRadius=blurPx
+                window.attributes=params
+            }
+        }
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun TrenPopupDialog(
     onDismissRequest:()->Unit,
@@ -35,31 +48,27 @@ internal fun TrenPopupDialog(
     text:(@Composable ()->Unit)?=null,
     confirmButton:@Composable ()->Unit,
     dismissButton:(@Composable ()->Unit)?=null,
-    properties:DialogProperties=DialogProperties()
+    properties:DialogProperties=DialogProperties(),
+    shape:Shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp),
+    containerColor:Color=Color.Unspecified,
+    modifier:Modifier=Modifier
 ){
     val theme=LocalTrenGlassTheme.current
-    val shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    Dialog(onDismissRequest=onDismissRequest,properties=properties){
-        val source=rememberLayerBackdrop()
-        Box(Modifier.widthIn(max=420.dp).fillMaxWidth()){
-            Box(Modifier.matchParentSize()
-                .then(if(Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(source)else Modifier)
-                .background(theme.card,shape))
-            Box(Modifier.matchParentSize().frostedPopupSurface(source,theme,shape)
-                .border(.8.dp,if(theme.dark)Color.White.copy(alpha=.20f)else Color.White.copy(alpha=.88f),shape))
-            // A single scrolling column prevents clipped text/actions at large font sizes.
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement=Arrangement.spacedBy(14.dp)){
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface){
-                    ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.SemiBold)){title()}
-                    if(text!=null)ProvideTextStyle(MaterialTheme.typography.bodyMedium){text()}
-                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,
-                        verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        dismissButton?.invoke()
-                        confirmButton()
-                    }
-                }
-            }
-        }
-    }
+    val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
+    val fill=if(theme.dark) Color(0xED1C1C20) else Color(0xEDFFFFFF)
+    val rim=if(theme.dark) listOf(Color.White.copy(alpha=.35f),Color.White.copy(alpha=.10f),Color.White.copy(alpha=.24f))
+        else listOf(Color.White,Color(0xFFC1C2C9).copy(alpha=.60f),Color.White)
+    MaterialAlertDialog(
+        onDismissRequest=onDismissRequest,properties=properties,shape=capsule,
+        modifier=modifier.shadow(12.dp,capsule,clip=false)
+            .background(fill,capsule).border(1.dp,Brush.linearGradient(rim),capsule),
+        containerColor=Color.Transparent,tonalElevation=0.dp,
+        title={
+            TrenPopupWindowEffects()
+            CompositionLocalProvider(LocalTrenControlBackdrop provides null){title()}
+        },
+        text=if(text!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){text()}}}else null,
+        confirmButton={CompositionLocalProvider(LocalTrenControlBackdrop provides null){confirmButton()}},
+        dismissButton=if(dismissButton!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){dismissButton()}}}else null
+    )
 }

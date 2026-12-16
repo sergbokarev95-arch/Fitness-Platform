@@ -99,7 +99,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
         }
     }
     Box(contentAlignment=Alignment.Center,modifier=Modifier.size(44.dp)){
-        IconButton(onClick={if(!offline){page=null;before=0L;open=true}},enabled=!offline,
+        TrenGlassIconButton(onClick={if(!offline){page=null;before=0L;open=true}},enabled=!offline,
             modifier=Modifier.fillMaxSize().semantics{contentDescription=if(count>0)"Уведомления: $count непрочитанных" else "Уведомления"}){
             TrenDockGlyph("bell",if(offline)scheme.onSurfaceVariant.copy(alpha=.45f) else scheme.onSurface,Modifier.size(24.dp))
         }
@@ -114,16 +114,16 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
     val rows=page?.optJSONArray("notifications")?.objects().orEmpty()
     val scroll=rememberScrollState()
     LaunchedEffect(before){scroll.scrollTo(0)}
-    AlertDialog(onDismissRequest={close()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest={close()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         title={Text("Уведомления",fontWeight=FontWeight.Bold)},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(if(count>0)"Непрочитанных: $count" else "Нет непрочитанных",fontSize=12.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))
-                    TextButton(onClick={before=0L;refresh++},enabled=!loading&&!marking){Text("Обновить")}
+                    TrenTextButton(onClick={before=0L;refresh++},enabled=!loading&&!marking){Text("Обновить")}
                 }
                 if(page?.optBoolean("hasOlder")==true&&rows.isNotEmpty())
-                    TextButton(enabled=!loading&&!marking,onClick={before=rows.last().getLong("id")}){Text("Ранее")}
+                    TrenTextButton(enabled=!loading&&!marking,onClick={before=rows.last().getLong("id")}){Text("Ранее")}
                 Column(Modifier.fillMaxWidth().heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     if(page==null)Text(if(loading)"Загрузка…" else error?:"Уведомления недоступны.",fontSize=14.sp,color=scheme.onSurfaceVariant)
                     else if(rows.isEmpty())Text("Пока нет уведомлений.",fontSize=14.sp,color=scheme.onSurfaceVariant)
@@ -141,7 +141,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                     }
                 }
                 if(count>0&&before==0L&&rows.isNotEmpty()){
-                    TextButton(enabled=!loading&&!marking,onClick={
+                    TrenTextButton(enabled=!loading&&!marking,onClick={
                         val id=rows.first().getLong("id")
                         marking=true
                         scope.launch{
@@ -157,6 +157,6 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 error?.let{Text(it,color=scheme.error,fontSize=12.sp)}
             }
         },
-        confirmButton={TextButton(onClick={close()}){Text("Готово")}})
+        confirmButton={TrenTextButton(onClick={close()}){Text("Готово")}})
 }
 

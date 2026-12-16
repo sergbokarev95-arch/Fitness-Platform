@@ -29,10 +29,7 @@ private fun trainingLabel(value:String)=if(value=="personal")"Персональ
 
 @Composable
 private fun RequestCard(content:@Composable ColumnScope.()->Unit){
-    Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
-    }
+    dev.appleuikit.glass.GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(14.dp),spacing=8.dp,content=content)
 }
 
 @Composable
@@ -176,7 +173,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         color=if(collection=="open")scheme.primary else scheme.onSurface,fontWeight=FontWeight.SemiBold)
                     Text(data.getString("timezone"),color=scheme.onSurfaceVariant,fontSize=12.sp)
                 }
-                TextButton(onClick={load()},enabled=!state.busy&&!offline&&!state.dirty){Text("Обновить")}
+                TrenTextButton(onClick={load()},enabled=!state.busy&&!offline&&!state.dirty){Text("Обновить")}
             }
             if(trainer){
                 val clients=data.getJSONArray("clients").objects()
@@ -201,8 +198,8 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 if(closeConfirm&&!offline)TrenPopupDialog(onDismissRequest={closeConfirm=false},
                     title={Text("Закрыть сбор заявок?")},
                     text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
-                    confirmButton={TextButton(enabled=!state.busy&&!offline,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
-                    dismissButton={TextButton(onClick={closeConfirm=false}){Text("Отмена")}})
+                    confirmButton={TrenTextButton(enabled=!state.busy&&!offline,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
+                    dismissButton={TrenTextButton(onClick={closeConfirm=false}){Text("Отмена")}})
                 if(collection=="closed") key(groupId,weekText,data.optJSONObject("draft")?.optInt("revision")?:0){
                     NativeScheduleDraft(data,week,dark,state.busy||offline){body->
                         mutate("Черновик сохранён. Клиентам не опубликован."){

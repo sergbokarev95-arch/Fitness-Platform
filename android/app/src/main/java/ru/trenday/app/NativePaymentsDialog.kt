@@ -202,7 +202,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text(title,fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
+                    TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if(current!=null){
@@ -317,14 +317,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             }
         }
         confirmation?.let{body->
-            AlertDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
+            TrenPopupDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
                 text={Text(when(body.optString("action")){
                     "reverse","personal_reverse"->"Отменить ошибочную запись оплаты? Это не банковский возврат."
                     "personal_receipt"->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" за одну персональную тренировку?"
                     else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+body.optLong("units")+" занятий?"
                 })},
-                confirmButton={TextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
-                dismissButton={TextButton(onClick={confirmation=null}){Text("Отмена")}})
+                confirmButton={TrenTextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
+                dismissButton={TrenTextButton(onClick={confirmation=null}){Text("Отмена")}})
         }
     }
 }

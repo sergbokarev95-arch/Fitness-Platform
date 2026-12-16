@@ -23,14 +23,14 @@ internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline
     var code by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest={if(!busy)open=false},title={Text("Резервный код")},
+    TrenPopupDialog(onDismissRequest={if(!busy)open=false},title={Text("Резервный код")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Сохрани код отдельно. Новый код отменяет предыдущий. После восстановления код перестаёт действовать.")
             if(code.isEmpty())OutlinedTextField(password,{password=it},label={Text("Текущий пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             else SelectionContainer{Text(code)}
             if(note.isNotEmpty())Text(note)
         }},
-        confirmButton={TextButton(enabled=!busy&&(code.isNotEmpty()||password.length in 12..128),onClick={
+        confirmButton={TrenTextButton(enabled=!busy&&(code.isNotEmpty()||password.length in 12..128),onClick={
             if(code.isNotEmpty()){open=false;return@TextButton}
             val p=password;password="";busy=true;note=""
             scope.launch{try{
@@ -40,7 +40,7 @@ internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline
             catch(e:Exception){note=when((e as? NativeFailure)?.status){400->"Неверный пароль.";429->"Слишком много попыток.";else->"Не удалось получить код."}}
             finally{busy=false}}
         }){Text(if(code.isEmpty())"Создать" else "Готово")}},
-        dismissButton={TextButton(enabled=!busy,onClick={open=false}){Text("Закрыть")}})
+        dismissButton={TrenTextButton(enabled=!busy,onClick={open=false}){Text("Закрыть")}})
 }
 
 @Composable
@@ -52,7 +52,7 @@ internal fun NativeRecoveryResetDialog(initialEmail:String,onClose:()->Unit,onSu
     var repeat by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Восстановление доступа")},
+    TrenPopupDialog(onDismissRequest={if(!busy)onClose()},title={Text("Восстановление доступа")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Нужен резервный код из профиля. Почтовое восстановление пока недоступно.")
             OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,enabled=!busy)
@@ -61,7 +61,7 @@ internal fun NativeRecoveryResetDialog(initialEmail:String,onClose:()->Unit,onSu
             OutlinedTextField(repeat,{repeat=it},label={Text("Повтори пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation())
             if(note.isNotEmpty())Text(note)
         }},
-        confirmButton={TextButton(enabled=!busy&&email.isNotBlank()&&NativeApi.validToken(code.trim())&&password.length in 12..128&&password==repeat,onClick={
+        confirmButton={TrenTextButton(enabled=!busy&&email.isNotBlank()&&NativeApi.validToken(code.trim())&&password.length in 12..128&&password==repeat,onClick={
             val e=email.trim();val c=code.trim();val p=password
             code="";password="";repeat="";busy=true;note=""
             scope.launch{try{
@@ -71,5 +71,5 @@ internal fun NativeRecoveryResetDialog(initialEmail:String,onClose:()->Unit,onSu
             catch(ex:Exception){note=when((ex as? NativeFailure)?.status){400->"Неверный код или данные аккаунта.";429->"Слишком много попыток.";else->"Не удалось подтвердить восстановление."}}
             finally{busy=false}}
         }){Text("Изменить пароль")}},
-        dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
+        dismissButton={TrenTextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
 }

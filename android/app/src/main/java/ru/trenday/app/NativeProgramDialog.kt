@@ -71,7 +71,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={close()},enabled=!busy){Text("Назад")}}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick={close()},enabled=!busy){Text("Назад")}}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -132,15 +132,15 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                 }
             }
         }
-        if(exerciseOpen&&d!=null)AlertDialog(onDismissRequest={exerciseOpen=false},title={Text("Выбрать упражнение")},text={
+        if(exerciseOpen&&d!=null)TrenPopupDialog(onDismissRequest={exerciseOpen=false},title={Text("Выбрать упражнение")},text={
             Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
                 OutlinedTextField(search,{search=it},label={Text("Поиск")},singleLine=true)
                 d.getJSONArray("exercises").objects().filter{!it.optBoolean("archived")&&it.getString("name").contains(search,ignoreCase=true)}.forEach{x->
-                    TextButton(onClick={val unit=x.getString("unit");rows=rows+ProgramRow(x.getString("id"),x.getInt("revision"),x.getString("name"),unit,"1","1",if(unit in listOf("kg","machine"))"0" else "","");exerciseOpen=false}){Text(x.getString("name"))}
+                    TrenTextButton(onClick={val unit=x.getString("unit");rows=rows+ProgramRow(x.getString("id"),x.getInt("revision"),x.getString("name"),unit,"1","1",if(unit in listOf("kg","machine"))"0" else "","");exerciseOpen=false}){Text(x.getString("name"))}
                 }
             }
-        },confirmButton={TextButton(onClick={exerciseOpen=false}){Text("Закрыть")}})
-        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TextButton(onClick={discard=false}){Text("Отмена")}})
+        },confirmButton={TrenTextButton(onClick={exerciseOpen=false}){Text("Закрыть")}})
+        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
     }
 }
 @Composable

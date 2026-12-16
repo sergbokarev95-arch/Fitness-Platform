@@ -56,7 +56,7 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick=onDismiss,enabled=!busy){Text("Назад")}}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Назад")}}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->
@@ -87,9 +87,9 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     }
     confirmation?.let{body->
         val revoke=body.optString("action")=="revoke"
-        AlertDialog(onDismissRequest={confirmation=null},title={Text(if(revoke)"Отозвать согласие?" else "Сохранить анкету?")},
+        TrenPopupDialog(onDismissRequest={confirmation=null},properties=DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),title={Text(if(revoke)"Отозвать согласие?" else "Сохранить анкету?")},
             text={Text(if(revoke)"Текущие медицинские сведения будут удалены из анкеты." else "После первого заполнения изменения вносит тренер.")},
-            confirmButton={TextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
-            dismissButton={TextButton(onClick={confirmation=null}){Text("Отмена")}})
+            confirmButton={TrenTextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
+            dismissButton={TrenTextButton(onClick={confirmation=null}){Text("Отмена")}})
     }
 }

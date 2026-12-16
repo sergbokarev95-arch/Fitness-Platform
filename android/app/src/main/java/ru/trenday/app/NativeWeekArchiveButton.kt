@@ -23,7 +23,7 @@ internal fun NativeWeekArchiveButton(token:String,groupId:String,kind:String,sel
     // entering offline or editing a dirty request disposes the dialog.
     key(token,groupId,kind,selected,foreground,enabled){
         var opened by remember{mutableStateOf(false)}
-        TextButton(onClick={opened=true},enabled=foreground&&enabled,modifier=Modifier.fillMaxWidth()){
+        TrenTextButton(onClick={opened=true},enabled=foreground&&enabled,modifier=Modifier.fillMaxWidth()){
             Text("Архив недель")
         }
         if(opened&&foreground&&enabled)NativeWeekArchiveDialog(token,groupId,kind,selected,
@@ -53,7 +53,7 @@ private fun NativeWeekArchiveDialog(token:String,groupId:String,kind:String,sele
     fun load(before:LocalDate?=null){scope.launch{fetch(before)}}
     LaunchedEffect(Unit){fetch(null)}
     val color=MaterialTheme.colorScheme
-    AlertDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
+    TrenPopupDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=color.surface,title={Text("Архив недель")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -72,5 +72,5 @@ private fun NativeWeekArchiveDialog(token:String,groupId:String,kind:String,sele
                 }
             }
         },
-        confirmButton={TextButton(onClick=onClose){Text("Готово")}})
+        confirmButton={TrenTextButton(onClick=onClose){Text("Готово")}})
 }
