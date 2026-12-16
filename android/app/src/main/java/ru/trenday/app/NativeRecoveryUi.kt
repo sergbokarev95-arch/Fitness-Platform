@@ -31,7 +31,7 @@ internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline
             if(note.isNotEmpty())Text(note)
         }},
         confirmButton={TrenTextButton(enabled=!busy&&(code.isNotEmpty()||password.length in 12..128),onClick={
-            if(code.isNotEmpty()){open=false;return@TextButton}
+            if(code.isNotEmpty()){open=false;return@TrenTextButton}
             val p=password;password="";busy=true;note=""
             scope.launch{try{
                 code=withContext(Dispatchers.IO){NativeApi.createRecovery(token,p)}

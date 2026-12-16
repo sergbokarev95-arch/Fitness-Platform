@@ -5,6 +5,8 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import dev.appleuikit.glass.GlassDivider
 
 /** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
  * Fixed frosted material is independent of the adjustable dock/control blur.
@@ -65,7 +68,9 @@ internal fun TrenPopupDialog(
         containerColor=Color.Transparent,tonalElevation=0.dp,
         title={
             TrenPopupWindowEffects()
-            CompositionLocalProvider(LocalTrenControlBackdrop provides null){title()}
+            CompositionLocalProvider(LocalTrenControlBackdrop provides null){
+                Column { title(); GlassDivider(theme,Modifier.padding(top=10.dp)) }
+            }
         },
         text=if(text!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){text()}}}else null,
         confirmButton={CompositionLocalProvider(LocalTrenControlBackdrop provides null){confirmButton()}},

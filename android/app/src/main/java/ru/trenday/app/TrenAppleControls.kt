@@ -87,7 +87,7 @@ internal fun TrenGlassAction(
         }else{
             Surface(onClick=onClick,enabled=enabled,shape=CircleShape,
                 color=if(primary&&enabled)tint else wash.compositeOver(base),
-                contentColor=ink.copy(alpha=if(enabled)1f else .38f),border=BorderStroke(.65.dp,rim)){
+                contentColor=(if(enabled)ink else theme.text).copy(alpha=if(enabled)1f else .38f),border=BorderStroke(.65.dp,rim)){
                 Row(Modifier.heightIn(min=minHeight).padding(contentPadding),
                     horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
                     verticalAlignment=Alignment.CenterVertically){

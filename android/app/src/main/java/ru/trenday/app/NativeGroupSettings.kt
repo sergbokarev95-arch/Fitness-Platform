@@ -324,7 +324,8 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,fo
                 if(chosen==null){
                     Text("Действия относятся только к этой группе.",fontSize=14.sp)
                     if(member.getString("status")=="active")ShellButton("Карточка клиента",{payments=true},enabled=!busy)
-                    memberActions(member.getString("status")).forEach{option->
+                    memberActions(member.getString("status")).forEachIndexed{index,option->
+                        if(index>0||member.getString("status")=="active")dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
                         ShellButton(option.label,{action=option;error=null},enabled=!busy,danger=option.action!="unblock",primary=option.action=="unblock")
                     }
                 }else Text(chosen.explanation)
