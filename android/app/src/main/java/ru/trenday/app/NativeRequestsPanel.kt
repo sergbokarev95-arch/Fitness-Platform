@@ -199,7 +199,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     }
                 }
                 if(closeConfirm&&!offline)TrenPopupDialog(onDismissRequest={closeConfirm=false},
-                    containerColor=scheme.surface,title={Text("Закрыть сбор заявок?")},
+                    title={Text("Закрыть сбор заявок?")},
                     text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
                     confirmButton={TextButton(enabled=!state.busy&&!offline,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
                     dismissButton={TextButton(onClick={closeConfirm=false}){Text("Отмена")}})
