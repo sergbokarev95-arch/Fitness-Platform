@@ -49,7 +49,7 @@ internal object NativeOfflineCache {
             val entries=value.getJSONObject("entries")
             val target=entries.optJSONObject(id)?:JSONObject()
             val cached=if(kind=="calendar")JSONObject(data.toString()).apply{
-                remove("attendance")
+                remove("attendance");remove("replacementClients")
                 optJSONArray("days")?.objects().orEmpty().forEach{day->
                     day.optJSONArray("sessions")?.objects().orEmpty().forEach{it.remove("attendanceStatus")}
                 }
@@ -70,3 +70,4 @@ internal object NativeOfflineCache {
         try{val value=read(token)?:return;value.getJSONObject("entries").remove(id);store?.saveOffline(token,value.toString())}catch(_:Exception){}
     }
 }
+

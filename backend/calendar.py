@@ -106,6 +106,8 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
         if pub and pub["state"]=="published":
             base["publishedSessions"]=pub["sessions"]
             base["cancelledSessions"]=pub.get("cancelledSessions",[])
+            from backend.schedules import replacement_clients
+            base["replacementClients"]=replacement_clients(c,group_id)
             if attendance:base["attendance"]=projection(pub,marks,active_clients(c,group_id))
         if not settings:
             return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
@@ -212,3 +214,4 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
             DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
             (group_id,day,Jsonb({"closed":closed,"breaks":breaks})))
         return reply({"ok":True})
+

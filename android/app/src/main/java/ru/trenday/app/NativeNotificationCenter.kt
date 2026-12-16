@@ -44,6 +44,9 @@ internal object NotificationText {
             "session_moved"->"Тренировка перенесена" to (slot("previousDate","previousStart")+" → "+slot("date","start")+" · "+zone)
             "session_reminder"->"Скоро тренировка" to (slot("date","start")+" · "+zone)
             "session_cancelled"->"Тренировка отменена" to (slot("date","start")+" · "+zone)
+            "session_removed"->"Ты снят с тренировки" to (slot("date","start")+" · "+zone)
+            "session_added"->"Тебе назначена тренировка" to (slot("date","start")+" · "+zone)
+            "session_members_changed"->"Состав тренировки изменён" to (slot("date","start")+" · "+zone)
             else->"Обновление" to "Проверь календарь."
         }
     }
@@ -156,3 +159,4 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
         },
         confirmButton={TextButton(onClick={close()}){Text("Готово")}})
 }
+

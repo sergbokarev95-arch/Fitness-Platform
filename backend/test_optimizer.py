@@ -170,6 +170,31 @@ class PublicationProjectionTests(unittest.TestCase):
 
 
 class PublishedAmendmentTests(unittest.TestCase):
+    def test_replace_member_with_explicit_availability_override(self):
+        from backend.schedules import replace_published_member
+        from fastapi import HTTPException
+        first={**slot("08:00","09:00"),"id":"first","trainingType":"regular","members":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}
+        second={**slot("10:00","11:00"),"id":"second","trainingType":"regular","members":[{"id":"d","name":"D"}]}
+        pub={"sessions":[first,second]}
+        candidate={"id":"c","name":"C","trainingType":"regular"}
+        slots=[slot("08:00","09:00"),slot("10:00","11:00")]
+        def update(member=candidate,confirmed=True,visits=(),occupied=(),now=479,slots=slots,capacity=2):
+            return replace_published_member(pub,"first","a",member,confirmed,visits,slots,occupied,"trainer",now,capacity)
+        active,cancelled=update()
+        self.assertEqual(active[0]["members"],[{"id":"c","name":"C"},{"id":"b","name":"B"}])
+        self.assertEqual(active[0]["start"],first["start"])
+        self.assertEqual(active[1],second)
+        self.assertEqual(first["members"][0]["id"],"a")
+        self.assertEqual(cancelled,[])
+        self.assertEqual(update(confirmed=False,visits=[visit("c",["08:00"])])[0],active)
+        for args in [
+            {"confirmed":False},{"member":None},{"member":{**candidate,"id":"b"}},
+            {"member":{**candidate,"id":"d"}},{"member":{**candidate,"trainingType":"personal"}},
+            {"occupied":[{"a":480,"b":540,"people":{"c"}}]},{"now":480},{"slots":[]},{"capacity":1}
+        ]:
+            with self.subTest(args=args),self.assertRaises(HTTPException):
+                update(**args)
+
     def test_move_cancel_and_preserve_unrelated_sessions(self):
         from backend.schedules import revise_session
         from fastapi import HTTPException

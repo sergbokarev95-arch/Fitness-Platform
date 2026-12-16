@@ -365,6 +365,22 @@ function check(view,tab){
   assert.equal(elements["day-calendar"].children[2].disabled,false);
   elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.published",context),true);
+  const replacementPanel=elements["draft-dialog-body"];
+  vm.runInContext('draftEditor.cal.replacementClients=[{id:"u3",name:"New client",trainingType:"regular"},{id:"u4",name:"Wrong format",trainingType:"personal"}]',context);
+  const replaceButton=replacementPanel.children.find(e=>e.textContent==="Заменить участника");
+  assert.ok(replaceButton);replaceButton.click();
+  const pick=(title,value)=>{const select=replacementPanel.children.find(e=>e.children[0]?.textContent===title).children[1];select.value=value;select.handlers.change[0]();};
+  pick("Кого заменить","u2");pick("Новый участник","u3");
+  assert.equal(replacementPanel.children.find(e=>e.textContent==="Подтвердить замену").disabled,true);
+  const confirmation=replacementPanel.children.find(e=>e.children[1]?.textContent==="Подтверждаю назначение вне заявки клиента").children[0];
+  const beforeReplacement=callCount;confirmation.checked=true;confirmation.handlers.change[0]();
+  assert.equal(replacementPanel.children.find(e=>e.textContent==="Подтвердить замену").disabled,false);
+  assert.equal(callCount,beforeReplacement);
+  vm.runInContext("const originalReplaceSubmit=submitDraftEditor; submitDraftEditor=fields=>{globalThis.replacementPayload=fields}",context);
+  replacementPanel.children.find(e=>e.textContent==="Подтвердить замену").click();
+  assert.equal(JSON.stringify(context.replacementPayload),JSON.stringify({operation:"replaceMember",sessionId:"session-1",removedMemberId:"u2",newMemberId:"u3",confirmOutsideRequest:true}));
+  vm.runInContext("submitDraftEditor=originalReplaceSubmit",context);
+
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   assert.equal(elements["exception-open"].disabled,true);
   elements["calendar-history-open"].click();await settled();

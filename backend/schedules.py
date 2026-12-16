@@ -321,7 +321,7 @@ def publication_history(group_id: UUID, request: Request, week: str,
         if not trainer:
             # Publication/withdrawal affects the participant's active slots only.
             # Amendments affect only the targeted session, including cancellations.
-            query+=""" AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+            query+=""" AND (EXISTS (SELECT 1 FROM jsonb_array_elements(
                 CASE WHEN p.payload->>'state'='withdrawn' OR NOT (p.payload ? 'lastChange')
                      THEN p.payload->'sessions'
                      ELSE (p.payload->'sessions') || COALESCE(p.payload->'cancelledSessions','[]'::jsonb) END
@@ -329,8 +329,10 @@ def publication_history(group_id: UUID, request: Request, week: str,
                 WHERE s.value->'members' @> %s
                 AND s.value->>'trainingType'<>'window'
                 AND (p.payload->>'state'='withdrawn' OR NOT (p.payload ? 'lastChange')
-                     OR s.value->>'id'=p.payload->'lastChange'->>'sessionId'))"""
-            args.append(Jsonb([{"id":str(account["id"])}]))
+                     OR s.value->>'id'=p.payload->'lastChange'->>'sessionId'))
+                OR (p.payload->>'state'='published' AND p.payload->'lastChange'->>'operation'='replaceMember'
+                    AND p.payload->'lastChange'->>'removedMemberId'=%s))"""
+            args.extend((Jsonb([{"id":str(account["id"])}]),str(account["id"])))
         if revision is not None:
             row=c.execute(query+" AND p.revision=%s",(*args,revision)).fetchone()
             if not row:fail(404,"Версия расписания не найдена.")
@@ -352,9 +354,15 @@ def publication_history(group_id: UUID, request: Request, week: str,
                 snapshot={**payload,"state":"published"}
                 sessions=client_sessions(snapshot,str(account["id"]),active)
                 cancelled=client_sessions(snapshot,str(account["id"]),active,cancelled=True)
+                change=payload.get("lastChange",{})
+                if event["operation"]=="replaceMember" and change.get("removedMemberId")==str(account["id"]):
+                    former=next((s for s in payload["sessions"] if s["id"]==change.get("sessionId")),None)
+                    if former:
+                        cancelled.append({**{k:former[k] for k in ("id","date","start","end","trainingType")},
+                                          "partners":[],"cancelled":True})
             return reply({"event":event,"sessions":sessions,"cancelledSessions":cancelled,
                           "affectedSessionId":payload.get("lastChange",{}).get("sessionId")
-                          if event["operation"] in ("move","cancel") else None})
+                          if event["operation"] in ("move","cancel","replaceMember") else None})
         if before is not None:
             query+=" AND p.revision<%s"
             args.append(before)
@@ -445,6 +453,44 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         return reply(publication_result({**payload,"revision":current+1,"draftRevision":pub["draftRevision"]}))
 
 
+def replacement_clients(c,group_id):
+    """Live trainer-only roster; current format, never medical or payment data."""
+    return [{"id":str(r["account_id"]),"name":r["display_name"],"trainingType":r["training_type"]}
+            for r in c.execute("""SELECT m.account_id,a.display_name,COALESCE(f.training_type,'regular') AS training_type
+                FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
+                LEFT JOIN td_auth.client_training_formats f ON f.group_id=m.group_id AND f.account_id=m.account_id
+                WHERE m.group_id=%s AND m.role='client' ORDER BY a.display_name,m.account_id""",(group_id,)).fetchall()]
+
+
+def replace_published_member(pub,session_id,removed_id,new_member,confirmed,visits,slots,occupied,trainer,now,capacity):
+    """Replace exactly one future participant without changing the interval or tariff."""
+    original=next((s for s in pub["sessions"] if s["id"]==session_id),None)
+    if not original or original["a"]<=now:fail(409,"Занятие уже началось, отменено или изменилось.")
+    kind=original["trainingType"]
+    if kind not in ("regular","personal"):fail(409,"Личное окно тренера нельзя редактировать этим действием.")
+    old_ids={m["id"] for m in original["members"]}
+    if removed_id not in old_ids or not new_member or new_member["id"] in old_ids or new_member["trainingType"]!=kind:
+        fail(409,"Выбери другого активного клиента с тем же форматом тренировки.")
+    if not 1<=len(old_ids)<=(1 if kind=="personal" else capacity) or len(old_ids)!=len(original["members"]):
+        fail(409,"Недопустимая вместимость тренировки.")
+    chosen=next((slot for slot in slots if slot["date"]==original["date"] and slot["start"]==original["start"] and
+                 slot["a"]==original["a"] and slot["b"]==original["b"]),None)
+    if not chosen or chosen["a"]<=now:fail(409,"Время тренировки больше недоступно.")
+    new_id=new_member["id"]
+    requested=any(v["id"]==new_id and v["date"]==original["date"] and v["trainingType"]==kind and original["start"] in v["times"] for v in visits)
+    if not requested and not confirmed:fail(409,"Клиент не выбирал это время. Подтверди замену вне заявки.")
+    ids=(old_ids-{removed_id})|{new_id}
+    rest=[s for s in pub["sessions"] if s["id"]!=session_id]
+    if any(overlap(chosen,s) for s in rest):fail(409,"Тренировки пересекаются по времени.")
+    if any(s["date"]==original["date"] and ids.intersection(m["id"] for m in s["members"]) for s in rest):
+        fail(409,"Участник уже назначен на этот день.")
+    if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
+        fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
+    replacement={"id":new_id,"name":new_member["name"]}
+    changed={**original,"members":[replacement if m["id"]==removed_id else m for m in original["members"]]}
+    return sorted([*rest,changed],key=lambda s:(s["a"],s["id"])),list(pub.get("cancelledSessions",[]))
+
+
 def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,trainer,now):
     """Only alter the selected future interval; unchanged and started sessions remain immutable."""
     sessions=list(pub["sessions"])
@@ -493,7 +539,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     expected=data.get("publicationRevision")
     operation=data.get("operation")
-    if type(expected) is not int or expected<1 or operation not in ("move","cancel"):
+    if type(expected) is not int or expected<1 or operation not in ("move","cancel","replaceMember"):
         fail(400,"Проверь действие и версию расписания.")
     try:session_id=str(UUID(data.get("sessionId")))
     except (ValueError,TypeError,AttributeError):fail(400,"Некорректное занятие.")
@@ -505,6 +551,14 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         start=data.get("start")
         if not isinstance(start,str) or len(start)!=5:fail(400,"Выбери время.")
     command={"operation":operation,"sessionId":session_id,"date":date,"start":start}
+    if operation=="replaceMember":
+        try:
+            removed_id=str(UUID(data.get("removedMemberId")))
+            new_id=str(UUID(data.get("newMemberId")))
+        except (ValueError,TypeError,AttributeError):fail(400,"Некорректный участник.")
+        confirmed=data.get("confirmOutsideRequest")
+        if type(confirmed) is not bool or new_id==removed_id:fail(400,"Выбери другого участника и проверь подтверждение.")
+        command.update(removedMemberId=removed_id,newMemberId=new_id,confirmOutsideRequest=confirmed)
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -522,7 +576,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         now=int(datetime.now(timezone.utc).timestamp()//60)
         visits=current_visits(c,group_id,week)
         slots=[];windows=[];occupied=[]
-        if operation=="move":
+        if operation in ("move","replaceMember"):
             row=week_row(c,group_id,week)
             settings=settings_for(c,group_id)
             if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
@@ -530,7 +584,11 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             if not settings or settings["timezone"]!=pub["timezone"] or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
                 fail(409,"Часовой пояс или длительность изменились после сбора. Перенос недоступен.")
             visits,slots,windows,_,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
-        sessions,cancelled=revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,str(a["id"]),now)
+        if operation=="replaceMember":
+            candidate=next((m for m in replacement_clients(c,group_id) if m["id"]==new_id),None)
+            sessions,cancelled=replace_published_member(pub,session_id,removed_id,candidate,confirmed,visits,slots,occupied,str(a["id"]),now,prev["capacity"])
+        else:
+            sessions,cancelled=revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,str(a["id"]),now)
         # Keep the draft reservation mirror in the same transaction. Withdrawal and later
         # republication cannot silently revive a cancelled session or undo a move.
         assigned={(m["id"],s["date"]) for s in sessions for m in s["members"]}
@@ -557,7 +615,12 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             details={"date":original["date"],"start":original["start"],"timezone":pub["timezone"]}
             if operation=="move":
                 details.update(previousDate=original["date"],previousStart=original["start"],date=date,start=start)
-            emit(c,group_id,"session_moved" if operation=="move" else "session_cancelled",
-                 f"publication:{week}:{current+1}",week,recipients,details)
+            event_key=f"publication:{week}:{current+1}"
+            if operation=="replaceMember":
+                emit(c,group_id,"session_removed",event_key,week,[removed_id],details)
+                emit(c,group_id,"session_added",event_key,week,[new_id],details)
+                emit(c,group_id,"session_members_changed",event_key,week,[id for id in recipients if id!=removed_id],details)
+            else:
+                emit(c,group_id,"session_moved" if operation=="move" else "session_cancelled",event_key,week,recipients,details)
         return reply({**publication_result({**payload,"revision":current+1,"draftRevision":revision}),"draft":{**draft_payload,"revision":revision}})
 

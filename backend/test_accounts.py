@@ -694,6 +694,82 @@ class AccountTests(unittest.TestCase):
         self.call("GET",archive+"calendar",cookie=client,expected=404)
         self.assertEqual(self.call("GET",path,cookie=trainer)[1],all_events)
 
+    def test_published_member_replacement_and_notifications(self):
+        from datetime import date,timedelta
+        credentials=self.registration("trainer")
+        trainer,_=self.register(credentials)
+        _,group=self.call("POST","/groups",{"name":"Published replacement"},trainer,201)
+        base="/groups/"+group["group"]["id"]
+        clients=[]
+        for i in range(4):
+            _,invite=self.call("POST",base+"/invitations",{},trainer,201)
+            clients.append(self.register({**self.registration("client",invite["token"]),"name":"Synthetic client "+str(i)}))
+        (removed,old),(partner,remaining),(new,candidate),(unrelated,other)=clients
+        today=date.today()
+        week=(today-timedelta(days=today.weekday())+timedelta(days=14)).isoformat()
+        body={"week":week}
+        work={"timezone":"UTC","duration":60,"step":30,"days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]}]+[{"enabled":False} for _ in range(6)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        self.call("POST",base+"/requests/open",body,trainer,201)
+        for cookie,time in [(removed,"08:00"),(partner,"08:00"),(unrelated,"10:00")]:
+            self.call("POST",base+"/requests/submit",{**body,"revision":0,"noTraining":False,"selections":{week:[time]}},cookie)
+        self.call("POST",base+"/requests/submit",{**body,"revision":0,"noTraining":True,"selections":{}},new)
+        self.call("POST",base+"/requests/close",body,trainer)
+        _,result=self.call("POST",base+"/schedule/generate",{**body,"revision":0,"capacity":2,"personalDays":[],"windowDuration":60},trainer)
+        _,pub=self.call("POST",base+"/schedule/publish",{**body,"revision":result["draft"]["revision"],"publicationRevision":0,"acceptIncomplete":False},trainer)
+        sessions=pub["publishedSessions"]
+        source=next(s for s in sessions if s["start"]=="08:00")
+        self.assertEqual(len(source["members"]),2)
+        calendar=base+"/calendar?week="+week
+        _,trainercal=self.call("GET",calendar,cookie=trainer)
+        self.assertEqual({m["id"] for m in trainercal["replacementClients"]},{a["id"] for _,a in clients})
+        _,private=self.call("GET",calendar,cookie=new)
+        self.assertNotIn("replacementClients",private)
+        change={**body,"publicationRevision":1,"operation":"replaceMember","sessionId":source["id"],
+                "removedMemberId":old["id"],"newMemberId":candidate["id"],"confirmOutsideRequest":False}
+        self.call("POST",base+"/schedule/amend",change,new,404)
+        self.call("POST",base+"/schedule/amend",change,trainer,409)
+        self.call("POST",base+"/schedule/amend",{**change,"confirmOutsideRequest":True,"newMemberId":other["id"]},trainer,409)
+        self.call("POST",base+"/schedule/amend",{**change,"confirmOutsideRequest":True,"newMemberId":str(uuid4())},trainer,409)
+        _,unchanged=self.call("GET",calendar,cookie=trainer)
+        self.assertEqual(unchanged["publication"]["revision"],1)
+        change["confirmOutsideRequest"]=True
+        status,_,login=request("POST","/api/native/v1/login",{"email":credentials["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        status,headers,changed=request("POST","/api/native/v1"+base+"/schedule/amend",change,origin=None,bearer=login["accessToken"])
+        self.assertEqual(status,200,changed)
+        self.assertEqual(headers.get(b"cache-control"),b"no-store")
+        self.assertEqual(changed["publication"]["revision"],2)
+        after=next(s for s in changed["publishedSessions"] if s["id"]==source["id"])
+        self.assertEqual({m["id"] for m in after["members"]},{candidate["id"],remaining["id"]})
+        self.assertEqual((after["date"],after["start"],after["end"],after["trainingType"]),(source["date"],source["start"],source["end"],source["trainingType"]))
+        self.assertEqual(self.call("POST",base+"/schedule/amend",change,trainer)[1],changed)
+        self.call("POST",base+"/schedule/amend",{**change,"newMemberId":other["id"]},trainer,409)
+        _,oldcal=self.call("GET",calendar,cookie=removed)
+        self.assertEqual(oldcal["days"][0]["sessions"],[])
+        _,newcal=self.call("GET",calendar,cookie=new)
+        self.assertEqual(newcal["days"][0]["sessions"][0]["partners"],[remaining["name"]])
+        self.assertNotIn("members",newcal["days"][0]["sessions"][0])
+        for cookie,kind in [(removed,"session_removed"),(new,"session_added"),(partner,"session_members_changed")]:
+            _,notices=self.call("GET","/notifications",cookie=cookie)
+            hits=[n for n in notices["notifications"] if n["kind"]==kind]
+            self.assertEqual(len(hits),1)
+            self.assertEqual(hits[0]["data"],{"date":week,"start":"08:00","timezone":"UTC"})
+        _,notices=self.call("GET","/notifications",cookie=unrelated)
+        self.assertFalse(any(n["kind"] in ("session_removed","session_added","session_members_changed") for n in notices["notifications"]))
+        history=base+"/schedule/history?week="+week
+        _,old_history=self.call("GET",history+"&revision=2",cookie=removed)
+        self.assertEqual(old_history["event"]["operation"],"replaceMember")
+        self.assertEqual(old_history["sessions"],[])
+        self.assertEqual(old_history["cancelledSessions"][0]["partners"],[])
+        self.assertNotIn(candidate["name"],json.dumps(old_history))
+        _,new_history=self.call("GET",history+"&revision=2",cookie=new)
+        self.assertEqual(new_history["sessions"][0]["partners"],[remaining["name"]])
+        self.call("GET",history+"&revision=2",cookie=unrelated,expected=404)
+        _,request_view=self.call("GET",base+"/requests?week="+week,cookie=new)
+        self.assertTrue(request_view["response"]["noTraining"])
+        self.assertNotIn("draft",request_view)
+
     def test_atomic_draft_regroup(self):
         from datetime import date,timedelta
         trainer,_=self.register(self.registration("trainer"))

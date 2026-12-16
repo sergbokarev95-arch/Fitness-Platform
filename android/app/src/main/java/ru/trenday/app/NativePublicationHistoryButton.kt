@@ -25,6 +25,7 @@ private fun eventTitle(event:JSONObject)=when(event.optString("operation")){
     "withdrawn"->"Публикация снята"
     "move"->"Тренировка перенесена"
     "cancel"->"Тренировка отменена"
+    "replaceMember"->"Состав тренировки изменён"
     else->"Изменение расписания"
 }
 

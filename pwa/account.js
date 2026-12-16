@@ -1064,7 +1064,7 @@ function closePublicationHistory(){
   if(el("publication-history-dialog").open)el("publication-history-dialog").close();
 }
 function historyEventText(e){
-  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена"})[e.operation]||"Изменение расписания";
+  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
 }
 function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
@@ -1273,7 +1273,7 @@ function openDraftEditor(cal,index,date,moveOnly=false){
   if(published&&(!original?.id||!(original.a>Date.now()/60000)))return;
   if(moveOnly&&!original)return;
   draftEditor={cal,index,published,original,moveOnly,date:original?.date||date,kind:original?.trainingType||"regular",start:moveOnly?"":original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
-  el("draft-dialog-title").textContent=moveOnly?"Перенос тренировки":published?"Перенос или отмена":index<0?"Добавить тренировку":"Изменить тренировку";
+  el("draft-dialog-title").textContent=moveOnly?"Перенос тренировки":published?"Изменить тренировку":index<0?"Добавить тренировку":"Изменить тренировку";
   el("draft-dialog-note").textContent="";
   renderDraftEditor();el("draft-dialog").showModal();
 }
@@ -1417,6 +1417,32 @@ function renderDraftRegroup(e,body,options){
     save.addEventListener("click",()=>submitDraftEditor({operation:"split",index:e.index,start:e.splitStart,members:[e.splitMember]}));body.append(save);
   }
 }
+function publishedReplacementCandidates(cal,original){
+  const taken=new Set(cal.publishedSessions.filter(s=>s.id!==original.id&&s.date===original.date).flatMap(s=>s.members.map(m=>m.id)));
+  const existing=new Set(original.members.map(m=>m.id));
+  const requests=cal.days.find(d=>d.date===original.date)?.slots?.find(s=>s.start===original.start)?.requests||[];
+  return (cal.replacementClients||[]).filter(m=>m.trainingType===original.trainingType&&!existing.has(m.id)&&!taken.has(m.id))
+    .map(m=>({...m,requested:requests.some(p=>p.id===m.id&&p.trainingType===original.trainingType)}));
+}
+function renderPublishedReplacement(e,body,options){
+  const original=e.original,candidates=publishedReplacementCandidates(e.cal,original);
+  body.append(label("p",original.date+" · "+original.start+" — "+original.end,"hint"));
+  const back=label("button","Назад","text-button");back.type="button";
+  back.addEventListener("click",()=>{if(!busy){e.replaceMember=false;renderDraftEditor();}});body.append(back);
+  options("Кого заменить",[["","Выбрать участника"],...original.members.map(m=>[m.id,m.name])],e.removedMember||"",v=>{e.removedMember=v;});
+  options("Новый участник",[["","Выбрать клиента"],...candidates.map(m=>[m.id,m.name+(m.requested?"":" · вне заявки")])],e.newMember||"",v=>{e.newMember=v;e.confirmOutside=false;});
+  if(!candidates.length)body.append(label("p","Нет подходящих активных клиентов.","hint"));
+  const candidate=candidates.find(m=>m.id===e.newMember);
+  if(candidate&&!candidate.requested){
+    const wrap=label("label","","day-toggle"),input=document.createElement("input");input.type="checkbox";input.checked=!!e.confirmOutside;
+    input.addEventListener("change",()=>{if(!busy&&!offlineSnapshot){e.confirmOutside=input.checked;renderDraftEditor();}});
+    wrap.append(input,label("span","Подтверждаю назначение вне заявки клиента"));body.append(wrap);
+  }
+  body.append(label("p","Участники получат уведомления. Время и формат останутся прежними.","hint"));
+  const save=label("button","Подтвердить замену","primary");save.type="button";
+  save.disabled=!original.members.some(m=>m.id===e.removedMember)||!candidate||(!candidate.requested&&!e.confirmOutside);
+  save.addEventListener("click",()=>{if(!save.disabled)submitDraftEditor({operation:"replaceMember",sessionId:original.id,removedMemberId:e.removedMember,newMemberId:e.newMember,confirmOutsideRequest:!!e.confirmOutside});});body.append(save);
+}
 function renderDraftEditor(){
   const e=draftEditor;if(!e)return;
   if(e.moveOnly){renderScheduleMove();return;}
@@ -1430,6 +1456,7 @@ function renderDraftEditor(){
     wrap.append(label("strong",title),select);body.append(wrap);
   }
   if(e.regroup){renderDraftRegroup(e,body,options);return;}
+  if(e.published&&e.replaceMember){renderPublishedReplacement(e,body,options);return;}
   options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";if(!e.published)e.members.clear();});
   if(e.published){
     body.append(label("p",draftKind(e.kind)+(e.original.members.length?" · "+e.original.members.map(m=>m.name).join(", "):""),"hint"));
@@ -1438,6 +1465,10 @@ function renderDraftEditor(){
     const save=label("button","Подтвердить перенос","primary");save.type="button";
     save.disabled=e.remove||!slots.some(s=>s.start===e.start)||(e.date===e.original.date&&e.start===e.original.start);
     save.addEventListener("click",()=>submitDraftEditor({operation:"move",sessionId:e.original.id,date:e.date,start:e.start}));body.append(save);
+    if(!e.remove&&e.original.trainingType!=="window"){
+      const replace=label("button","Заменить участника","text-button");replace.type="button";
+      replace.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.replaceMember=true;e.removedMember="";e.newMember="";e.confirmOutside=false;renderDraftEditor();}});body.append(replace);
+    }
     const cancel=label("button",e.remove?"Подтвердить отмену":"Отменить тренировку","danger-button");cancel.type="button";
     cancel.addEventListener("click",()=>{if(busy||offlineSnapshot)return;if(e.remove)submitDraftEditor({operation:"cancel",sessionId:e.original.id});else{e.remove=true;renderDraftEditor();}});body.append(cancel);
     if(e.remove){body.append(label("p","Тренировка будет отменена. Списаний не будет.","hint"));const back=label("button","Назад","text-button");back.type="button";back.addEventListener("click",()=>{e.remove=false;renderDraftEditor();});body.append(back);}
@@ -1837,6 +1868,9 @@ function noticeText(n){
     case "session_moved":return ["Тренировка перенесена",local(d.previousDate,d.previousStart)+" → "+local(d.date,d.start)+" · "+(d.timezone||"")];
     case "session_reminder":return ["Скоро тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
     case "session_cancelled":return ["Тренировка отменена",local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_removed":return ["Ты снят с тренировки",local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_added":return ["Тебе назначена тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_members_changed":return ["Состав тренировки изменён",local(d.date,d.start)+" · "+(d.timezone||"")];
     default:return ["Обновление","Проверь календарь."];
   }
 }

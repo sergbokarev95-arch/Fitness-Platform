@@ -439,15 +439,47 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
     var date by remember{mutableStateOf(original.getString("date"))}
     var start by remember{mutableStateOf(original.getString("start"))}
     var cancel by remember{mutableStateOf(false)}
+    var replacing by remember{mutableStateOf(false)}
+    var removedMember by remember{mutableStateOf("")}
+    var newMember by remember{mutableStateOf("")}
+    var confirmOutside by remember{mutableStateOf(false)}
+    val originalMembers=original.getJSONArray("members").objects()
+    val taken=calendar.getJSONArray("publishedSessions").objects().filter{it.getString("id")!=original.getString("id")&&it.getString("date")==original.getString("date")}
+        .flatMap{it.getJSONArray("members").objects().map{m->m.getString("id")}}.toSet()
+    val requests=days.first{it.getString("date")==original.getString("date")}.optJSONArray("slots")?.objects().orEmpty()
+        .firstOrNull{it.getString("start")==original.getString("start")}?.optJSONArray("requests")?.objects().orEmpty()
+    val candidates=calendar.optJSONArray("replacementClients")?.objects().orEmpty().filter{
+        it.getString("trainingType")==kind&&it.getString("id") !in members&&it.getString("id") !in taken
+    }
+    fun requested(id:String)=requests.any{it.getString("id")==id&&it.getString("trainingType")==kind}
+    val replacementValid=removedMember in members&&candidates.any{it.getString("id")==newMember}&&(requested(newMember)||confirmOutside)
+
     val day=days.first{it.getString("date")==date}
     val slots=day.optJSONArray(if(kind=="window")"windowSlots" else "slots")?.objects().orEmpty().filter{s->
         kind=="window"||members.all{id->s.optJSONArray("requests")?.objects().orEmpty().any{p->p.getString("id")==id&&p.getString("trainingType")==kind}}
     }
     val valid=slots.any{it.getString("start")==start}&&(date!=original.getString("date")||start!=original.getString("start"))
     fun body(operation:String)=JSONObject().put("sessionId",original.getString("id")).put("operation",operation)
-    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Перенос или отмена")},
+    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),title={Text("Изменить тренировку")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(titleFor(kind)+(if(kind!="window")" · "+sessionNames(original) else ""))
+            if(replacing){
+                Text(original.getString("date")+" · "+original.getString("start")+" — "+original.getString("end"))
+                TextButton(onClick={replacing=false},enabled=!busy){Text("Назад")}
+                Text("Кого заменить",fontWeight=FontWeight.SemiBold)
+                for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,primary=removedMember==person.getString("id"))
+                Text("Новый участник",fontWeight=FontWeight.SemiBold)
+                if(candidates.isEmpty())Text("Нет подходящих активных клиентов.")
+                for(person in candidates){
+                    val id=person.getString("id")
+                    ShellButton(person.getString("name")+(if(requested(id))"" else " · вне заявки"),{newMember=id;confirmOutside=false},enabled=!busy,primary=newMember==id)
+                }
+                if(newMember.isNotBlank()&&!requested(newMember))Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=confirmOutside,onCheckedChange={confirmOutside=it},enabled=!busy)
+                    Text("Подтверждаю назначение вне заявки клиента",modifier=Modifier.weight(1f))
+                }
+                Text("Участники получат уведомления. Время и формат останутся прежними.")
+            }else{
             Text("День",fontWeight=FontWeight.SemiBold)
             for(row in days.chunked(4))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 row.forEach{d->val value=d.getString("date");val local=LocalDate.parse(value);DraftOption(TrenCalendarText.shortDay(local)+" "+local.dayOfMonth,date==value,busy){date=value;start=""}}
@@ -459,14 +491,21 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
                 row.forEach{s->val value=s.getString("start");DraftOption(value,start==value,busy){start=value}}
                 repeat(3-row.size){Spacer(Modifier.weight(1f))}
             }
+            if(!cancel&&kind!="window")ShellButton("Заменить участника",{replacing=true;removedMember="";newMember="";confirmOutside=false},enabled=!busy)
             if(!cancel)TextButton(onClick={cancel=true},enabled=!busy){Text("Отменить тренировку",color=MaterialTheme.colorScheme.error)}
             else{
                 Text("Тренировка будет отменена. Списаний не будет.")
                 ShellButton("Подтвердить отмену",{onSave(body("cancel"))},enabled=!busy,danger=true)
                 TextButton(onClick={cancel=false},enabled=!busy){Text("Назад")}
             }
+            }
             error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
-        }},confirmButton={TextButton(enabled=valid&&!busy&&!cancel,onClick={onSave(body("move").put("date",date).put("start",start))}){Text(if(busy)"Сохранение…" else "Подтвердить перенос")}},
+        }},confirmButton={
+            if(replacing)TextButton(enabled=replacementValid&&!busy,onClick={
+                onSave(body("replaceMember").put("removedMemberId",removedMember).put("newMemberId",newMember).put("confirmOutsideRequest",confirmOutside))
+            }){Text("Подтвердить замену")}
+            else TextButton(enabled=valid&&!busy&&!cancel,onClick={onSave(body("move").put("date",date).put("start",start))}){Text(if(busy)"Сохранение…" else "Подтвердить перенос")}
+        },
         dismissButton={TextButton(onClick=onDismiss,enabled=!busy){Text("Закрыть")}})
 }
 
