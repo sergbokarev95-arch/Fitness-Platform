@@ -8,10 +8,10 @@ from backend.accounts import router,native_router,account_of,json_body,native_js
 from backend.accounts_db import db
 from backend.requests import lock_group
 from backend.tariffs import current_tariff,MAX_PRICE_MINOR
-from backend.personal_payments import personal_view,record_personal
+from backend.personal_payments import personal_view,record_personal,completed_page
 from backend.charge_ledger import summary,charge_page
 from backend.entitlements import balance
-from backend.client_cards import card_view,save_profile
+from backend.client_cards import card_view,save_profile,training_page
 
 def parse_id(value):
     try:return UUID(value)
@@ -76,8 +76,10 @@ def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None,
             fail(404,"Клиент недоступен.")
         client_access(c,group_id,aid)
         if history is not None or before is not None:
-            if history not in ("charges","payments","personal") or not before or len(before)>80:
+            if history not in ("charges","payments","personal","training","completed") or not before or len(before)>80:
                 fail(400,"Некорректная страница истории.")
+            if history=="training":return reply(training_page(c,group_id,aid,before))
+            if history=="completed":return reply(completed_page(c,group_id,aid,before))
             if history=="charges":return reply(charge_page(c,group_id,aid,before))
             return reply(payment_page(c,group_id,aid,history=="personal",before))
         return reply(receipt_view(c,group_id,aid,trainer))

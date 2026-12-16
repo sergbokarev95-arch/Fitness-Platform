@@ -52,6 +52,8 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(path==="/api/accounts/groups/g1/payments?history=training&before=cursor&clientId=u2")
+      return {ok:true,json:async()=>({items:[{date:"2026-01-01"}],next:null})};
     if(path==="/api/accounts/groups/g1/payments?history=payments&before=2&clientId=u2")
       return {ok:true,json:async()=>({items:[{revision:1}],next:null})};
     if(rejectSession&&route.endsWith("/me"))return {ok:false,status:401,json:async()=>({detail:"Unauthorized"})};
@@ -133,6 +135,16 @@ function check(view,tab){
     assert.deepEqual(inserted,[1]);
     assert.equal(page.data.events.length,2);
     assert.ok(removed);
+    const older=new Element(),card={trainingBefore:"cursor",history:[]};
+    let size=0;
+    context.olderOperations(older,page,"training",card,card.history,e=>e.date,()=>{size=card.history.length;});
+    const button=older.children[0];
+    assert.match(button.textContent,/тренировки/);
+    button.before=value=>assert.equal(value,"2026-01-01");
+    button.remove=()=>{removed=true;};
+    removed=false;
+    button.click();await settled();
+    assert.equal(size,1);assert.ok(removed);
     vm.runInContext("paymentPage=null",context);
   }
   assert.equal(elements["header-back"].hidden,true);

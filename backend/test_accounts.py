@@ -95,7 +95,8 @@ class AccountTests(unittest.TestCase):
     def test_personal_payments_separate_from_regular_units(self):
         from datetime import datetime, timezone, timedelta
         from psycopg.types.json import Jsonb
-        trainer,ta=self.register(self.registration("trainer"))
+        credentials=self.registration("trainer")
+        trainer,ta=self.register(credentials)
         _,created=self.call("POST","/groups",{"name":"Synthetic personal receipts"},trainer,201)
         gid=created["group"]["id"];base="/groups/"+gid
         _,inv=self.call("POST",base+"/invitations",{},trainer,201)
@@ -138,6 +139,50 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(two["personal"]["paidMinor"],0);self.assertFalse(two["personal"]["sessions"][0]["paid"])
         self.assertEqual(two["purchasedUnits"],0)
         self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":2},trainer,409)
+
+        # A previous published week with tied starts across the page boundary.
+        prior=week-timedelta(days=7)
+        start=datetime.combine(prior,datetime.min.time(),tzinfo=timezone.utc)
+        older=[]
+        for i in range(102):
+            t=start+timedelta(hours=i if i<98 else 98)
+            older.append({**slot(str(uuid4()),ca["id"],start=int(t.timestamp()//60)),
+                "date":t.date().isoformat(),"start":t.strftime("%H:%M"),
+                "end":(t+timedelta(hours=1)).strftime("%H:%M")})
+        # Move the tie to the oldest end, where both page breaks occur.
+        for item in older[:5]:
+            item.update(a=older[0]["a"],b=older[0]["b"],start="00:00",end="01:00")
+        old_pub={**pub,"sessions":older,"cancelledSessions":[]}
+        with db() as c:
+            c.execute("INSERT INTO td_auth.request_weeks(group_id,week,snapshot,closed_at) VALUES (%s,%s,%s,now())",(gid,prior,Jsonb({})))
+            c.execute("INSERT INTO td_auth.schedule_drafts(group_id,week,revision,payload) VALUES (%s,%s,1,%s)",(gid,prior,Jsonb({"sessions":[]})))
+            c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,1,1,%s)",(gid,prior,Jsonb(old_pub)))
+        _,first=self.call("GET",path,cookie=client)
+        status,_,login=request("POST","/api/native/v1/login",{"email":credentials["email"],"password":PASSWORD},origin=None)
+        self.assertEqual(status,200)
+        for kind,section,key,n in [("training","card","history",5),("completed","personal","sessions",3)]:
+            self.assertEqual(len(first[section][key]),100)
+            url=path+"?history="+kind+"&before="+first[section][kind+"Before"]
+            _,page=self.call("GET",url,cookie=client)
+            self.assertEqual(len(page["items"]),n)
+            self.assertIsNone(page["next"])
+            _,same=self.call("GET",url+"&clientId="+ca["id"],cookie=trainer)
+            self.assertEqual(same,page)
+            status,_,native=request("GET","/api/native/v1"+url+"&clientId="+ca["id"],bearer=login["accessToken"],origin=None)
+            self.assertEqual(status,200)
+            self.assertEqual(native,page)
+            self.call("GET",url+"&clientId="+ca["id"],cookie=other,expected=404)
+            self.assertEqual(self.call("GET",url,cookie=other)[1]["items"],[])
+            self.call("GET",path+"?history="+kind+"&before=bad",cookie=client,expected=400)
+            self.assertNotIn("members",json.dumps(page))
+        ids=[r["sessionId"] for r in first["personal"]["sessions"]+page["items"]]
+        self.assertEqual(ids,[sid]+[s["id"] for s in sorted(older,key=lambda s:(s["a"],s["id"]),reverse=True)])
+        old={**body,"operationId":str(uuid4()),"sessionId":ids[-1],"revision":2,"week":prior.isoformat()}
+        self.call("POST",path,{**old,"publicationRevision":2},trainer,409)
+        self.call("POST",path,old,trainer)
+        _,paid=self.call("GET",url,cookie=client)
+        self.assertTrue(paid["items"][-1]["paid"])
+        self.assertEqual(paid["items"][-1]["amountMinor"],250000)
 
     def test_older_payment_pages(self):
         from psycopg.types.json import Jsonb

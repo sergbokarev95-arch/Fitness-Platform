@@ -146,6 +146,8 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     val charges=remember(current){LedgerRows(current,"charges","chargeEvents")}
     val receipts=remember(current){LedgerRows(current,"payments","events")}
     val individual=remember(current){LedgerRows(current?.optJSONObject("personal"),"personal","events")}
+    val training=remember(current){LedgerRows(current?.optJSONObject("card"),"training","history")}
+    val completed=remember(current){LedgerRows(current?.optJSONObject("personal"),"completed","sessions")}
     fun older(rows:LedgerRows){
         val before=rows.before
         if(busy||before.isEmpty()||pending!=null)return
@@ -203,6 +205,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     if(current!=null){
                         current.optJSONObject("card")?.let{card->
                             NativeClientCardSection(card,clientId!=null,!busy&&pending==null,
+                                history=training.items,hasMore=training.before.isNotEmpty(),loadMore={older(training)},
                                 onSave={fields->
                                     if(clientId!=null&&!busy&&pending==null){
                                         busy=true;error=null;profileMessage=null
@@ -282,7 +285,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
                             if(clientId!=null&&personalPrice>0)PayField(personalPaidOn,{personalPaidOn=it},"Дата персональной оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
                             if(clientId!=null&&personalPrice<=0)Text("Настрой персональный тариф группы.")
-                            val sessions=personal.optJSONArray("sessions")?.objects().orEmpty()
+                            val sessions=completed.items
                             if(sessions.isEmpty())Text("Нет завершённых персональных тренировок.")
                             sessions.forEach{s->
                                 Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
@@ -294,12 +297,12 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                     }
                                 }
                             }
+                            if(completed.before.isNotEmpty())ShellButton("Показать более ранние тренировки",{older(completed)},enabled=!busy&&pending==null)
                             Text("История персональных оплат",fontWeight=FontWeight.Bold)
                             individual.items.forEach{e->
                                 Text((if(e.optString("kind")=="reverse")"Сторно: " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
                             }
                             if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
-                            if(personal.optBoolean("hasOlderSessions"))Text("В списке тренировок показаны последние 100 занятий.",fontSize=12.sp)
                         }
                     }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

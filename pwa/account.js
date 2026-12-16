@@ -614,14 +614,17 @@ function renderClientCard(p,body){
       if(paymentPage!==p)return;p.data=next;renderPayments();el("payments-note").textContent="Формат изменён.";
     }));
   }else body.append(label("p","ФИО: "+(profile.fullName||"Не указано")),label("p","Возраст: "+(profile.age==null?"Не указан":profile.age+" лет")),label("p","Рост: "+(profile.heightCm==null?"Не указан":profile.heightCm+" см")),label("p","Цель: "+valueLabel(cardGoals,profile.goal)),label("p","Опыт: "+valueLabel(cardExperience,profile.experience)),label("p","Предпочтительные дни: "+(profile.preferredDays.map(n=>cardDays[n-1]).join(", ")||"Не указаны")));
-  const history=document.createElement("details");history.append(label("summary","История тренировок · "+c.history.length));body.append(history);
+  const history=document.createElement("details");const heading=label("summary","");
+  const count=()=>{heading.textContent="История тренировок · "+c.history.length+(c.trainingBefore?"+":"");};
+  count();history.append(heading);body.append(history);
   if(!c.history.length)history.append(label("p","Нет завершённых или отменённых занятий.","hint"));
-  for(const s of c.history){
+  function trainingRow(s){
     const row=label("div","","form-card");
     row.append(label("strong",s.date+" · "+s.start+"–"+s.end),label("p",trainingLabel(s.trainingType)+" · "+(s.cancelled?"Отменено":attendanceText(s.attendanceStatus))+sessionChargeText(s),"hint"));
-    history.append(row);
+    return row;
   }
-  if(c.hasOlderHistory)history.append(label("p","Показаны последние 100 занятий.","hint"));
+  for(const s of c.history)history.append(trainingRow(s));
+  olderOperations(history,p,"training",c,c.history,trainingRow,count);
 }
 let programPage=null;
 async function openPrograms(p){
@@ -798,11 +801,12 @@ function renderAttendanceStats(body,data){
   show(data);
   body.append(summary);
 }
-function olderOperations(body,p,kind,source,items,render){
+function olderOperations(body,p,kind,source,items,render,afterLoad){
   const key=kind+"Before";
   if(!source[key])return;
   const data=p.data;
-  const more=actionButton("Показать более ранние операции",async()=>{
+  const sessions=kind==="training"||kind==="completed";
+  const more=actionButton(sessions?"Показать более ранние тренировки":"Показать более ранние операции",async()=>{
     const before=source[key];
     if(!before||paymentPage!==p||p.data!==data||offlineSnapshot)return;
     const query=new URLSearchParams({history:kind,before});
@@ -813,7 +817,7 @@ function olderOperations(body,p,kind,source,items,render){
     const nodes=page.items.map(render);
     more.before(...nodes);
     items.push(...page.items);
-    source[key]=page.next;
+    source[key]=page.next;afterLoad?.();
     if(!page.next)more.remove();
     el("payments-note").textContent="";
   });
@@ -883,7 +887,7 @@ function renderPayments(){
     if(p.trainer&&price)body.append(label("label","Дата персональной оплаты"),paidOn);
     if(p.trainer&&!price)body.append(label("p","Настрой персональный тариф группы.","hint"));
     if(!personal.sessions.length)body.append(label("p","Нет завершённых персональных тренировок.","hint"));
-    for(const s of personal.sessions){
+    function completedRow(s){
       const row=label("div","","form-card");
       row.append(label("strong",s.date+" · "+s.start),label("p",s.timezone+" · "+(s.paid?"Оплачено: "+paymentMoney(s.amountMinor):"Оплата не зарегистрирована"),"hint"));
       if(p.trainer&&s.paid)row.append(actionButton("Отменить запись оплаты",async()=>{
@@ -893,13 +897,14 @@ function renderPayments(){
         if(!paidOn.value)throw Error("Укажи дату оплаты.");
         if(window.confirm("Подтвердить оплату одной персональной тренировки?"))await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
       },"primary"));
-      body.append(row);
+      return row;
     }
+    for(const s of personal.sessions)body.append(completedRow(s));
+    olderOperations(body,p,"completed",personal,personal.sessions,completedRow);
     body.append(label("h3","История персональных оплат"));
     const personalRow=e=>label("p",(e.kind==="reverse"?"Сторно: ":"Оплата: ")+paymentMoney(e.amountMinor)+" · "+e.date+" "+e.start+" · "+e.paidOn,"hint");
     for(const e of personal.events)body.append(personalRow(e));
     olderOperations(body,p,"personal",personal,personal.events,personalRow);
-    if(personal.hasOlderSessions)body.append(label("p","В списке тренировок показаны последние 100 занятий.","hint"));
   }
 }
 async function submitPayment(fields){

@@ -17,7 +17,7 @@ private val dayNames=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
 private fun format(kind:String)=if(kind=="personal")"Персональная" else "Обычная"
 
 @Composable
-internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boolean,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
+internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boolean,history:List<JSONObject>,hasMore:Boolean,loadMore:()->Unit,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
     val profile=card.optJSONObject("profile")?:return
     val revision=profile.optInt("revision")
     val kind=card.optString("trainingType")
@@ -66,9 +66,8 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
         Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
         Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})
     }
-    val history=card.optJSONArray("history")?.objects().orEmpty()
     var showHistory by remember{mutableStateOf(false)}
-    ShellButton((if(showHistory)"Скрыть историю" else "История тренировок")+" · "+history.size,{showHistory=!showHistory})
+    ShellButton((if(showHistory)"Скрыть историю" else "История тренировок")+" · "+history.size+(if(hasMore)"+" else ""),{showHistory=!showHistory})
     if(showHistory&&history.isEmpty())Text("Нет завершённых или отменённых занятий.",fontSize=13.sp)
     if(showHistory)history.forEach{s->
         Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -82,7 +81,7 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
             },fontSize=13.sp)
         }
     }
-    if(showHistory&&card.optBoolean("hasOlderHistory"))Text("Показаны последние 100 занятий.",fontSize=12.sp)
+    if(showHistory&&hasMore)ShellButton("Показать более ранние тренировки",loadMore,enabled=enabled)
 }
 @Composable
 private fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){

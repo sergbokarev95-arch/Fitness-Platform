@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
 from backend.accounts import account_of,fail,reply,rate,text_of
 from backend.accounts_db import db
+from backend.session_pages import session_boundary,session_cursor
 from backend.requests import lock_group,format_for
 
 GOALS=("","strength","fitness","endurance","mobility","other")
@@ -16,6 +17,12 @@ def card_profile(c,gid,aid):
 
 def card_view(c,gid,aid):
     name=c.execute("SELECT display_name FROM td_auth.accounts WHERE id=%s",(aid,)).fetchone()["display_name"]
+    page=training_page(c,gid,aid)
+    return {"name":name,"trainingType":format_for(c,gid,aid),"profile":card_profile(c,gid,aid),
+        "history":page["items"],"hasOlderHistory":bool(page["next"]),"trainingBefore":page["next"]}
+
+
+def training_page(c,gid,aid,before=None):
     rows=c.execute("""WITH latest AS (
         SELECT DISTINCT ON (week) week,payload FROM td_auth.schedule_publications
         WHERE group_id=%s ORDER BY week,revision DESC
@@ -32,7 +39,8 @@ def card_view(c,gid,aid):
         SELECT week,zone,s,cancelled FROM slots
         WHERE s->>'trainingType' IN ('regular','personal') AND s->'members' @> %s
         AND (cancelled OR (s->>'b')::bigint<=%s)
-        ORDER BY (s->>'a')::bigint DESC,s->>'id' LIMIT 101
+        AND ((s->>'a')::bigint,(s->>'id')::uuid)<(%s,%s)
+        ORDER BY (s->>'a')::bigint DESC,(s->>'id')::uuid DESC LIMIT 101
         )
         SELECT x.week,x.zone,x.s,x.cancelled,a.status,COALESCE(ch.units,0) AS units,ch.units=0 AS returned
         FROM selected x
@@ -44,16 +52,15 @@ def card_view(c,gid,aid):
           SELECT SUM(delta) AS units FROM td_auth.attendance_charge_events
           WHERE group_id=%s AND week=x.week AND session_id=(x.s->>'id')::uuid AND account_id=%s
         ) ch ON true
-        ORDER BY (x.s->>'a')::bigint DESC,x.s->>'id'""",
-        (gid,Jsonb([{"id":str(aid)}]),int(datetime.now(timezone.utc).timestamp()//60),str(aid),gid,gid,aid)).fetchall()
+        ORDER BY (x.s->>'a')::bigint DESC,(x.s->>'id')::uuid DESC""",
+        (gid,Jsonb([{"id":str(aid)}]),int(datetime.now(timezone.utc).timestamp()//60),*session_boundary(before),str(aid),gid,gid,aid)).fetchall()
     history=[]
     for r in rows[:100]:
         s=r["s"]
         history.append({"date":s["date"],"start":s["start"],"end":s["end"],"timezone":r["zone"],
             "trainingType":s["trainingType"],"cancelled":r["cancelled"],
             "attendanceStatus":r["status"] or "unmarked","charged":r["units"]==1,"returned":bool(r["returned"])})
-    return {"name":name,"trainingType":format_for(c,gid,aid),"profile":card_profile(c,gid,aid),
-        "history":history,"hasOlderHistory":len(rows)>100}
+    return {"items":history,"next":session_cursor(rows)}
 
 def save_profile(group_id,request,data):
     from backend.payments import parse_id,client_access,receipt_view

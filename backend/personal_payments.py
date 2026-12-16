@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
 from backend.accounts import account_of, fail, reply, rate
 from backend.accounts_db import db
+from backend.session_pages import session_boundary,session_cursor
 from backend.requests import lock_group, collection_week
 from backend.schedules import publication_for
 from backend.tariffs import current_tariff
@@ -14,6 +15,13 @@ def personal_view(c,gid,aid,trainer):
     total=c.execute("""SELECT COALESCE(SUM(CASE WHEN kind='receipt' THEN (payload->>'amountMinor')::bigint
         ELSE -(payload->>'amountMinor')::bigint END),0) AS money
         FROM td_auth.personal_payment_events WHERE group_id=%s AND account_id=%s""",(gid,aid)).fetchone()
+    completed=completed_page(c,gid,aid)
+    return {"revision":events[0]["revision"] if events else 0,"paidMinor":int(total["money"]),"events":events,
+        "sessions":completed["items"],"hasOlder":bool(page["next"] or completed["next"]),
+        "personalBefore":page["next"],"hasOlderSessions":bool(completed["next"]),"completedBefore":completed["next"]}
+
+
+def completed_page(c,gid,aid,before=None):
     # Only current published revisions, and only this client's completed personal sessions.
     slots=c.execute("""WITH latest AS (
         SELECT DISTINCT ON (week) week,revision,payload FROM td_auth.schedule_publications
@@ -23,12 +31,14 @@ def personal_view(c,gid,aid,trainer):
         FROM latest l CROSS JOIN LATERAL jsonb_array_elements(l.payload->'sessions') s
         WHERE l.payload->>'state'='published' AND s->>'trainingType'='personal'
         AND s->'members' @> %s AND (s->>'b')::bigint<=%s
+        AND ((s->>'a')::bigint,(s->>'id')::uuid)<(%s,%s)
         )
-        SELECT week,revision,zone,s FROM candidates ORDER BY (s->>'a')::bigint DESC LIMIT 101""",
-        (gid,Jsonb([{"id":str(aid)}]),int(datetime.now(timezone.utc).timestamp()//60))).fetchall()
+        SELECT week,revision,zone,s FROM candidates ORDER BY (s->>'a')::bigint DESC,(s->>'id')::uuid DESC LIMIT 101""",
+        (gid,Jsonb([{"id":str(aid)}]),int(datetime.now(timezone.utc).timestamp()//60),*session_boundary(before))).fetchall()
     status=c.execute("""SELECT DISTINCT ON (session_id) session_id,kind,payload
         FROM td_auth.personal_payment_events WHERE group_id=%s AND account_id=%s
-        ORDER BY session_id,revision DESC""",(gid,aid)).fetchall()
+        AND session_id=ANY(%s::uuid[])
+        ORDER BY session_id,revision DESC""",(gid,aid,[r["s"]["id"] for r in slots[:100]])).fetchall()
     by_id={str(r["session_id"]):r for r in status}
     sessions=[]
     for row in slots[:100]:
@@ -37,9 +47,7 @@ def personal_view(c,gid,aid,trainer):
         sessions.append({"sessionId":s["id"],"week":row["week"].isoformat(),"publicationRevision":row["revision"],
             "date":s["date"],"start":s["start"],"timezone":row["zone"],"paid":paid,
             "amountMinor":e["payload"]["amountMinor"] if paid else None})
-    return {"revision":events[0]["revision"] if events else 0,"paidMinor":int(total["money"]),"events":events,
-        "sessions":sessions,"hasOlder":bool(page["next"]) or len(slots)>100,
-        "personalBefore":page["next"],"hasOlderSessions":len(slots)>100}
+    return {"items":sessions,"next":session_cursor(slots)}
 
 def record_personal(group_id,request,data):
     # Local import keeps the common receipts module independent at load time.
