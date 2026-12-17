@@ -34,10 +34,11 @@ def remove_chat_notifications(c,gid,message_id):
     c.execute("""DELETE FROM td_auth.notifications WHERE group_id=%s AND kind='chat_message'
         AND event_key=%s""",(gid,f"chat:{message_id}"))
 
-def count_unread(c,aid):
+def count_unread(c,aid,exclude_chat=False):
     return c.execute("""SELECT count(*) AS n FROM td_auth.notifications n
         JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
-        WHERE n.account_id=%s AND n.read_at IS NULL""",(aid,)).fetchone()["n"]
+        WHERE n.account_id=%s AND n.read_at IS NULL
+          AND (NOT %s OR n.kind<>'chat_message')""",(aid,exclude_chat)).fetchone()["n"]
 
 def unread_chats(c,aid):
     # Actual chat cursor, independent of the notification inbox read state.
@@ -62,7 +63,7 @@ def valid_id(value):
 
 @native_router.get("/notifications")
 @router.get("/notifications")
-def notifications(request:Request,before:str="",summary:bool=False):
+def notifications(request:Request,before:str="",summary:bool=False,excludeChat:bool=False):
     if before:
         if not before.isascii() or not before.isdigit() or len(before)>16:fail(400,"Некорректная страница.")
         bound=valid_id(int(before))
@@ -73,7 +74,7 @@ def notifications(request:Request,before:str="",summary:bool=False):
         # Membership revocation cascades to the recipient history; hold shared
         # membership row locks so an already revoked membership cannot be read.
         c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s ORDER BY group_id FOR SHARE",(aid,)).fetchall()
-        unread=count_unread(c,aid)
+        unread=count_unread(c,aid,excludeChat)
         chat_unread=unread_chats(c,aid)
         if summary:return reply({"unread":unread,"chatUnread":chat_unread})
         if before and not c.execute("SELECT 1 FROM td_auth.notifications WHERE id=%s AND account_id=%s",(bound,aid)).fetchone():
@@ -81,7 +82,8 @@ def notifications(request:Request,before:str="",summary:bool=False):
         rows=c.execute("""SELECT n.*,g.name FROM td_auth.notifications n
             JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
             JOIN td_auth.groups g ON g.id=n.group_id
-            WHERE n.account_id=%s AND n.id<%s ORDER BY n.id DESC LIMIT %s""",(aid,bound,PAGE+1)).fetchall()
+            WHERE n.account_id=%s AND n.id<%s AND (NOT %s OR n.kind<>'chat_message')
+            ORDER BY n.id DESC LIMIT %s""",(aid,bound,excludeChat,PAGE+1)).fetchall()
         return reply({"notifications":[public_notification(row) for row in rows[:PAGE]],
                       "unread":unread,"chatUnread":chat_unread,"hasOlder":len(rows)>PAGE})
 
@@ -92,6 +94,7 @@ def native_read(request:Request,data:dict=Depends(native_json_body)):
 @router.post("/notifications/read")
 def read(request:Request,data:dict=Depends(json_body)):
     last=valid_id(data.get("id"))
+    exclude_chat=data.get("excludeChat") is True
     with db() as c:
         a=account_of(c,request)
         aid=a["id"]
@@ -102,5 +105,6 @@ def read(request:Request,data:dict=Depends(json_body)):
             fail(404,"Уведомление не найдено.")
         c.execute("""UPDATE td_auth.notifications n SET read_at=now()
             FROM td_auth.memberships m WHERE n.group_id=m.group_id AND n.account_id=m.account_id
-            AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL""",(aid,last))
-        return reply({"unread":count_unread(c,aid)})
+            AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL
+            AND (NOT %s OR n.kind<>'chat_message')""",(aid,last,exclude_chat))
+        return reply({"unread":count_unread(c,aid,exclude_chat)})

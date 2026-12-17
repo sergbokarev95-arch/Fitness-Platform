@@ -2270,6 +2270,10 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(notice["notifications"][0]["data"],{})
             self.assertEqual(notice["chatUnread"],{group["group"]["id"]:1})
             self.assertNotIn("<synthetic>",json.dumps(notice))
+            _,bell=self.call("GET","/notifications?excludeChat=true",cookie=recipient)
+            self.assertEqual(bell,{"notifications":[],"hasOlder":False,"unread":0,"chatUnread":notice["chatUnread"]})
+            _,summary=self.call("GET","/notifications?summary=true&excludeChat=true",cookie=recipient)
+            self.assertEqual(summary,{"unread":0,"chatUnread":notice["chatUnread"]})
         for recipient in (client,outsider):
             _,notice=self.call("GET","/notifications",cookie=recipient)
             self.assertEqual(notice["notifications"],[])
@@ -2397,7 +2401,13 @@ class AccountTests(unittest.TestCase):
         native("POST", "/login", credentials(trainer_data), expected=403, origin="https://trenday.ru")
         native("POST", "/login", credentials(trainer_data), expected=403, cookie=trainer)
         native("POST", "/login", {**credentials(trainer_data),"password":"incorrect-password"}, expected=401)
-        token = native("POST", "/login", credentials(trainer_data))["accessToken"]
+        login = native("POST", "/login", credentials(trainer_data))
+        token = login["accessToken"]
+        self.assertEqual(login["expiresIn"], 14 * 86400)
+        with db() as c:
+            remaining = c.execute("SELECT extract(epoch FROM expires_at-now()) AS seconds FROM td_auth.native_sessions WHERE token_hash=%s",
+                                  (accounts.digest(token),)).fetchone()["seconds"]
+            self.assertAlmostEqual(float(remaining), login["expiresIn"], delta=60)
         self.assertEqual(native("GET", "/me", token=token)["account"]["id"], a["id"])
         self.assertEqual(native("GET", "/me", token=token)["groups"], [group["group"]])
         native("GET", "/me", token=token, expected=403, origin="https://trenday.ru")

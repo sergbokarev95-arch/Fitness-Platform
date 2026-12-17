@@ -70,7 +70,7 @@ function updateShell(){
   }
   el("connection-retry").disabled=offlineChecking;
   el("connection-retry").textContent=offlineChecking?"Проверяем…":"Обновить";
-  for(const id of ["week-prev","week-next","calendar-today","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
+  for(const id of ["week-prev","week-next","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
   el("exception-open").disabled=Boolean(offlineSnapshot)||calendarData?.publication?.state==="published";
   el("calendar-history-open").hidden=!calendarData;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
   el("calendar-archive-open").hidden=!calendarData;el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
@@ -1756,7 +1756,6 @@ el("calendar-draft-mode").addEventListener("click",()=>{if(calendarData?.draft&&
 el("calendar-requests-mode").addEventListener("click",()=>{if(calendarData?.draft&&!busy){showAlternatives=true;renderCalendar(false);}});
 el("week-prev").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,-7)),el("week-prev")));
 el("week-next").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,7)),el("week-next")));
-el("calendar-today").addEventListener("click",()=>run(()=>loadCalendar(),el("calendar-today")));
 function toggleException(){
   const closed=el("exception-closed").checked;
   el("exception-fields").hidden=closed;el("exception-fields").querySelectorAll("input").forEach(i=>i.disabled=closed);
@@ -2093,7 +2092,7 @@ function renderNotifications(){
 async function loadNotifications(before=0){
   if(offlineSnapshot||!account)return;
   const uid=account.id;
-  const data=await api("/notifications"+(before?"?before="+before:""));
+  const data=await api("/notifications?excludeChat=true"+(before?"&before="+before:""));
   if(account?.id!==uid||offlineSnapshot||!el("notifications-dialog").open)return;
   notificationsPage=data;notificationBefore=before;setNotificationCount(data.unread);setChatUnread(data.chatUnread);renderNotifications();
 }
@@ -2103,7 +2102,7 @@ async function notificationPoll(){
   try{
     if(el("notifications-dialog").open)await loadNotifications(notificationBefore);
     else{
-      const data=await api("/notifications?summary=true");
+      const data=await api("/notifications?summary=true&excludeChat=true");
       if(account?.id===uid&&!offlineSnapshot&&document.visibilityState!=="hidden"){
         setNotificationCount(data.unread);setChatUnread(data.chatUnread);
       }
@@ -2136,7 +2135,7 @@ el("notifications-older").addEventListener("click",()=>{if(!busy&&notificationsP
 el("notifications-read").addEventListener("click",()=>{
   if(busy||offlineSnapshot||!notificationsPage?.notifications.length||notificationBefore)return;
   const id=notificationsPage.notifications[0].id;
-  run(async()=>{await api("/notifications/read",{id});await loadNotifications();});
+  run(async()=>{await api("/notifications/read",{id,excludeChat:true});await loadNotifications();});
 });
 setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
@@ -2437,7 +2436,11 @@ function returnToDiary(button){
 document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
   if(busy||!account||!mayLeaveRequests())return;
   const tab=b.dataset.dock;
-  if(tab===activeView||b.disabled)return;
+  if(b.disabled)return;
+  if(tab===activeView){
+    if(tab==="calendar"&&currentGroup&&!offlineSnapshot)await run(()=>loadCalendar(),b);
+    return;
+  }
   if(tab==="calendar"&&activeView==="requests"){returnToDiary(b);return;}
   const action=tab==="group"?()=>currentGroup?openGroup(currentGroup.id):refreshMe():
     tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="chat"&&currentGroup?()=>loadChat():null;

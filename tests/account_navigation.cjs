@@ -314,6 +314,9 @@ function check(view,tab){
   await vm.runInContext("refreshDiaryRequestsBadge()",context);
   assert.equal(elements["diary-requests-badge"].hidden,true);
   assert.equal(vm.runInContext("selectedDate",context),"2026-12-16");
+  dock[0].click();await settled();check("calendar","calendar");
+  assert.equal(vm.runInContext("selectedDate",context),calendar.today);
+  assert.equal(elements["calendar-today"],undefined);
   req.clients=[];
   elements["content-scroll"].scrollTop=123;
   await vm.runInContext("autoSync()",context);check("calendar","calendar");

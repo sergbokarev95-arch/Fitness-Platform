@@ -276,7 +276,9 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val get=remember { { current } }
     val select=remember { { i:Int -> callback(i) } }
     if(theme.useOptics() && labels.size>1) {
-        LiquidBottomTabs(selectedTabIndex=get,onTabSelected=select,backdrop=backdrop,tabsCount=labels.size,
+        // Selection changes are echoed by the lens. Only direct clicks may reselect.
+        val dragSelect=remember { { i:Int -> if(i!=current) callback(i) } }
+        LiquidBottomTabs(selectedTabIndex=get,onTabSelected=dragSelect,backdrop=backdrop,tabsCount=labels.size,
             modifier=modifier.fillMaxWidth(),lightTheme=!theme.dark,accentOverride=theme.accent,
             opticalBlur=theme.blur*2f,opticalDepth=theme.depth*24f/22f) {
             labels.forEachIndexed { i,label ->

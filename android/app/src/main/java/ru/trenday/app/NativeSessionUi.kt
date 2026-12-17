@@ -221,8 +221,8 @@ internal fun NativeSessionGate(
         message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(kind==null){
             ShellButton("Забыли пароль?",{recoveryOpen=true},enabled=!busy)
-            ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy)
-            ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy)
+            ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy,primary=true)
+            ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy,primary=true)
         }
         Text("Android Preview ${BuildConfig.VERSION_NAME} · закрытый тест",
             style=MaterialTheme.typography.bodySmall)

@@ -140,6 +140,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var calendar by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var detail by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
+    var diaryReset by remember{mutableIntStateOf(0)}
     var dataRefresh by remember{mutableIntStateOf(0)}
     var showAlternatives by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("draft")!=null){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
@@ -401,7 +402,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                 }
             }
-            key(selected,settingsOpen){
+            key(selected,settingsOpen,diaryReset){
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
@@ -413,11 +414,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
                             Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                            if(!settingsOpen&&selected==0&&group!=null&&calendar!=null)
-                                TrenTextButton(enabled=!isOffline,onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
-                                    contentPadding=PaddingValues(horizontal=4.dp)){
-                                    Text("Сегодня",fontWeight=FontWeight.SemiBold)
-                                }
                         }
                     }
                     if(!settingsOpen&&group!=null && selected==1){
@@ -717,7 +713,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 onSelect={index->
                     val before=selected
                     val target=TrenLiquidDockTabs.screenForDock(index)
-                    navigate(target)
+                    if(target==0&&before==0&&!settingsOpen&&group!=null&&!isOffline){
+                        requestedWeek=null
+                        dayIndex=-1
+                        dataRefresh++
+                        diaryReset++
+                    }else navigate(target)
                     // A vetoed navigation must restore the kit's optical selection.
                     if(target!=before && selected==before)dockReset++
                 }

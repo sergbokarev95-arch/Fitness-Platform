@@ -334,9 +334,9 @@ def issue_native_session(c, a, request, previous=None):
         SELECT token_hash FROM td_auth.native_sessions WHERE account_id=%s
         ORDER BY expires_at DESC,token_hash OFFSET 4)""", (a["id"],))
     token = secrets.token_urlsafe(32)
-    c.execute("INSERT INTO td_auth.native_sessions VALUES (%s,%s,now()+interval '24 hours')",
-              (digest(token), a["id"]))
-    return reply({"accessToken": token, "expiresIn": 86400,
+    c.execute("INSERT INTO td_auth.native_sessions VALUES (%s,%s,now()+make_interval(secs => %s))",
+              (digest(token), a["id"], SESSION_SECONDS))
+    return reply({"accessToken": token, "expiresIn": SESSION_SECONDS,
                   "account": public_account(a)})
 
 

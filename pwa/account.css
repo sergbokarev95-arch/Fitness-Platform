@@ -335,3 +335,5 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 .signed-in.diary-requests-visible .content-inner{padding-bottom:calc(152px + max(8px,env(safe-area-inset-bottom) - 12px))}
 :root[data-dock-platform=android] .signed-in #diary-requests-open{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}
 :root[data-dock-platform=android] .signed-in.diary-requests-visible .content-inner{padding-bottom:calc(152px + max(3px,env(safe-area-inset-bottom,0px)))}
+
+#welcome .role-text strong{color:var(--accent-text)}
