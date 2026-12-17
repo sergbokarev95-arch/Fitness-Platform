@@ -11,6 +11,7 @@
     "on-accent": "#FFFFFF",
     "mark-bg": "#101012",
     "switch-off": "#D1D1D6",
+    "occupied": "#087737",
     "danger": "#8F1727"
   },
   "night": {
@@ -25,6 +26,7 @@
     "on-accent": "#FFFFFF",
     "mark-bg": "#101012",
     "switch-off": "#48484A",
+    "occupied": "#61DE78",
     "danger": "#FFB0B5"
   },
   "sizes": {

@@ -894,6 +894,17 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(combined["assigned"],2)
         self.assertEqual(combined["sessions"][0]["start"],separate["sessions"][1]["start"])
         self.assertEqual({m["id"] for m in combined["sessions"][0]["members"]},{a["id"] for _,a in clients})
+        move={**split,"operation":"moveMember","revision":combined["revision"],"start":separate["sessions"][0]["start"]}
+        self.call("POST",base+"/schedule/edit",move,clients[0][0],404)
+        self.call("POST",base+"/schedule/edit",{**move,"start":"10:00"},trainer,409)
+        self.call("POST",base+"/schedule/edit",{**move,"members":[str(uuid4())]},trainer,409)
+        _,result=self.call("POST",base+"/schedule/edit",move,trainer)
+        moved=result["draft"]
+        self.assertEqual([[m["id"] for m in row["members"]] for row in moved["sessions"]],[[clients[0][1]["id"]],[clients[1][1]["id"]]])
+        self.call("POST",base+"/schedule/edit",move,trainer,409)
+        _,result=self.call("POST",base+"/schedule/edit",{**move,"revision":moved["revision"],"start":combined["sessions"][0]["start"]},trainer)
+        self.assertEqual(len(result["draft"]["sessions"]),1)
+        self.assertEqual(result["draft"]["assigned"],2)
         _,private=self.call("GET",base+"/requests?week="+week,cookie=clients[0][0])
         self.assertNotIn("draft",private)
 

@@ -13,6 +13,7 @@ internal object TrenDesignTokens {
     const val dayOnAccent = 0xFFFFFFFF
     const val dayMarkBg = 0xFF101012
     const val daySwitchOff = 0xFFD1D1D6
+    const val dayOccupied = 0xFF087737
     const val dayDanger = 0xFF8F1727
     const val nightBg = 0xFF101012
     const val nightSurface = 0xFF1C1C1E
@@ -25,6 +26,7 @@ internal object TrenDesignTokens {
     const val nightOnAccent = 0xFFFFFFFF
     const val nightMarkBg = 0xFF101012
     const val nightSwitchOff = 0xFF48484A
+    const val nightOccupied = 0xFF61DE78
     const val nightDanger = 0xFFFFB0B5
     const val edge = 16
     const val panelRadius = 18

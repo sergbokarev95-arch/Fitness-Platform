@@ -23,6 +23,16 @@ class ScheduleMoveCandidatesTest {
         assertTrue(scheduleMoveSlots(fixture,0,"2027-01-05").isEmpty())
         assertTrue(scheduleMoveSlots(fixture,99,"2027-01-04").isEmpty())
     }
+    @Test fun onlyMovedMemberMustBeAvailableAndTargetMustHaveRoom(){
+        val draft=fixture.getJSONObject("draft").put("capacity",2)
+        val day=fixture.getJSONArray("days").getJSONObject(0)
+        val source=draft.getJSONArray("sessions").getJSONObject(0)
+        day.getJSONArray("slots").put(JSONObject("""{"start":"11:00","end":"12:00","requests":[{"id":"a","trainingType":"regular"}]}"""))
+        assertEquals(listOf("09:00","10:00","11:00"),memberTimes(day,draft,source,"a"))
+        assertEquals(listOf("09:00"),memberTimes(day,draft,source,"b"))
+        draft.put("capacity",1)
+        assertFalse("11:00" in memberTimes(day,draft,source,"a"))
+    }
     @Test fun publishedUsesPublicationNotDraft(){
         val published=JSONObject(fixture.toString()).put("publication",JSONObject().put("state","published"))
             .put("publishedSessions",fixture.getJSONObject("draft").getJSONArray("sessions"))

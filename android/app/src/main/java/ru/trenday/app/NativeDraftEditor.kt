@@ -37,7 +37,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,scheduleMenu:Boolean,closeMenu:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,drag:MemberDrag,scheduleMenu:Boolean,closeMenu:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -144,30 +144,38 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             val markable=(marks?.optJSONArray("editableMembers")?.length()?:0)>0
             val movable=!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000)
             val editable=!offline&&!busy&&(markable||movable)
-            Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.outline),
-                modifier=Modifier.fillMaxWidth().combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
+            val start=s.getString("start")
+            DisposableEffect(drag,start){onDispose{drag.cards.remove(start)}}
+            Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,if(drag.hover==start)scheme.primary else scheme.outline),
+                modifier=Modifier.fillMaxWidth().onGloballyPositioned{drag.cards[start]=it.boundsInRoot()}.combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
                     onLongClick=if(movable) ({error=null;moveTarget=EditTarget(calendar,index,date)}) else null,
                     onClick={error=null;if(markable)attendanceTarget=EditTarget(calendar,index,date) else if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
-                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Column(Modifier.width(62.dp)){
-                        Text(s.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
-                        Text(s.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    val people=s.getJSONArray("members").objects()
+                    SlotHeading(s,people.size)
+                    if(s.optString("trainingType")=="personal")Text("Персональная",fontSize=12.sp,color=scheme.onSurfaceVariant)
+                    for(person in people)key(person.getString("id"),draft.optInt("revision")){
+                        val id=person.getString("id")
+                        val canDrag=editable&&!published
+                        MemberPill(person.getString("name"),if(canDrag)drag else null,
+                            if(canDrag)memberTimes(day,draft,s,id) else emptyList()){time->
+                            save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision"))
+                                .put("operation","moveMember").put("index",index).put("members",JSONArray().put(id)).put("start",time))
+                        }
                     }
-                    Column(Modifier.weight(1f)){
-                        Text(titleFor(s.getString("trainingType")),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-                        if(s.getString("trainingType")!="window")Text(sessionNames(s),fontSize=14.sp)
+                    Column{
                         s.optJSONArray("changes")?.objects()?.lastOrNull()?.let{old->Text("Перенесено: "+old.getString("date")+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
                         marks?.optJSONObject("statuses")?.let{status->
                             val present=status.keys().asSequence().count{status.optString(it)=="present"}
                             Text("Посещаемость: "+status.length()+"/"+s.getJSONArray("members").length()+" · посетили "+present,fontSize=12.sp,color=scheme.onSurfaceVariant)
                         }
                     }
-                    if(editable)Text("›",color=scheme.primary,fontSize=20.sp)
+
                 }
             }
         }
         if(!offline&&rows.any{!published||(it.value.has("id")&&it.value.optLong("a")>System.currentTimeMillis()/60000)})
-            Text("Удерживай карточку для переноса.",color=scheme.onSurfaceVariant,fontSize=12.sp)
+            Text(if(published)"Удерживай карточку для переноса." else "Потяни за ≡ или нажми на имя для переноса участника.",color=scheme.onSurfaceVariant,fontSize=12.sp)
         if(published)for(s in calendar.optJSONArray("cancelledSessions")?.objects().orEmpty().filter{it.getString("date")==date}){
             Text(s.getString("start")+" — "+s.getString("end")+" · Отменено"+if(s.getString("trainingType")!="window")" · "+sessionNames(s) else "",color=scheme.error,fontSize=13.sp)
         }

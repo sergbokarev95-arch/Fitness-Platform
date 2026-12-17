@@ -128,9 +128,9 @@ import com.kyant.backdrop.catalog.components.*
 }
 
 /** Segmented selection with a single draggable liquid lens. */
-@Composable fun GlassSegments(labels: List<String>, selected: Int, theme: GlassTheme, backdrop: LayerBackdrop, onSelect: (Int)->Unit) {
+@Composable fun GlassSegments(labels: List<String>, selected: Int, theme: GlassTheme, backdrop: LayerBackdrop, circularItem: (@Composable (Int,Boolean)->Unit)? = null, onSelect: (Int)->Unit) {
     require(labels.isNotEmpty() && selected in labels.indices)
-    LiquidSegments(labels,selected,theme,backdrop,theme.useOptics(),onSelect)
+    LiquidSegments(labels,selected,theme,backdrop,theme.useOptics(),circularItem,onSelect)
 }
 
 // Thin wrappers around the original Backdrop 1.0.1 catalog, not reimplemented animations.

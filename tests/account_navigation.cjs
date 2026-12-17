@@ -238,7 +238,7 @@ function check(view,tab){
   assert.equal(vm.runInContext('mondayOf("2027-01-03")',context),"2026-12-28");
   elements["month-close"].click();
   assert.equal(elements["month-detail"].children.length,0);
-  assert.equal(elements["week-days"].children[0].children[2].textContent,"дек");
+  assert.equal(elements["week-days"].children[0].children[1].textContent,"14");
   vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
   assert.equal(elements["day-calendar"].children.length,1);
   vm.runInContext('delete calendarData.requestState;calendarData.days[0].slots.pop();renderCalendar(false)',context);
@@ -402,6 +402,17 @@ function check(view,tab){
   elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
+  const moves=vm.runInContext(`(()=>{
+    const people=["a","b","c"].map(id=>({id,trainingType:"regular"}));
+    const slots=["08:00","09:00","10:00"].map((start,i)=>({start,end:["09:00","10:00","11:00"][i],requests:i?[people[0]]:people}));
+    const cal={days:[{date:"2026-12-17",slots}],draft:{capacity:2,sessions:[0,1].map(i=>({...slots[i],date:"2026-12-17",trainingType:"regular",members:i?[people[2]]:people.slice(0,2)}))}};
+    const times=id=>memberTimes(cal,0,id).join(",");
+    const result=[times("a"),times("b"),times("c")];
+    cal.draft.capacity=1;result.push(times("a"));
+    cal.draft.capacity=3;cal.draft.sessions[1].trainingType="personal";result.push(times("a"));
+    return result;
+  })()`,context);
+  assert.deepEqual([...moves],["09:00,10:00","","","10:00","10:00"]);
   // Regroup options use the original session, same day, shared availability and free slots.
   const regroup=vm.runInContext(`(()=>{
     const source={date:calendarData.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"a"},{id:"b"}]};

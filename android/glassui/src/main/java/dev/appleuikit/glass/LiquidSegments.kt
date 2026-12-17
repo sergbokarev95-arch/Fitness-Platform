@@ -68,20 +68,23 @@ internal fun LiquidSegments(
     theme: GlassTheme,
     backdrop: LayerBackdrop,
     optics: Boolean,
+    circularItem: (@Composable (Int,Boolean)->Unit)?,
     onSelect: (Int) -> Unit
 ) {
     val count = labels.size
-    val trackColor = if (theme.dark) Color(0xFF343438) else Color(0xFFE6E6E9)
-    val thumbColor = if (theme.dark) Color(0xFF57575D) else Color.White
+    val circular = circularItem != null
+    val diameter = if(circular) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp / count - 5.dp).coerceIn(36.dp,54.dp) else 38.dp
+    val trackColor = if(circular) Color.Transparent else if (theme.dark) Color(0xFF343438) else Color(0xFFE6E6E9)
+    val thumbColor = if(circular) theme.accent else if (theme.dark) Color(0xFF57575D) else Color.White
     if (count == 1) {
-        Box(Modifier.fillMaxWidth().height(44.dp).background(thumbColor, ContinuousCapsule),
+        Box(Modifier.fillMaxWidth().height(diameter+6.dp).background(thumbColor, ContinuousCapsule),
             contentAlignment = Alignment.Center) {
             SegmentText(labels[0], theme)
         }
         return
     }
     if (!optics) {
-        PlainSegments(labels, selected, theme, trackColor, thumbColor, onSelect)
+        PlainSegments(labels, selected, theme, trackColor, thumbColor, diameter, circularItem, onSelect)
         return
     }
 
@@ -90,7 +93,7 @@ internal fun LiquidSegments(
     val tabsBackdrop = rememberLayerBackdrop()
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(44.dp).selectableGroup(),
+        Modifier.fillMaxWidth().height(diameter+6.dp).selectableGroup(),
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
@@ -156,10 +159,10 @@ internal fun LiquidSegments(
 
         // Visible labels stay fixed; neither the text nor the whole track scales.
         SegmentRow(labels, theme,
-            Modifier.fillMaxWidth().height(44.dp)
+            Modifier.fillMaxWidth().height(diameter+6.dp)
                 .clip(ContinuousCapsule).background(trackColor)
                 .then(interactiveHighlight.modifier).padding(3.dp),
-            selected = selected,
+            circularItem = circularItem, selected = selected,
             onSelect = { currentIndex = it }
         )
 
@@ -167,7 +170,7 @@ internal fun LiquidSegments(
         // surface color. At rest the selected capsule samples the neutral fill,
         // on press it samples the track and genuinely refracts its letters.
         SegmentRow(labels, theme,
-            Modifier.fillMaxWidth().height(38.dp)
+            Modifier.fillMaxWidth().height(diameter)
                 .clearAndSetSemantics {}
                 .alpha(0f)
                 .layerBackdrop(tabsBackdrop)
@@ -176,7 +179,8 @@ internal fun LiquidSegments(
                     drawRect(lerp(thumbColor, trackColor, progress).copy(alpha = 1f - 0.12f * progress))
                 }
                 .then(interactiveHighlight.modifier)
-                .padding(horizontal = 3.dp)
+                .padding(horizontal = 3.dp),
+            circularItem = circularItem, lens = true
         )
 
         Box(
@@ -185,6 +189,7 @@ internal fun LiquidSegments(
                 .graphicsLayer {
                     translationX = motion.value * tabWidth * if (isLtr) 1f else -1f
                 }
+                .then(if(circular) Modifier.fillMaxWidth(1f/count).wrapContentSize(Alignment.Center).size(minOf(diameter,with(density){tabWidth.toDp()}-2.dp)) else Modifier)
                 .then(interactiveHighlight.gestureModifier)
                 .then(motion.modifier)
                 .drawBackdrop(
@@ -216,8 +221,8 @@ internal fun LiquidSegments(
                         drawRect(Color.Black.copy(alpha = 0.03f * motion.pressProgress))
                     }
                 )
-                .height(38.dp)
-                .fillMaxWidth(1f / count)
+                .height(diameter)
+                .then(if(circular) Modifier else Modifier.fillMaxWidth(1f/count))
                 .clearAndSetSemantics {}
         )
     }
@@ -236,6 +241,8 @@ private fun SegmentRow(
     modifier: Modifier,
     selected: Int = -1,
     onSelect: ((Int) -> Unit)? = null,
+    circularItem: (@Composable (Int,Boolean)->Unit)? = null,
+    lens: Boolean = false,
     semanticOnly: Boolean = false
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +262,7 @@ private fun SegmentRow(
                     onClick = { onSelect(index) }
                 )
             Box(action, contentAlignment = Alignment.Center) {
-                SegmentText(label, theme)
+                if(circularItem!=null)circularItem(index,lens || (semanticOnly && selected==index)) else SegmentText(label, theme)
             }
         }
     }
@@ -269,6 +276,8 @@ private fun PlainSegments(
     theme: GlassTheme,
     trackColor: Color,
     thumbColor: Color,
+    diameter: androidx.compose.ui.unit.Dp,
+    circularItem: (@Composable (Int,Boolean)->Unit)?,
     onSelect: (Int) -> Unit
 ) {
     val count = labels.size
@@ -284,7 +293,7 @@ private fun PlainSegments(
         label = "Plain segment position"
     )
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(44.dp).selectableGroup()
+        Modifier.fillMaxWidth().height(diameter+6.dp).selectableGroup()
             .pointerInput(count, isLtr) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -328,7 +337,7 @@ private fun PlainSegments(
         val slotWidth = (maxWidth - 6.dp) / count
         Box(Modifier.padding(horizontal = 3.dp).graphicsLayer {
             translationX = position * slotWidth.toPx() * if (isLtr) 1f else -1f
-        }.width(slotWidth).height(38.dp).background(thumbColor, ContinuousCapsule))
-        SegmentRow(labels, theme, Modifier.matchParentSize().padding(3.dp), selected, callback, semanticOnly = true)
+        }.width(slotWidth).wrapContentSize(Alignment.Center).then(if(circularItem!=null)Modifier.size(minOf(diameter,slotWidth-2.dp)) else Modifier.width(slotWidth).height(diameter)).background(thumbColor, ContinuousCapsule))
+        SegmentRow(labels, theme, Modifier.matchParentSize().padding(3.dp), selected, callback, circularItem = circularItem, semanticOnly = true)
     }
 }

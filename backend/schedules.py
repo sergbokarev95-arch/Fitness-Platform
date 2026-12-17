@@ -114,6 +114,20 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
         replacement={"date":date,"start":start,"trainingType":kind,"members":[{"id":m} for m in members]}
         if operation=="add":sessions.append(replacement)
         else:sessions[index]=replacement
+    elif operation=="moveMember":
+        source=sessions[index]
+        kind=source["trainingType"]
+        if kind not in ("regular","personal") or start==source["start"] or members[0] not in [m["id"] for m in source["members"]]:
+            fail(409,"Выбери участника и другое время.")
+        target=next((s for s in sessions if s["date"]==source["date"] and s["start"]==start),None)
+        if target is not None and (kind!="regular" or target["trainingType"]!="regular"):
+            fail(409,"Персональную тренировку или личное окно нельзя объединять.")
+        source["members"]=[m for m in source["members"] if m["id"]!=members[0]]
+        if not source["members"]:sessions.pop(index)
+        if target is None:
+            target={"date":source["date"],"start":start,"trainingType":kind,"members":[]}
+            sessions.append(target)
+        target["members"]=[*target["members"],{"id":members[0]}]
     elif operation=="swap":
         if type(target_index) is not int or not 0<=target_index<len(sessions) or target_index==index:
             fail(400,"Выбери другую тренировку.")
@@ -185,7 +199,7 @@ def native_edit(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     operation=data.get("operation")
-    if operation not in ("add","replace","delete","clear","merge","split","swap"):fail(400,"Неизвестное действие.")
+    if operation not in ("add","replace","delete","clear","merge","split","swap","moveMember"):fail(400,"Неизвестное действие.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -213,7 +227,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if week+timedelta(days=6)<datetime.now(ZoneInfo(settings["timezone"])).date():
             fail(409,"Неделя уже закончилась.")
         index=data.get("index")
-        if operation in ("replace","delete","merge","split","swap") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
+        if operation in ("replace","delete","merge","split","swap","moveMember") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
             fail(400,"Занятие не найдено.")
         date=start=kind=None;members=[]
         if operation in ("add","replace"):
@@ -224,7 +238,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 fail(400,"Проверь время и участников.")
             try:members=[str(UUID(m)) for m in members]
             except ValueError:fail(400,"Некорректный участник.")
-        elif operation=="split":
+        elif operation in ("split","moveMember"):
             start=data.get("start");members=data.get("members")
             if not isinstance(start,str) or len(start)!=5 or not isinstance(members,list) or len(members)!=1 or not isinstance(members[0],str):
                 fail(400,"Выбери время и одного участника.")

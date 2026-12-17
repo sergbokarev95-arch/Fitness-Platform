@@ -75,12 +75,14 @@
 <h2>Рабочие дни</h2><div id="work-days"></div><button class="primary" type="submit">Сохранить график</button></form></section>
 <section class="view" id="calendar" hidden>
 <div class="section-heading"><h1 class="calendar-title">Дневник</h1></div>
-<div class="calendar-nav"><button type="button" class="icon-button" id="week-prev" aria-label="Предыдущая неделя"><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><strong id="week-label" hidden></strong><div id="week-days" class="week-days"></div><button type="button" class="icon-button" id="week-next" aria-label="Следующая неделя"><span class="td-icon td-icon-chevron-right" aria-hidden="true"></span></button></div>
+<div class="calendar-nav week-range"><button type="button" class="icon-button" id="week-prev" aria-label="Предыдущая неделя"><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><strong id="week-label"></strong><button type="button" class="icon-button" id="week-next" aria-label="Следующая неделя"><span class="td-icon td-icon-chevron-right" aria-hidden="true"></span></button></div>
+<div id="week-days" class="week-days kit-segments"></div>
 <div class="calendar-nav"><strong id="day-label"></strong><button type="button" class="text-button" id="exception-open" hidden>Изменить день</button></div>
 <div id="calendar-mode" class="calendar-mode kit-segments" role="group" aria-label="Вид календаря" data-count="2" data-selected="0" hidden><button type="button" class="secondary" id="calendar-draft-mode" aria-pressed="true">Черновик</button><button type="button" class="secondary" id="calendar-requests-mode" aria-pressed="false">Заявки</button></div>
 <div id="day-calendar" class="day-calendar"></div>
 <p class="hint" id="calendar-note"></p>
 </section>
+<div id="member-times" hidden></div><div id="member-ghost" hidden></div>
 <dialog id="exception-dialog" class="member-dialog"><section id="exception"><div class="section-heading"><h2>Изменить день</h2><button class="text-button" type="button" id="exception-cancel">Отмена</button></div><p id="exception-date"></p>
 <button type="button" id="schedule-edit" class="secondary">Изменить расписание</button><div id="schedule-options" class="break-list"></div><p id="day-error" role="alert"></p>
 <form id="exception-form" class="form-card" method="post"><label class="day-toggle switch-row"><span>Выходной на эту дату</span><input id="exception-closed" type="checkbox" role="switch"></label>
