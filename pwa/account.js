@@ -1428,6 +1428,7 @@ function renderDraftDay(list,cal,day){
   list.append(label("strong",published?"Расписание опубликовано":"Черновик · не опубликован","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(!rows.length)list.append(label("p","Нет назначенных тренировок.","calendar-empty"));
+  const group=label("div","","diary-group");if(rows.length)list.append(group);
   for(const {session:s,index} of rows){
     const marks=published?cal.attendance?.[s.id]:null;
     const markable=Boolean(marks?.editableMembers?.length);
@@ -1447,7 +1448,7 @@ function renderDraftDay(list,cal,day){
       info.append(label("small","Посещаемость: "+statuses.length+"/"+total+" · посетили "+statuses.filter(x=>x==="present").length));
       row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&markable)openAttendance(cal,s);});
     }else bindScheduleCard(row,cal,index,day.date);
-    list.append(row);
+    group.append(row);
   }
   if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
     list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
@@ -1897,6 +1898,7 @@ function renderCalendar(navigate=true){
     if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
     else{
       list.append(label("strong","Мои тренировки · "+data.timezone));
+      const group=label("div","","diary-group");if(sessions.length)list.append(group);
       for(const s of sessions){
         const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
         const info=label("div","","draft-slot-info");info.append(label("strong",s.trainingType==="personal"?"Персональная тренировка":"Тренировка"));
@@ -1904,7 +1906,7 @@ function renderCalendar(navigate=true){
         if(s.cancelled)info.append(label("strong","Отменено","draft-warning"));
         else if(s.previous)info.append(label("small","Перенесено: "+s.previous.date+" · "+s.previous.start));
         if(s.attendanceStatus)info.append(label("small",attendanceText(s.attendanceStatus),"hint"));
-        row.append(time,info);list.append(row);
+        row.append(time,info);group.append(row);
       }
     }
     el("calendar-note").textContent="Только твои опубликованные тренировки.";
@@ -1919,11 +1921,12 @@ function renderCalendar(navigate=true){
 
       if(!closed)for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
       if(!slots.length)list.append(label("p",closed?"Нет заявок на этот день":"Нет доступных начал.","calendar-empty"));
+      const group=label("div","","diary-group");if(slots.length)list.append(group);
       for(const slot of slots){
         const row=label("div","","calendar-slot diary-slot");
         row.append(slotHeading(slot,(slot.requests||[]).length,true));
         for(const person of slot.requests||[])row.append(label("span",person.name+(person.trainingType==="personal"?" · Персональная":""),"member-pill"));
-        list.append(row);
+        group.append(row);
       }
     }
   }

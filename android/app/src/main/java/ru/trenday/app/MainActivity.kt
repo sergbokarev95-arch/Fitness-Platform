@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.appleuikit.glass.GlassCard
+import dev.appleuikit.glass.GlassDivider
+import dev.appleuikit.glass.glassCardSurface
 import java.time.LocalDate
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
@@ -400,7 +402,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
                 }
             }
-            HorizontalDivider(color=line)
+            GlassDivider(LocalTrenGlassTheme.current)
             if(isOffline){
                 val at=(if(selected==1)savedRequests else if(selected==0)savedCalendar else null)?.optLong("at")?:offline?.optLong("verifiedAt")?:0L
                 Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(12.dp),
@@ -436,7 +438,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             Panel{
                                 Text("Оформление",fontWeight=FontWeight.Bold,fontSize=16.sp)
                                 TrenThemePicker(themeMode,dark,onTheme)
-                                HorizontalDivider(color=line)
+                                GlassDivider(LocalTrenGlassTheme.current)
                                 TrenGlassBlurSetting(glassBlur,onGlassBlur)
                             }
                         }
@@ -489,12 +491,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     val last=first.plusDays(6)
                                     val fmt=DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))
                                     val range=(if(first.month==last.month)first.dayOfMonth.toString() else first.format(fmt))+" – "+last.format(fmt)
-                                    Surface(color=surface,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,line)){
-                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                            TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
-                                            Text(range,Modifier.weight(1f),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                                            TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
-                                        }
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                        TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
+                                        Text(range,Modifier.weight(1f).datePill(),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                                        TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
                                     }
                                 }
                                 item{
@@ -502,25 +502,29 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     val theme=LocalTrenGlassTheme.current
                                     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                                         Box(Modifier.widthIn(max=414.dp)){
+                                            // Only the backing is clipped. The moving lens may extend past its edge.
+                                            Box(Modifier.matchParentSize().glassCardSurface(theme,controlBackdrop,RoundedCornerShape(50)))
+                                            Box(Modifier.padding(3.dp)){
                                             dev.appleuikit.glass.GlassSegments(dates.map{TrenCalendarText.day(it)},dayIndex.coerceIn(0,6),theme,controlBackdrop,
                                                 circularItem={i,lens->
                                                     val date=dates[i]
                                                     val tint=if(lens)Color.White else if(i>=5)MaterialTheme.colorScheme.error else ink
                                                     Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
-                                                        .aspectRatio(1f).then(if(lens)Modifier else Modifier.background(surface,androidx.compose.foundation.shape.CircleShape))
+                                                        .aspectRatio(1f)
                                                         .semantics{contentDescription=TrenCalendarText.day(date)},
                                                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                                         Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
                                                         Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
                                                     }
                                                 }){dayIndex=it}
+                                            }
                                         }
                                     }
                                 }
                                 if(current!=null)item{
-                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                        Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))),
-                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))).replaceFirstChar{it.uppercase()},
+                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,modifier=Modifier.weight(1f).datePill())
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
                                             TrenTextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
                                                 contentPadding=PaddingValues(horizontal=18.dp,vertical=9.dp)){
@@ -559,7 +563,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(sessions.isEmpty())item{InfoCard(ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
                                     else{
                                         item{Text("Мои тренировки · "+cal.getString("timezone"),fontSize=13.sp,color=muted)}
-                                        items(sessions){session->NativePublishedSessionCard(session)}
+                                        item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
                                     }
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
@@ -575,9 +579,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                 color=muted,fontSize=13.sp,modifier=Modifier.padding(10.dp))
                                         }
                                     }
-                                    items(slots){slot->
-                                        CalendarSlotCard(slot,surface,line)
-                                    }
+                                    if(slots.isNotEmpty())item{DiaryGroup(slots){CalendarSlotCard(it)}}
                                     if(slots.isEmpty())item{Text(if(closed)"Нет заявок на этот день" else "Нет доступных начал.",color=muted)}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
@@ -757,13 +759,25 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     // Reading surfaces remain opaque. The kit's static card fallback avoids recursive capture.
     GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=10.dp,content=content)
 }
-@Composable private fun CalendarSlotCard(slot:JSONObject,surface:Color,line:Color){
-    val people=slot.optJSONArray("requests")?.objects().orEmpty()
-    Surface(color=surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,line)){
-        Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-            SlotHeading(slot,people.size,requests=true)
-            for(person in people)MemberPill(person.getString("name")+if(person.optString("trainingType")=="personal")" · Персональная" else "")
+@Composable private fun Modifier.datePill() =
+    glassCardSurface(LocalTrenGlassTheme.current,shape=RoundedCornerShape(50)).padding(horizontal=6.dp,vertical=12.dp)
+
+@Composable internal fun <T> DiaryGroup(rows:List<T>,row:@Composable (T)->Unit){
+    if(rows.isEmpty())return
+    val theme=LocalTrenGlassTheme.current
+    GlassCard(theme,contentPadding=PaddingValues(0.dp),spacing=0.dp,shape=RoundedCornerShape(TrenDesignTokens.glassCardRadius.dp)){
+        rows.forEachIndexed{i,value->
+            if(i>0)GlassDivider(theme,Modifier.padding(start=16.dp))
+            row(value)
         }
+    }
+}
+
+@Composable private fun CalendarSlotCard(slot:JSONObject){
+    val people=slot.optJSONArray("requests")?.objects().orEmpty()
+    Column(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=16.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        SlotHeading(slot,people.size,requests=true)
+        for(person in people)MemberPill(person.getString("name")+if(person.optString("trainingType")=="personal")" · Персональная" else "")
     }
 }
 

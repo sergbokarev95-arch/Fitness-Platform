@@ -41,11 +41,13 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
     Text("Уведомления",fontWeight=FontWeight.Bold,fontSize=16.sp)
     Text("Категории push для всех устройств. История в приложении сохраняется.",fontSize=13.sp,color=scheme.onSurfaceVariant)
     val editable=loaded&&!busy&&foreground&&!offline
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
+    Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
         Text("Чат",modifier=Modifier.weight(1f),fontSize=14.sp)
         TrenSwitch(chat,dark,{chat=it},enabled=editable,label="Чат")
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
+    Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
         Text("Расписание и заявки",modifier=Modifier.weight(1f),fontSize=14.sp)
         TrenSwitch(schedule,dark,{schedule=it},enabled=editable,label="Расписание и заявки")
     }

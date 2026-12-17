@@ -139,18 +139,18 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 if(!published)ShellButton("Добавить тренировку",{closeMenu();target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             }},confirmButton={TrenTextButton(onClick=closeMenu){Text("Закрыть")}})
         if(rows.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
-        for((index,s) in rows){
+        DiaryGroup(rows){(index,s)->
             val marks=if(published)calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id")) else null
             val markable=(marks?.optJSONArray("editableMembers")?.length()?:0)>0
             val movable=!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000)
             val editable=!offline&&!busy&&(markable||movable)
             val start=s.getString("start")
             DisposableEffect(drag,start){onDispose{drag.cards.remove(start)}}
-            Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,if(drag.hover==start)scheme.primary else scheme.outline),
+            Surface(color=scheme.surface,border=if(drag.hover==start)BorderStroke(2.dp,scheme.primary) else null,
                 modifier=Modifier.fillMaxWidth().onGloballyPositioned{drag.cards[start]=it.boundsInRoot()}.combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
                     onLongClick=if(movable) ({error=null;moveTarget=EditTarget(calendar,index,date)}) else null,
                     onClick={error=null;if(markable)attendanceTarget=EditTarget(calendar,index,date) else if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
-                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     val people=s.getJSONArray("members").objects()
                     SlotHeading(s,people.size)
                     if(s.optString("trainingType")=="personal")Text("Персональная",fontSize=12.sp,color=scheme.onSurfaceVariant)
@@ -531,7 +531,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
 internal fun NativePublishedSessionCard(session:JSONObject){
     val scheme=MaterialTheme.colorScheme
     val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
-    Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),border=BorderStroke(1.dp,scheme.outline),modifier=Modifier.fillMaxWidth()){
+    Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
         Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.width(62.dp)){
                 Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)

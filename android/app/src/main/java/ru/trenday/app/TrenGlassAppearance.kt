@@ -12,7 +12,12 @@ internal object TrenGlassAppearance {
     const val LENS_DEPTH = TrenDesignTokens.glassLensDepth
     fun normalize(blur: Int): Int = blur.coerceIn(0, MAX_BLUR)
     fun theme(dark: Boolean, blur: Int, accent: Color): GlassTheme =
-        GlassTheme(dark = dark, accent = accent, blur = normalize(blur).toFloat(), depth = LENS_DEPTH.toFloat())
+        GlassTheme(dark = dark, accent = accent, blur = normalize(blur).toFloat(), depth = LENS_DEPTH.toFloat(),
+            background=Color(if(dark)TrenDesignTokens.nightBg else TrenDesignTokens.dayBg),
+            card=Color(if(dark)TrenDesignTokens.nightSurface else TrenDesignTokens.daySurface),
+            text=Color(if(dark)TrenDesignTokens.nightText else TrenDesignTokens.dayText),
+            muted=Color(if(dark)TrenDesignTokens.nightMuted else TrenDesignTokens.dayMuted),
+            separator=Color(if(dark)TrenDesignTokens.nightLine else TrenDesignTokens.dayLine))
 }
 
 internal val LocalTrenGlassTheme = staticCompositionLocalOf {

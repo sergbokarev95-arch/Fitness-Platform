@@ -48,7 +48,7 @@ const context=vm.createContext({
   TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:k=>k==="trenday-glass-blur"?storedBlur:storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;else if(k==="trenday-glass-blur")storedBlur=v;}},
   FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
-  getComputedStyle:()=>({getPropertyValue:()=>"#f2f3f7"}),
+  getComputedStyle:()=>({getPropertyValue:()=>"#f2f2f7"}),
   fetch:async (path,options)=>{
     callCount++;
     const route=path.split("?")[0];
@@ -399,7 +399,7 @@ function check(view,tab){
   assert.equal(elements["chat-messages"].children.length,0);
   assert.equal(elements["calendar-mode"].hidden,false);
   assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
-  elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
+  elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   const moves=vm.runInContext(`(()=>{
@@ -463,7 +463,7 @@ function check(view,tab){
   calendar.days[0].slots.push({start:"10:00",end:"11:00",requests:[]});
   await vm.runInContext("loadCalendar()",context);await settled();
   assert.equal(vm.runInContext('scheduleMoveSlots(calendarData,0,calendarData.week).map(s=>s.start).join(",")',context),"09:00");
-  const sourceCard=elements["day-calendar"].children[2];
+  const sourceCard=elements["day-calendar"].children[2].children[0];
   sourceCard.handlers.pointerdown[0]({button:0,pointerId:7,clientX:10,clientY:10});
   await new Promise(resolve=>setTimeout(resolve,480));
   assert.equal(elements["draft-dialog"].open,true);
@@ -496,8 +496,8 @@ function check(view,tab){
   assert.equal(elements["calendar-mode"].dataset.selected,"0");
   assert.equal(elements["calendar-draft-mode"].attrs["aria-pressed"],"true");
   assert.equal(elements["day-calendar"].children[0].textContent,"Расписание опубликовано");
-  assert.equal(elements["day-calendar"].children[2].disabled,false);
-  elements["day-calendar"].children[2].click();assert.equal(elements["draft-dialog"].open,true);
+  assert.equal(elements["day-calendar"].children[2].children[0].disabled,false);
+  elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.published",context),true);
   const replacementPanel=elements["draft-dialog-body"];
   vm.runInContext('draftEditor.cal.replacementClients=[{id:"u3",name:"New client",trainingType:"regular"},{id:"u4",name:"Wrong format",trainingType:"personal"}]',context);
@@ -550,7 +550,7 @@ function check(view,tab){
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
   assert.equal(elements["calendar-mode"].hidden,true);
   assert.match(elements["day-calendar"].children[0].textContent,/Мои тренировки/);
-  assert.equal(elements["day-calendar"].children[1].children[1].children[1].textContent,"Вместе с: Partner");
+  assert.equal(elements["day-calendar"].children[1].children[0].children[1].children[1].textContent,"Вместе с: Partner");
   delete calendar.draft;delete calendar.publication;delete calendar.publishedSessions;
   await vm.runInContext("loadCalendar()",context);await settled();
   // Offline cold launch opens the saved snapshot; read-only navigation cannot send a mutation.

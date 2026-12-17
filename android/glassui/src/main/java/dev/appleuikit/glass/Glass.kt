@@ -32,11 +32,13 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.backdrop.catalog.components.*
 
-@Immutable data class GlassTheme(val dark: Boolean, val accent: Color = Color(0xFF007AFF), val enabled: Boolean = true, val blur: Float = 4f, val depth: Float = 22f) {
-    val background get() = if (dark) Color.Black else Color(0xFFF2F2F7)
-    val card get() = if (dark) Color(0xFF1C1C1E) else Color.White
-    val text get() = if (dark) Color.White else Color(0xFF161618)
-    val muted get() = if (dark) Color(0xFFAAAAAF) else Color(0xFF65656C)
+@Immutable data class GlassTheme(val dark: Boolean, val accent: Color = Color(0xFF007AFF), val enabled: Boolean = true, val blur: Float = 4f, val depth: Float = 22f,
+    val background:Color=if(dark)Color.Black else Color(0xFFF2F2F7),
+    val card:Color=if(dark)Color(0xFF202020) else Color.White,
+    val text:Color=if(dark)Color.White else Color.Black,
+    val muted:Color=if(dark)Color(0xFFA1A1A6) else Color(0xFF696970),
+    val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC)
+) {
     val tint get() = if (dark) Color(0xFF17171A).copy(alpha=.56f) else Color.White.copy(alpha=.55f)
 }
 
@@ -60,7 +62,7 @@ import com.kyant.backdrop.catalog.components.*
     shape: Shape = RoundedCornerShape(24.dp)
 ): Modifier {
     val rim=if(theme.dark) Brush.linearGradient(listOf(
-        Color.White.copy(alpha=.30f),Color.White.copy(alpha=.05f),Color.White.copy(alpha=.20f)
+        Color.White.copy(alpha=.38f),Color.White.copy(alpha=.04f),Color.White.copy(alpha=.27f)
     )) else Brush.linearGradient(listOf(
         Color.White.copy(alpha=.96f),Color(0xFFB9BAC4).copy(alpha=.20f),Color.White.copy(alpha=.88f)
     ))
@@ -75,7 +77,7 @@ import com.kyant.backdrop.catalog.components.*
             onDrawSurface={ drawRect(tint) }
         ).clip(shape)
     } else {
-        this.shadow(6.dp,shape,clip=false).border(.8.dp,rim,shape).clip(shape).background(theme.card)
+        this.shadow(if(theme.dark)0.dp else 8.dp,shape,clip=false,ambientColor=Color.Black.copy(alpha=.22f),spotColor=Color.Black.copy(alpha=.18f)).border(.8.dp,rim,shape).clip(shape).background(theme.card)
     }
 }
 
@@ -85,16 +87,17 @@ import com.kyant.backdrop.catalog.components.*
     backdrop: LayerBackdrop? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     spacing: Dp = 12.dp,
+    shape: Shape = RoundedCornerShape(24.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier.fillMaxWidth().glassCardSurface(theme,backdrop).padding(contentPadding),
+    Column(modifier.fillMaxWidth().glassCardSurface(theme,backdrop,shape).padding(contentPadding),
         verticalArrangement=Arrangement.spacedBy(spacing),content=content)
 }
 
 /** A thin separator for grouped rows, inset from the leading edge. */
 @Composable fun GlassDivider(theme: GlassTheme, modifier: Modifier=Modifier) {
     HorizontalDivider(modifier=modifier,thickness=.5.dp,
-        color=if(theme.dark) Color.White.copy(alpha=.13f) else Color(0xFFD4D4D9))
+        color=theme.separator)
 }
 
 /** A single glass panel for related settings or menu rows; no divider after the last row. */
