@@ -556,7 +556,8 @@ function check(view,tab){
   // Client sees own session + partner display name, not the trainer draft.
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
   assert.equal(elements["calendar-mode"].hidden,true);
-  assert.match(elements["day-calendar"].children[0].textContent,/Мои тренировки/);
+  assert.match(elements["day-label"].textContent,/Мои тренировки/);
+  assert.match(elements["day-calendar"].children[0].textContent,/Часовой пояс/);
   assert.equal(elements["day-calendar"].children[1].children[0].children[1].children[1].textContent,"Вместе с: Partner");
   delete calendar.draft;delete calendar.publication;delete calendar.publishedSessions;
   await vm.runInContext("loadCalendar()",context);await settled();

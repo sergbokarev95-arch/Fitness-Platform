@@ -150,7 +150,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 modifier=Modifier.fillMaxWidth().onGloballyPositioned{drag.cards[start]=it.boundsInRoot()}.combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
                     onLongClick=if(movable) ({error=null;moveTarget=EditTarget(calendar,index,date)}) else null,
                     onClick={error=null;if(markable)attendanceTarget=EditTarget(calendar,index,date) else if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
-                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Column(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     val people=s.getJSONArray("members").objects()
                     SlotHeading(s,people.size)
                     if(s.optString("trainingType")=="personal")Text("Персональная",fontSize=12.sp,color=scheme.onSurfaceVariant)
@@ -532,7 +532,7 @@ internal fun NativePublishedSessionCard(session:JSONObject){
     val scheme=MaterialTheme.colorScheme
     val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
     Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
-        Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.padding(horizontal=TrenDesignTokens.edge.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.width(62.dp)){
                 Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
                 Text(session.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)

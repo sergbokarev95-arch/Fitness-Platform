@@ -476,26 +476,26 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Box(Modifier.widthIn(max=414.dp)){
                                             // Only the backing is clipped. The moving lens may extend past its edge.
                                             Box(Modifier.matchParentSize().glassCardSurface(theme,controlBackdrop,RoundedCornerShape(50)))
-                                            Box(Modifier.padding(start=3.dp,end=3.dp,top=3.dp,bottom=11.dp)){
-                                            dev.appleuikit.glass.GlassSegments(dates.map{TrenCalendarText.day(it)},dayIndex.coerceIn(0,6),theme,controlBackdrop,
-                                                circularItem={i,lens->
-                                                    val date=dates[i]
-                                                    val tint=if(lens)Color.White else if(i>=5)MaterialTheme.colorScheme.error else ink
-                                                    Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
-                                                        .aspectRatio(1f)
-                                                        .semantics{contentDescription=TrenCalendarText.day(date)+", "+totals[i].text},
-                                                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                                        Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
-                                                        Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                                                    }
-                                                }){dayIndex=it}
-                                            }
-                                            Row(Modifier.matchParentSize().padding(start=6.dp,end=6.dp,bottom=5.dp)){
-                                                totals.forEach{total->
-                                                    Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.BottomCenter){
-                                                        if(total.count>0)Box(Modifier.size(5.dp).background(brand,androidx.compose.foundation.shape.CircleShape))
-                                                    }
-                                                }
+                                            Box(Modifier.padding(3.dp)){
+                                                dev.appleuikit.glass.GlassSegments(dates.map{TrenCalendarText.day(it)},dayIndex.coerceIn(0,6),theme,controlBackdrop,
+                                                    circularItem={i,lens->
+                                                        val date=dates[i]
+                                                        val tint=if(lens)Color.White else if(i>=5)MaterialTheme.colorScheme.error else ink
+                                                        Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
+                                                            .aspectRatio(1f)
+                                                            .semantics{contentDescription=TrenCalendarText.day(date)+", "+totals[i].text},
+                                                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                                                            Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
+                                                            Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                                                            // Reserve the same space in every circle, including the refracted copy.
+                                                            val dot=when {
+                                                                totals[i].count==0 -> Color.Transparent
+                                                                lens -> Color.White
+                                                                else -> brand
+                                                            }
+                                                            Box(Modifier.padding(top=1.dp).size(4.dp).background(dot,androidx.compose.foundation.shape.CircleShape))
+                                                        }
+                                                    }){dayIndex=it}
                                             }
                                         }
                                     }
@@ -503,7 +503,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 if(current!=null)item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                                         Text(totals[dayIndex.coerceAtLeast(0)].text,
-                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
+                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f).padding(start=TrenDesignTokens.edge.dp))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
                                             TrenTextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
                                                 contentPadding=PaddingValues(horizontal=18.dp,vertical=9.dp)){
@@ -541,7 +541,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()+current?.optJSONArray("cancelledSessions")?.objects().orEmpty()
                                     if(sessions.isEmpty())item{InfoCard(ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
                                     else{
-                                        item{Text("Мои тренировки · "+cal.getString("timezone"),fontSize=13.sp,color=muted)}
+                                        item{Text("Часовой пояс · "+cal.getString("timezone"),fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
                                         item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
                                     }
                                 }else if(!cal.getBoolean("configured")){
@@ -809,7 +809,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 
 @Composable private fun CalendarSlotCard(slot:JSONObject){
     val people=slot.optJSONArray("requests")?.objects().orEmpty()
-    Column(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=16.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Column(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         SlotHeading(slot,people.size,requests=true)
         for(person in people)MemberPill(person.getString("name")+if(person.optString("trainingType")=="personal")" · Персональная" else "")
     }

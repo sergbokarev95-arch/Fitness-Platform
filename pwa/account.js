@@ -1925,7 +1925,7 @@ function renderCalendar(navigate=true){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
     if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
     else{
-      list.append(label("strong","Мои тренировки · "+data.timezone));
+      list.append(label("strong","Часовой пояс · "+data.timezone,"diary-zone"));
       const group=label("div","","diary-group");if(sessions.length)list.append(group);
       for(const s of sessions){
         const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",s.start),label("small",s.end));
