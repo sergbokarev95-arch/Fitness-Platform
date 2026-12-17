@@ -198,6 +198,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             .put("paidOn",paidOn).put("periodStart",if(monthly)periodStart else JSONObject.NULL).put("periodEnd",if(monthly)periodEnd else JSONObject.NULL)
     }
     Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){

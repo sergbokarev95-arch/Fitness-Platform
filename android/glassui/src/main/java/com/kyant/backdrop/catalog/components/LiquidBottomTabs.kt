@@ -52,6 +52,9 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -66,6 +69,7 @@ import kotlin.math.sign
 fun LiquidBottomTabs(
     selectedTabIndex: () -> Int,
     onTabSelected: (index: Int) -> Unit,
+    onReselect: () -> Unit = {},
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
@@ -75,6 +79,7 @@ fun LiquidBottomTabs(
     opticalDepth: Float = 24f,
     content: @Composable RowScope.() -> Unit
 ) {
+    val repeatTap = androidx.compose.runtime.rememberUpdatedState(onReselect)
     val isLightTheme = lightTheme
     val accentColor = accentOverride ?: (if (isLightTheme) Color(0xFF0088FF) else Color(0xFF0091FF))
     val containerColor =
@@ -246,6 +251,22 @@ fun LiquidBottomTabs(
                 }
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
+                // The raised lens receives the hit instead of the selected tab below.
+                // Observe without consuming the drag or treating a cancelled drag as a tap.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down=awaitFirstDown(requireUnconsumed=false)
+                        val slop=viewConfiguration.touchSlop
+                        while(true){
+                            val change=awaitPointerEvent().changes.singleOrNull() ?: break
+                            if(change.id!=down.id || (change.position-down.position).getDistance()>slop) break
+                            if(!change.pressed){
+                                if(!change.isConsumed && change.uptimeMillis-down.uptimeMillis<viewConfiguration.longPressTimeoutMillis)repeatTap.value()
+                                break
+                            }
+                        }
+                    }
+                }
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { ContinuousCapsule },

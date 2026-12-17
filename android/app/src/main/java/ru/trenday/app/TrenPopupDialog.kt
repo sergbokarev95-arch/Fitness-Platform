@@ -26,13 +26,13 @@ import dev.appleuikit.glass.GlassDivider
  * Android's window compositor blurs the background where supported; no screen
  * content is read into an application bitmap or shared backdrop. */
 @Composable
-private fun TrenPopupWindowEffects(){
+internal fun TrenPopupWindowEffects(blur:Boolean=true){
     val view=LocalView.current
     val blurPx=with(LocalDensity.current){26.dp.roundToPx()}
     SideEffect {
         val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        window.setDimAmount(.28f)
-        if(Build.VERSION.SDK_INT>=31){
+        window.setDimAmount(.42f)
+        if(blur&&Build.VERSION.SDK_INT>=31){
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             val params=window.attributes
             if(params.blurBehindRadius!=blurPx){

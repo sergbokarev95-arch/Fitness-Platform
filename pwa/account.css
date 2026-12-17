@@ -386,13 +386,14 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 /* The week arrows and the lens grow independently of the stationary glass. */
 :root{--panel-edge:linear-gradient(145deg,#ffffff65,#ffffff0a 48%,#ffffff45);--panel-shadow:none}
 :root[data-theme=light]{--panel-edge:linear-gradient(145deg,#fff,#eaeaf0 48%,#fff);--panel-shadow:0 6px 20px #11112a0d}
-.signed-in .form-card,#app-settings .form-card,.diary-group,#week-label,#day-label,#week-days::after{
+.signed-in .form-card,#app-settings .form-card,.diary-group,#week-label,#week-days::after{
   border:1px solid transparent;
   background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--panel-edge) border-box;
   box-shadow:var(--panel-shadow)
 }
-#week-label,#day-label{flex:1;min-width:0;text-align:center;padding:12px 6px;border-radius:999px;font-weight:600}
+#week-label{flex:1;min-width:0;text-align:center;padding:12px 6px;border-radius:999px;font-weight:600}
 #week-label{font-size:15px}
+#day-label{flex:1;min-width:0;text-align:left;font-weight:600}
 #day-label::first-letter{text-transform:uppercase}
 #week-days{margin-block:5px;width:calc(100% - 6px)}
 #week-days::after{content:"";position:absolute;inset:-3px;z-index:-2;border-radius:999px;pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
@@ -422,3 +423,10 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 #exception-dialog #exception .day-toggle{font-size:16px;font-weight:400;color:var(--text)}
 #exception-dialog #exception .text-button:not(#exception-cancel){background:var(--td-action-fill)}
 #exception-dialog h2[tabindex="-1"]{outline:none}
+
+#week-days:has(.day-count){margin-top:12px}
+#week-days .day-count{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);pointer-events:none;min-width:16px;height:16px;border-radius:20px;padding:0 3px;line-height:16px;font-size:10px;font-weight:700}
+.slot-heading.free strong{color:var(--muted)}
+html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-dialog::backdrop,#recovery-reset-dialog::backdrop,#recovery-create-dialog::backdrop{background-color:rgba(0,0,0,.42)}
+#week-days .day-count{box-shadow:0 0 0 1.5px var(--bg)}
+.diary-group .calendar-slot .member-pill{color:var(--text)}

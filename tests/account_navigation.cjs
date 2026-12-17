@@ -239,8 +239,12 @@ function check(view,tab){
   elements["month-close"].click();
   assert.equal(elements["month-detail"].children.length,0);
   assert.equal(elements["week-days"].children[0].children[1].textContent,"14");
+  vm.runInContext('calendarData.requestState="open";calendarData.days[0].slots.push({requests:[{id:"a"},{id:"b"}]},{requests:[{id:"a"}]});calendarData.days[0].unavailableRequests=[{id:"b"},{id:"c"}];renderCalendar(false)',context);
+  assert.equal(elements["week-days"].children[0].children[2].textContent,"3");
+  vm.runInContext('calendarData.days[0].slots.splice(-2);delete calendarData.days[0].unavailableRequests',context);
   vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
   assert.equal(elements["day-calendar"].children.length,1);
+  assert.equal(elements["week-days"].children[0].children.length,2);
   vm.runInContext('delete calendarData.requestState;calendarData.days[0].slots.pop();renderCalendar(false)',context);
   req.remindableCount=1;
   req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:null}];
@@ -569,6 +573,7 @@ function check(view,tab){
   elements["diary-requests-open"].click();await settled();check("requests","calendar");
   assert.equal(elements["connection-banner"].hidden,false);
   dock[0].click();await settled();check("calendar","calendar");
+  assert.equal(vm.runInContext("selectedDate",context),calendar.today);
   const offlineCalls=callCount;
   dock[1].click();await settled();check("chat","chat");
   assert.equal(elements["chat-form"].hidden,true);

@@ -365,6 +365,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,showAlternatives,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
+    val listState=key(selected,settingsOpen,diaryReset){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -409,7 +410,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
             }
             key(selected,settingsOpen,diaryReset){
-                LazyColumn(
+                LazyColumn(state=listState,
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
@@ -510,13 +511,23 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                     }
                                                 }){dayIndex=it}
                                             }
+                                            if(cal.optString("role")=="trainer" && cal.optString("requestState")=="open"){
+                                                Row(Modifier.matchParentSize().padding(horizontal=6.dp).offset(y=(-7).dp)){
+                                                    days.forEach{day->
+                                                        val count=dayRequestCount(day)
+                                                        Box(Modifier.weight(1f),contentAlignment=Alignment.TopCenter){
+                                                            TrenUnreadBadge(count,Modifier.background(bg,RoundedCornerShape(12.dp)).padding(1.dp),description=day.getString("date")+", заявок: $count")
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                                 if(current!=null)item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                                         Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))).replaceFirstChar{it.uppercase()},
-                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,modifier=Modifier.weight(1f).datePill())
+                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
                                             TrenTextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
                                                 contentPadding=PaddingValues(horizontal=18.dp,vertical=9.dp)){
@@ -718,12 +729,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 onSelect={index->
                     val before=selected
                     val target=TrenLiquidDockTabs.screenForDock(index)
-                    if(target==0&&before==0&&!settingsOpen&&group!=null&&!isOffline){
-                        requestedWeek=null
-                        dayIndex=-1
-                        dataRefresh++
+                    navigate(target)
+                    if(selected==target && target==0 && group!=null){
+                        showAlternatives=false
+                        scheduleMenu=false
+                        dayIndex=calendar?.let{data->data.getJSONArray("days").objects().indexOfFirst{it.getString("date")==data.getString("today")}}?:-1
+                        if(isOffline)dayIndex=dayIndex.coerceAtLeast(0)
+                        else{requestedWeek=null;dataRefresh++}
                         diaryReset++
-                    }else navigate(target)
+                    }else if(target==before){
+                        scope.launch{listState.scrollToItem(0)}
+                    }
                     // A vetoed navigation must restore the kit's optical selection.
                     if(target!=before && selected==before)dockReset++
                 }
@@ -814,10 +830,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     Text("Дополнительные перерывы",fontWeight=FontWeight.SemiBold)
                     intervals.forEachIndexed{index,pair->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            OutlinedTextField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},
-                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("С")})
-                            OutlinedTextField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},
-                                modifier=Modifier.weight(1f),singleLine=true,enabled=!busy,shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("До")})
+                            TimeWheelField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},"С",!busy,Modifier.weight(1f))
+                            TimeWheelField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},"До",!busy,Modifier.weight(1f))
                         }
                         ShellButton("Убрать перерыв",{intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy)
                     }

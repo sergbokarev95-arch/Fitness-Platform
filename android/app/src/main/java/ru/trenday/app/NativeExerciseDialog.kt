@@ -61,6 +61,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
         it.optBoolean("archived")==archived&&(category.isEmpty()||it.optString("category")==category)&&it.optString("name").contains(query.trim(),ignoreCase=true)
     }
     Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

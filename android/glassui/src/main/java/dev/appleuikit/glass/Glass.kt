@@ -134,7 +134,11 @@ import com.kyant.backdrop.catalog.components.*
 /** Segmented selection with a single draggable liquid lens. */
 @Composable fun GlassSegments(labels: List<String>, selected: Int, theme: GlassTheme, backdrop: LayerBackdrop, circularItem: (@Composable (Int,Boolean)->Unit)? = null, onSelect: (Int)->Unit) {
     require(labels.isNotEmpty() && selected in labels.indices)
-    LiquidSegments(labels,selected,theme,backdrop,theme.useOptics(),circularItem,onSelect)
+    val view=androidx.compose.ui.platform.LocalView.current
+    LiquidSegments(labels,selected,theme,backdrop,theme.useOptics(),circularItem){ index->
+        if(index!=selected)view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        onSelect(index)
+    }
 }
 
 // Thin wrappers around the original Backdrop 1.0.1 catalog, not reimplemented animations.
@@ -238,7 +242,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val popupBackdrop=rememberLayerBackdrop()
     val fixedTheme=theme.copy(blur=6f,depth=12f,popupControls=true)
     Box(modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.24f))
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.42f))
             .clickable(interactionSource=null,indication=null,onClick=onDismiss))
         Box(Modifier.safeDrawingPadding().imePadding().padding(horizontal=32.dp,vertical=12.dp).widthIn(max=420.dp).fillMaxWidth()
             .pointerInput(Unit){ detectTapGestures { } }) {
@@ -278,11 +282,15 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val current by rememberUpdatedState(selected)
     val callback by rememberUpdatedState(onSelect)
     val get=remember { { current } }
-    val select=remember { { i:Int -> callback(i) } }
+    val view=androidx.compose.ui.platform.LocalView.current
+    val select=remember(view) { { i:Int ->
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        callback(i)
+    } }
     if(theme.useOptics() && labels.size>1) {
         // Selection changes are echoed by the lens. Only direct clicks may reselect.
-        val dragSelect=remember { { i:Int -> if(i!=current) callback(i) } }
-        LiquidBottomTabs(selectedTabIndex=get,onTabSelected=dragSelect,backdrop=backdrop,tabsCount=labels.size,
+        val dragSelect=remember(select) { { i:Int -> if(i!=current) select(i) } }
+        LiquidBottomTabs(selectedTabIndex=get,onTabSelected=dragSelect,onReselect={select(current)},backdrop=backdrop,tabsCount=labels.size,
             modifier=modifier.fillMaxWidth(),lightTheme=!theme.dark,accentOverride=theme.accent,
             opticalBlur=theme.blur*2f,opticalDepth=theme.depth*24f/22f) {
             labels.forEachIndexed { i,label ->
@@ -296,7 +304,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     } else {
         Row(modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(theme.card),verticalAlignment=Alignment.CenterVertically) {
             labels.forEachIndexed { i,label ->
-                Column(Modifier.weight(1f).fillMaxHeight().clickable(role=Role.Tab){onSelect(i)},
+                Column(Modifier.weight(1f).fillMaxHeight().clickable(role=Role.Tab){select(i)},
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     CompositionLocalProvider(LocalContentColor provides if(i==selected)theme.accent else theme.text){icons[i]()}
                     Text(label,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=if(i==selected)theme.accent else theme.text,maxLines=1)

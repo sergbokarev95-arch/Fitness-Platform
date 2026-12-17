@@ -144,6 +144,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     }
     fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty()||profileDirty())discard=true else onDismiss()}}
     Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -225,6 +226,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
         }
     }
     Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -250,13 +252,13 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
                             }
                             if(day.enabled){
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    WorkField(day.start,{update(i,day.copy(start=it))},"С",!busy,Modifier.weight(1f))
-                                    WorkField(day.end,{update(i,day.copy(end=it))},"До",!busy,Modifier.weight(1f))
+                                    TimeWheelField(day.start,{update(i,day.copy(start=it))},"С",!busy,Modifier.weight(1f))
+                                    TimeWheelField(day.end,{update(i,day.copy(end=it))},"До",!busy,Modifier.weight(1f))
                                 }
                                 day.breaks.forEachIndexed{j,interval->
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                        WorkField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
-                                        WorkField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
+                                        TimeWheelField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
+                                        TimeWheelField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
                                         TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)}
                                     }
                                 }

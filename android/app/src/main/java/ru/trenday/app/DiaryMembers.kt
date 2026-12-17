@@ -24,13 +24,13 @@ import org.json.JSONObject
 @Composable internal fun SlotHeading(slot:JSONObject,n:Int,requests:Boolean=false){
     val green=Color(if(LocalTrenGlassTheme.current.dark)TrenDesignTokens.nightOccupied else TrenDesignTokens.dayOccupied)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Text(slot.getString("start")+"  –  "+slot.getString("end"),Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.Medium)
+        Text(slot.getString("start")+"  –  "+slot.getString("end"),Modifier.weight(1f),color=if(requests&&n==0)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,fontSize=16.sp,fontWeight=FontWeight.Medium)
         Text(when{
             slot.optString("trainingType")=="window"->"Личное окно"
             n==0->"Свободно"
             requests->"Заявок: $n"
             else->"Занято: $n"
-        },color=if(n>0&&!requests)green else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=14.sp,fontWeight=FontWeight.Medium)
+        },color=if(n>0)green else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=14.sp,fontWeight=FontWeight.Medium)
     }
 }
 
@@ -123,4 +123,15 @@ internal class MemberDrag {
             (drag.point.y.toInt()-60.dp.roundToPx()).coerceAtLeast(0))
     }
         .background(scheme.primaryContainer,RoundedCornerShape(18.dp)).padding(10.dp),color=scheme.onPrimaryContainer,maxLines=1)
+}
+
+// A submission may contain multiple alternatives, including now unavailable times.
+internal fun dayRequestCount(day:JSONObject):Int {
+    val ids=mutableSetOf<String>()
+    fun collect(people:org.json.JSONArray?){
+        people?.objects()?.forEach{person->person.optString("id").takeIf{it.isNotBlank()}?.let{ids.add(it)}}
+    }
+    day.optJSONArray("slots")?.objects()?.forEach{collect(it.optJSONArray("requests"))}
+    collect(day.optJSONArray("unavailableRequests"))
+    return ids.size
 }

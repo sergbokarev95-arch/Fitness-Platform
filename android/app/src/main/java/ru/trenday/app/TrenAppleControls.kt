@@ -109,6 +109,13 @@ internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:B
 /** Real horizontal kit drag; semantics provide keyboard/accessibility activation, not a touch overlay. */
 @Composable
 internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->Unit,enabled:Boolean=true,label:String="Тёмная тема"){
+    val view=androidx.compose.ui.platform.LocalView.current
+    val change:(Boolean)->Unit={ next->
+        if(enabled && next!=checked){
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            onCheckedChange(next)
+        }
+    }
     val width=TrenDesignTokens.glassSwitchWidth
     val height=TrenDesignTokens.glassSwitchHeight
     val thumbWidth=TrenDesignTokens.glassSwitchThumbWidth
@@ -125,9 +132,9 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
                 contentDescription=label
                 role=Role.Switch
                 toggleableState=if(checked)ToggleableState.On else ToggleableState.Off
-                onClick { onCheckedChange(!checked);true }
+                onClick { change(!checked);true }
             }){
-                GlassSwitch(checked,theme.copy(dark=dark),source?:ownSource,onCheckedChange)
+                GlassSwitch(checked,theme.copy(dark=dark),source?:ownSource,change)
             }
         }else{
             val x by animateDpAsState((if(checked)width-thumbWidth-inset else inset).dp,tween(160),label="glass switch")
@@ -139,7 +146,7 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
             }
             Box(Modifier.matchParentSize().semantics{contentDescription=label}
                 .toggleable(value=checked,enabled=enabled,role=Role.Switch,interactionSource=interaction,
-                    indication=null,onValueChange=onCheckedChange))
+                    indication=null,onValueChange=change))
         }
     }
 }
@@ -150,6 +157,7 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
     require(labels.isNotEmpty())
     val theme=LocalTrenGlassTheme.current
     val backdrop=LocalTrenControlBackdrop.current
+    val hapticView=androidx.compose.ui.platform.LocalView.current
     val latestEnabled by rememberUpdatedState(enabled)
     val latestSelect by rememberUpdatedState(onSelect)
     BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -174,7 +182,12 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
                     val chosen=index==selectedIndex
                     Box(Modifier.weight(1f).heightIn(min=(TrenDesignTokens.glassSegmentHeight-6).dp)
                         .clip(CircleShape).background(if(chosen)thumb else Color.Transparent)
-                        .selectable(selected=chosen,enabled=enabled,role=Role.Tab,onClick={if(latestEnabled)latestSelect(index)})
+                        .selectable(selected=chosen,enabled=enabled,role=Role.Tab,onClick={
+                                if(latestEnabled){
+                                    if(!chosen)hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                    latestSelect(index)
+                                }
+                            })
                         .padding(horizontal=4.dp,vertical=6.dp),contentAlignment=Alignment.Center){
                         Text(label,color=theme.text.copy(alpha=if(enabled)1f else .55f),fontSize=14.sp,
                             fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
@@ -221,7 +234,14 @@ internal fun TrenThemePicker(mode:String,dark:Boolean,onChange:(String)->Unit){
 internal fun TrenGlassBlurSetting(blur:Int,onChange:(Int)->Unit){
     val max=TrenGlassAppearance.MAX_BLUR
     val value=TrenGlassAppearance.normalize(blur)
-    val update:(Float)->Unit={onChange(TrenGlassAppearance.normalize((it*max).roundToInt()))}
+    val view=androidx.compose.ui.platform.LocalView.current
+    val update:(Float)->Unit={fraction->
+        val next=TrenGlassAppearance.normalize((fraction*max).roundToInt())
+        if(next!=value){
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            onChange(next)
+        }
+    }
     val backdrop=LocalTrenControlBackdrop.current
     val theme=LocalTrenGlassTheme.current
     val ownSource=rememberLayerBackdrop()
@@ -236,7 +256,7 @@ internal fun TrenGlassBlurSetting(blur:Int,onChange:(Int)->Unit){
             GlassSlider(value.toFloat()/max,backdrop?:ownSource,theme,update)
         }
     }else{
-        Slider(value=value.toFloat(),onValueChange={onChange(TrenGlassAppearance.normalize(it.roundToInt()))},
+        Slider(value=value.toFloat(),onValueChange={update(it/max)},
             valueRange=0f..max.toFloat(),steps=max-1,
             modifier=Modifier.fillMaxWidth().semantics{contentDescription="Размытие стекла"})
     }

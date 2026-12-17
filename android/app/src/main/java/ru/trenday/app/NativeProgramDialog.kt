@@ -69,6 +69,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgram(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     }
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick={close()},enabled=!busy){Text("Назад")}}

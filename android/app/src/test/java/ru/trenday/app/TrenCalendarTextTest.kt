@@ -15,4 +15,10 @@ class TrenCalendarTextTest {
         assertFalse(TrenCalendarText.validTime("25:00"))
         assertTrue(TrenCalendarText.validTime("12:30"))
     }
+    @Test fun oneDailyRequestPerClientAcrossAlternatives(){
+        val day=org.json.JSONObject("""{"slots":[{"requests":[{"id":"a"},{"id":"b"}]},
+            {"requests":[{"id":"a"}]}],"unavailableRequests":[{"id":"b"},{"id":"c"}]}""")
+        assertEquals(3,dayRequestCount(day))
+        assertEquals(0,dayRequestCount(org.json.JSONObject()))
+    }
 }

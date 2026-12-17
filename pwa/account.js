@@ -404,6 +404,7 @@ async function openGroup(id, preserve=false, render=true) {
   if(render)show("group");
 }
 document.addEventListener("click",event=>{
+  if(event.target.closest?.(".theme-picker button,#calendar-mode button"))hapticTick();
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
   if(offlineSnapshot&&!["dashboard","group","calendar","calendar-back","requests"].includes(target))return;
@@ -1416,10 +1417,17 @@ function memberChip(cal,index,m,canMove){
   pill.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();if(valid())open(null,pill.getBoundingClientRect().top);}});
   return pill;
 }
+function requestCount(day){
+  const ids=new Set();
+  for(const slot of day.slots||[])for(const person of slot.requests||[])if(person.id)ids.add(person.id);
+  for(const person of day.unavailableRequests||[])if(person.id)ids.add(person.id);
+  return ids.size;
+}
 function slotHeading(slot,n,requests=false){
   const head=label("div","","slot-heading");
   const text=slot.trainingType==="window"?"Личное окно":!n?"Свободно":(requests?"Заявок: ":"Занято: ")+n;
-  head.append(label("strong",slot.start+"  –  "+slot.end),label("span",text,n&&!requests?"occupied":""));
+  if(requests&&!n)head.classList.add("free");
+  head.append(label("strong",slot.start+"  –  "+slot.end),label("span",text,n?"occupied":""));
   return head;
 }
 
@@ -1835,7 +1843,14 @@ el("draft-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)clo
 const dayStrip=el("week-days");
 let lensDrag=null;
 function setLens(i){dayStrip.style.setProperty("--day-extra",(4*i)+"px");dayStrip.style.setProperty("--td-seg-shift",(i*100)+"%");}
+function hapticTick(){
+  try{navigator.vibrate?.(9);}catch{}
+}
+document.addEventListener("change",e=>{
+  if(e.target.matches?.('input[type="checkbox"],input[type="time"],input[type="range"]'))hapticTick();
+});
 function selectDay(i){
+  if(!busy&&calendarData?.days[i]&&calendarData.days[i].date!==selectedDate)hapticTick();
   if(!busy&&calendarData?.days[i]){selectedDate=calendarData.days[i].date;renderCalendar();}
 }
 function lensIndex(e){
@@ -1876,7 +1891,9 @@ function renderCalendar(navigate=true){
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
     b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
-    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"}));
+    const count=data.role==="trainer"&&data.requestState==="open"?requestCount(d):0;
+    if(count)b.append(label("span",count>99?"99+":String(count),"day-count"));
+    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+(count?", заявок: "+count:""));
     if(i>=5)b.classList.add("weekend");
     if(d.date===data.today)b.classList.add("is-today");
     b.addEventListener("click",()=>selectDay(i));el("week-days").append(b);
@@ -2634,6 +2651,7 @@ el("diary-requests-open").addEventListener("click",()=>{
   diaryParent=true;
   run(()=>loadRequests(offlineSnapshot?"":calendarData?.week||""),el("diary-requests-open"));
 });
+let dockDiaryReturn=false;
 function returnToDiary(button){
   if(busy||!mayLeaveRequests()||!currentGroup)return;
   if(diaryParent&&navDepth>0){history.back();return;}
@@ -2643,11 +2661,19 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   if(busy||!account||!mayLeaveRequests())return;
   const tab=b.dataset.dock;
   if(b.disabled)return;
+  hapticTick();
+  if(tab==="calendar"){
+    showAlternatives=false;
+    if(activeView==="requests"&&diaryParent&&navDepth>0){
+      dockDiaryReturn=true;history.back();return;
+    }
+  }
   if(tab===activeView){
-    if(tab==="calendar"&&currentGroup&&!offlineSnapshot)await run(()=>loadCalendar(),b);
+    el("content-scroll").scrollTop=0;
+    if(tab==="calendar"&&currentGroup)await run(()=>loadCalendar(),b);
+    if(tab==="chat")el("chat-messages").scrollTop=el("chat-messages").scrollHeight;
     return;
   }
-  if(tab==="calendar"&&activeView==="requests"){returnToDiary(b);return;}
   const action=tab==="group"?()=>currentGroup?openGroup(currentGroup.id):refreshMe():
     tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="chat"&&currentGroup?()=>loadChat():null;
   if(tab==="profile"){show("profile");return;}
@@ -2687,7 +2713,9 @@ window.addEventListener("popstate",async event=>{
   busy=true;message();
   try{
     navDepth=event.state?.tdNav===NAV_VERSION&&event.state.uid===(account?.id||null)?Math.max(0,Number(event.state.depth)||0):0;
-    await restoreRoute(event.state);
+    const root=dockDiaryReturn;
+    dockDiaryReturn=false;
+    await restoreRoute(root?{...event.state,view:"calendar",week:"",day:""}:event.state);
   }catch(error){
     restoring=true;
     if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
