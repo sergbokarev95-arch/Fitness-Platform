@@ -184,8 +184,8 @@ internal fun LiquidSegments(
                 }
                 .then(interactiveHighlight.modifier)
                 .padding(horizontal = 3.dp),
-            circularItem = if(lightDay) { index, _ ->
-                circularItem?.invoke(index, motion.pressProgress < .42f)
+            circularItem = if(lightDay && circularItem != null) { index, _ ->
+                circularItem(index, motion.pressProgress < .42f)
             } else circularItem, lens = true
         )
 
