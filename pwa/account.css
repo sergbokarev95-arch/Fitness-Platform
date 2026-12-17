@@ -30,7 +30,7 @@
 .section-heading h1{margin-bottom:5px!important}
 .diagnostic-link{display:grid;place-items:center;text-align:center}
 /* Apple UI Kit 0.1.12 web adaptation: 64px bar, 56px lens; browser-specific optics. */
-.dock{position:absolute;z-index:5;--dock-count:5;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
+.dock{position:absolute;z-index:5;--dock-count:4;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
 .dock-filters{position:absolute;pointer-events:none}
 .dock-glass,.dock-lens{position:absolute;inset:0;border-radius:999px;pointer-events:none}
 .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.84);border:.75px solid #ffffff38;box-shadow:0 6px 22px #00000038,inset 0 1px 0 #ffffff32,inset 0 -1px 0 #ffffff13}
@@ -319,3 +319,19 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
   #app-glass-blur:active::-webkit-slider-thumb{transform:none;transition:none}
   #app-glass-blur:active::-moz-range-thumb{transform:none;transition:none}
 }
+
+/* Requests is a child of the diary. The action uses the same glass control
+   and complete-button press transform; no second rim or moving background. */
+.signed-in #diary-requests-open{
+  position:absolute;z-index:6;right:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));
+  bottom:calc(76px + max(8px,env(safe-area-inset-bottom) - 12px));
+  width:52px;height:52px;display:grid;place-items:center;
+  -webkit-backdrop-filter:blur(var(--td-glass-blur,0px)) saturate(140%);
+  backdrop-filter:blur(var(--td-glass-blur,0px)) saturate(140%);
+}
+#diary-requests-open[hidden]{display:none!important}
+#diary-requests-open svg{width:26px;height:26px;pointer-events:none}
+#diary-requests-badge{position:absolute;right:0;top:0;pointer-events:none}
+.signed-in.diary-requests-visible .content-inner{padding-bottom:calc(152px + max(8px,env(safe-area-inset-bottom) - 12px))}
+:root[data-dock-platform=android] .signed-in #diary-requests-open{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}
+:root[data-dock-platform=android] .signed-in.diary-requests-visible .content-inner{padding-bottom:calc(152px + max(3px,env(safe-area-inset-bottom,0px)))}

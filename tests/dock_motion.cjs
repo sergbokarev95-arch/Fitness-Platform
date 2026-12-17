@@ -40,7 +40,7 @@ dock.setPointerCapture=id=>{capture=id;};dock.hasPointerCapture=id=>capture===id
 dock.releasePointerCapture=()=>{capture=null;};
 let context;
 tabs.forEach((b,i)=>b.click=()=>{clicked.push(i);tabs.forEach((n,j)=>n.active=j===i);context.TrenDayDock.sync();});
-tabs.forEach((b,i)=>b.dataset.dock=["calendar","requests","group","profile"][i]);
+tabs.forEach((b,i)=>b.dataset.dock=["calendar","chat","group","profile"][i]);
 tabs[0].active=true;
 const reduced={matches:false,addEventListener(){}};
 context=vm.createContext({document:{getElementById:id=>({"app-dock":dock,"dock-lens-track":track,"dock-lens":lens}[id])},
@@ -86,7 +86,7 @@ advance(700);
 assert.equal(clicked.at(-1),"refused");
 assert.equal(track.style.transform,"translateX(200%)");
 // Accepted asynchronous navigation moves the lens immediately, without changing aria-current.
-tabs[1].click=()=>{clicked.push("pending");context.TrenDayDock.beginNavigation("requests");};
+tabs[1].click=()=>{clicked.push("pending");context.TrenDayDock.beginNavigation("chat");};
 dock.emit("pointerdown",event(225,tabs[2]));
 dock.emit("pointermove",event(135,tabs[2]));
 dock.emit("pointerup",event(135,tabs[2]));
@@ -95,7 +95,7 @@ assert.equal(track.style.transform,"translateX(100%)");
 assert.equal(tabs[2].active,true);
 context.TrenDayDock.finishNavigation();advance(700);
 assert.equal(track.style.transform,"translateX(200%)");
-context.TrenDayDock.beginNavigation("requests");advance(700);
+context.TrenDayDock.beginNavigation("chat");advance(700);
 tabs.forEach((b,i)=>b.active=i===1);context.TrenDayDock.sync();context.TrenDayDock.finishNavigation();advance(700);
 assert.equal(track.style.transform,"translateX(100%)");
 assert.equal(lens.style["--lens-matte"],undefined);

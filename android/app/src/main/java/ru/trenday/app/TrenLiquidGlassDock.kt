@@ -61,10 +61,10 @@ fun TrenLiquidGlassBottomBar(
 
 /** Overlay only: no change in glass geometry or dock touch handling. */
 @Composable
-internal fun TrenUnreadBadge(count:Int,modifier:Modifier=Modifier){
+internal fun TrenUnreadBadge(count:Int,modifier:Modifier=Modifier,description:String="$count непрочитанных сообщений"){
     if(count<=0)return
     Box(modifier.height(16.dp).widthIn(min=16.dp).background(Color(TrenDesignTokens.dayAccent),RoundedCornerShape(12.dp))
-        .semantics{contentDescription="$count непрочитанных сообщений"},contentAlignment=Alignment.Center){
+        .semantics{contentDescription=description},contentAlignment=Alignment.Center){
         Text(if(count>99)"99+" else count.toString(),color=Color(TrenDesignTokens.dayOnAccent),
             fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1,modifier=Modifier.padding(horizontal=3.dp))
     }

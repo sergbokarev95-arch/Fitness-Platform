@@ -3,7 +3,7 @@ package ru.trenday.app
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 
-/** TrenDay five-tab order, labels and glyph identifiers. */
+/** TrenDay four-tab order, labels and glyph identifiers. */
 internal data class TrenLiquidDockTab(val glyph: String, val label: String)
 
 internal object TrenLiquidDockTabs {
@@ -22,7 +22,7 @@ internal object TrenLiquidDockTabs {
     fun activeInk(dark: Boolean): Color =
         if (dark) Color(TrenDesignTokens.nightAccentText) else Color(TrenDesignTokens.dayAccentText)
 
-    // A dragged lens must stay within the real five-slot dock and commit
+    // A dragged lens must stay within the real four-slot dock and commit
     // exactly ONE destination only when the finger is released.
     fun clampedPosition(position: Float): Float =
         if (position.isFinite()) position.coerceIn(0f, (items.size - 1).toFloat())
@@ -31,10 +31,15 @@ internal object TrenLiquidDockTabs {
     fun destinationForDrag(position: Float): Int =
         clampedPosition(position).roundToInt().coerceIn(0, items.lastIndex)
     val items = listOf(
-        TrenLiquidDockTab("calendar", "Календарь"),
-        TrenLiquidDockTab("requests", "Заявки"),
+        TrenLiquidDockTab("calendar", "Дневник"),
         TrenLiquidDockTab("chat", "Чат"),
         TrenLiquidDockTab("group", "Группа"),
         TrenLiquidDockTab("profile", "Профиль")
     )
+
+    // Internal screen IDs stay stable for history, requests and offline state.
+    private val screenIds = listOf(0, 2, 3, 4)
+    fun screenForDock(index: Int): Int = screenIds.getOrNull(index) ?: 0
+    fun dockForScreen(screen: Int): Int = screenIds.indexOf(if (screen == 1) 0 else screen).coerceAtLeast(0)
+    fun titleForScreen(screen: Int): String = if (screen == 1) "Заявки" else items[dockForScreen(screen)].label
 }

@@ -149,6 +149,42 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var history by rememberSaveable("dock-five-v1") { mutableStateOf(intArrayOf()) }
     val requestState=remember(group?.id,group?.role,token){NativeRequestsState()}
     var requestGuard by remember{mutableStateOf(false)}
+    // Read markers are scoped to this signed-in session and group/week, never persisted.
+    val seenRequests=remember(account.id,token){mutableStateMapOf<String,Map<String,Int>>()}
+    var requestBadgeData by remember(group?.id,group?.role,token){mutableStateOf<JSONObject?>(null)}
+    val badgeWeek=calendar?.optString("week").orEmpty()
+    fun responseRevisions(data:JSONObject?):Map<String,Int> =
+        if(data?.optString("role")!="trainer")emptyMap()
+        else data.optJSONArray("clients")?.objects().orEmpty().mapNotNull{client->
+            client.optJSONObject("response")?.let{client.optString("id") to it.optInt("revision")}
+        }.filter{it.first.isNotBlank()&&it.second>0}.toMap()
+    val showRequestsButton=!settingsOpen&&selected==0&&group!=null
+    val newResponses=if(showRequestsButton&&!isOffline&&foreground&&group?.role=="trainer"&&
+        badgeWeek.isNotBlank()&&requestBadgeData?.optString("week")==badgeWeek){
+        val seen=seenRequests["${group.id}/$badgeWeek"].orEmpty()
+        responseRevisions(requestBadgeData).count{(id,revision)->revision>(seen[id]?:0)}
+    }else 0
+    LaunchedEffect(group?.id,group?.role,badgeWeek,token,showRequestsButton,foreground,isOffline,dataRefresh){
+        requestBadgeData=null
+        if(!showRequestsButton||!foreground||isOffline||group?.role!="trainer"||badgeWeek.isBlank())return@LaunchedEffect
+        while(true){
+            try{
+                requestBadgeData=withContext(Dispatchers.IO){NativeApi.requests(token,group.id,LocalDate.parse(badgeWeek),cache=false)}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){requestBadgeData=null;if((e as? NativeFailure)?.status in listOf(401,403,404)){onReload();return@LaunchedEffect}}
+            delay(NativeUiRules.refreshIntervalMillis)
+        }
+    }
+    LaunchedEffect(selected,settingsOpen,requestState.data,group?.id,token,isOffline,foreground){
+        val data=requestState.data
+        if(selected==1&&!settingsOpen&&!isOffline&&foreground&&group?.role=="trainer"&&data?.optString("role")=="trainer"){
+            val week=data.optString("week")
+            if(week.isNotBlank()){
+                val key="${group.id}/$week"
+                seenRequests[key]=seenRequests[key].orEmpty()+responseRevisions(data)
+            }
+        }
+    }
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
     var groupAction by remember{mutableStateOf<String?>(null)}
@@ -300,6 +336,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     fun navigate(i:Int){
         if(i!=selected&&!mayLeaveRequests())return
         settingsOpen=false
+        if(selected==1&&i==0){
+            if(history.lastOrNull()==0)history=history.copyOf(history.size-1)
+            selected=0;return
+        }
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
             selected=i
@@ -308,12 +348,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     fun goBack(){
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
+        if(selected==1){navigate(0);return}
         if(history.isNotEmpty()){
             selected=history.last()
             history=history.copyOf(history.size-1)
         }
     }
-    BackHandler(settingsOpen||history.isNotEmpty()||(selected==1&&(requestState.dirty||requestState.busy))){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()||selected==1){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
@@ -364,12 +405,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 LazyColumn(
                     modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
-                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp),
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.items[selected].label,
+                            if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
+                            Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                             if(!settingsOpen&&selected==0&&group!=null&&calendar!=null)
                                 TrenTextButton(enabled=!isOffline,onClick={requestedWeek=null;dayIndex=-1;dataRefresh++},
@@ -651,16 +693,33 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
         }
+        if(showRequestsButton){
+            Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
+                CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
+                    TrenGlassIconButton(onClick={
+                        if(!isOffline){
+                            val week=calendar?.optString("week")?.takeIf{it.isNotBlank()}?.let{LocalDate.parse(it)}
+                            if(requestState.week!=week){requestState.clear();requestState.week=week}
+                        }
+                        navigate(1)
+                    },modifier=Modifier.size(52.dp).semantics{contentDescription="Заявки"}){
+                        TrenDockGlyph("requests",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
+                    }
+                }
+                TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
+            }
+        }
         if(!settingsOpen)key(dockReset){
             TrenLiquidGlassBottomBar(
-                dark=dark,selected=selected,backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
                 onSelect={index->
                     val before=selected
-                    navigate(index)
+                    val target=TrenLiquidDockTabs.screenForDock(index)
+                    navigate(target)
                     // A vetoed navigation must restore the kit's optical selection.
-                    if(index!=before && selected==before)dockReset++
+                    if(target!=before && selected==before)dockReset++
                 }
             )
         }

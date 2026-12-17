@@ -129,7 +129,7 @@ internal object NativeApi {
     fun recordPayment(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/payments",token,body)
     fun saveTariff(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/tariff",token,body).getJSONObject("tariff")
     fun saveWorkSettings(token:String,id:String,body:JSONObject):JSONObject=call("/groups/"+groupId(id)+"/work-settings",token,body).getJSONObject("settings")
-    fun requests(token:String,id:String,week:java.time.LocalDate?)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"requests",it)}
+    fun requests(token:String,id:String,week:java.time.LocalDate?,cache:Boolean=true)=call("/groups/"+groupId(id)+"/requests"+(week?.let{"?week="+it.toString()}?:""),token).also{if(cache)NativeOfflineCache.put(token,id,"requests",it)}
     fun requestHistory(token:String,id:String,week:java.time.LocalDate,clientId:String?,before:Int?=null)=
         call("/groups/"+groupId(id)+"/requests/history?week=$week"+(clientId?.let{"&clientId="+groupId(it)}?:"")+
             (before?.let{"&before=$it"}?:""),token)

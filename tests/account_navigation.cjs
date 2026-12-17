@@ -24,7 +24,7 @@ class Element {
   closest(){return this;}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-const dock=["calendar","requests","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
+const dock=["calendar","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
   createElement:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
@@ -230,9 +230,12 @@ function check(view,tab){
     context.closePayments();assert.equal(elements["payments-body"].children.length,0);
   }
   assert.equal(elements["header-back"].hidden,true);
+  assert.equal(elements["diary-requests-open"].hidden,false);
   req.remindableCount=1;
   req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:null}];
-  dock[1].click();await settled();check("requests","requests");
+  elements["diary-requests-open"].click();await settled();check("requests","calendar");
+  assert.equal(elements["header-back"].hidden,false);
+  assert.equal(elements["diary-requests-open"].hidden,true);
   const remindButton=elements["requests-body"].children.find(e=>e.textContent==="Напомнить не ответившим (1)");
   assert.ok(remindButton);
   remindButton.click();await settled();
@@ -264,7 +267,7 @@ function check(view,tab){
   assert.equal(archiveBody.children.length,0);
   await vm.runInContext("loadRequests()",context);await settled();
   req.clients=[];
-  dock[3].click();await settled();check("group","group");
+  dock[2].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   assert.equal(elements["members"].children.length,1);
@@ -290,18 +293,33 @@ function check(view,tab){
   assert.equal(elements["group-logo"].hidden,true);
 
   elements["header-back"].click();await settled();check("group","group");
-  history.back();await settled();check("requests","requests");
+  history.back();await settled();check("requests","calendar");
   vm.runInContext("requestDirty=true",context);
   const before=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,before);
-  history.back();await settled();check("requests","requests");
+  history.back();await settled();check("requests","calendar");
   assert.match(elements["requests-feedback"].textContent,/сохрани/);
   vm.runInContext("requestDirty=false",context);
   history.back();await settled();check("calendar","calendar");
+  assert.equal(elements["diary-requests-open"].hidden,false);
+  req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:{revision:2,trainingType:"regular",noTraining:true,selections:{}}}];
+  await vm.runInContext("refreshDiaryRequestsBadge()",context);
+  assert.equal(elements["diary-requests-badge"].hidden,true); // previously reviewed
+  req.clients[0].response.revision=3;
+  await vm.runInContext("refreshDiaryRequestsBadge()",context);
+  assert.equal(elements["diary-requests-badge"].textContent,"1");
+  elements["week-days"].children[2].click();await settled();
+  elements["diary-requests-open"].click();await settled();check("requests","calendar");
+  assert.equal(vm.runInContext("requestData.week",context),calendar.week);
+  elements["header-back"].click();await settled();check("calendar","calendar");
+  await vm.runInContext("refreshDiaryRequestsBadge()",context);
+  assert.equal(elements["diary-requests-badge"].hidden,true);
+  assert.equal(vm.runInContext("selectedDate",context),"2026-12-16");
+  req.clients=[];
   elements["content-scroll"].scrollTop=123;
   await vm.runInContext("autoSync()",context);check("calendar","calendar");
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
-  dock[4].click();await settled();check("profile","profile");
+  dock[3].click();await settled();check("profile","profile");
   elements["announcements-open"].click();await settled();
   assert.equal(elements["announcements-dialog"].open,true);
   assert.equal(elements["announcements-body"].children[1].children[1].textContent,"<test>");
@@ -330,7 +348,7 @@ function check(view,tab){
   supportUnavailable=false;
   await vm.runInContext("notificationPoll()",context);await settled();
   assert.equal(elements["support-open"].textContent,"Техническая поддержка · 2");
-  dock[2].click();await settled();check("chat","chat");
+  dock[1].click();await settled();check("chat","chat");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
   elements["chat-messages"].children[0].children[2].children[1].click();
@@ -518,11 +536,11 @@ function check(view,tab){
   assert.ok(elements["day-calendar"].children.length>0);
   elements["week-days"].children[2].click();await settled();
   assert.equal(vm.runInContext("selectedDate",context),"2026-12-16");
-  dock[1].click();await settled();check("requests","requests");
+  elements["diary-requests-open"].click();await settled();check("requests","calendar");
   assert.equal(elements["connection-banner"].hidden,false);
   dock[0].click();await settled();check("calendar","calendar");
   const offlineCalls=callCount;
-  dock[2].click();await settled();check("chat","chat");
+  dock[1].click();await settled();check("chat","chat");
   assert.equal(elements["chat-form"].hidden,true);
   assert.match(elements["chat-messages"].children[0].textContent,/после восстановления/);
   assert.equal(callCount,offlineCalls);
