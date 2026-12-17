@@ -21,4 +21,17 @@ class TrenCalendarTextTest {
         assertEquals(3,dayRequestCount(day))
         assertEquals(0,dayRequestCount(org.json.JSONObject()))
     }
+    @Test fun totalsFollowTheVisibleScheduleAndExcludeOtherDates(){
+        val day=org.json.JSONObject("""{"date":"d","slots":[{"requests":[{"id":"a"}]}]}""")
+        val cal=org.json.JSONObject("""{"role":"trainer","draft":{"sessions":[
+            {"date":"d","members":[{"id":"a"},{"id":"b"}]},
+            {"date":"d","members":[{"id":"a"}]},{"date":"e","members":[{"id":"c"}]}]},
+            "publishedSessions":[{"date":"d","members":[{"id":"a"}]}]}""")
+        assertEquals("В плане: 2",diaryTotal(cal,day,false).text)
+        cal.put("publication",org.json.JSONObject().put("state","published"))
+        assertEquals("Записано: 1",diaryTotal(cal,day,false).text)
+        assertEquals("Заявок: 1",diaryTotal(cal,day,true).text)
+        cal.put("role","client")
+        assertEquals("Мои тренировки: 0",diaryTotal(cal,day,false).text)
+    }
 }

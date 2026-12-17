@@ -43,6 +43,18 @@ import com.kyant.backdrop.catalog.components.*
     val tint get() = if (dark) Color(0xFF17171A).copy(alpha=.56f) else Color.White.copy(alpha=.55f)
 }
 
+/** Sample only the scrolling sibling. The fixed header and its controls never feed back. */
+@Composable fun Modifier.frostedHeader(backdrop:LayerBackdrop,theme:GlassTheme):Modifier {
+    if(!theme.useOptics())return background(theme.background.copy(alpha=.94f))
+    val tint=theme.background.copy(alpha=if(theme.dark).65f else .68f)
+    return drawBackdrop(
+        backdrop=backdrop,shape={RectangleShape},
+        effects={vibrancy();blur(18.dp.toPx())},
+        highlight={Highlight.Default.copy(alpha=0f)},shadow={Shadow(alpha=0f)},
+        onDrawSurface={drawRect(tint)}
+    )
+}
+
 @Composable fun Modifier.glassSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = CircleShape): Modifier {
     return if (theme.enabled && Build.VERSION.SDK_INT >= 33) this.drawBackdrop(
         backdrop = backdrop, shape = { shape },

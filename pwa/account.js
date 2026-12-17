@@ -1423,6 +1423,16 @@ function requestCount(day){
   for(const person of day.unavailableRequests||[])if(person.id)ids.add(person.id);
   return ids.size;
 }
+function diaryTotal(data,day,alternatives){
+  if(data.role!=="trainer")return {label:"Мои тренировки",count:day.sessions?.length||0};
+  if(!data.draft||alternatives)return {label:"Заявок",count:requestCount(day)};
+  const published=data.publication?.state==="published";
+  const sessions=published?(data.publishedSessions||data.draft.sessions):data.draft.sessions;
+  const ids=new Set();
+  for(const session of sessions||[])if(session.date===day.date)
+    for(const member of session.members||[])if(member.id)ids.add(member.id);
+  return {label:published?"Записано":"В плане",count:ids.size};
+}
 function slotHeading(slot,n,requests=false){
   const head=label("div","","slot-heading");
   const text=slot.trainingType==="window"?"Личное окно":!n?"Свободно":(requests?"Заявок: ":"Занято: ")+n;
@@ -1891,15 +1901,16 @@ function renderCalendar(navigate=true){
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
     b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
-    const count=data.role==="trainer"&&data.requestState==="open"?requestCount(d):0;
-    if(count)b.append(label("span",count>99?"99+":String(count),"day-count"));
-    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+(count?", заявок: "+count:""));
+    const {label:caption,count}=diaryTotal(data,d,showAlternatives);
+    const total=caption+": "+count;
+    if(count)b.append(label("span","","day-dot"));
+    if(d.date===selectedDate)el("day-label").textContent=total;
+    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+", "+total);
     if(i>=5)b.classList.add("weekend");
     if(d.date===data.today)b.classList.add("is-today");
     b.addEventListener("click",()=>selectDay(i));el("week-days").append(b);
   });
   setLens(data.days.indexOf(day));
-  el("day-label").textContent=displayDate(day.date,{weekday:"long",day:"numeric",month:"long"});
   const list=el("day-calendar");list.replaceChildren();
   el("exception-open").hidden=data.role!=="trainer"||!data.configured;
   el("exception-open").disabled=Boolean(offlineSnapshot);

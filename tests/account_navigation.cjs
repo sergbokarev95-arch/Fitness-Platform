@@ -240,7 +240,10 @@ function check(view,tab){
   assert.equal(elements["month-detail"].children.length,0);
   assert.equal(elements["week-days"].children[0].children[1].textContent,"14");
   vm.runInContext('calendarData.requestState="open";calendarData.days[0].slots.push({requests:[{id:"a"},{id:"b"}]},{requests:[{id:"a"}]});calendarData.days[0].unavailableRequests=[{id:"b"},{id:"c"}];renderCalendar(false)',context);
-  assert.equal(elements["week-days"].children[0].children[2].textContent,"3");
+  assert.equal(elements["day-label"].textContent,"Заявок: 3");
+  assert.equal(elements["week-days"].children[0].children[2].textContent,"");
+  assert.match(elements["week-days"].children[0].attrs["aria-label"],/Заявок: 3/);
+  assert.equal(vm.runInContext('diaryTotal({role:"trainer",draft:{sessions:[{date:"d",members:[{id:"a"},{id:"b"}]}]},publication:{state:"published"},publishedSessions:[{date:"d",members:[{id:"a"}]},{date:"e",members:[{id:"b"}]}]},{date:"d"},false).count',context),1);
   vm.runInContext('calendarData.days[0].slots.splice(-2);delete calendarData.days[0].unavailableRequests',context);
   vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
   assert.equal(elements["day-calendar"].children.length,1);

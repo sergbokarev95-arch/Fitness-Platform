@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.appleuikit.glass.GlassCard
+import dev.appleuikit.glass.frostedHeader
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import dev.appleuikit.glass.GlassPopup
 import dev.appleuikit.glass.GlassButton
 import dev.appleuikit.glass.GlassButtonStyle
@@ -376,43 +380,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
         Box(Modifier.fillMaxSize().then(if(editDay!=null&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
-        // The controls sample a static sibling layer; only the floating dock samples scrolling content.
+        // The controls sample a static sibling layer; the dock and header sample scrolling content.
         Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
         CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
-        Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg).statusBarsPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
-                    modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
-                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
-                    Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
-                    Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
-                }
-                if(settingsOpen){
-                    TrenTextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
-                }else {
-                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
-                    SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
-                }
-            }
-            GlassDivider(LocalTrenGlassTheme.current)
-            if(isOffline){
-                val at=(if(selected==1)savedRequests else if(selected==0)savedCalendar else null)?.optLong("at")?:offline?.optLong("verifiedAt")?:0L
-                Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(12.dp),
-                    modifier=Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=6.dp)){
-                    Row(Modifier.padding(start=12.dp,end=4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){
-                        Column(Modifier.weight(1f)){
-                            Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),fontSize=11.sp,color=muted)
-                        }
-                        TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
-                    }
-                }
-            }
+        val density=LocalDensity.current
+        val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        var headerHeight by remember{mutableStateOf(initialHeight)}
+        Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg)){
             key(selected,settingsOpen,diaryReset){
                 LazyColumn(state=listState,
                     modifier=Modifier.fillMaxSize(),
-                    contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=14.dp,
+                    contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=headerHeight+14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
@@ -479,6 +457,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }else{
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
+                                val totals=days.map{diaryTotal(cal,it,showAlternatives)}
                                 item{
                                     val first=LocalDate.parse(cal.getString("week"))
                                     val last=first.plusDays(6)
@@ -497,27 +476,24 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Box(Modifier.widthIn(max=414.dp)){
                                             // Only the backing is clipped. The moving lens may extend past its edge.
                                             Box(Modifier.matchParentSize().glassCardSurface(theme,controlBackdrop,RoundedCornerShape(50)))
-                                            Box(Modifier.padding(3.dp)){
+                                            Box(Modifier.padding(start=3.dp,end=3.dp,top=3.dp,bottom=11.dp)){
                                             dev.appleuikit.glass.GlassSegments(dates.map{TrenCalendarText.day(it)},dayIndex.coerceIn(0,6),theme,controlBackdrop,
                                                 circularItem={i,lens->
                                                     val date=dates[i]
                                                     val tint=if(lens)Color.White else if(i>=5)MaterialTheme.colorScheme.error else ink
                                                     Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
                                                         .aspectRatio(1f)
-                                                        .semantics{contentDescription=TrenCalendarText.day(date)},
+                                                        .semantics{contentDescription=TrenCalendarText.day(date)+", "+totals[i].text},
                                                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                                         Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
                                                         Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
                                                     }
                                                 }){dayIndex=it}
                                             }
-                                            if(cal.optString("role")=="trainer" && cal.optString("requestState")=="open"){
-                                                Row(Modifier.matchParentSize().padding(horizontal=6.dp).offset(y=(-7).dp)){
-                                                    days.forEach{day->
-                                                        val count=dayRequestCount(day)
-                                                        Box(Modifier.weight(1f),contentAlignment=Alignment.TopCenter){
-                                                            TrenUnreadBadge(count,Modifier.background(bg,RoundedCornerShape(12.dp)).padding(1.dp),description=day.getString("date")+", заявок: $count")
-                                                        }
+                                            Row(Modifier.matchParentSize().padding(start=6.dp,end=6.dp,bottom=5.dp)){
+                                                totals.forEach{total->
+                                                    Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.BottomCenter){
+                                                        if(total.count>0)Box(Modifier.size(5.dp).background(brand,androidx.compose.foundation.shape.CircleShape))
                                                     }
                                                 }
                                             }
@@ -526,7 +502,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                                 if(current!=null)item{
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                        Text(TrenCalendarText.day(LocalDate.parse(current.getString("date"))).replaceFirstChar{it.uppercase()},
+                                        Text(totals[dayIndex.coerceAtLeast(0)].text,
                                             color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured"))
                                             TrenTextButton(onClick={editError=null;editDay=current},enabled=!editBusy&&!isOffline,
@@ -685,6 +661,40 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
                         }
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().onSizeChanged{headerHeight=with(density){it.height.toDp()}}
+            .frostedHeader(backdrop,LocalTrenGlassTheme.current)
+            .pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}
+            .statusBarsPadding()){
+            Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
+                Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
+                    modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
+                    Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
+                    Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
+                }
+                if(settingsOpen){
+                    TrenTextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
+                }else {
+                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
+                    SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
+                }
+            }
+            GlassDivider(LocalTrenGlassTheme.current)
+            if(isOffline){
+                val at=(if(selected==1)savedRequests else if(selected==0)savedCalendar else null)?.optLong("at")?:offline?.optLong("verifiedAt")?:0L
+                Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(12.dp),
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=6.dp)){
+                    Row(Modifier.padding(start=12.dp,end=4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),fontSize=11.sp,color=muted)
+                        }
+                        TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
                     }
                 }
             }

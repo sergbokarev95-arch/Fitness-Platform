@@ -135,3 +135,21 @@ internal fun dayRequestCount(day:JSONObject):Int {
     collect(day.optJSONArray("unavailableRequests"))
     return ids.size
 }
+
+internal data class DiaryTotal(val label:String,val count:Int){
+    val text get()="$label: $count"
+}
+
+internal fun diaryTotal(calendar:JSONObject,day:JSONObject,alternatives:Boolean):DiaryTotal {
+    if(calendar.optString("role")!="trainer")
+        return DiaryTotal("Мои тренировки",day.optJSONArray("sessions")?.length()?:0)
+    val draft=calendar.optJSONObject("draft")
+    if(draft==null || alternatives)return DiaryTotal("Заявок",dayRequestCount(day))
+    val published=calendar.optJSONObject("publication")?.optString("state")=="published"
+    val sessions=if(published)calendar.optJSONArray("publishedSessions")?:draft.optJSONArray("sessions")
+        else draft.optJSONArray("sessions")
+    val ids=sessions?.objects().orEmpty().filter{it.optString("date")==day.optString("date")}
+        .flatMap{it.optJSONArray("members")?.objects().orEmpty()}
+        .map{it.optString("id")}.filter{it.isNotBlank()}.toSet()
+    return DiaryTotal(if(published)"Записано" else "В плане",ids.size)
+}
