@@ -3,9 +3,7 @@ package ru.trenday.app
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -42,14 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.catalog.components.LiquidButton
+import com.kyant.backdrop.backdrops.rememberBackdrop
+import dev.appleuikit.glass.GlassButton
+import dev.appleuikit.glass.GlassButtonStyle
 import dev.appleuikit.glass.GlassSegments
 import dev.appleuikit.glass.GlassSlider
 import dev.appleuikit.glass.GlassSwitch
 import kotlin.math.roundToInt
 
-/** All action sizes use the approved capsule and press motion, including dialogs and icons.
- * An independent static layer is safe when the control has no shell backdrop. */
+/** A thin adapter to the approved kit button. No second silhouette or motion layer. */
 @Composable
 internal fun TrenGlassAction(
     onClick:()->Unit,
@@ -65,38 +63,24 @@ internal fun TrenGlassAction(
     val theme=LocalTrenGlassTheme.current
     val scheme=MaterialTheme.colorScheme
     val shared=LocalTrenControlBackdrop.current
-    val own=rememberLayerBackdrop()
-    val base=theme.card
-    val tint=androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.14f)
-    val wash=if(theme.dark) Color.White.copy(alpha=.12f) else Color.Black.copy(alpha=.065f)
-    val rim=if(theme.dark) Color.White.copy(alpha=.23f) else Color(0xFF82838C).copy(alpha=.24f)
-    val ink=when{danger->scheme.error;primary->Color.White;compact->scheme.primary;else->theme.text}
-    Box(modifier,contentAlignment=Alignment.Center,propagateMinConstraints=true){
-        if(enabled && theme.enabled && Build.VERSION.SDK_INT>=33){
-            if(shared==null)Box(Modifier.matchParentSize().layerBackdrop(own).background(base,CircleShape))
-            CompositionLocalProvider(LocalContentColor provides ink){
-                ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=ink)){
-                    LiquidButton(onClick=onClick,backdrop=shared?:own,
-                        modifier=Modifier.border(.65.dp,rim,CircleShape),
-                        tint=if(primary)tint else Color.Unspecified,tintOpacity=.94f,
-                        surfaceColor=if(primary)Color.Unspecified else wash,
-                        opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f,
-                        minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,content=content)
-                }
-            }
-        }else{
-            Surface(onClick=onClick,enabled=enabled,shape=CircleShape,
-                color=if(primary&&enabled)tint else wash.compositeOver(base),
-                contentColor=(if(enabled)ink else theme.text).copy(alpha=if(enabled)1f else .38f),border=BorderStroke(.65.dp,rim)){
-                Row(Modifier.heightIn(min=minHeight).padding(contentPadding),
-                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
-                    verticalAlignment=Alignment.CenterVertically){
-                    val color=LocalContentColor.current
-                    ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=color)){content()}
-                }
-            }
-        }
+    // Separate dialog windows have no shell backdrop. Draw a flat colour only into
+    // the kit's optical sampling pass, not as a stationary sibling painted on screen.
+    val emptySource=rememberLayerBackdrop()
+    val ownSource=rememberBackdrop(emptySource){ _ -> drawRect(theme.card) }
+    val style=when {
+        danger -> GlassButtonStyle.Cancel
+        primary -> GlassButtonStyle.Primary
+        else -> GlassButtonStyle.Neutral
     }
+    val ink=when {
+        danger -> scheme.error
+        primary -> Color.White
+        compact -> scheme.primary
+        else -> theme.text
+    }
+    GlassButton(backdrop=shared?:ownSource,theme=theme,modifier=modifier,style=style,
+        enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
+        contentColor=ink,onClick=onClick,content=content)
 }
 
 @Composable

@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -145,6 +146,31 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     style: GlassButtonStyle = GlassButtonStyle.Neutral,
     onClick: () -> Unit
 ) {
+    val weight=if(style==GlassButtonStyle.Neutral) FontWeight.Medium else FontWeight.SemiBold
+    GlassButton(backdrop=backdrop,theme=theme,modifier=modifier,style=style,onClick=onClick) {
+        Text(text,fontSize=16.sp,fontWeight=weight)
+    }
+}
+
+/**
+ * The same approved GlassButton material and LiquidButton motion, with a content slot
+ * for an icon or a longer label. Only measurement and content colour are configurable.
+ * Never put a visible background, border or shadow on the caller's modifier:
+ * drawBackdrop owns the complete moving capsule, including its original highlight/rim.
+ */
+@Composable fun GlassButton(
+    backdrop: Backdrop,
+    theme: GlassTheme,
+    modifier: Modifier = Modifier,
+    style: GlassButtonStyle = GlassButtonStyle.Neutral,
+    enabled: Boolean = true,
+    minHeight: Dp = 48.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal=16.dp),
+    adaptiveHeight: Boolean = false,
+    contentColor: Color = Color.Unspecified,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit
+) {
     val primary=androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.20f)
     val cancelText=if(theme.dark) Color(0xFFFF7770) else Color(0xFFC52D29)
     val fill=when(style){
@@ -152,25 +178,31 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
         GlassButtonStyle.Primary -> primary
         GlassButtonStyle.Cancel -> if(theme.dark) Color.White.copy(alpha=.16f) else Color.Black.copy(alpha=.12f)
     }
-    val foreground=when(style){
+    val foreground=if(contentColor.isSpecified) contentColor else when(style){
         GlassButtonStyle.Neutral -> theme.text
         GlassButtonStyle.Primary -> Color.White
         GlassButtonStyle.Cancel -> cancelText
     }
-    val weight=if(style==GlassButtonStyle.Neutral) FontWeight.Medium else FontWeight.SemiBold
-    if(theme.useOptics()) {
-        LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,
-            tint=if(style==GlassButtonStyle.Primary) primary else Color.Unspecified,
-            tintOpacity=.94f,
-            surfaceColor=if(style==GlassButtonStyle.Primary) Color.Unspecified else fill,
-            opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f) {
-            Text(text,color=foreground,fontSize=16.sp,fontWeight=weight)
-        }
-    } else {
-        Box(modifier.clip(CircleShape).background(theme.card).background(fill)
-            .border(1.dp,theme.muted.copy(alpha=.18f),CircleShape)
-            .clickable(role=Role.Button,onClick=onClick).heightIn(min=48.dp).padding(horizontal=16.dp),contentAlignment=Alignment.Center) {
-            Text(text,color=foreground,fontSize=16.sp,fontWeight=weight)
+    val ink=if(enabled)foreground else theme.text.copy(alpha=.38f)
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=ink)) {
+            if(enabled && theme.useOptics()) {
+                LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,
+                    tint=if(style==GlassButtonStyle.Primary) primary else Color.Unspecified,
+                    tintOpacity=.94f,
+                    surfaceColor=if(style==GlassButtonStyle.Primary) Color.Unspecified else fill,
+                    opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f,
+                    minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=adaptiveHeight,content=content)
+            } else {
+                // Static fallback only: no optical animation or separate moving layers.
+                Row(modifier.clip(CircleShape).background(theme.card).background(
+                    if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else fill)
+                    .border(1.dp,theme.muted.copy(alpha=.18f),CircleShape)
+                    .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+                    .heightIn(min=minHeight).padding(contentPadding),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),
+                    verticalAlignment=Alignment.CenterVertically,content=content)
+            }
         }
     }
 }
