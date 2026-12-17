@@ -39,6 +39,12 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.appleuikit.glass.GlassCard
+import dev.appleuikit.glass.GlassPopup
+import dev.appleuikit.glass.GlassButton
+import dev.appleuikit.glass.GlassButtonStyle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.appleuikit.glass.GlassDivider
 import dev.appleuikit.glass.glassCardSurface
 import java.time.LocalDate
@@ -344,21 +350,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             selected=i
         }
     }
-    editDay?.takeUnless{isOffline}?.let{day->
-        key(day.getString("date")){
-            DayExceptionDialog(day,editBusy,editError,calendar?.optJSONObject("publication")?.optString("state")=="published",
-                calendar?.optString("requestState")=="closed"||calendar?.optJSONObject("draft")!=null,
-                onSchedule={
-                    editDay=null
-                    if(calendar?.optJSONObject("draft")!=null){showAlternatives=false;scheduleMenu=true;diaryReset++}
-                    else{
-                        val week=calendar?.optString("week")?.let{LocalDate.parse(it)}
-                        if(requestState.week!=week){requestState.clear();requestState.week=week}
-                        navigate(1)
-                    }
-                },onDismiss={if(!editBusy)editDay=null},onSave=::saveException)
-        }
-    }
     fun goBack(){
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
@@ -383,6 +374,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val direction=LocalLayoutDirection.current
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
+        Box(Modifier.fillMaxSize().then(if(editDay!=null&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
         // The controls sample a static sibling layer; only the floating dock samples scrolling content.
         Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
         CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
@@ -738,6 +730,22 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             )
         }
         MemberTargets(memberDrag)
+        }
+        editDay?.takeUnless{isOffline}?.let{day->
+            key(day.getString("date")){
+                DayExceptionDialog(backdrop,day,editBusy,editError,calendar?.optJSONObject("publication")?.optString("state")=="published",
+                    calendar?.optString("requestState")=="closed"||calendar?.optJSONObject("draft")!=null,
+                    onSchedule={
+                        editDay=null
+                        if(calendar?.optJSONObject("draft")!=null){showAlternatives=false;scheduleMenu=true;diaryReset++}
+                        else{
+                            val week=calendar?.optString("week")?.let{LocalDate.parse(it)}
+                            if(requestState.week!=week){requestState.clear();requestState.week=week}
+                            navigate(1)
+                        }
+                    },onDismiss={if(!editBusy)editDay=null},onSave=::saveException)
+            }
+        }
     }
 }
 
@@ -781,7 +789,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
 }
 
-@Composable private fun DayExceptionDialog(day:JSONObject,busy:Boolean,error:String?,published:Boolean,canSchedule:Boolean,onSchedule:()->Unit,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
+@Composable private fun DayExceptionDialog(backdrop:LayerBackdrop,day:JSONObject,busy:Boolean,error:String?,published:Boolean,canSchedule:Boolean,onSchedule:()->Unit,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
     val exception=day.optJSONObject("exception")
     var closed by remember{mutableStateOf(exception?.optBoolean("closed")==true)}
     var intervals by remember{mutableStateOf(exception?.optJSONArray("breaks")?.objects()
@@ -789,13 +797,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val date=day.getString("date")
     val reset=!closed&&intervals.isEmpty()&&exception!=null
     val valid=reset||closed||(intervals.isNotEmpty()&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second})
-    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,title={Text("Изменить день")},
-        text={
-            Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.SemiBold)
-                if(canSchedule)ShellButton("Изменить расписание",onSchedule,enabled=!busy)
-                if(!published){
+    val theme=LocalTrenGlassTheme.current
+    BackHandler { if(!busy)onDismiss() }
+    GlassPopup(backdrop,theme,onDismiss={if(!busy)onDismiss()},modifier=Modifier.semantics{paneTitle="Изменить день"}){ popup ->
+        val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
+        CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed){
+            Text("Изменить день",color=theme.text,fontWeight=FontWeight.SemiBold,fontSize=20.sp)
+            Text(TrenCalendarText.day(LocalDate.parse(date)).replaceFirstChar{it.uppercase()},color=theme.text,fontSize=16.sp)
+            if(canSchedule)ShellButton("Изменить расписание",onSchedule,enabled=!busy)
+            if(!published){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Выходной",Modifier.weight(1f))
                     TrenSwitch(closed,LocalTrenGlassTheme.current.dark,{closed=it},!busy,"Выходной")
@@ -813,18 +823,22 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                     ShellButton("+ Перерыв",{intervals=intervals+("12:00" to "13:00")},enabled=!busy&&intervals.size<6)
                 }
-                }else Text("График дня уже опубликован. Можно изменить отдельные тренировки.")
-                if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            }else Text("График дня уже опубликован. Можно изменить отдельные тренировки.")
+            if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(!published)GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
+                style=GlassButtonStyle.Primary,enabled=valid&&!busy,onClick={
+                    if(reset)onSave(JSONObject().put("date",date).put("reset",true))
+                    else{
+                    val breaks=org.json.JSONArray()
+                    if(!closed)intervals.forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
+                    onSave(JSONObject().put("date",date).put("closed",closed).put("breaks",breaks))
+                    }
+                }){Text("Сохранить",fontSize=16.sp,fontWeight=FontWeight.SemiBold)}
+            GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
+                style=GlassButtonStyle.Cancel,enabled=!busy,onClick=onDismiss){
+                Text("Отмена",fontSize=16.sp,fontWeight=FontWeight.SemiBold)
             }
-        },
-        confirmButton={if(!published)TrenTextButton(enabled=valid&&!busy,onClick={
-            if(reset)onSave(JSONObject().put("date",date).put("reset",true))
-            else{
-            val breaks=org.json.JSONArray()
-            if(!closed)intervals.forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
-            onSave(JSONObject().put("date",date).put("closed",closed).put("breaks",breaks))
-            }
-        }){Text("Сохранить")}},
-        dismissButton={TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Отмена")}})
+        }
+    }
 }

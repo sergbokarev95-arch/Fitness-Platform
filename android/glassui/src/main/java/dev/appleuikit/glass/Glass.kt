@@ -37,6 +37,7 @@ import com.kyant.backdrop.catalog.components.*
     val card:Color=if(dark)Color(0xFF202020) else Color.White,
     val text:Color=if(dark)Color.White else Color.Black,
     val muted:Color=if(dark)Color(0xFFA1A1A6) else Color(0xFF696970),
+    val popupControls:Boolean=false,
     val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC)
 ) {
     val tint get() = if (dark) Color(0xFF17171A).copy(alpha=.56f) else Color.White.copy(alpha=.55f)
@@ -192,7 +193,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
             if(enabled && theme.useOptics()) {
                 LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,
                     tint=if(style==GlassButtonStyle.Primary) primary else Color.Unspecified,
-                    tintOpacity=.94f,
+                    tintOpacity=.94f,castShadow=!theme.popupControls,
                     surfaceColor=if(style==GlassButtonStyle.Primary) Color.Unspecified else fill,
                     opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f,
                     minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=adaptiveHeight,content=content)
@@ -235,14 +236,14 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     content: @Composable ColumnScope.(LayerBackdrop) -> Unit
 ) {
     val popupBackdrop=rememberLayerBackdrop()
-    val fixedTheme=theme.copy(blur=6f,depth=12f)
+    val fixedTheme=theme.copy(blur=6f,depth=12f,popupControls=true)
     Box(modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.24f))
             .clickable(interactionSource=null,indication=null,onClick=onDismiss))
-        Box(Modifier.padding(horizontal=32.dp).widthIn(max=420.dp).fillMaxWidth()
+        Box(Modifier.safeDrawingPadding().imePadding().padding(horizontal=32.dp,vertical=12.dp).widthIn(max=420.dp).fillMaxWidth()
             .pointerInput(Unit){ detectTapGestures { } }) {
             Box(Modifier.matchParentSize().layerBackdrop(popupBackdrop).frostedPopupSurface(backdrop,fixedTheme))
-            Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 content(popupBackdrop)
             }
         }

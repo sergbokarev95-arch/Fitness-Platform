@@ -51,6 +51,7 @@ fun LiquidButton(
     opticalBlur: Float = 2f,
     opticalDepth: Float = 24f,
     tintOpacity: Float = 0.75f,
+    castShadow: Boolean = true,
     minHeight: Dp = 48.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     adaptiveHeight: Boolean = false,
@@ -69,6 +70,7 @@ fun LiquidButton(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { ContinuousCapsule },
+                shadow = { if(castShadow) com.kyant.backdrop.shadow.Shadow() else com.kyant.backdrop.shadow.Shadow(alpha = 0f) },
                 effects = {
                     vibrancy()
                     blur(opticalBlur.dp.toPx())

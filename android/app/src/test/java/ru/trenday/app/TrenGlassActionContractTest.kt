@@ -31,4 +31,15 @@ class TrenGlassActionContractTest {
             assertFalse(action.contains(forbidden))
         }
     }
+
+    @Test fun dayEditorUsesOnePopupLayerAndStackedKitActions() {
+        val editor = source("android/app/src/main/java/ru/trenday/app/MainActivity.kt").substringAfter("private fun DayExceptionDialog(")
+        assertTrue(editor.contains("GlassPopup(backdrop,theme"))
+        assertTrue(editor.contains("LocalTrenControlBackdrop provides popup"))
+        assertTrue(editor.contains("GlassButtonStyle.Primary"))
+        assertTrue(editor.indexOf("GlassButtonStyle.Primary") < editor.indexOf("GlassButtonStyle.Cancel"))
+        val lens = source("android/glassui/src/main/java/dev/appleuikit/glass/LiquidSegments.kt")
+        assertTrue(lens.contains("lerp(thumbColor, pressedFill, progress)"))
+        assertTrue(lens.contains("if(lightDay) Color(0xFFE6E6EB)"))
+    }
 }

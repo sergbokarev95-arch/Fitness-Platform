@@ -75,6 +75,10 @@ internal fun LiquidSegments(
     val circular = circularItem != null
     val diameter = if(circular) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp / count - 5.dp).coerceIn(36.dp,54.dp) else 38.dp
     val trackColor = if(circular) Color.Transparent else if (theme.dark) Color(0xFF343438) else Color(0xFFE6E6E9)
+    // A transparent track is valid for composition, but its RGB is black when
+    // the isolated lens capture forces opacity. Sample light glass instead.
+    val lightDay = circular && !theme.dark
+    val pressedFill = if(lightDay) Color(0xFFE6E6EB) else trackColor
     val thumbColor = if(circular) theme.accent else if (theme.dark) Color(0xFF57575D) else Color.White
     if (count == 1) {
         Box(Modifier.fillMaxWidth().height(diameter+6.dp).background(thumbColor, ContinuousCapsule),
@@ -176,11 +180,13 @@ internal fun LiquidSegments(
                 .layerBackdrop(tabsBackdrop)
                 .drawBehind {
                     val progress = motion.pressProgress
-                    drawRect(lerp(thumbColor, trackColor, progress).copy(alpha = 1f - 0.12f * progress))
+                    drawRect(lerp(thumbColor, pressedFill, progress).copy(alpha = 1f - 0.12f * progress))
                 }
                 .then(interactiveHighlight.modifier)
                 .padding(horizontal = 3.dp),
-            circularItem = circularItem, lens = true
+            circularItem = if(lightDay) { index, _ ->
+                circularItem?.invoke(index, motion.pressProgress < .42f)
+            } else circularItem, lens = true
         )
 
         Box(
@@ -208,7 +214,7 @@ internal fun LiquidSegments(
                     shadow = { Shadow(alpha = 0f) },
                     innerShadow = {
                         val progress = motion.pressProgress
-                        InnerShadow(radius = 5.dp * progress, alpha = progress)
+                        InnerShadow(radius = 5.dp * progress, alpha = if(lightDay) .15f * progress else progress)
                     },
                     layerBlock = {
                         scaleX = motion.scaleX

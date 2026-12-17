@@ -400,3 +400,25 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 .diary-group>.calendar-slot{position:relative;background:transparent;border:0;border-radius:0}
 .diary-group>.calendar-slot+.calendar-slot::before{content:"";position:absolute;inset:0 0 auto 16px;height:1px;background:var(--line);pointer-events:none}
 #push-settings-panel .theme-switch-row+.theme-switch-row{border-top:1px solid var(--line);padding-top:10px}
+
+/* The day editor uses one frosted surface, independent of dock blur. */
+#exception-dialog{width:min(calc(100% - 64px),420px);padding:20px;background:#16161acc;
+  -webkit-backdrop-filter:blur(26px) saturate(145%);backdrop-filter:blur(26px) saturate(145%)}
+#exception-dialog::backdrop{background:#0000003d;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+:root[data-theme=light] #exception-dialog{background:#ffffffbf;border-color:#ffffffce}
+#exception-dialog .section-heading{padding:0;margin:0;border:0}
+#exception-dialog .section-heading h2{font-size:20px;font-weight:600;margin:0}
+#exception-date{font-size:16px;margin:14px 0;color:var(--text)}
+#exception-date::first-letter{text-transform:uppercase}
+#exception-dialog #exception-form{margin:0;padding:0;gap:14px;border:none;background:none;box-shadow:none}
+#exception-dialog :is(.field,.day-toggle){margin:0}
+#exception-dialog #exception-breaks:empty,#exception-dialog #schedule-options:empty,#day-error:empty{display:none}
+#exception-dialog #exception button{width:100%;min-height:48px;height:auto;white-space:normal;box-shadow:none;border-radius:999px;font-size:16px;font-weight:600}
+#exception-dialog #exception-add{color:var(--text)}
+#exception-dialog #exception-cancel{margin-top:14px;color:var(--accent-text);background:#ffffff29}
+:root[data-theme=light] #exception-dialog #exception-cancel{background:#0000001e;border-color:#ffffffcf}
+:root[data-theme=light] #week-days.held::before{background:#e6e6ebdf;box-shadow:inset 0 1px 2px #fff,inset 0 -1px 3px #0001}
+:root[data-theme=light] #week-days.held .selected,:root[data-theme=light] #week-days.held .selected small{color:var(--text)}
+#exception-dialog #exception .day-toggle{font-size:16px;font-weight:400;color:var(--text)}
+#exception-dialog #exception .text-button:not(#exception-cancel){background:var(--td-action-fill)}
+#exception-dialog h2[tabindex="-1"]{outline:none}
