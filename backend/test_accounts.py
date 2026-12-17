@@ -130,6 +130,13 @@ class AccountTests(unittest.TestCase):
         _,one=self.call("POST",path,body,trainer)
         self.assertEqual((one["paidMinor"],one["purchasedUnits"],one["personal"]["paidMinor"]),(0,0,250000))
         self.assertTrue(one["personal"]["sessions"][0]["paid"])
+        month_path=base+"/calendar/month?month="
+        _,calendar=self.call("GET",month_path+initial["today"][:7],cookie=trainer)
+        self.assertEqual(calendar["days"][initial["today"]][-1]["amountMinor"],250000)
+        _,mine_month=self.call("GET",month_path+at.strftime("%Y-%m"),cookie=client)
+        self.assertEqual(len(mine_month["days"][at.date().isoformat()]),3)
+        self.assertNotIn("amountMinor",json.dumps(mine_month))
+        self.assertNotIn("Synthetic Client",json.dumps(mine_month))
         _,repeat=self.call("POST",path,body,trainer);self.assertEqual(one,repeat)
         self.call("POST",path,{**body,"operationId":str(uuid4()),"revision":1},trainer,409)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["personal"]["paidMinor"],250000)
@@ -295,6 +302,12 @@ class AccountTests(unittest.TestCase):
         reverse={"action":"reverse","clientId":ca["id"],"operationId":str(uuid4()),"revision":2,"receiptId":body["operationId"]}
         _,three=self.call("POST",path,reverse,trainer)
         self.assertEqual((three["paidMinor"],three["purchasedUnits"]),(1200000,12))
+        month_path=group+"/calendar/month?month="+initial["today"][:7]
+        self.call("GET",month_path,cookie=other,expected=404)
+        _,private=self.call("GET",month_path,cookie=second)
+        self.assertEqual(private,{"days":{}})
+        _,totals=self.call("GET",month_path,cookie=trainer)
+        self.assertEqual(totals["days"][initial["today"]][0]["amountMinor"],1200000)
         self.assertEqual(three["events"][0]["kind"],"reverse")
         self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":3},trainer,409)
         _,repeat=self.call("POST",path,reverse,trainer)

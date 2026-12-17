@@ -37,7 +37,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,scheduleMenu:Boolean,closeMenu:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -128,6 +128,16 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" · версия "+draft.getInt("revision"),fontSize=12.sp,color=scheme.onSurfaceVariant)
         val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
+        if(scheduleMenu)TrenPopupDialog(onDismissRequest=closeMenu,title={Text("Изменить расписание")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                val choices=rows.filter{!published||it.value.optLong("a")>System.currentTimeMillis()/60000}
+                if(published&&choices.isEmpty())Text("Нет будущих тренировок на этот день")
+                for((index,s) in choices)ShellButton(s.getString("start")+" · "+if(s.optString("trainingType")=="window")"Личное окно" else sessionNames(s),{
+                    closeMenu();error=null
+                    if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)
+                },enabled=!offline&&!busy)
+                if(!published)ShellButton("Добавить тренировку",{closeMenu();target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
+            }},confirmButton={TrenTextButton(onClick=closeMenu){Text("Закрыть")}})
         if(rows.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         for((index,s) in rows){
             val marks=if(published)calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id")) else null

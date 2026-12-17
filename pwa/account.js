@@ -48,6 +48,9 @@ function updateShell(){
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
   const showRequests=Boolean(signed&&activeView==="calendar"&&currentGroup);
+  el("month-open").hidden=!showRequests||!calendarData||Boolean(offlineSnapshot);
+  el("month-open").disabled=busy;
+  if(el("month-open").hidden){closeMonth();if(el("exception-dialog").open)el("exception-dialog").close();}
   el("diary-requests-open").hidden=!showRequests;
   el("diary-requests-open").disabled=busy;
   document.body.classList.toggle("diary-requests-visible",showRequests);
@@ -71,7 +74,7 @@ function updateShell(){
   el("connection-retry").disabled=offlineChecking;
   el("connection-retry").textContent=offlineChecking?"Проверяем…":"Обновить";
   for(const id of ["week-prev","week-next","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
-  el("exception-open").disabled=Boolean(offlineSnapshot)||calendarData?.publication?.state==="published";
+  el("exception-open").disabled=Boolean(offlineSnapshot);
   el("calendar-history-open").hidden=!calendarData;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
   el("calendar-archive-open").hidden=!calendarData;el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
   el("requests-archive-open").hidden=!requestData;el("requests-archive-open").disabled=Boolean(offlineSnapshot)||requestDirty;
@@ -255,7 +258,7 @@ el("app-sync").addEventListener("click",()=>run(async()=>{
   if(currentGroup&&!groups.some(g=>g.id===currentGroup.id)){currentGroup=null;calendarData=null;workSettings=null;}
   if(currentGroup){
     await openGroup(currentGroup.id,true,false);
-    calendarData=await api("/groups/"+encodeURIComponent(currentGroup.id)+"/calendar"+(calendarData?.week?"?week="+encodeURIComponent(calendarData.week):""));
+    calendarData=await api("/groups/"+encodeURIComponent(currentGroup.id)+"/calendar?attendance=true"+(calendarData?.week?"&week="+encodeURIComponent(calendarData.week):""));
   }
   refreshSettingsZone();message("Данные обновлены.");
 },el("app-sync")));
@@ -292,7 +295,9 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("announcements-dialog").open)el("announcements-note").textContent=errorText;
+    if(el("exception-dialog").open)el("day-error").textContent=errorText;
+    else if(el("month-dialog").open)el("month-detail").textContent=errorText;
+    else if(el("announcements-dialog").open)el("announcements-note").textContent=errorText;
     else if(el("support-dialog").open)el("support-note").textContent=errorText;
     else if(el("exercise-dialog").open)el("exercise-note").textContent=errorText;
     else if(el("payments-dialog").open)el("payments-note").textContent=errorText;
@@ -1126,7 +1131,7 @@ function timeField(value,caption,cls){
 function addBreak(container,interval={start:"12:00",end:"13:00"}){
   if(container.children.length>=6)return;
   const row=label("div","","break-row");row.append(timeField(interval.start,"Перерыв с","break-start"),timeField(interval.end,"до","break-end"));
-  const remove=label("button","×","icon-button");remove.type="button";remove.setAttribute("aria-label","Удалить перерыв");remove.addEventListener("click",()=>row.remove());row.append(remove);container.append(row);
+  const extra=container===el("exception-breaks");const remove=label("button",extra?"Убрать перерыв":"×",extra?"secondary":"icon-button");remove.type="button";remove.setAttribute("aria-label","Убрать перерыв");remove.addEventListener("click",()=>row.remove());row.append(remove);container.append(row);
 }
 function openWork(){
   if(offlineSnapshot)return;
@@ -1157,6 +1162,58 @@ bindForm("work-form",async()=>{
 });
 
 let calendarData=null, selectedDate="", showAlternatives=false, draftEditor=null, attendanceEditor=null;
+const monthNames=["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+let monthState=null;
+function mondayOf(date){return shiftDay(date,-((new Date(date+"T12:00Z").getUTCDay()+6)%7));}
+function closeMonth(){
+  monthState=null;
+  if(el("month-dialog").open)el("month-dialog").close();
+  el("month-detail").replaceChildren();el("month-grid").replaceChildren();
+}
+function renderMonth(p){
+  const grid=el("month-grid"),first=p.date.slice(0,7)+"-01",detail=el("month-detail");
+  el("month-title").textContent=displayDate(first,{month:"long",year:"numeric"});
+  el("month-prev").disabled=first==="2000-01-01";el("month-next").disabled=first==="2099-12-01";
+  grid.replaceChildren(...shortDays.map(d=>label("small",d)));
+  for(let d=mondayOf(first);d<first;d=shiftDay(d,1))grid.append(label("span",""));
+  for(let d=first;d.slice(0,7)===first.slice(0,7);d=shiftDay(d,1)){
+    const date=d,b=label("button",String(Number(d.slice(-2))),p.days[d]?"marked":"");
+    b.type="button";b.setAttribute("aria-pressed",String(d===p.date));
+    b.addEventListener("click",()=>{p.date=date;renderMonth(p);});grid.append(b);
+  }
+  detail.replaceChildren(label("strong",displayDate(p.date,{weekday:"long",day:"numeric",month:"long"})));
+  const rows=p.days[p.date]||[];
+  if(!rows.length)detail.append(label("p","Нет записей","hint"));
+  for(const entry of rows){
+    if(entry.amountMinor)detail.append(label("div","Оплата · "+entry.name+" · "+paymentMoney(entry.amountMinor)));
+    else{
+      detail.append(label("strong",entry.start+" — "+entry.end));
+      for(const person of entry.people)detail.append(label("div",person.name+("status" in person?" · "+attendanceText(person.status):"")));
+    }
+  }
+}
+async function openMonth(date){
+  if(!currentGroup||!account||offlineSnapshot||activeView!=="calendar")return;
+  const p={date,gid:currentGroup.id,uid:account.id};monthState=p;
+  el("month-grid").replaceChildren();el("month-detail").textContent="Загрузка…";
+  if(!el("month-dialog").open)el("month-dialog").showModal();
+  const result=await api("/groups/"+encodeURIComponent(p.gid)+"/calendar/month?month="+date.slice(0,7));
+  if(monthState!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
+  p.days=result.days;renderMonth(p);
+}
+el("month-open").addEventListener("click",()=>run(()=>openMonth(selectedDate)));
+el("month-close").addEventListener("click",closeMonth);
+el("month-dialog").addEventListener("cancel",closeMonth);
+for(const [id,delta] of [["month-prev",-1],["month-next",1]])el(id).addEventListener("click",()=>{
+  if(!monthState||busy)return;
+  const d=new Date(monthState.date.slice(0,7)+"-01T12:00Z");
+  d.setUTCMonth(d.getUTCMonth()+delta);run(()=>openMonth(d.toISOString().slice(0,10)));
+});
+el("month-choose").addEventListener("click",()=>{
+  if(!monthState||busy)return;
+  const date=monthState.date;closeMonth();showAlternatives=false;run(()=>loadCalendar(mondayOf(date),date));
+});
+
 const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function shiftDay(iso,days){const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function displayDate(iso,options){return new Intl.DateTimeFormat("ru-RU",{...options,timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
@@ -1201,6 +1258,7 @@ async function archivePage(p,before=""){
   if(before)body.append(actionButton("К последним неделям",()=>archivePage(p),"text-button"));
 }
 async function openWeekArchive(kind){
+  if(kind==="calendar")closeMonth();
   if(!account||!currentGroup||offlineSnapshot||activeView!==kind||(kind==="requests"&&requestDirty))return;
   const data=kind==="calendar"?calendarData:requestData;
   if(!data)return;
@@ -1224,7 +1282,7 @@ function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
 }
 function publicationHistoryCurrent(p){
-  return publicationHistory===p&&account?.id===p.uid&&currentGroup?.id===p.gid&&calendarData?.week===p.week&&activeView==="calendar"&&!offlineSnapshot;
+  return publicationHistory===p&&account?.id===p.uid&&currentGroup?.id===p.gid&&activeView==="calendar"&&!offlineSnapshot;
 }
 async function publicationHistoryFetch(p,query){
   try{
@@ -1263,13 +1321,14 @@ async function publicationHistoryDetail(p,revision){
     body.append(card);
   }
 }
-async function openPublicationHistory(){
+async function openPublicationHistory(week=calendarData?.week){
+  closeMonth();
   if(offlineSnapshot||!account||!currentGroup||!calendarData||activeView!=="calendar")return;
   closePublicationHistory();
-  const p={gid:currentGroup.id,uid:account.id,week:calendarData.week,trainer:calendarData.role==="trainer",before:null};
+  const p={gid:currentGroup.id,uid:account.id,week,trainer:calendarData.role==="trainer",before:null};
   publicationHistory=p;el("publication-history-dialog").showModal();await publicationHistoryPage(p);
 }
-el("calendar-history-open").addEventListener("click",()=>run(openPublicationHistory,el("calendar-history-open")));
+el("calendar-history-open").addEventListener("click",()=>run(()=>openPublicationHistory(monthState?mondayOf(monthState.date):calendarData.week),el("calendar-history-open")));
 el("publication-history-close").addEventListener("click",()=>{if(!busy)closePublicationHistory();});
 el("publication-history-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePublicationHistory();});
 
@@ -1696,13 +1755,17 @@ function renderCalendar(navigate=true){
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
     b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
+    b.append(label("small",monthNames[Number(d.date.slice(5,7))-1]));
+    if(i>=5)b.classList.add("weekend");
     if(d.date===data.today)b.classList.add("is-today");
     b.addEventListener("click",()=>{if(!busy){selectedDate=d.date;renderCalendar();}});el("week-days").append(b);
   });
+  const strip=el("week-days"),active=strip.children[data.days.indexOf(day)];
+  if(active)strip.scrollLeft=active.offsetLeft-strip.offsetLeft+(active.offsetWidth-strip.clientWidth)/2;
   el("day-label").textContent=displayDate(day.date,{weekday:"long",day:"numeric",month:"long"});
   const list=el("day-calendar");list.replaceChildren();
   el("exception-open").hidden=data.role!=="trainer"||!data.configured;
-  el("exception-open").disabled=Boolean(offlineSnapshot)||data.publication?.state==="published";
+  el("exception-open").disabled=Boolean(offlineSnapshot);
   const draft=data.role==="trainer"?data.draft:null;
   el("calendar-mode").hidden=!draft;
   el("calendar-mode").dataset.selected=showAlternatives?"1":"0";
@@ -1730,13 +1793,14 @@ function renderCalendar(navigate=true){
     list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
     el("calendar-note").textContent="";
   }else{
-    el("calendar-note").textContent="Заявки — альтернативы, не утверждённые тренировки. "+data.duration+" мин · шаг "+data.step+" мин.";
+    el("calendar-note").textContent=data.requestState==="closed"?"Сбор закрыт. Показаны варианты из заявок.":"Заявки — альтернативы, не утверждённые тренировки. "+data.duration+" мин · шаг "+data.step+" мин.";
     if(!day.working)list.append(label("p",day.exception?.closed?"Выходной на эту дату":"Выходной","calendar-empty"));
     else{
-      list.append(label("div",day.start+" — "+day.end+" · "+day.slots.length+" вариантов начала","calendar-day-summary"));
-      for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
-      if(!day.slots.length)list.append(label("p","Нет доступных начал.","calendar-empty"));
-      for(const slot of day.slots){
+      const closed=data.requestState==="closed",slots=day.slots.filter(s=>!closed||s.requests?.length);
+      if(!closed)list.append(label("div",day.start+" — "+day.end+" · "+day.slots.length+" вариантов начала","calendar-day-summary"));
+      if(!closed)for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
+      if(!slots.length)list.append(label("p",closed?"Нет заявок на этот день":"Нет доступных начал.","calendar-empty"));
+      for(const slot of slots){
         const row=label("div","","calendar-slot");const time=label("div","","slot-time");time.append(label("strong",slot.start),label("small",slot.end));
         const names=label("div","","slot-names");
         for(const person of slot.requests||[]){const pill=label("div",person.name,"request-person");if(person.trainingType==="personal"){pill.classList.add("personal");pill.append(label("small","Персональная"));}names.append(pill);}
@@ -1751,6 +1815,7 @@ function renderCalendar(navigate=true){
     list.append(warning);
   }
   if(navigate)show("calendar");
+  if(navigate&&active)strip.scrollLeft=active.offsetLeft-strip.offsetLeft+(active.offsetWidth-strip.clientWidth)/2;
 }
 el("calendar-draft-mode").addEventListener("click",()=>{if(calendarData?.draft&&!busy){showAlternatives=false;renderCalendar(false);}});
 el("calendar-requests-mode").addEventListener("click",()=>{if(calendarData?.draft&&!busy){showAlternatives=true;renderCalendar(false);}});
@@ -1766,21 +1831,41 @@ function openException(){
   el("exception-date").textContent=displayDate(selectedDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   el("exception-closed").checked=Boolean(day.exception?.closed);
   el("exception-breaks").replaceChildren();for(const b of day.exception?.breaks||[])addBreak(el("exception-breaks"),b);
-  toggleException();show("exception");
+  el("schedule-options").replaceChildren();el("day-error").textContent="";
+  el("schedule-edit").hidden=!calendarData.draft&&calendarData.requestState!=="closed";
+  el("exception-form").hidden=calendarData.publication?.state==="published";
+  toggleException();el("exception").hidden=false;el("exception-dialog").showModal();
 }
+el("exception-cancel").addEventListener("click",()=>{if(!busy)el("exception-dialog").close();});
+el("schedule-edit").addEventListener("click",()=>{
+  if(busy||offlineSnapshot)return;
+  const cal=calendarData,published=cal.publication?.state==="published",dialog=el("exception-dialog");
+  if(!cal.draft){dialog.close();el("diary-requests-open").click();return;}
+  const options=el("schedule-options");options.replaceChildren();
+  const choice=(title,index)=>{
+    const b=label("button",title,"secondary");b.type="button";
+    b.addEventListener("click",()=>{if(!busy){dialog.close();showAlternatives=false;renderCalendar(false);openDraftEditor(cal,index,selectedDate);}});
+    options.append(b);
+  };
+  (published?cal.publishedSessions:cal.draft.sessions).forEach((s,i)=>{
+    if(s.date===selectedDate&&(!published||s.a>Date.now()/60000))choice(s.start+" · "+(s.members.map(m=>m.name).join(", ")||"Личное окно"),i);
+  });
+  if(!published)choice("Добавить тренировку",-1);
+  if(!options.children.length)options.append(label("p","Нет будущих тренировок на этот день"));
+});
 el("exception-open").addEventListener("click",()=>{if(!busy)openException();});
 el("exception-closed").addEventListener("change",toggleException);
 el("exception-add").addEventListener("click",()=>addBreak(el("exception-breaks")));
 bindForm("exception-form",async()=>{
   const closed=el("exception-closed").checked;
   const breaks=closed?[]:[...el("exception-breaks").querySelectorAll(".break-row")].map(b=>({start:b.querySelector(".break-start").value,end:b.querySelector(".break-end").value}));
-  await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,closed,breaks});
+  const reset=!closed&&!breaks.length;
+  if(reset&&!calendarData.days.find(d=>d.date===selectedDate)?.exception){el("exception-dialog").close();return;}
+  await api("/groups/"+currentGroup.id+"/calendar/exception",reset?{date:selectedDate,reset:true}:{date:selectedDate,closed,breaks});
+  el("exception-dialog").close();
   await loadCalendar(calendarData.week,selectedDate);message("Изменения сохранены.");
 });
-el("exception-reset").addEventListener("click",()=>run(async()=>{
-  await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,reset:true});
-  await loadCalendar(calendarData.week,selectedDate);message("Обычный график восстановлен.");
-},el("exception-reset")));
+
 
 let requestData=null, requestDay="", requestChoices={}, requestSkip=false, requestDirty=false;
 const requestPath=()=>"/groups/"+currentGroup.id+"/requests";
@@ -2348,12 +2433,12 @@ setInterval(chatWaitTick,800);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor||publicationHistory||weekArchive)return;
+     !["calendar","group"].includes(activeView)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||draftEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
     if(view==="calendar"){
-      const data=await api("/groups/"+encodeURIComponent(id)+"/calendar"+(calendarData?.week?"?week="+encodeURIComponent(calendarData.week):""));
+      const data=await api("/groups/"+encodeURIComponent(id)+"/calendar?attendance=true"+(calendarData?.week?"&week="+encodeURIComponent(calendarData.week):""));
       if(currentGroup?.id!==id||activeView!==view)return;
       calendarData=data;
       if(!data.days.some(d=>d.date===selectedDate))selectedDate=data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
@@ -2373,7 +2458,7 @@ async function autoSync(){
 }
 setInterval(autoSync,30000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){if(healthPage)closePayments();closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
+  if(document.visibilityState==="hidden"){closeMonth();if(healthPage)closePayments();closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){

@@ -53,6 +53,7 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(route.endsWith("/calendar/month"))return {ok:true,json:async()=>({days:{[calendar.today]:[{name:"Client",amountMinor:250000}]}})};
     if(route.endsWith("/group-profile")){
       profilePayload=JSON.parse(options.body);simulatedProfile={...simulatedProfile,...profilePayload,revision:profilePayload.revision+1};
       return {ok:true,json:async()=>({profile:simulatedProfile})};
@@ -231,6 +232,16 @@ function check(view,tab){
   }
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(elements["diary-requests-open"].hidden,false);
+  elements["month-open"].click();await settled();
+  assert.equal(elements["month-dialog"].open,true);
+  assert.match(elements["month-detail"].children[1].textContent,/Оплата/);
+  assert.equal(vm.runInContext('mondayOf("2027-01-03")',context),"2026-12-28");
+  elements["month-close"].click();
+  assert.equal(elements["month-detail"].children.length,0);
+  assert.equal(elements["week-days"].children[0].children[2].textContent,"дек");
+  vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
+  assert.equal(elements["day-calendar"].children.length,1);
+  vm.runInContext('delete calendarData.requestState;calendarData.days[0].slots.pop();renderCalendar(false)',context);
   req.remindableCount=1;
   req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:null}];
   elements["diary-requests-open"].click();await settled();check("requests","calendar");
@@ -494,7 +505,12 @@ function check(view,tab){
   vm.runInContext("submitDraftEditor=originalReplaceSubmit",context);
 
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
-  assert.equal(elements["exception-open"].disabled,true);
+  assert.equal(elements["exception-open"].disabled,false);
+  elements["exception-open"].click();
+  assert.equal(elements["exception-dialog"].open,true);
+  assert.equal(elements["exception-form"].hidden,true);
+  assert.equal(elements["schedule-edit"].hidden,false);
+  elements["exception-cancel"].click();
   elements["calendar-history-open"].click();await settled();
   assert.equal(elements["publication-history-dialog"].open,true);
   const historyBody=elements["publication-history-body"];

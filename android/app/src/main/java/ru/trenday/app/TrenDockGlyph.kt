@@ -23,6 +23,11 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
         fun circle(x:Float,y:Float,r:Float)=drawCircle(color,r*u,p(x,y),style=stroke)
         fun curve(path:Path)=drawPath(path,color,style=stroke)
         when(kind){
+            "month"->{
+                rect(3f,4f,18f,17f,3f)
+                line(7f,2f,7f,6f);line(17f,2f,17f,6f);line(3f,9f,21f,9f)
+                for(y in listOf(13f,17f))for(x in listOf(7f,12f,17f))line(x-.4f,y,x+.4f,y)
+            }
             "calendar"->{
                 rect(3f,5f,18f,16f,3f)
                 line(7f,3f,7f,7f);line(17f,3f,17f,7f);line(3f,10f,21f,10f)

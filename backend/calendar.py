@@ -215,3 +215,53 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
             (group_id,day,Jsonb({"closed":closed,"breaks":breaks})))
         return reply({"ok":True})
 
+
+
+@native_router.get("/groups/{group_id}/calendar/month")
+@router.get("/groups/{group_id}/calendar/month")
+def month_view(group_id: UUID, request: Request, month: str):
+    """Read-only published activity. Financial information never enters offline snapshots."""
+    from backend.schedules import publication_for, client_sessions
+    from backend.attendance import records, active_clients
+    first = parse_day(month + "-01")
+    following = (first + timedelta(days=31)).replace(day=1)
+    days = {}
+    with db() as c:
+        account = account_of(c, request)
+        c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR SHARE", (group_id,))
+        trainer = member_group(c, account, group_id)["role"] == "trainer"
+        aid = str(account["id"])
+        active = active_clients(c, group_id)
+        week = first - timedelta(days=first.weekday())
+        while week < following:
+            pub = publication_for(c, group_id, week)
+            if pub and pub["state"] == "published":
+                marks = records(c, group_id, week)
+                sessions = pub["sessions"] if trainer else client_sessions(pub, aid, active)
+                for s in sessions:
+                    if not s["date"].startswith(month + "-") or s["trainingType"] == "window":
+                        continue
+                    statuses = marks.get(s["id"], {}).get("statuses", {})
+                    people = ([{"name": m["name"], "status": statuses.get(m["id"])} for m in s["members"]]
+                              if trainer else [{"name": "Я", "status": statuses.get(aid)}] +
+                              [{"name": name} for name in s["partners"]])
+                    days.setdefault(s["date"], []).append({"start": s["start"], "end": s["end"], "people": people})
+            week += timedelta(days=7)
+        if trainer:
+            rows = c.execute("""
+                WITH events AS (
+                    SELECT account_id,kind,payload FROM td_auth.payment_events WHERE group_id=%s
+                    UNION ALL
+                    SELECT account_id,kind,payload FROM td_auth.personal_payment_events WHERE group_id=%s
+                )
+                SELECT e.payload->>'paidOn' AS paid, a.display_name,
+                    SUM((e.payload->>'amountMinor')::bigint * CASE WHEN e.kind='receipt' THEN 1 ELSE -1 END) AS amount
+                FROM events e JOIN td_auth.accounts a ON a.id=e.account_id
+                JOIN td_auth.memberships m ON m.account_id=e.account_id AND m.group_id=%s AND m.role='client'
+                WHERE e.payload->>'paidOn'>=%s AND e.payload->>'paidOn'<%s
+                GROUP BY 1,a.id,a.display_name ORDER BY 1,a.display_name
+            """, (group_id, group_id, group_id, first.isoformat(), following.isoformat())).fetchall()
+            for row in rows:
+                if row["amount"] > 0:
+                    days.setdefault(row["paid"], []).append({"name": row["display_name"], "amountMinor": int(row["amount"])})
+        return reply({"days": days})
