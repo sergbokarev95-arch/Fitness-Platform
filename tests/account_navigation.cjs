@@ -53,6 +53,11 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(route.endsWith("/calendar/exception")){
+      const body=JSON.parse(options.body),day=calendar.days.find(d=>d.date===body.date);
+      day.working=!body.closed;day.exception=body.closed?{closed:true,breaks:[]}:null;
+      return {ok:true,json:async()=>({ok:true})};
+    }
     if(route.endsWith("/calendar/month")){
       assert.ok(path.includes("journal=true"));
       return {ok:true,json:async()=>({days:{[calendar.today]:[
@@ -429,6 +434,31 @@ function check(view,tab){
   dock[0].click();await settled();check("calendar","calendar");
   assert.equal(elements["chat-messages"].children.length,0);
   assert.equal(elements["calendar-mode"],undefined,"diary follows the week state without tabs");
+  const off=elements["day-off"],beforeOff=callCount;
+  off.checked=true;off.handlers.change[0]();
+  assert.equal(off.checked,false);assert.equal(callCount,beforeOff,"occupied day stays open");
+  calendar.days[1].slots[0].requests=[{id:"u4",name:"Test Four",trainingType:"regular"}];
+  vm.runInContext('selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
+  off.checked=true;off.handlers.change[0]();
+  assert.equal(off.checked,true);assert.equal(off.disabled,true);
+  await settled();assert.equal(elements["free-row"].hidden,true);
+  assert.equal(off.checked,true);assert.equal(off.disabled,false);
+  off.checked=false;off.handlers.change[0]();await settled();
+  assert.equal(elements["free-row"].hidden,false);
+  const reveal=elements["free-time"];reveal.checked=true;reveal.handlers.change[0]();
+  assert.ok(!elements["day-calendar"].children.some(c=>["Добавить тренировку","Очистить черновик недели","Пересчитать расписание"].includes(c.textContent)));
+  elements["day-calendar"].children[2].children[0].click();
+  const chooser=elements["draft-dialog-body"];
+  chooser.children.find(b=>b.textContent==="Выбрать из заявок").click();
+  const accept=chooser.children.find(b=>b.textContent==="Сохранить");
+  assert.equal(accept.disabled,true);
+  chooser.children.find(b=>b.textContent==="Test Four").click();
+  assert.equal(accept.disabled,false);
+  vm.runInContext("const realSubmit=submitDraftEditor;submitDraftEditor=f=>{globalThis.addPayload=f}",context);
+  accept.click();
+  assert.deepEqual({...context.addPayload,members:[...context.addPayload.members]},{operation:"add",date:calendar.days[1].date,start:"08:00",trainingType:"regular",members:["u4"]});
+  vm.runInContext("submitDraftEditor=realSubmit;closeDraftEditor();selectedDate=calendarData.week",context);
+  reveal.checked=false;reveal.handlers.change[0]();
   assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);

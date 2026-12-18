@@ -214,7 +214,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var showSupport by remember(account.id){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var editBusy by remember{mutableStateOf(false)}
-    var editError by remember{mutableStateOf<String?>(null)}
+    var pendingOff by remember(group?.id){mutableStateOf<Pair<String,Boolean>?>(null)}
+    var editError by remember(group?.id,requestedWeek,dayIndex){mutableStateOf<String?>(null)}
     fun openBreak(day:JSONObject,slot:JSONObject?){
         editError=null
         editDay=JSONObject(day.toString()).put("newBreak",slot)
@@ -272,21 +273,39 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(isOffline||editBusy)return
+        val week=calendar?.getString("week")?:return
+        val toggle=editDay==null
+        if(toggle){
+            val date=body.getString("date")
+            if(body.optBoolean("closed")){
+                val occupied=calendar?.optJSONObject("draft")?.optJSONArray("sessions")?.objects().orEmpty()
+                    .firstOrNull{it.getString("date")==date}
+                if(occupied!=null){
+                    editError="Сначала перенеси или убери тренировку в "+occupied.getString("start")+"."
+                    return
+                }
+            }
+            pendingOff=date to body.optBoolean("closed")
+        }
         editBusy=true;editError=null
+        var committed=false
         scope.launch{
             try{
                 withContext(Dispatchers.IO){NativeApi.setException(token,id,body)}
-                editDay=null;dataRefresh++
+                committed=true
+                editDay=null
+                val fresh=withContext(Dispatchers.IO){NativeApi.calendar(token,id,LocalDate.parse(week))}
+                if(group?.id==id&&calendar?.optString("week")==week)calendar=fresh
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 if((e as? NativeFailure)?.status==401)onReload()
-                editError=(e as? NativeFailure)?.detail?:when((e as? NativeFailure)?.status){
+                editError=if(committed)"Сохранено. Не удалось обновить дневник." else (e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:when((e as? NativeFailure)?.status){
                     400->"Проверь интервалы: ЧЧ:ММ, внутри рабочего дня, без пересечений."
                     409->"Изменение недоступно: сбор заявок открыт или график не настроен."
                     404->"Группа недоступна."
                     else->"Не удалось сохранить. Проверь соединение и актуальный календарь."
                 }
-            }finally{editBusy=false}
+            }finally{pendingOff=null;editBusy=false}
         }
     }
     if(confirmLogout){
@@ -298,7 +317,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     // Refresh on tab entry, foreground resume, date/group changes and every 30 s
     // while a data tab is visible. No background polling; do not clear successful
     // data on each poll. On authorization/error, discard the previous group data.
-    LaunchedEffect(group?.id,group?.role,requestedWeek,dataRefresh,token,foreground,selected,settingsOpen,isOffline){
+    LaunchedEffect(group?.id,group?.role,requestedWeek,dataRefresh,token,foreground,selected,settingsOpen,isOffline,editBusy){
+        if(editBusy)return@LaunchedEffect
         if(isOffline||!foreground||!NativeUiRules.shouldLoad(selected,settingsOpen))return@LaunchedEffect
         val id=group?.id?:return@LaunchedEffect
         do{
@@ -508,38 +528,41 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         }
                                     }
                                 }
+                                val pending=pendingOff?.takeIf{it.first==current?.optString("date")}?.second
                                 if(current!=null)item{
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                                         Text(totals[dayIndex.coerceAtLeast(0)].text,
-                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f).padding(start=TrenDesignTokens.edge.dp))
+                                            color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")){
                                             val closed=current.optJSONObject("exception")?.optBoolean("closed")==true
                                             val unlocked=cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"
-                                            if(unlocked){
-                                                Text("Выходной",fontSize=14.sp)
-                                                TrenSwitch(!current.optBoolean("working"),dark,{off->
+                                            if(unlocked&&(closed||current.optBoolean("working"))){
+                                                Text(if(pending!=null)"Сохраняю…" else "Выходной",fontSize=14.sp)
+                                                TrenSwitch(pending?:closed,dark,{off->
                                                     val body=JSONObject().put("date",current.getString("date"))
                                                     val pauses=current.optJSONObject("exception")?.optJSONArray("breaks")
                                                     if(off)body.put("closed",true)
                                                     else if(pauses!=null&&pauses.length()>0)body.put("closed",false).put("breaks",pauses)
                                                     else body.put("reset",true)
                                                     saveException(body)
-                                                },!editBusy&&!isOffline&&(closed||current.optBoolean("working")),"Выходной")
+                                                },!editBusy&&!isOffline,"Выходной")
                                             }
                                         }
                                     }
                                 }
                                 if(editDay==null&&editError!=null)item{Text(editError.orEmpty(),color=MaterialTheme.colorScheme.error)}
                                 val draft=cal.optJSONObject("draft")
-                                if(current!=null&&cal.getString("role")=="trainer"&&current.optBoolean("working")&&cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"){
+                                if(pending==null&&current!=null&&cal.getString("role")=="trainer"&&current.optBoolean("working")&&cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"){
                                     val pauses=current.optJSONObject("exception")?.optJSONArray("breaks")?.objects().orEmpty()
                                     if(pauses.isNotEmpty())item{
                                         ShellButton("Перерывы · "+pauses.joinToString(", "){it.getString("start")+"–"+it.getString("end")},{openBreak(current,null)},enabled=!isOffline&&!editBusy)
                                     }
                                 }
-                                if(draft!=null&&cal.getString("role")=="trainer"){
+                                if(pending!=null){
+                                    item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
+                                }else if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
+                                        if(current.optBoolean("working"))Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
                                             Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
                                             TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
                                         }
@@ -587,11 +610,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(slots.isEmpty())item{Text(if(closed)"Нет заявок на этот день" else "Нет доступных начал.",color=muted)}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
-                                if(conflicts.isNotEmpty()&&draft==null){
+                                if(pending==null&&current?.optBoolean("working")==true&&conflicts.isNotEmpty()&&draft==null){
                                     item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)}
                                     items(conflicts){request->Text(request.getString("start")+" · "+request.getString("name"),color=ink)}
                                 }
-                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&draft==null)item{
+                                if(pending==null&&current?.optBoolean("working")==true&&cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&draft==null)item{
                                     Text("Заявки — альтернативы, не утверждённые тренировки. "+cal.getInt("duration")+" мин · шаг "+cal.getInt("step")+" мин.",
                                         color=muted,fontSize=12.sp)
                                 }

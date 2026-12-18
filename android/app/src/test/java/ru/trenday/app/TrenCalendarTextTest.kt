@@ -3,6 +3,14 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun freeSlotOnlyOffersUnassignedRegularApplicants(){
+        val slot=org.json.JSONObject("""{"requests":[{"id":"a","trainingType":"regular"},
+          {"id":"b","trainingType":"regular"},{"id":"c","trainingType":"personal"}]}""")
+        val session=org.json.JSONObject("""{"members":[{"id":"a"}]}""")
+        assertEquals(listOf("b"),availableApplicants(slot,listOf(session)).map{it.getString("id")})
+        assertTrue(availableApplicants(org.json.JSONObject(),emptyList()).isEmpty())
+    }
+
     @Test fun journalSeparatesAttendanceChargesAndPersonalReceipts(){
         val event=org.json.JSONObject().put("state","finished")
         val person=org.json.JSONObject().put("status","absent").put("charged",true)

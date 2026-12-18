@@ -11,9 +11,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
 
 internal fun draftReason(v:JSONObject):String = when(v.optString("detail",v.optString("reason"))){
     "full" -> "Все места на подходящее время заняты"
@@ -33,43 +31,6 @@ internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onCli
         modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{selected=chosen}){
         Box(Modifier.padding(10.dp),contentAlignment=Alignment.Center){
             Text(label,color=if(chosen)scheme.onPrimaryContainer else scheme.onSurface,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-        }
-    }
-}
-
-@Composable
-internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,busy:Boolean,onGenerate:(JSONObject)->Unit){
-    val draft=data.optJSONObject("draft")
-    if(data.optJSONObject("publication")?.optString("state")=="published"){
-        Text("Расписание опубликовано. Посмотреть его можно в календаре.",fontWeight=FontWeight.SemiBold)
-        return
-    }
-    var capacity by remember{mutableIntStateOf(draft?.optInt("capacity",3)?:3)}
-    var duration by remember{mutableIntStateOf(draft?.optInt("windowDuration",60)?:60)}
-    var personal by remember{mutableStateOf(draft?.optJSONArray("personalDays")?.let{a->(0 until a.length()).map{a.getInt(it)}.toSet()}.orEmpty())}
-    var configure by remember{mutableStateOf(draft==null)}
-    val scheme=MaterialTheme.colorScheme
-    Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(configure){
-                Text("Пересчёт заменит ручные изменения недели.",color=scheme.error,fontSize=13.sp)
-                ShellButton("Отмена",{configure=false},enabled=!busy)
-                Text("Максимум клиентов на обычной тренировке",fontSize=14.sp)
-                TrenSegments(listOf("1","2","3"),capacity-1,enabled=!busy){capacity=it+1}
-                Text("Дни личной тренировки тренера",fontWeight=FontWeight.SemiBold)
-                Text("Выбери дни, когда нужно окно между занятиями. Если не выбраны — расчёт без личных окон.",fontSize=12.sp,color=scheme.onSurfaceVariant)
-                for(i in 0..6){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Text(TrenCalendarText.day(week.plusDays(i.toLong())),modifier=Modifier.weight(1f),fontSize=14.sp)
-                        TrenSwitch(i in personal,dark,{checked->personal=if(checked)personal+i else personal-i},enabled=!busy,label=TrenCalendarText.day(week.plusDays(i.toLong())))
-                    }
-                }
-                if(personal.isNotEmpty())TrenSegments(listOf("60 мин","90 мин"),listOf(60,90).indexOf(duration),enabled=!busy){duration=listOf(60,90)[it]}
-                ShellButton(if(busy)"Расчёт…" else if(personal.isEmpty())"Рассчитать без личных окон" else "Рассчитать расписание",{
-                    onGenerate(JSONObject().put("week",week.toString()).put("revision",draft?.optInt("revision")?:0)
-                        .put("capacity",capacity).put("windowDuration",duration).put("personalDays",JSONArray(personal.sorted())))
-                },primary=true,enabled=!busy)
-            }else ShellButton("Пересчитать расписание",{configure=true},enabled=!busy)
         }
     }
 }

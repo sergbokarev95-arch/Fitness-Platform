@@ -45,7 +45,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     val date=day.getString("date")
     val scheme=MaterialTheme.colorScheme
     var target by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
-    var clearConfirm by remember{mutableStateOf(false)}
     var publicationTarget by remember{mutableStateOf<JSONObject?>(null)}
     var amendTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var moveTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
@@ -65,14 +64,14 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     var attendanceId by remember{mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};if(offline||!published){amendTarget=null;attendanceTarget=null};publicationTarget=null;moveTarget=null}
-    fun save(body:JSONObject,recalculate:Boolean=false){
+    LaunchedEffect(offline,published){if(offline||published){target=null};if(offline||!published){amendTarget=null;attendanceTarget=null};publicationTarget=null;moveTarget=null}
+    fun save(body:JSONObject){
         if(offline||busy||published)return
         busy=true;error=null
         scope.launch{
             try{
-                val result=withContext(Dispatchers.IO){if(recalculate)NativeApi.generateSchedule(token,groupId,body) else NativeApi.editSchedule(token,groupId,body)}
-                slotMenu=null;target=null;moveTarget=null;clearConfirm=false;onChanged(result)
+                val result=withContext(Dispatchers.IO){NativeApi.editSchedule(token,groupId,body)}
+                slotMenu=null;target=null;moveTarget=null;onChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -166,6 +165,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                         .put("members",JSONArray().put(id)).put("trainingType","personal"))
                 }
             }
+            val available=if(index<0&&!published)availableApplicants(s,rows.map{it.value}) else emptyList()
+            var selectedIds by remember(entry){mutableStateOf(emptySet<String>())}
             var mode by remember(entry,member){mutableStateOf("")}
             var chosen by remember(entry,member){mutableStateOf<JSONObject?>(null)}
             var destination by remember(entry,member){mutableStateOf<Pair<String,String>?>(null)}
@@ -174,6 +175,21 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                 text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
                     Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+s.getString("start")+"–"+s.getString("end"),fontSize=14.sp)
                     when{
+                        mode=="regular"->{
+                            val limit=draft.getInt("capacity")
+                            Text("Клиенты на это время · до $limit")
+                            for(p in available){
+                                val id=p.getString("id")
+                                ShellButton(p.getString("name"),{
+                                    selectedIds=if(id in selectedIds)selectedIds-id else selectedIds+id
+                                },enabled=!busy&&(id in selectedIds||selectedIds.size<limit),primary=id in selectedIds)
+                            }
+                            ShellButton("Сохранить",{
+                                save(JSONObject().put("week",week).put("revision",draft.getInt("revision"))
+                                    .put("operation","add").put("trainingType","regular").put("date",date)
+                                    .put("start",s.getString("start")).put("members",JSONArray(selectedIds.toList())))
+                            },enabled=!busy&&selectedIds.isNotEmpty(),primary=true)
+                        }
                         mode=="personal"->{
                             val clients=calendar.optJSONArray("personalClients")?.objects().orEmpty().filter{p->
                                 rows.none{(_,r)->r.getJSONArray("members").objects().any{it.getString("id")==p.getString("id")}}
@@ -203,6 +219,13 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                             if(published)ShellButton("Записать оплату",{dismiss();payment=member},enabled=!busy)
                         }
                         index<0->{
+                            if(available.isNotEmpty())ShellButton("Выбрать из заявок",{mode="regular"},enabled=!busy)
+                            if(!published&&day.optJSONArray("windowSlots")?.objects().orEmpty().any{it.getString("start")==s.getString("start")})
+                                ShellButton("Личное окно тренера",{
+                                    save(JSONObject().put("week",week).put("revision",draft.getInt("revision"))
+                                        .put("operation","add").put("trainingType","window").put("date",date)
+                                        .put("start",s.getString("start")).put("members",JSONArray()))
+                                },enabled=!busy)
                             if(!published)ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
                             ShellButton("Назначить персональную тренировку",{mode="personal"},enabled=!busy)
                         }
@@ -281,13 +304,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
             else Text("Начавшиеся занятия защищены. Будущие можно переносить или отменять.",fontSize=12.sp,color=scheme.onSurfaceVariant)
         }else{
             if(ready)ShellButton("Утвердить неделю",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
-            ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
-            key(groupId,calendar.getString("week"),draft.getInt("revision")){
-                NativeScheduleDraft(calendar,LocalDate.parse(calendar.getString("week")),LocalTrenGlassTheme.current.dark,busy||offline){save(it,true)}
-            }
-            TrenTextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
-        if(slotMenu==null&&error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
     val confirmedDraft=confirmed.getJSONObject("draft")
@@ -320,10 +338,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     target?.takeUnless{offline||published}?.let{edit->
         DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},{save(it)})
     }
-    if(clearConfirm&&!offline)TrenPopupDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
-        text={Column{Text("Все назначения этой недели будут сняты. Заявки и предыдущие версии сохранятся.");error?.let{Text(it,color=scheme.error)}}},
-        confirmButton={TrenTextButton(enabled=!busy,onClick={save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision")).put("operation","clear"))}){Text("Очистить",color=scheme.error)}},
-        dismissButton={TrenTextButton(enabled=!busy,onClick={clearConfirm=false}){Text("Отмена")}})
 }
 
 @Composable
@@ -674,5 +688,12 @@ internal fun memberDestinations(calendar:JSONObject,sessions:List<JSONObject>,in
             }
             if(!allowed||blocked||date==source.getString("date")&&start==source.getString("start"))null else date to start
         }
+    }
+}
+
+internal fun availableApplicants(slot:JSONObject,sessionsOnDay:List<JSONObject>):List<JSONObject>{
+    val assigned=sessionsOnDay.flatMap{it.getJSONArray("members").objects()}.map{it.getString("id")}.toSet()
+    return slot.optJSONArray("requests")?.objects().orEmpty().filter{
+        it.optString("trainingType")=="regular"&&it.getString("id") !in assigned
     }
 }
