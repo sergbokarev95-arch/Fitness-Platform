@@ -911,18 +911,23 @@ class AccountTests(unittest.TestCase):
     def test_trainer_compose_week(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")
-        trainer, _ = self.register(trainer_data)
-        outsider, _ = self.register(self.registration("trainer"))
+        trainer, owner = self.register(trainer_data)
         _, group = self.call("POST","/groups",{"name":"Requests test"},trainer,201)
         base = "/groups/"+group["group"]["id"]
         _, invite = self.call("POST",base+"/invitations",{},trainer,201)
         client, ca = self.register(self.registration("client",invite["token"]))
         _, invite2 = self.call("POST",base+"/invitations",{},trainer,201)
         client2, cb = self.register({**self.registration("client",invite2["token"]),"name":"Synthetic Partner"})
+        def cleanup_synthetic():
+            # Only records from this test in the gated disposable CI database.
+            with db() as c:
+                c.execute("DELETE FROM td_auth.groups WHERE id=%s AND owner_id=%s",(group["group"]["id"],owner["id"]))
+                c.execute("DELETE FROM td_auth.accounts WHERE id=ANY(%s::uuid[]) AND email LIKE %s",
+                          ([owner["id"],ca["id"],cb["id"]],"%@example.test"))
+        self.addCleanup(cleanup_synthetic)
         today = date.today()
         monday = today-timedelta(days=today.weekday())+timedelta(days=14)
         week = monday.isoformat()
-        tuesday = (monday+timedelta(days=1)).isoformat()
         query = base+"/requests?week="+week
         body = {"week":week}
         work = {"timezone":"UTC","duration":60,"step":30,

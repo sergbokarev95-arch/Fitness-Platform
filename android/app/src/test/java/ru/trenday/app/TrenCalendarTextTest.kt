@@ -3,6 +3,17 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun freeTimeRespectsOverlapsAndKeepsServerIndices(){
+        val day=org.json.JSONObject("""{"slots":[{"start":"08:00","end":"09:00"},
+            {"start":"08:30","end":"09:30"},{"start":"09:00","end":"10:00"},
+            {"start":"10:00","end":"11:00"},{"start":"10:30","end":"11:30"}]}""")
+        val sessions=listOf(IndexedValue(4,org.json.JSONObject("""{"start":"09:00","end":"10:00"}""")),
+            IndexedValue(6,org.json.JSONObject("""{"start":"11:00","end":"12:30","trainingType":"window"}""")))
+        assertEquals(sessions,diaryTimeline(day,sessions,false))
+        val full=diaryTimeline(day,sessions,true)
+        assertEquals(listOf(-1,4,-1,6),full.map{it.index})
+        assertEquals(listOf("08:00","09:00","10:00","11:00"),full.map{it.value.getString("start")})
+    }
     @Test fun russianWeekAndDays(){
         val monday=LocalDate.of(2026,12,14)
         assertEquals("Пн",TrenCalendarText.shortDay(monday))

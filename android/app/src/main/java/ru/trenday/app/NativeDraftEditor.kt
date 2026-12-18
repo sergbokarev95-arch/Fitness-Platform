@@ -138,14 +138,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                 },enabled=!offline&&!busy)
                 if(!published)ShellButton("Добавить тренировку",{closeMenu();target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             }},confirmButton={TrenTextButton(onClick=closeMenu){Text("Закрыть")}})
-        // A displayed row must keep its original server index after sorting.
-        val timeline=if(!showFree)rows else {
-            val free=day.optJSONArray("slots")?.objects().orEmpty().filter{slot->
-                rows.none{(_,session)->slot.getString("start")<session.getString("end") &&
-                    session.getString("start")<slot.getString("end")}
-            }
-            (rows+free.map{IndexedValue(-1,it)}).sortedBy{it.value.getString("start")}
-        }
+        val timeline=diaryTimeline(day,rows,showFree)
         if(timeline.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         DiaryGroup(timeline){(index,s)->
             if(index<0){
@@ -243,7 +236,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         PublishedAmendDialog(edit.calendar,edit.index,busy,error,{if(!busy){amendTarget=null;error=null}}){body->amend(edit.calendar,body)}
     }
     target?.takeUnless{offline||published}?.let{edit->
-        DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},::save)
+        DraftEditorDialog(edit.calendar,edit.index,edit.day,busy,error,{if(!busy){target=null;error=null}},{save(it)})
     }
     if(clearConfirm&&!offline)TrenPopupDialog(onDismissRequest={if(!busy)clearConfirm=false},title={Text("Очистить черновик?")},
         text={Column{Text("Все назначения этой недели будут сняты. Заявки и предыдущие версии сохранятся.");error?.let{Text(it,color=scheme.error)}}},
@@ -565,3 +558,13 @@ internal fun NativePublishedSessionCard(session:JSONObject){
     }
 }
 
+
+// Keep server indices stable even when inserting rows before a training.
+internal fun diaryTimeline(day:JSONObject,rows:List<IndexedValue<JSONObject>>,showFree:Boolean):List<IndexedValue<JSONObject>>{
+    if(!showFree)return rows
+    val free=day.optJSONArray("slots")?.objects().orEmpty().filter{slot->
+        rows.none{(_,session)->slot.getString("start")<session.getString("end") &&
+            session.getString("start")<slot.getString("end")}
+    }
+    return (rows+free.map{IndexedValue(-1,it)}).sortedBy{it.value.getString("start")}
+}
