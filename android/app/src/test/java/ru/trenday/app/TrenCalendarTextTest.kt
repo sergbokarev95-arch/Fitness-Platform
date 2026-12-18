@@ -62,11 +62,11 @@ class TrenCalendarTextTest {
             {"date":"d","members":[{"id":"a"},{"id":"b"}]},
             {"date":"d","members":[{"id":"a"}]},{"date":"e","members":[{"id":"c"}]}]},
             "publishedSessions":[{"date":"d","members":[{"id":"a"}]}]}""")
-        assertEquals("В плане: 2",diaryTotal(cal,day,false).text)
+        assertEquals("В плане: 2",diaryTotal(cal,day).text)
         cal.put("publication",org.json.JSONObject().put("state","published"))
-        assertEquals("Записано: 1",diaryTotal(cal,day,false).text)
-        assertEquals("Заявок: 1",diaryTotal(cal,day,true).text)
+        assertEquals("Записано: 1",diaryTotal(cal,day).text)
+        assertEquals("Заявок: 1",diaryTotal(org.json.JSONObject().put("role","trainer"),day).text)
         cal.put("role","client")
-        assertEquals("Мои тренировки: 0",diaryTotal(cal,day,false).text)
+        assertEquals("Мои тренировки: 0",diaryTotal(cal,day).text)
     }
 }

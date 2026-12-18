@@ -123,13 +123,13 @@ private fun JournalDay(events:List<JSONObject>){
     }
     val start=month.atDay(1).dayOfWeek.value-1
     val week=date.minusDays(date.dayOfWeek.value-1L)
-    TrenPopupDialog(onDismissRequest=dismiss,title={
+    CalendarPopup(dismiss){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
             TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{date=date.minusMonths(1)},month>YearMonth.of(2000,1))
-            Text(date.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))),fontSize=16.sp,fontWeight=FontWeight.Bold)
+            Text(date.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},
+                Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=17.sp,fontWeight=FontWeight.Bold)
             TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{date=date.plusMonths(1)},month<YearMonth.of(2099,12))
         }
-    },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row{repeat(7){i->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
                 Text(TrenCalendarText.shortDay(week.plusDays(i.toLong())),fontSize=12.sp,color=if(i>=5)color.error else color.onSurfaceVariant)
@@ -176,13 +176,12 @@ private fun JournalDay(events:List<JSONObject>){
                 Text(e.getString("start")+" — "+e.getString("end"),fontWeight=FontWeight.SemiBold)
                 for(p in e.getJSONArray("people").objects())Text(p.getString("name")+if(p.has("status"))" · "+attendanceLabel(p.optString("status")) else "")
             }
-            NativePublicationHistoryButton(token,gid,week,trainer,true,false,reload)
-            if(!trainer)NativeWeekArchiveButton(token,gid,"calendar",week,true,true,reload,choose)
+            Column(Modifier.fillMaxWidth().padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                ShellButton("Открыть день",{choose(date)},primary=true)
+                NativePublicationHistoryButton(token,gid,week,trainer,true,false,reload)
+                if(!trainer)NativeWeekArchiveButton(token,gid,"calendar",week,true,true,reload,choose)
+                ShellButton("Закрыть",dismiss,danger=true)
+            }
         }
-    },confirmButton={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            ShellButton("Открыть день",{choose(date)},primary=true)
-            ShellButton("Закрыть",dismiss)
-        }
-    })
+    }
 }

@@ -260,7 +260,7 @@ function check(view,tab){
   assert.equal(elements["day-label"].textContent,"Заявок: 3");
   assert.equal(elements["week-days"].children[0].children[2].textContent,"");
   assert.match(elements["week-days"].children[0].attrs["aria-label"],/Заявок: 3/);
-  assert.equal(vm.runInContext('diaryTotal({role:"trainer",draft:{sessions:[{date:"d",members:[{id:"a"},{id:"b"}]}]},publication:{state:"published"},publishedSessions:[{date:"d",members:[{id:"a"}]},{date:"e",members:[{id:"b"}]}]},{date:"d"},false).count',context),1);
+  assert.equal(vm.runInContext('diaryTotal({role:"trainer",draft:{sessions:[{date:"d",members:[{id:"a"},{id:"b"}]}]},publication:{state:"published"},publishedSessions:[{date:"d",members:[{id:"a"}]},{date:"e",members:[{id:"b"}]}]},{date:"d"}).count',context),1);
   vm.runInContext('calendarData.days[0].slots.splice(-2);delete calendarData.days[0].unavailableRequests',context);
   vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
   assert.equal(elements["day-calendar"].children.length,1);
@@ -428,7 +428,7 @@ function check(view,tab){
   calendar.draft=sampleDraft;calendar.days[0].slots[0].requests[0].id="u2";
   dock[0].click();await settled();check("calendar","calendar");
   assert.equal(elements["chat-messages"].children.length,0);
-  assert.equal(elements["calendar-mode"].hidden,false);
+  assert.equal(elements["calendar-mode"],undefined,"diary follows the week state without tabs");
   assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
@@ -512,9 +512,6 @@ function check(view,tab){
   assert.equal(vm.runInContext("draftEditor.start",context),"09:00");
   assert.equal(callCount,beforeMove,"drag does not send mutation");
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
-  elements["calendar-requests-mode"].click();assert.equal(vm.runInContext("showAlternatives",context),true);
-  assert.equal(elements["calendar-mode"].dataset.selected,"1");
-  assert.equal(elements["calendar-requests-mode"].attrs["aria-pressed"],"true");
   const callsBeforeSegments=callCount;
   const segment=vm.runInContext('optimizerSegments("Synthetic capacity",[[1,"1"],[2,"2"],[3,"3"]],3)',context);
   const segmentGroup=segment.element.children[1];
@@ -527,9 +524,6 @@ function check(view,tab){
   calendar.publication={state:"published",revision:1,draftRevision:1,timezone:"UTC",canWithdraw:true};
   calendar.publishedSessions=sampleDraft.sessions.map(s=>({...s,id:"session-1",a:Math.ceil(Date.now()/60000)+120}));
   await vm.runInContext("loadCalendar()",context);await settled();
-  elements["calendar-draft-mode"].click();
-  assert.equal(elements["calendar-mode"].dataset.selected,"0");
-  assert.equal(elements["calendar-draft-mode"].attrs["aria-pressed"],"true");
   assert.equal(elements["day-calendar"].children[0].textContent,"Расписание опубликовано");
   const free=elements["free-time"];
   assert.equal(free.checked,false);
@@ -595,7 +589,6 @@ function check(view,tab){
 
   // Client sees own session + partner display name, not the trainer draft.
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
-  assert.equal(elements["calendar-mode"].hidden,true);
   assert.match(elements["day-label"].textContent,/Мои тренировки/);
   assert.match(elements["day-calendar"].children[0].textContent,/Часовой пояс/);
   assert.equal(elements["day-calendar"].children[1].children[0].children[1].children[1].textContent,"Вместе с: Partner");

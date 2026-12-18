@@ -5,8 +5,9 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -58,13 +59,9 @@ internal fun TrenPopupDialog(
 ){
     val theme=LocalTrenGlassTheme.current
     val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    val fill=if(theme.dark) Color(0xED1C1C20) else Color(0xEDFFFFFF)
-    val rim=if(theme.dark) listOf(Color.White.copy(alpha=.35f),Color.White.copy(alpha=.10f),Color.White.copy(alpha=.24f))
-        else listOf(Color.White,Color(0xFFC1C2C9).copy(alpha=.60f),Color.White)
     MaterialAlertDialog(
         onDismissRequest=onDismissRequest,properties=properties,shape=capsule,
-        modifier=modifier.shadow(12.dp,capsule,clip=false)
-            .background(fill,capsule).border(1.dp,Brush.linearGradient(rim),capsule),
+        modifier=modifier.popupGlass(),
         containerColor=Color.Transparent,tonalElevation=0.dp,
         title={
             TrenPopupWindowEffects()
@@ -76,4 +73,29 @@ internal fun TrenPopupDialog(
         confirmButton={CompositionLocalProvider(LocalTrenControlBackdrop provides null){confirmButton()}},
         dismissButton=if(dismissButton!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){dismissButton()}}}else null
     )
+}
+
+@Composable
+private fun Modifier.popupGlass():Modifier {
+    val theme=LocalTrenGlassTheme.current
+    val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
+    val fill=if(theme.dark) Color(0xED1C1C20) else Color(0xEDFFFFFF)
+    val rim=if(theme.dark) listOf(Color.White.copy(alpha=.35f),Color.White.copy(alpha=.10f),Color.White.copy(alpha=.24f))
+        else listOf(Color.White,Color(0xFFC1C2C9).copy(alpha=.60f),Color.White)
+    return shadow(12.dp,capsule,clip=false)
+        .background(fill,capsule).border(1.dp,Brush.linearGradient(rim),capsule)
+}
+
+@Composable
+internal fun CalendarPopup(onClose:()->Unit,content:@Composable ColumnScope.()->Unit){
+    val theme=LocalTrenGlassTheme.current.copy(blur=6f,depth=12f,popupControls=true)
+    Dialog(onDismissRequest=onClose){
+        TrenPopupWindowEffects()
+        CompositionLocalProvider(LocalTrenControlBackdrop provides null,LocalTrenGlassTheme provides theme){
+            Surface(modifier=Modifier.fillMaxWidth().popupGlass(),color=Color.Transparent,
+                contentColor=theme.text,shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)){
+                Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+            }
+        }
+    }
 }

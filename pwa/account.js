@@ -405,7 +405,7 @@ async function openGroup(id, preserve=false, render=true) {
   if(render)show("group");
 }
 document.addEventListener("click",event=>{
-  if(event.target.closest?.(".theme-picker button,#calendar-mode button"))hapticTick();
+  if(event.target.closest?.(".theme-picker button"))hapticTick();
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
   if(offlineSnapshot&&!["dashboard","group","calendar","calendar-back","requests"].includes(target))return;
@@ -1163,7 +1163,7 @@ bindForm("work-form",async()=>{
   workSettings=result.settings;openSettings();message("Рабочий график сохранён.");
 });
 
-let calendarData=null, selectedDate="", showAlternatives=false, draftEditor=null, attendanceEditor=null;
+let calendarData=null, selectedDate="", draftEditor=null, attendanceEditor=null;
 let monthState=null;
 function mondayOf(date){return shiftDay(date,-((new Date(date+"T12:00Z").getUTCDay()+6)%7));}
 function closeMonth(){
@@ -1263,7 +1263,7 @@ for(const [id,delta] of [["month-prev",-1],["month-next",1]])el(id).addEventList
 });
 el("month-choose").addEventListener("click",()=>{
   if(!monthState||busy)return;
-  const date=monthState.date;closeMonth();showAlternatives=false;run(()=>loadCalendar(mondayOf(date),date));
+  const date=monthState.date;closeMonth();run(()=>loadCalendar(mondayOf(date),date));
 });
 
 const shortDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -1273,9 +1273,8 @@ async function loadCalendar(week="",selected=""){
   closeWeekArchive();closePublicationHistory();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
-  if(!data){calendarData=null;selectedDate="";el("free-row").hidden=true;el("calendar-mode").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
+  if(!data){calendarData=null;selectedDate="";el("free-row").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
   if(local&&week&&week!==data.week){message("Эта неделя не сохранена.",true);return;}
-  if(calendarData?.week!==data.week||Boolean(calendarData?.draft)!==Boolean(data.draft))showAlternatives=false;
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
   void refreshDiaryRequestsBadge();
@@ -1348,23 +1347,23 @@ async function publicationHistoryPage(p,before=null){
   const body=el("publication-history-body");body.replaceChildren(label("p",displayDate(p.week,{day:"numeric",month:"short"})+" — "+displayDate(shiftDay(p.week,6),{day:"numeric",month:"short",year:"numeric"}),"hint"));
   if(!result.items.length)body.append(label("p","Нет событий истории за эту неделю."));
   for(const item of result.items){
-    const row=label("div","","form-card");
+    const row=label("div","","history-entry");
     row.append(label("strong",historyEventText(item)),label("small",historyEventTime(item)));
     if(p.trainer)row.append(label("small","Версия "+item.revision));
-    row.append(actionButton("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision),"text-button"));body.append(row);
+    row.append(actionButton("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision),"secondary"));body.append(row);
   }
   if(result.next)body.append(actionButton("Более ранние события",()=>publicationHistoryPage(p,result.next),"secondary"));
-  if(before)body.append(actionButton("К последним событиям",()=>publicationHistoryPage(p),"text-button"));
+  if(before)body.append(actionButton("К последним событиям",()=>publicationHistoryPage(p),"secondary"));
 }
 async function publicationHistoryDetail(p,revision){
   const result=await publicationHistoryFetch(p,"&revision="+revision);if(!result)return;
-  const body=el("publication-history-body");body.replaceChildren(actionButton("К истории",()=>publicationHistoryPage(p,p.before),"text-button"),
+  const body=el("publication-history-body");body.replaceChildren(actionButton("К истории",()=>publicationHistoryPage(p,p.before),"secondary"),
     label("strong",historyEventText(result.event)),label("small",historyEventTime(result.event)),
     label("p",result.event.operation==="withdrawn"?"Расписание перед снятием публикации. Не является действующим.":"Исторический снимок, только просмотр.","hint"));
   const rows=[...result.sessions,...result.cancelledSessions].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
   if(!rows.length)body.append(label("p","Нет назначенных тренировок."));
   for(const s of rows){
-    const card=label("div","","form-card");
+    const card=label("div","","history-entry");
     card.append(label("strong",displayDate(s.date,{weekday:"short",day:"numeric",month:"short"})+" · "+s.start+"–"+s.end),label("span",draftKind(s.trainingType)+(s.cancelled?" · Отменено":"")));
     const names=p.trainer?s.members:s.partners;
     if(names?.length)card.append(label("small",(p.trainer?"":"Вместе с: ")+names.join(", ")));
@@ -1378,6 +1377,7 @@ async function openPublicationHistory(week=calendarData?.week){
   if(offlineSnapshot||!account||!currentGroup||!calendarData||activeView!=="calendar")return;
   closePublicationHistory();
   const p={gid:currentGroup.id,uid:account.id,week,trainer:calendarData.role==="trainer",before:null};
+  el("publication-history-title").textContent=p.trainer?"Изменения за неделю":"История расписания";
   publicationHistory=p;el("publication-history-dialog").showModal();await publicationHistoryPage(p);
 }
 el("calendar-history-open").addEventListener("click",()=>run(()=>openPublicationHistory(monthState?mondayOf(monthState.date):calendarData.week),el("calendar-history-open")));
@@ -1483,9 +1483,9 @@ function requestCount(day){
   for(const person of day.unavailableRequests||[])if(person.id)ids.add(person.id);
   return ids.size;
 }
-function diaryTotal(data,day,alternatives){
+function diaryTotal(data,day){
   if(data.role!=="trainer")return {label:"Мои тренировки",count:day.sessions?.length||0};
-  if(!data.draft||alternatives)return {label:"Заявок",count:requestCount(day)};
+  if(!data.draft)return {label:"Заявок",count:requestCount(day)};
   const published=data.publication?.state==="published";
   const sessions=published?(data.publishedSessions||data.draft.sessions):data.draft.sessions;
   const ids=new Set();
@@ -1578,7 +1578,7 @@ async function changePublication(cal,withdraw){
   if(currentGroup?.id!==id||account?.id!==uid)return;
   calendarData={...calendarData,publication:result.publication,publishedSessions:result.publishedSessions,cancelledSessions:result.cancelledSessions||[]};
   await offlineStore?.put(id,"calendar",calendarData,epoch,uid);
-  showAlternatives=false;renderCalendar(false);
+  renderCalendar(false);
   try{await loadCalendar(cal.week,selectedDate);}catch(error){
     if(error.status===401||error.status===403||error.status===404)throw error;
     message("Изменение сохранено. Не удалось обновить календарь.",true);
@@ -1595,7 +1595,7 @@ async function saveDraftEdit(cal,fields){
   const result=await api("/groups/"+id+"/schedule/edit",{week:cal.week,revision:cal.draft.revision,...fields});
   if(currentGroup?.id!==id)return;
   // Acknowledge the saved revision before refreshing; never treat failed refresh as a failed mutation.
-  calendarData={...calendarData,draft:result.draft};showAlternatives=false;closeDraftEditor();
+  calendarData={...calendarData,draft:result.draft};closeDraftEditor();
   if(fields.date&&calendarData.days.some(d=>d.date===fields.date))selectedDate=fields.date;
   renderCalendar(false);
   try{await loadCalendar(cal.week,fields.date||selectedDate);}catch(error){
@@ -2027,7 +2027,7 @@ dayStrip.addEventListener("lostpointercapture",e=>{if(e.target===dayStrip)releas
 
 function updateReviewButton(visible){
   const cal=calendarData,r=cal?.review;
-  el("review-day").hidden=!(visible&&!offlineSnapshot&&!showAlternatives&&cal?.role==="trainer"&&cal.publication?.state!=="published"&&r&&r.revision===cal.draft?.revision&&r.required.includes(selectedDate)&&!r.saved.includes(selectedDate));
+  el("review-day").hidden=!(visible&&!offlineSnapshot&&cal?.role==="trainer"&&cal.publication?.state!=="published"&&r&&r.revision===cal.draft?.revision&&r.required.includes(selectedDate)&&!r.saved.includes(selectedDate));
   el("review-day").disabled=busy;
 }
 el("review-day").addEventListener("click",()=>run(async()=>{
@@ -2059,9 +2059,9 @@ function renderCalendar(navigate=true){
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
     b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
-    const {label:caption,count}=diaryTotal(data,d,showAlternatives);
+    const {label:caption,count}=diaryTotal(data,d);
     const total=caption+": "+count;
-    const review=!showAlternatives&&data.role==="trainer"&&data.publication?.state!=="published"&&data.review;
+    const review=data.role==="trainer"&&data.publication?.state!=="published"&&data.review;
     if(count||review?.required?.includes(d.date))b.append(label("span","",review?.saved?.includes(d.date)?"day-dot saved":"day-dot"));
     if(d.date===selectedDate)el("day-label").textContent=total;
     b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+", "+total);
@@ -2081,13 +2081,8 @@ function renderCalendar(navigate=true){
   const draft=data.role==="trainer"?data.draft:null;
   const key=[currentGroup?.id,data.week,data.publication?.state].join("/");
   if(key!==freeKey){freeKey=key;el("free-time").checked=false;}
-  el("free-row").hidden=!draft||showAlternatives;
-  el("calendar-mode").hidden=!draft;
-  el("calendar-mode").dataset.selected=showAlternatives?"1":"0";
-  el("calendar-draft-mode").textContent=data.publication?.state==="published"?"Расписание":"Черновик";
-  el("calendar-draft-mode").classList.toggle("chosen",!showAlternatives);el("calendar-requests-mode").classList.toggle("chosen",showAlternatives);
-  el("calendar-draft-mode").setAttribute("aria-pressed",String(!showAlternatives));el("calendar-requests-mode").setAttribute("aria-pressed",String(showAlternatives));
-  if(draft&&!showAlternatives){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Черновик не опубликован. Клиенты не видят назначения.";
+  el("free-row").hidden=!draft;
+  if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Черновик не опубликован. Клиенты не видят назначения.";
   }else if(data.role==="client"){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
     if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
@@ -2126,7 +2121,7 @@ function renderCalendar(navigate=true){
       }
     }
   }
-  if(data.role==="trainer"&&(!draft||showAlternatives)&&day.unavailableRequests?.length){
+  if(data.role==="trainer"&&!draft&&day.unavailableRequests?.length){
     const warning=label("div","","form-card");warning.append(label("strong","Заявки вне текущего графика"),label("small","Время по заявке: "+(data.requestTimezone||data.timezone)));
     for(const r of day.unavailableRequests)warning.append(label("div",r.start+" · "+r.name,"request-times"));
     list.append(warning);
@@ -2134,8 +2129,6 @@ function renderCalendar(navigate=true){
   if(navigate)show("calendar");
 
 }
-el("calendar-draft-mode").addEventListener("click",()=>{if(calendarData?.draft&&!busy){showAlternatives=false;renderCalendar(false);}});
-el("calendar-requests-mode").addEventListener("click",()=>{if(calendarData?.draft&&!busy){showAlternatives=true;renderCalendar(false);}});
 el("week-prev").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,-7),shiftDay(selectedDate,-7)),el("week-prev")));
 el("week-next").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,7),shiftDay(selectedDate,7)),el("week-next")));
 function toggleException(){
@@ -2161,7 +2154,7 @@ el("schedule-edit").addEventListener("click",()=>{
   const options=el("schedule-options");options.replaceChildren();
   const choice=(title,index)=>{
     const b=label("button",title,"secondary");b.type="button";
-    b.addEventListener("click",()=>{if(!busy){dialog.close();showAlternatives=false;renderCalendar(false);openDraftEditor(cal,index,selectedDate);}});
+    b.addEventListener("click",()=>{if(!busy){dialog.close();renderCalendar(false);openDraftEditor(cal,index,selectedDate);}});
     options.append(b);
   };
   (published?cal.publishedSessions:cal.draft.sessions).forEach((s,i)=>{
@@ -2348,7 +2341,7 @@ function renderRequests(){
       return;
     }
     const total=data.clients.filter(c=>!c.excluded).length,answered=data.clients.filter(c=>c.response).length;
-    const diary=async()=>{showAlternatives=false;await loadCalendar(data.week,data.week);};
+    const diary=async()=>{await loadCalendar(data.week,data.week);};
     let container=body;
     if(data.draft){
       el("requests-state").textContent=data.publication?.state==="published"?"Неделя утверждена":"Расписание составлено";
@@ -2849,7 +2842,6 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   if(b.disabled)return;
   hapticTick();
   if(tab==="calendar"){
-    showAlternatives=false;
     if(activeView==="requests"&&diaryParent&&navDepth>0){
       dockDiaryReturn=true;history.back();return;
     }

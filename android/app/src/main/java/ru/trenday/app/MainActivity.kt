@@ -156,7 +156,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var diaryReset by remember{mutableIntStateOf(0)}
     var dataRefresh by remember{mutableIntStateOf(0)}
     var showFree by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("publication")?.optString("state")){mutableStateOf(false)}
-    var showAlternatives by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("draft")!=null){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable("dock-five-v1") { mutableIntStateOf(0) }
@@ -375,7 +374,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
-    val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,showAlternatives,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
+    val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
     val listState=key(selected,settingsOpen,diaryReset){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
@@ -402,7 +401,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     item{
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
                             Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -464,7 +463,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }else{
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
-                                val totals=days.map{diaryTotal(cal,it,showAlternatives)}
+                                val totals=days.map{diaryTotal(cal,it)}
                                 item{
                                     val first=LocalDate.parse(cal.getString("week"))
                                     val last=first.plusDays(6)
@@ -496,8 +495,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                             Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
                                                             // Reserve the same space in every circle, including the refracted copy.
                                                             val dot=when {
-                                                                !showAlternatives&&cal.reviewHas("saved",date.toString()) -> Color(0xFF21C568)
-                                                                !showAlternatives&&cal.reviewHas("required",date.toString()) -> if(lens)Color.White else brand
+                                                                cal.reviewHas("saved",date.toString()) -> Color(0xFF21C568)
+                                                                cal.reviewHas("required",date.toString()) -> if(lens)Color.White else brand
                                                                 totals[i].count==0 -> Color.Transparent
                                                                 lens -> Color.White
                                                                 else -> brand
@@ -538,11 +537,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         ShellButton("Перерывы · "+pauses.joinToString(", "){it.getString("start")+"–"+it.getString("end")},{openBreak(current,null)},enabled=!isOffline&&!editBusy)
                                     }
                                 }
-                                if(draft!=null&&cal.getString("role")=="trainer")item{
-                                    TrenSegments(listOf(if(cal.optJSONObject("publication")?.optString("state")=="published")"Расписание" else "Черновик","Заявки"),
-                                        if(showAlternatives)1 else 0){index->showAlternatives=index==1}
-                                }
-                                if(draft!=null&&!showAlternatives&&cal.getString("role")=="trainer"){
+                                if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
                                         Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
                                             Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
@@ -592,11 +587,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(slots.isEmpty())item{Text(if(closed)"Нет заявок на этот день" else "Нет доступных начал.",color=muted)}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
-                                if(conflicts.isNotEmpty()&&(draft==null||showAlternatives)){
+                                if(conflicts.isNotEmpty()&&draft==null){
                                     item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)}
                                     items(conflicts){request->Text(request.getString("start")+" · "+request.getString("name"),color=ink)}
                                 }
-                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&(draft==null||showAlternatives))item{
+                                if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&draft==null)item{
                                     Text("Заявки — альтернативы, не утверждённые тренировки. "+cal.getInt("duration")+" мин · шаг "+cal.getInt("step")+" мин.",
                                         color=muted,fontSize=12.sp)
                                 }
@@ -604,7 +599,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         1 -> if(group!=null){
                             item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline){monday->
-                                requestedWeek=monday;dayIndex=0;showAlternatives=false
+                                requestedWeek=monday;dayIndex=0
                                 diaryReset++;dataRefresh++;navigate(0)
                             }}
                         }
@@ -744,7 +739,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                 }
                 val selectedDate=data.optJSONArray("days")?.optJSONObject(dayIndex)?.optString("date").orEmpty()
-                if(!showAlternatives&&data.reviewHas("required",selectedDate)&&!data.reviewHas("saved",selectedDate)){
+                if(data.reviewHas("required",selectedDate)&&!data.reviewHas("saved",selectedDate)){
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+14.dp).width(146.dp)){
                         CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
                             ShellButton(if(reviewing)"Сохраняю…" else "Сохранить",{
@@ -774,7 +769,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(opened)DiaryMonth(token,group.id,LocalDate.parse(data.getString("week")).plusDays(dayIndex.coerceIn(0,6).toLong()),
                     group.role=="trainer",onReload,{opened=false}){chosen->
                     opened=false;requestedWeek=chosen.minusDays(chosen.dayOfWeek.value-1L)
-                    dayIndex=chosen.dayOfWeek.value-1;showAlternatives=false;dataRefresh++;diaryReset++
+                    dayIndex=chosen.dayOfWeek.value-1;dataRefresh++;diaryReset++
                 }
             }
             Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
@@ -802,7 +797,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     val target=TrenLiquidDockTabs.screenForDock(index)
                     navigate(target)
                     if(selected==target && target==0 && group!=null){
-                        showAlternatives=false
                         reviewPrompt=false
                         dayIndex=calendar?.let{data->data.getJSONArray("days").objects().indexOfFirst{it.getString("date")==data.getString("today")}}?:-1
                         if(isOffline)dayIndex=dayIndex.coerceAtLeast(0)

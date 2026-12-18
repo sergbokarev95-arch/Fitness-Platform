@@ -140,11 +140,11 @@ internal data class DiaryTotal(val label:String,val count:Int){
     val text get()="$label: $count"
 }
 
-internal fun diaryTotal(calendar:JSONObject,day:JSONObject,alternatives:Boolean):DiaryTotal {
+internal fun diaryTotal(calendar:JSONObject,day:JSONObject):DiaryTotal {
     if(calendar.optString("role")!="trainer")
         return DiaryTotal("Мои тренировки",day.optJSONArray("sessions")?.length()?:0)
     val draft=calendar.optJSONObject("draft")
-    if(draft==null || alternatives)return DiaryTotal("Заявок",dayRequestCount(day))
+    if(draft==null)return DiaryTotal("Заявок",dayRequestCount(day))
     val published=calendar.optJSONObject("publication")?.optString("state")=="published"
     val sessions=if(published)calendar.optJSONArray("publishedSessions")?:draft.optJSONArray("sessions")
         else draft.optJSONArray("sessions")
