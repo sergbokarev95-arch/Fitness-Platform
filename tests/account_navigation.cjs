@@ -84,11 +84,11 @@ const context=vm.createContext({
       return {ok:true,json:async()=>({items:[path.includes("&before=2")?{...event,revision:1,operation:"published"}:event],next:path.includes("&before=2")?null:2})};
     }
     if(route.endsWith("/requests/history")){
-      assert.equal(path.includes("clientId=u2"),true);
+      assert.equal(path.includes("clientId="),false);
       const older=path.includes("&before=2");
       return {ok:true,json:async()=>({timezone:"UTC",items:[{revision:older?1:2,trainingType:"regular",noTraining:older,selections:older?{}:{[req.week]:["08:00"]},submittedAt:"2026-12-15T00:00:00Z"}],next:older?null:2})};
     }
-    if(route.endsWith("/requests/remind")){req.remindableCount=0;return {ok:true,json:async()=>({queued:1})};}
+    if(route.endsWith("/requests/remind")){req.remindableCount=0;req.clients[0].canRemind=false;return {ok:true,json:async()=>({queued:1})};}
     const data=route==="/api/health"?{app:"TrenDay",database:"connected"}:route==="/api/version"?{app:"TrenDay",version:fs.readFileSync("shared/version.txt","utf8").trim()}:route.endsWith("/me")?{account,groups:[group]}:route.endsWith("/calendar")?calendar:route.endsWith("/requests")?req:route.endsWith("/support-unread")?{unread:2}:route.endsWith("/announcements")?{announcements:[{id:"a1",title:"Maintenance",body:"<test>",createdAt:"2026-12-15T00:00:00Z"}]}:route.endsWith("/notifications/preferences")?{chat:true,schedule:true}:route.endsWith("/notifications")?{notifications:[{id:7,groupId:"g1",groupName:"Test group",kind:"requests_open",week:calendar.week,data:{},createdAt:"2026-12-15T00:00:00Z",read:false}],unread:1,chatUnread:{g1:3},hasOlder:false}:route.endsWith("/notifications/read")?{unread:0}:route.endsWith("/chat")?{messages:[{id:1,author:"Synthetic Client",role:"client",mine:false,text:"<test>",createdAt:"2026-12-15T00:00:00Z",removed:false}],hasOlder:false,unread:0,lastRead:1,canModerate:true}:route.endsWith("/groups/g1")?{group,members,invitations:[],profile:simulatedProfile}:null;
     assert.ok(data,"unexpected path "+path);return {ok:true,json:async()=>structuredClone(data)};
   }
@@ -250,19 +250,26 @@ function check(view,tab){
   assert.equal(elements["week-days"].children[0].children.length,2);
   vm.runInContext('delete calendarData.requestState;calendarData.days[0].slots.pop();renderCalendar(false)',context);
   req.remindableCount=1;
-  req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:null}];
+  req.clients=[{id:"u2",canRemind:true,name:"Synthetic Client",trainingType:"regular",response:null}];
   elements["diary-requests-open"].click();await settled();check("requests","calendar");
   assert.equal(elements["header-back"].hidden,false);
   assert.equal(elements["diary-requests-open"].hidden,true);
-  const remindButton=elements["requests-body"].children.find(e=>e.textContent==="Напомнить не ответившим (1)");
+  const remindButton=elements["requests-body"].children.flatMap(e=>e.children).find(e=>e.textContent==="Уведомить");
   assert.ok(remindButton);
   remindButton.click();await settled();
-  assert.match(elements["requests-feedback"].textContent,/Созданы напоминания: 1/);
-  assert.equal(elements["requests-body"].children.some(e=>e.textContent?.startsWith("Напомнить не ответившим")),false);
+  assert.match(elements["requests-feedback"].textContent,/Напоминание создано/);
+  assert.equal(elements["requests-body"].children.flatMap(e=>e.children).some(e=>e.textContent==="Уведомить"),false);
   req.clients[0].response={revision:2,trainingType:"regular",noTraining:false,selections:{[req.week]:["08:00"]}};
   elements["requests-refresh"].click();await settled();
   const responseCard=elements["requests-body"].children.find(e=>e.children[0]?.textContent==="Synthetic Client");
-  const historyPanel=responseCard.children[2],historyButton=historyPanel.children[0],historyContent=historyPanel.children[1];
+  assert.equal(responseCard.children.length,2);
+  assert.equal(elements["requests-archive-open"].hidden,true);
+  assert.equal(elements["requests-refresh"].hidden,true);
+  assert.ok(elements["requests-body"].children.flatMap(e=>e.children).some(e=>e.textContent==="Составить расписание"&&!e.disabled));
+  // History is still available in the client view.
+  req.role="client";req.days=days;req.response=req.clients[0].response;
+  await vm.runInContext("loadRequests()",context);await settled();
+  const historyPanel=vm.runInContext("requestHistoryPanel(requestData,null,requestData.response)",context),historyButton=historyPanel.children[0],historyContent=historyPanel.children[1];
   assert.equal(historyButton.textContent,"История заявки");
   historyButton.click();await settled();
   assert.equal(historyContent.children[0].children[0].textContent,"Версия 2");
@@ -284,7 +291,7 @@ function check(view,tab){
   assert.equal(elements["week-archive-dialog"].open,false);
   assert.equal(archiveBody.children.length,0);
   await vm.runInContext("loadRequests()",context);await settled();
-  req.clients=[];
+  req.role="trainer";delete req.response;delete req.days;req.clients=[];
   dock[2].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
@@ -319,7 +326,7 @@ function check(view,tab){
   vm.runInContext("requestDirty=false",context);
   history.back();await settled();check("calendar","calendar");
   assert.equal(elements["diary-requests-open"].hidden,false);
-  req.clients=[{id:"u2",name:"Synthetic Client",trainingType:"regular",response:{revision:2,trainingType:"regular",noTraining:true,selections:{}}}];
+  req.clients=[{id:"u2",canRemind:true,name:"Synthetic Client",trainingType:"regular",response:{revision:2,trainingType:"regular",noTraining:true,selections:{}}}];
   await vm.runInContext("refreshDiaryRequestsBadge()",context);
   assert.equal(elements["diary-requests-badge"].hidden,true); // previously reviewed
   req.clients[0].response.revision=3;
@@ -335,7 +342,7 @@ function check(view,tab){
   dock[0].click();await settled();check("calendar","calendar");
   assert.equal(vm.runInContext("selectedDate",context),calendar.today);
   assert.equal(elements["calendar-today"],undefined);
-  req.clients=[];
+  req.role="trainer";delete req.response;delete req.days;req.clients=[];
   elements["content-scroll"].scrollTop=123;
   await vm.runInContext("autoSync()",context);check("calendar","calendar");
   assert.equal(elements["content-scroll"].scrollTop,123);
@@ -503,6 +510,17 @@ function check(view,tab){
   assert.equal(elements["calendar-mode"].dataset.selected,"0");
   assert.equal(elements["calendar-draft-mode"].attrs["aria-pressed"],"true");
   assert.equal(elements["day-calendar"].children[0].textContent,"Расписание опубликовано");
+  const free=elements["free-time"];
+  assert.equal(free.checked,false);
+  assert.equal(elements["day-calendar"].children[2].children.length,1);
+  vm.runInContext('calendarData.days[0].slots.push({start:"08:30",end:"09:30"})',context);
+  free.checked=true;free.handlers.change[0]();
+  assert.equal(elements["day-calendar"].children[2].children.length,3,"skip exact and partially overlapping alternatives");
+  vm.runInContext('selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
+  assert.equal(free.checked,true);
+  vm.runInContext('selectedDate=calendarData.week;renderCalendar(false)',context);
+  free.checked=false;free.handlers.change[0]();
+  assert.equal(elements["day-calendar"].children[2].children.length,1);
   assert.equal(elements["day-calendar"].children[2].children[0].disabled,false);
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.published",context),true);

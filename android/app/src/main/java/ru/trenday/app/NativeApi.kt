@@ -136,7 +136,9 @@ internal object NativeApi {
     fun changeCollection(token:String,id:String,week:String,open:Boolean){
         check(call("/groups/"+groupId(id)+"/requests/"+(if(open)"open" else "close"),token,JSONObject().put("week",week)).getBoolean("ok"))
     }
-    fun remindRequests(token:String,id:String,week:String)=call("/groups/"+groupId(id)+"/requests/remind",token,JSONObject().put("week",week)).getInt("queued")
+    fun excludeRequest(token:String,id:String,week:String,client:String,excluded:Boolean)=call("/groups/"+groupId(id)+"/requests/exclude",token,
+        JSONObject().put("week",week).put("clientId",client).put("excluded",excluded))
+    fun remindRequests(token:String,id:String,week:String,client:String)=call("/groups/"+groupId(id)+"/requests/remind",token,JSONObject().put("week",week).put("clientId",client)).getInt("queued")
     fun submitRequest(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/requests/submit",token,body).getJSONObject("response")
     fun setTrainingType(token:String,id:String,clientId:String,kind:String){
         require(kind=="regular"||kind=="personal")

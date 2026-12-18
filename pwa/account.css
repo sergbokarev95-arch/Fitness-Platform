@@ -439,3 +439,10 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
   .frosted-header{background:rgba(0,0,0,.65);-webkit-backdrop-filter:saturate(140%) blur(18px);backdrop-filter:saturate(140%) blur(18px)}
   :root[data-theme=light] .frosted-header{background:rgba(242,242,247,.68)}
 }
+
+.request-weeks{display:flex;gap:8px}.request-weeks button{flex:1}
+.request-track{height:14px;border-radius:20px;overflow:hidden;background:var(--line)}
+.request-track div{height:100%;background:#21bf62}
+.reply-yes::after,.reply-no::after{content:"";float:right;width:10px;height:10px;margin-top:5px;border-radius:50%;background:#21bf62}
+.reply-no::after{background:var(--danger)}.request-details summary{padding:14px;cursor:pointer}
+.request-details .form-card{margin-top:10px}

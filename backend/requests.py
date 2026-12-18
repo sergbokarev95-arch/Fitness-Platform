@@ -104,33 +104,36 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
         if week:
             chosen=collection_week(week)
         else:
-            candidates=c.execute("""SELECT week,snapshot,closed_at FROM td_auth.request_weeks
+            candidates=c.execute("""SELECT week,snapshot,closed_at,excluded_clients FROM td_auth.request_weeks
                 WHERE group_id=%s AND closed_at IS NULL AND week>=%s ORDER BY week LIMIT 14""",
                 (group_id,monday(today)-timedelta(days=7))).fetchall()
-            chosen=next((r["week"] for r in candidates if active_collection(r)),
+            chosen=next((r["week"] for r in candidates if active_collection(r) and a["id"] not in r["excluded_clients"]),
                         monday(today)+timedelta(days=7))
         row=week_row(c,group_id,chosen)
-        opened=active_collection(row)
+        excluded=set(row["excluded_clients"]) if row else set()
+        opened=active_collection(row) and a["id"] not in excluded
         state="open" if opened else ("closed" if row else "not_open")
         if row:
             tz=row["snapshot"]["timezone"]
         result={"week":chosen.isoformat(),"timezone":tz,"role":g["role"],"state":state,
                 "configured":settings is not None}
         if g["role"]=="trainer":
-            rows=c.execute("""SELECT a.id,a.display_name,COALESCE(f.training_type,'regular') AS training_type
+            rows=c.execute("""SELECT a.id,a.display_name,a.blocked,COALESCE(f.training_type,'regular') AS training_type
                 FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
                 LEFT JOIN td_auth.client_training_formats f ON f.group_id=m.group_id AND f.account_id=m.account_id
                 WHERE m.group_id=%s AND m.role='client' ORDER BY a.display_name,a.id""",(group_id,)).fetchall()
+            eligible=set()
+            if opened and any(d["slots"] for d in future_slots(row["snapshot"])):
+                eligible={r["account_id"] for r in c.execute("SELECT m.account_id "+REMINDABLE,
+                    (group_id,chosen,request_reminder_key(chosen))).fetchall()}-excluded
             result["clients"]=[{"id":str(r["id"]),"name":r["display_name"],"trainingType":r["training_type"],
+                                "excluded":r["id"] in excluded,"canRemind":r["id"] in eligible,
                                 "response":public_request(latest(c,group_id,chosen,r["id"])) if row else None}
-                               for r in rows]
+                               for r in rows if not r["blocked"]]
             from backend.schedules import draft_for,publication_for,publication_summary
             result["publication"]=publication_summary(publication_for(c,group_id,chosen)) if row else None
             result["draft"]=draft_for(c,group_id,chosen) if row else None
-            result["remindableCount"]=0
-            if opened and any(d["slots"] for d in future_slots(row["snapshot"])):
-                result["remindableCount"]=c.execute("SELECT count(*) AS n "+REMINDABLE,
-                    (group_id,chosen,request_reminder_key(chosen))).fetchone()["n"]
+            result["remindableCount"]=len(eligible)
             result["canOpen"]=settings is not None and row is None and monday(today)<=chosen<=monday(today)+timedelta(weeks=12)
         else:
             mine=public_request(latest(c,group_id,chosen,a["id"])) if row else None
@@ -266,11 +269,14 @@ def remind_requests(group_id: UUID, request: Request, data: dict=Depends(json_bo
         if not active_collection(row) or not any(d["slots"] for d in future_slots(row["snapshot"])):
             fail(409,"Сбор заявок не открыт или доступных тренировок больше нет.")
         rate(("requests-remind:"+str(a["id"]),10))
+        target=client_id(data) if "clientId" in data else None
         key=request_reminder_key(week)
         inserted=c.execute("""INSERT INTO td_auth.notifications(group_id,account_id,event_key,kind,week)
             SELECT m.group_id,m.account_id,%s,'requests_reminder',%s """+REMINDABLE+"""
+            AND NOT (m.account_id=ANY(%s::uuid[]))
+            AND (%s::uuid IS NULL OR m.account_id=%s)
             ON CONFLICT(group_id,account_id,event_key) DO NOTHING""",
-            (key,week,group_id,week,key))
+            (key,week,group_id,week,key,row["excluded_clients"],target,target))
         return reply({"queued":inserted.rowcount})
 
 
@@ -280,6 +286,47 @@ def dismiss_request_reminder(c,gid,week,aid=None):
         WHERE group_id=%s AND event_key=%s AND read_at IS NULL
         AND (%s::uuid IS NULL OR account_id=%s::uuid)""",
         (gid,request_reminder_key(week),aid,aid))
+
+
+def client_id(data):
+    try:
+        return UUID(str(data.get("clientId")))
+    except ValueError:
+        fail(400,"Выбери клиента.")
+
+
+@native_router.post("/groups/{group_id}/requests/exclude")
+def native_exclude(group_id: UUID, request: Request, data: dict=Depends(native_json_body)):
+    return exclude(group_id,request,data)
+
+
+@router.post("/groups/{group_id}/requests/exclude")
+def exclude(group_id: UUID, request: Request, data: dict=Depends(json_body)):
+    week=collection_week(data.get("week"))
+    target=client_id(data)
+    remove=data.get("excluded")
+    if type(remove) is not bool:
+        fail(400,"Укажи действие.")
+    with db() as c:
+        a=account_of(c,request)
+        lock_group(c,group_id,a,True)
+        row=week_row(c,group_id,week)
+        if not active_collection(row):
+            fail(409,"Сбор закрыт.")
+        if not c.execute("""SELECT 1 FROM td_auth.memberships
+            WHERE group_id=%s AND account_id=%s AND role='client'""",(group_id,target)).fetchone():
+            fail(404,"Клиент не найден.")
+        if latest(c,group_id,week,target):
+            fail(409,"Клиент уже ответил. Обнови список.")
+        excluded=set(row["excluded_clients"])
+        if remove:
+            excluded.add(target)
+            dismiss_request_reminder(c,group_id,week,target)
+        else:
+            excluded.discard(target)
+        c.execute("UPDATE td_auth.request_weeks SET excluded_clients=%s::uuid[] WHERE group_id=%s AND week=%s",
+                  (sorted(excluded),group_id,week))
+        return reply({"excluded":remove})
 
 
 @native_router.post("/groups/{group_id}/requests/close")
@@ -320,6 +367,8 @@ def submit_request(group_id: UUID, request: Request, data: dict=Depends(json_bod
         row=week_row(c,group_id,week)
         if not active_collection(row):
             fail(409,"Сбор заявок не открыт или уже завершён.")
+        if a["id"] in row["excluded_clients"]:
+            fail(409,"Тренер исключил тебя из сбора на эту неделю.")
         prev=latest(c,group_id,week,a["id"])
         revision=prev["revision"] if prev else 0
         if type(data.get("revision")) is not int or data["revision"]!=revision:

@@ -1,5 +1,7 @@
 package ru.trenday.app
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,12 +97,12 @@ private fun RequestHistory(token:String,groupId:String,week:LocalDate,clientId:S
 
 @Composable
 internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onChanged:()->Unit,offline:Boolean=false){
+    onAuthFailure:()->Unit,onChanged:()->Unit,offline:Boolean=false,onDiary:(LocalDate)->Unit){
     val scheme=MaterialTheme.colorScheme
     val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
     val onBrand=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)
-    var closeConfirm by remember{mutableStateOf(false)}
-    // No background polling or replacement of a dirty draft.
+    var expanded by remember(groupId,state.week){mutableStateOf(false)}
+    val green=Color(if(dark)TrenDesignTokens.nightOccupied else TrenDesignTokens.dayOccupied)
     fun failure(e:Exception){
         val status=(e as? NativeFailure)?.status
         if(status==401||status==403||status==404){
@@ -128,12 +130,17 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             catch(e:Exception){failure(e);if(e is java.io.IOException||(e as? NativeFailure)?.status?.let{it>=500}==true)onAuthFailure()}finally{state.busy=false}
         }
     }
-    fun mutate(message:String?,action:suspend ()->Unit){
+    fun mutate(message:String?,goTo:LocalDate?=null,action:suspend ()->Unit){
         if(offline||state.busy)return
         state.busy=true;state.error=null;state.note=null
         scope.launch{
             try{
                 action()
+                if(goTo!=null){
+                    state.busy=false
+                    onDiary(goTo)
+                    return@launch
+                }
                 onChanged()
                 if(message!=null)state.note=message
                 try{fetch(state.week)}catch(e:CancellationException){throw e}
@@ -146,8 +153,16 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
         }
     }
     LaunchedEffect(foreground,token,groupId,offline){
-        if(offline)closeConfirm=false
+
         if(!offline&&foreground&&!state.dirty&&!state.busy)load()
+    }
+    LaunchedEffect(foreground,token,groupId,offline,state.week,state.data?.optString("state")){
+        if(foreground&&!offline&&state.data?.optString("role")=="trainer"&&state.data?.optString("state")=="open"){
+            while(true){
+                kotlinx.coroutines.delay(30000)
+                if(!state.busy&&!state.dirty)load()
+            }
+        }
     }
     val data=state.data
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -166,58 +181,78 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
-            NativeWeekArchiveButton(token,groupId,"requests",week,foreground,!offline&&!state.busy&&!state.dirty,onAuthFailure){chosen->load(chosen)}
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){
-                    Text(when(collection){"open"->"Сбор открыт";"closed"->"Сбор завершён";else->"Сбор не открыт"},
-                        color=if(collection=="open")scheme.primary else scheme.onSurface,fontWeight=FontWeight.SemiBold)
-                    Text(data.getString("timezone"),color=scheme.onSurfaceVariant,fontSize=12.sp)
-                }
-                TrenTextButton(onClick={load()},enabled=!state.busy&&!offline&&!state.dirty){Text("Обновить")}
+            if(!trainer){
+                NativeWeekArchiveButton(token,groupId,"requests",week,foreground,!offline&&!state.busy&&!state.dirty,onAuthFailure){chosen->load(chosen)}
+                ShellButton("Обновить",{load()},enabled=!state.busy&&!offline&&!state.dirty)
             }
             if(trainer){
+                val monday=LocalDate.now(ZoneId.of(data.getString("timezone"))).with(java.time.DayOfWeek.MONDAY)
+                val enabled=!state.busy&&!offline
                 val clients=data.getJSONArray("clients").objects()
+                val total=clients.count{!it.optBoolean("excluded")}
                 val answered=clients.count{it.optJSONObject("response")!=null}
-                RequestCard{
-                    Text("Ответили "+answered+" из "+clients.size,fontWeight=FontWeight.SemiBold)
-                    if(collection=="not_open"){
-                        if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=!state.busy&&!offline,primary=true)
-                        else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
-                        Text("Перед открытием назначь формат занятий клиентам при необходимости.",color=scheme.onSurfaceVariant,fontSize=12.sp)
-                    }else if(collection=="open"){
-                        val remindable=data.optInt("remindableCount")
-                        if(remindable>0)ShellButton("Напомнить не ответившим ($remindable)",{
-                            mutate(null){
-                                val count=withContext(Dispatchers.IO){NativeApi.remindRequests(token,groupId,weekText)}
-                                state.note=if(count>0)"Созданы напоминания: $count." else "Нет новых получателей."
-                            }
-                        },enabled=!state.busy&&!offline)
-                        ShellButton("Закрыть сбор заявок",{closeConfirm=true},enabled=!state.busy&&!offline,danger=true)
-                    }
-                }
-                if(closeConfirm&&!offline)TrenPopupDialog(onDismissRequest={closeConfirm=false},
-                    title={Text("Закрыть сбор заявок?")},
-                    text={Text((if(answered<clients.size)"Не ответили: "+(clients.size-answered)+". " else "Все ответили. ")+"После закрытия изменить заявки будет нельзя.")},
-                    confirmButton={TrenTextButton(enabled=!state.busy&&!offline,onClick={closeConfirm=false;mutate("Сбор закрыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,false)}}}){Text("Закрыть",color=scheme.error)}},
-                    dismissButton={TrenTextButton(onClick={closeConfirm=false}){Text("Отмена")}})
-                if(collection=="closed") key(groupId,weekText,data.optJSONObject("draft")?.optInt("revision")?:0){
-                    NativeScheduleDraft(data,week,dark,state.busy||offline){body->
-                        mutate("Черновик сохранён. Клиентам не опубликован."){
-                            val draft=withContext(Dispatchers.IO){NativeApi.generateSchedule(token,groupId,body)}
-                            state.data=JSONObject(data.toString()).put("draft",draft)
+                val done=data.optJSONObject("draft")!=null
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    for(i in 0..1){
+                        val target=monday.plusWeeks(i.toLong())
+                        Box(Modifier.weight(1f)){
+                            ShellButton(if(i==0)"Эта неделя" else "Следующая",{load(target)},enabled=enabled&&target!=week)
                         }
                     }
                 }
-                clients.forEach{client->
+                if(state.error!=null)ShellButton("Обновить",{load()},enabled=enabled)
+                RequestCard{
+                    if(done){
+                        Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Bold)
+                        ShellButton("Перейти в дневник",{onDiary(week)},enabled=enabled,primary=true)
+                        ShellButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",{expanded=!expanded})
+                    }else if(collection=="not_open"){
+                        if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=enabled,primary=true)
+                        else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
+                    }else{
+                        val fraction=if(total==0)0f else answered.toFloat()/total
+                        Row(Modifier.fillMaxWidth()){
+                            Text("Ответили $answered из $total",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                            Text("${(fraction*100).toInt()}%",fontWeight=FontWeight.Bold)
+                        }
+                        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(scheme.onSurface.copy(alpha=0.09f))){
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(green))
+                        }
+                        val ready=collection=="closed"||answered==total
+                        if(!ready)Text("Дождись ответа или исключи клиента из этой недели.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        else Text("Проверь расписание в дневнике перед утверждением.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        ShellButton("Составить расписание",{
+                            mutate(null,week){
+                                val body=JSONObject().put("week",weekText).put("revision",0).put("capacity",3)
+                                    .put("windowDuration",60).put("personalDays",org.json.JSONArray()).put("finishCollection",true)
+                                val draft=withContext(Dispatchers.IO){NativeApi.generateSchedule(token,groupId,body)}
+                                state.data=JSONObject(data.toString()).put("draft",draft).put("state","closed")
+                                expanded=false
+                            }
+                        },enabled=enabled&&ready,primary=true)
+                    }
+                }
+                if(collection!="not_open"&&(!done||expanded))for(client in clients.sortedBy{it.optBoolean("excluded")||it.optJSONObject("response")!=null}){
+                    val id=client.getString("id")
+                    val response=client.optJSONObject("response")
+                    val excluded=client.optBoolean("excluded")
                     RequestCard{
-                        Text(client.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                        RequestSummary(client.optJSONObject("response"))
-                        client.optJSONObject("response")?.let{RequestHistory(token,groupId,week,client.getString("id"),it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
-                        if(collection=="not_open"){
-                            val personal=client.getString("trainingType")=="personal"
-                            Text("Формат: "+trainingLabel(client.getString("trainingType")),fontSize=13.sp,color=scheme.onSurfaceVariant)
-                            ShellButton(if(personal)"Назначить обычный формат" else "Назначить персональный формат",
-                                {mutate("Формат сохранён."){withContext(Dispatchers.IO){NativeApi.setTrainingType(token,groupId,client.getString("id"),if(personal)"regular" else "personal")}}},enabled=!state.busy&&!offline)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text(client.getString("name"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                            if(!excluded)Box(Modifier.size(10.dp).background(if(response!=null)green else scheme.error,androidx.compose.foundation.shape.CircleShape))
+                        }
+                        if(excluded)Text("Исключён из этой недели",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        else RequestSummary(response)
+                        if(collection=="open"&&response==null){
+                            if(client.optBoolean("canRemind")&&!excluded)ShellButton("Уведомить",{
+                                mutate(null){
+                                    val n=withContext(Dispatchers.IO){NativeApi.remindRequests(token,groupId,weekText,id)}
+                                    state.note=if(n>0)"Напоминание создано." else "Напоминание уже не требуется."
+                                }
+                            },enabled=enabled)
+                            ShellButton(if(excluded)"Вернуть в неделю" else "Исключить из недели",{
+                                mutate(null){withContext(Dispatchers.IO){NativeApi.excludeRequest(token,groupId,weekText,id,!excluded)}}
+                            },enabled=enabled)
                         }
                     }
                 }

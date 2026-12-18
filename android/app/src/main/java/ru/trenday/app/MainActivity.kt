@@ -154,6 +154,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var diaryReset by remember{mutableIntStateOf(0)}
     var dataRefresh by remember{mutableIntStateOf(0)}
+    var showFree by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("publication")?.optString("state")){mutableStateOf(false)}
     var showAlternatives by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("draft")!=null){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -518,7 +519,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                                 if(draft!=null&&!showAlternatives&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,memberDrag,scheduleMenu,{scheduleMenu=false},onPublicationChanged={result->
+                                        Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
+                                            Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
+                                            TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
+                                        }
+                                        NativeDraftDay(cal,current,showFree,token,group.id,isOffline,scope,onReload,memberDrag,scheduleMenu,{scheduleMenu=false},onPublicationChanged={result->
                                             val updated=JSONObject(cal.toString()).put("publication",result.getJSONObject("publication")).put("publishedSessions",result.getJSONArray("publishedSessions"))
                                             updated.put("cancelledSessions",result.optJSONArray("cancelledSessions")?:org.json.JSONArray())
                                             result.optJSONObject("draft")?.let{updated.put("draft",it)}
@@ -573,7 +578,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         1 -> if(group!=null){
-                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline)}
+                            item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline){monday->
+                                requestedWeek=monday;dayIndex=0;showAlternatives=false
+                                diaryReset++;dataRefresh++;navigate(0)
+                            }}
                         }
                         2 -> if(group!=null){
                             item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload){count,read->

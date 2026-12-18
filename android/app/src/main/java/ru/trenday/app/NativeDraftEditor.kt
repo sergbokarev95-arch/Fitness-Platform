@@ -36,7 +36,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
+internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
     onAuthFailure:()->Unit,drag:MemberDrag,scheduleMenu:Boolean,closeMenu:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
@@ -52,12 +52,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};if(offline||!published){amendTarget=null;attendanceTarget=null};publicationTarget=null;moveTarget=null}
-    fun save(body:JSONObject){
+    fun save(body:JSONObject,recalculate:Boolean=false){
         if(offline||busy||published)return
         busy=true;error=null
         scope.launch{
             try{
-                val result=withContext(Dispatchers.IO){NativeApi.editSchedule(token,groupId,body)}
+                val result=withContext(Dispatchers.IO){if(recalculate)NativeApi.generateSchedule(token,groupId,body) else NativeApi.editSchedule(token,groupId,body)}
                 target=null;moveTarget=null;clearConfirm=false;onChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
@@ -138,8 +138,22 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 },enabled=!offline&&!busy)
                 if(!published)ShellButton("Добавить тренировку",{closeMenu();target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             }},confirmButton={TrenTextButton(onClick=closeMenu){Text("Закрыть")}})
-        if(rows.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
-        DiaryGroup(rows){(index,s)->
+        // A displayed row must keep its original server index after sorting.
+        val timeline=if(!showFree)rows else {
+            val free=day.optJSONArray("slots")?.objects().orEmpty().filter{slot->
+                rows.none{(_,session)->slot.getString("start")<session.getString("end") &&
+                    session.getString("start")<slot.getString("end")}
+            }
+            (rows+free.map{IndexedValue(-1,it)}).sortedBy{it.value.getString("start")}
+        }
+        if(timeline.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
+        DiaryGroup(timeline){(index,s)->
+            if(index<0){
+                Column(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp)){
+                    SlotHeading(s,0,requests=true)
+                }
+                return@DiaryGroup
+            }
             val marks=if(published)calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id")) else null
             val markable=(marks?.optJSONArray("editableMembers")?.length()?:0)>0
             val movable=!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000)
@@ -193,6 +207,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         }else{
             ShellButton("Утвердить расписание",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
             ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
+            key(groupId,calendar.getString("week"),draft.getInt("revision")){
+                NativeScheduleDraft(calendar,LocalDate.parse(calendar.getString("week")),LocalTrenGlassTheme.current.dark,busy||offline){save(it,true)}
+            }
             TrenTextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
         if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)

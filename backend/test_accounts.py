@@ -908,6 +908,59 @@ class AccountTests(unittest.TestCase):
         _,private=self.call("GET",base+"/requests?week="+week,cookie=clients[0][0])
         self.assertNotIn("draft",private)
 
+    def test_trainer_compose_week(self):
+        from datetime import date, timedelta
+        trainer_data=self.registration("trainer")
+        trainer, _ = self.register(trainer_data)
+        outsider, _ = self.register(self.registration("trainer"))
+        _, group = self.call("POST","/groups",{"name":"Requests test"},trainer,201)
+        base = "/groups/"+group["group"]["id"]
+        _, invite = self.call("POST",base+"/invitations",{},trainer,201)
+        client, ca = self.register(self.registration("client",invite["token"]))
+        _, invite2 = self.call("POST",base+"/invitations",{},trainer,201)
+        client2, cb = self.register({**self.registration("client",invite2["token"]),"name":"Synthetic Partner"})
+        today = date.today()
+        monday = today-timedelta(days=today.weekday())+timedelta(days=14)
+        week = monday.isoformat()
+        tuesday = (monday+timedelta(days=1)).isoformat()
+        query = base+"/requests?week="+week
+        body = {"week":week}
+        work = {"timezone":"UTC","duration":60,"step":30,
+                "days":[{"enabled":True,"start":"08:00","end":"18:00",
+                         "breaks":[{"start":"12:00","end":"13:00"}]} for _ in range(2)]+
+                       [{"enabled":False} for _ in range(5)]}
+        self.call("POST",base+"/work-settings",work,trainer)
+        self.call("POST",base+"/requests/open",body,trainer,201)
+        build={**body,"capacity":3,"personalDays":[],"windowDuration":60,"finishCollection":True,"revision":0}
+        action=base+"/schedule/generate"
+        self.call("POST",action,build,trainer,409)
+        exclude=base+"/requests/exclude"
+        choice={**body,"clientId":cb["id"],"excluded":True}
+        self.call("POST",exclude,choice,client,404)
+        self.call("POST",exclude,choice,trainer)
+        _, view=self.call("GET",query,cookie=trainer)
+        self.assertEqual([x["id"] for x in view["clients"] if x["excluded"]],[cb["id"]])
+        self.assertEqual(view["remindableCount"],1)
+        submission={**body,"revision":0,"noTraining":False,"selections":{week:["08:00"]}}
+        self.call("POST",base+"/requests/submit",submission,client2,409)
+        self.call("POST",exclude,{**choice,"excluded":False},trainer)
+        _, result=self.call("POST",base+"/requests/remind",{**body,"clientId":ca["id"]},trainer)
+        self.assertEqual(result["queued"],1)
+        _, view=self.call("GET",query,cookie=trainer)
+        self.assertEqual([x["id"] for x in view["clients"] if x["canRemind"]],[cb["id"]])
+        self.call("POST",base+"/requests/submit",submission,client)
+        self.call("POST",exclude,{**choice,"clientId":ca["id"]},trainer,409)
+        self.call("POST",exclude,choice,trainer)
+        self.call("POST",action,{**build,"revision":1},trainer,409)
+        _, view=self.call("GET",query,cookie=trainer)
+        self.assertEqual(view["state"],"open")
+        _, created=self.call("POST",action,build,trainer)
+        self.assertEqual(created["draft"]["assigned"],1)
+        _, view=self.call("GET",query,cookie=trainer)
+        self.assertEqual(view["state"],"closed")
+        self.assertIsNone(view["publication"])
+        self.call("POST",action,build,trainer,409)
+
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")

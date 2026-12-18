@@ -51,9 +51,9 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
     val scheme=MaterialTheme.colorScheme
     Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Расписание · черновик",fontWeight=FontWeight.Bold,fontSize=17.sp)
-            Text("Только для тренера. Клиенты пока не видят назначения.",color=scheme.onSurfaceVariant,fontSize=13.sp)
             if(configure){
+                Text("Пересчёт заменит ручные изменения недели.",color=scheme.error,fontSize=13.sp)
+                ShellButton("Отмена",{configure=false},enabled=!busy)
                 Text("Максимум клиентов на обычной тренировке",fontSize=14.sp)
                 TrenSegments(listOf("1","2","3"),capacity-1,enabled=!busy){capacity=it+1}
                 Text("Дни личной тренировки тренера",fontWeight=FontWeight.SemiBold)
@@ -70,27 +70,6 @@ internal fun NativeScheduleDraft(data:JSONObject,week:LocalDate,dark:Boolean,bus
                         .put("capacity",capacity).put("windowDuration",duration).put("personalDays",JSONArray(personal.sorted())))
                 },primary=true,enabled=!busy)
             }else ShellButton("Пересчитать расписание",{configure=true},enabled=!busy)
-            if(draft!=null){
-                Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" посещений",fontWeight=FontWeight.SemiBold)
-                Text("Версия "+draft.getInt("revision")+" · "+(when(draft.getString("status")){"optimal"->"Оптимум подтверждён";"manual"->"Изменён вручную";else->"Допустимый вариант, оптимум не доказан"}),fontSize=12.sp,color=scheme.onSurfaceVariant)
-                val missing=draft.getJSONArray("missingWindows")
-                for(i in 0 until missing.length())Text("Не помещается личное окно: "+TrenCalendarText.day(LocalDate.parse(missing.getString(i))),color=scheme.error,fontSize=13.sp)
-                val sessions=draft.getJSONArray("sessions").objects()
-                for((date,items) in sessions.groupBy{it.getString("date")}.toSortedMap()){
-                    Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.Bold,fontSize=14.sp)
-                    for(s in items){
-                        val kind=s.getString("trainingType")
-                        val names=s.getJSONArray("members").objects().joinToString(", "){it.getString("name")}
-                        Text(s.getString("start")+"–"+s.getString("end")+" · "+when(kind){"window"->"Личная тренировка тренера";"personal"->"Персональная: "+names;else->names},fontSize=14.sp)
-                    }
-                }
-                val unassigned=draft.getJSONArray("unassigned").objects()
-                if(unassigned.isNotEmpty()){
-                    Text("Не распределены",fontWeight=FontWeight.Bold,color=scheme.error)
-                    for(v in unassigned)Text(v.getString("name")+" · "+TrenCalendarText.day(LocalDate.parse(v.getString("date")))+": "+draftReason(v),fontSize=13.sp)
-                }
-                Text("Перед будущей публикацией черновик будет повторно проверен. Изменения графика и состава группы не обновляют его автоматически.",fontSize=12.sp,color=scheme.onSurfaceVariant)
-            }
         }
     }
 }

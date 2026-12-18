@@ -9,7 +9,7 @@ from backend.accounts_db import db
 from backend.notifications import emit
 from backend.reminders import invalidate
 from backend.calendar import day_availability,settings_for,valid_local,parse_day
-from backend.requests import collection_week,week_row,lock_group,future_slots
+from backend.requests import collection_week,week_row,lock_group,future_slots,dismiss_request_reminder
 from backend.optimizer import solve,overlap
 
 
@@ -50,7 +50,21 @@ def generate(group_id: UUID,request: Request,data: dict=Depends(json_body)):
         rate(("schedule:"+str(a["id"]),10))
         require_unpublished(c,group_id,week)
         row=week_row(c,group_id,week)
-        if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
+        # Close and generate in the same transaction. An unsuccessful solve
+        # leaves collection open, including reminders and all responses.
+        if row and row["closed_at"] is None and data.get("finishCollection") is True:
+            if c.execute("""SELECT 1 FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
+                WHERE m.group_id=%s AND m.role='client' AND NOT a.blocked
+                AND NOT (m.account_id=ANY(%s::uuid[]))
+                AND NOT EXISTS (SELECT 1 FROM td_auth.request_revisions r
+                    WHERE r.group_id=m.group_id AND r.account_id=m.account_id AND r.week=%s)
+                LIMIT 1""",(group_id,row["excluded_clients"],week)).fetchone():
+                fail(409,"Есть клиенты без ответа. Дождись ответа или исключи их из недели.")
+            c.execute("UPDATE td_auth.request_weeks SET closed_at=now() WHERE group_id=%s AND week=%s",(group_id,week))
+            dismiss_request_reminder(c,group_id,week)
+            emit(c,group_id,"requests_closed",f"requests:{week}:close",week)
+        elif not row or row["closed_at"] is None:
+            fail(409,"Сначала закрой сбор заявок.")
         settings=settings_for(c,group_id)
         snapshot=row["snapshot"]
         if not settings or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
