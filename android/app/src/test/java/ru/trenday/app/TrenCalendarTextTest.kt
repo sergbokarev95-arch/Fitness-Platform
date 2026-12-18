@@ -14,6 +14,18 @@ class TrenCalendarTextTest {
         assertEquals(listOf(-1,4,-1,6),full.map{it.index})
         assertEquals(listOf("08:00","09:00","10:00","11:00"),full.map{it.value.getString("start")})
     }
+    @Test fun reviewAndIndividualMoves(){
+        val cal=org.json.JSONObject("""{"review":{"revision":2,"required":["d"],"saved":["d"]},
+          "draft":{"revision":2,"capacity":3},"days":[{"date":"d","slots":[
+            {"start":"08:30","end":"09:30","requests":[{"id":"a","trainingType":"regular"}]},
+            {"start":"09:00","end":"10:00","requests":[{"id":"a","trainingType":"regular"}]},
+            {"start":"11:00","end":"12:00","requests":[{"id":"b","trainingType":"regular"}]}]}]}""")
+        val pair=org.json.JSONObject("""{"date":"d","start":"08:00","end":"09:00","trainingType":"regular","members":[{"id":"a"},{"id":"b"}]}""")
+        assertTrue(cal.reviewHas("saved","d"))
+        cal.getJSONObject("draft").put("revision",3)
+        assertFalse(cal.reviewHas("saved","d"))
+        assertEquals(listOf("d" to "09:00"),memberDestinations(cal,listOf(pair),0,"a"))
+    }
     @Test fun russianWeekAndDays(){
         val monday=LocalDate.of(2026,12,14)
         assertEquals("Пн",TrenCalendarText.shortDay(monday))

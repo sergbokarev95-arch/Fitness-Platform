@@ -966,6 +966,72 @@ class AccountTests(unittest.TestCase):
         self.assertIsNone(view["publication"])
         self.call("POST",action,build,trainer,409)
 
+        # Reviewing is separate from publication, membership, and payment.
+        review=base+"/schedule/review"
+        publish=base+"/schedule/publish"
+        edit=base+"/schedule/edit"
+        calendar=base+"/calendar?week="+week
+        approve={**body,"revision":1,"publicationRevision":0,"acceptIncomplete":False}
+        monday_review={**body,"revision":1,"date":week}
+        self.call("POST",review,monday_review,client,404)
+        self.call("POST",review,{**monday_review,"revision":0},trainer,409)
+        self.call("POST",publish,approve,trainer,409)
+        _, saved=self.call("POST",review,monday_review,trainer)
+        self.assertTrue(saved["ready"])
+        exception=base+"/calendar/exception"
+        self.call("POST",exception,{"date":week,"closed":True},trainer,409)
+        self.call("POST",exception,{"date":week,"closed":False,"breaks":[{"start":"08:30","end":"10:00"}]},trainer,409)
+        _, cal=self.call("GET",calendar,cookie=trainer)
+        self.assertEqual(cal["review"]["saved"],[week])
+        self.assertEqual([x["id"] for x in cal["personalClients"]],[ca["id"]])
+        self.call("POST",exception,{"date":week,"closed":False,"breaks":[{"start":"09:00","end":"11:00"}]},trainer)
+        self.call("POST",publish,approve,trainer,409)
+        self.call("POST",review,monday_review,trainer)
+        tue=(monday+timedelta(days=1)).isoformat()
+        personal={**body,"operation":"addPersonal","date":tue,"start":"08:00","trainingType":"personal","revision":1}
+        self.call("POST",edit,{**personal,"members":[cb["id"]]},trainer,409)
+        _, manual=self.call("POST",edit,{**personal,"members":[ca["id"]]},trainer)
+        self.assertEqual(manual["draft"]["sessions"][1]["trainingType"],"personal")
+        _, cal=self.call("GET",calendar,cookie=trainer)
+        self.assertEqual(cal["review"]["saved"],[week])
+        self.assertEqual(cal["review"]["required"],[week,tue])
+        self.call("POST",review,{**body,"date":tue,"revision":2},trainer)
+        self.call("POST",edit,{**body,"operation":"moveMember","date":tue,"start":"09:00","index":1,
+                              "members":[ca["id"]],"revision":2},trainer)
+        self.call("POST",publish,{**approve,"revision":3},trainer,409)
+        self.call("POST",review,{**body,"date":tue,"revision":3},trainer)
+        self.call("POST",publish,{**approve,"revision":3},trainer)
+        _, mine=self.call("GET",calendar,cookie=client)
+        self.assertNotIn("review",mine)
+        self.assertNotIn("personalClients",mine)
+        self.assertEqual(mine["days"][1]["sessions"][0]["start"],"09:00")
+        # A detached participant must never move or cancel the partner's booking.
+        another=(monday+timedelta(days=7)).isoformat()
+        self.call("POST",base+"/requests/open",{"week":another},trainer,201)
+        for actor in (client,client2):
+            self.call("POST",base+"/requests/submit",{**submission,"week":another,"selections":{another:["08:00","09:00"]}},actor)
+        _, result=self.call("POST",action,{**build,"week":another},trainer)
+        self.call("POST",review,{"week":another,"date":another,"revision":1},trainer)
+        _, result=self.call("POST",publish,{**approve,"week":another},trainer)
+        original=result["publishedSessions"][0]
+        dest="09:00" if original["start"]=="08:00" else "08:00"
+        amend=base+"/schedule/amend"
+        move={"week":another,"operation":"move","publicationRevision":1,"memberId":ca["id"],
+              "sessionId":original["id"],"date":another,"start":dest}
+        _, changed=self.call("POST",amend,move,trainer)
+        self.assertEqual(len(changed["publishedSessions"]),2)
+        _, retry=self.call("POST",amend,move,trainer)
+        self.assertEqual(changed["publication"],retry["publication"])
+        kept=next(x for x in changed["publishedSessions"] if x["id"]==original["id"])
+        self.assertEqual(kept["start"],original["start"])
+        self.assertEqual([m["id"] for m in kept["members"]],[cb["id"]])
+        detached=next(x for x in changed["publishedSessions"] if x["id"]!=original["id"])
+        _, removed=self.call("POST",amend,{**move,"operation":"cancel","publicationRevision":2,"sessionId":detached["id"]},trainer)
+        self.assertEqual(removed["publishedSessions"],[kept])
+        _, added=self.call("POST",amend,{"week":another,"operation":"addPersonal","publicationRevision":3,
+                          "memberId":ca["id"],"date":another,"start":"14:00"},trainer)
+        self.assertEqual(added["publishedSessions"][-1]["trainingType"],"personal")
+
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")
@@ -1180,9 +1246,9 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/schedule/publish",publishing,trainer,409)
         _, after=self.call("GET",calendar_path,cookie=client)
         self.assertTrue(all(not d["sessions"] for d in after["days"]))
-        self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer)
+        self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer,409)
         _, conflict = self.call("GET",calendar_path,cookie=trainer)
-        self.assertEqual(conflict["days"][0]["slots"],[])
+        self.assertTrue(conflict["days"][0]["slots"])
         _, cleared=self.call("POST",base+"/schedule/edit",{**body,"revision":added["draft"]["revision"],"operation":"clear"},trainer)
         self.assertEqual(cleared["draft"]["sessions"],[])
         self.assertEqual(cleared["draft"]["assigned"],0)
@@ -1191,6 +1257,9 @@ class AccountTests(unittest.TestCase):
         _, empty_pub=self.call("POST",base+"/schedule/publish",{**incomplete,"acceptIncomplete":True},trainer)
         self.assertEqual(empty_pub["publishedSessions"],[])
         self.call("POST",base+"/schedule/withdraw",{**body,"publicationRevision":empty_pub["publication"]["revision"]},trainer)
+        self.call("POST",base+"/calendar/exception",{"date":week,"closed":True},trainer)
+        _, conflict=self.call("GET",calendar_path,cookie=trainer)
+        self.assertEqual(conflict["days"][0]["slots"],[])
         self.assertEqual(conflict["days"][0]["unavailableRequests"],
                          [{**person,"start":"08:30"},{**person,"start":"09:00"}])
         # Reuse the same three actors for a real paired publication in a separate week.

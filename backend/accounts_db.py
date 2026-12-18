@@ -134,6 +134,7 @@ DDL = (
         closed_at timestamptz,
         PRIMARY KEY(group_id,week)
     )""",
+    "ALTER TABLE td_auth.request_weeks ADD COLUMN IF NOT EXISTS saved_days text[] NOT NULL DEFAULT '{}'",
     "ALTER TABLE td_auth.request_weeks ADD COLUMN IF NOT EXISTS excluded_clients uuid[] NOT NULL DEFAULT '{}'",
     """CREATE TABLE IF NOT EXISTS td_auth.request_revisions (
         group_id uuid NOT NULL,

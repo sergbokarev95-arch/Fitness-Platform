@@ -446,3 +446,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .reply-yes::after,.reply-no::after{content:"";float:right;width:10px;height:10px;margin-top:5px;border-radius:50%;background:#21bf62}
 .reply-no::after{background:var(--danger)}.request-details summary{padding:14px;cursor:pointer}
 .request-details .form-card{margin-top:10px}
+
+#week-days .day-dot.saved{background:#21c568!important}
+#review-day{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(78px + max(8px,env(safe-area-inset-bottom) - 12px));width:min(43%,164px);height:48px}
+#review-day[hidden],#off-row[hidden]{display:none!important}
+#off-row{gap:10px;display:flex;align-items:center;width:auto}

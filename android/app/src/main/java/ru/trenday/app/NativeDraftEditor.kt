@@ -1,5 +1,6 @@
 package ru.trenday.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -37,7 +38,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,drag:MemberDrag,scheduleMenu:Boolean,closeMenu:()->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,drag:MemberDrag,reviewPrompt:Boolean,consumePrompt:()->Unit,onBreak:(JSONObject)->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -49,6 +50,19 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     var amendTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var moveTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
     var attendanceTarget by remember(groupId,calendar.getString("week")){mutableStateOf<EditTarget?>(null)}
+    val week=calendar.getString("week")
+    val review=calendar.optJSONObject("review")
+    val ready=review?.optBoolean("ready")==true&&review.optInt("revision")==draft.getInt("revision")
+    LaunchedEffect(reviewPrompt,ready){
+        if(reviewPrompt){
+            if(ready&&!published)publicationTarget=calendar
+            consumePrompt()
+        }
+    }
+    var slotMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<IndexedValue<JSONObject>?>(null)}
+    var personMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<JSONObject?>(null)}
+    var payment by remember(groupId,week,date,offline){mutableStateOf<JSONObject?>(null)}
+    var attendanceId by remember{mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     LaunchedEffect(offline,published){if(offline||published){target=null;clearConfirm=false};if(offline||!published){amendTarget=null;attendanceTarget=null};publicationTarget=null;moveTarget=null}
@@ -58,7 +72,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){if(recalculate)NativeApi.generateSchedule(token,groupId,body) else NativeApi.editSchedule(token,groupId,body)}
-                target=null;moveTarget=null;clearConfirm=false;onChanged(result)
+                slotMenu=null;target=null;moveTarget=null;clearConfirm=false;onChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -77,7 +91,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         val confirmedPublication=snapshot.optJSONObject("publication")
         busy=true;error=null
         val body=JSONObject().put("week",snapshot.getString("week")).put("publicationRevision",confirmedPublication?.optInt("revision")?:0)
-        if(!withdraw)body.put("revision",confirmedDraft.getInt("revision")).put("acceptIncomplete",confirmedDraft.getJSONArray("unassigned").length()>0||confirmedDraft.getJSONArray("missingWindows").length()>0)
+        if(!withdraw)body.put("reviewDays",true).put("revision",confirmedDraft.getInt("revision")).put("acceptIncomplete",confirmedDraft.getJSONArray("unassigned").length()>0||confirmedDraft.getJSONArray("missingWindows").length()>0)
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){if(withdraw)NativeApi.withdrawSchedule(token,groupId,body) else NativeApi.publishSchedule(token,groupId,body)}
@@ -96,7 +110,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){NativeApi.amendSchedule(token,groupId,body.put("week",snapshot.getString("week")).put("publicationRevision",snapshot.getJSONObject("publication").getInt("revision")))}
-                amendTarget=null;moveTarget=null;onPublicationChanged(result)
+                slotMenu=null;amendTarget=null;moveTarget=null;onPublicationChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -124,25 +138,92 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(if(published)"Расписание опубликовано" else "Черновик · не опубликован",fontWeight=FontWeight.Bold,color=scheme.primary,fontSize=15.sp)
-        Text("Распределено "+draft.getInt("assigned")+" из "+draft.getInt("requested")+" · версия "+draft.getInt("revision"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+        if(!published&&review!=null&&!ready){
+            val remaining=review.getJSONArray("required").length()-review.getJSONArray("saved").length()
+            Text("Проверь дни с красной точкой · осталось $remaining",fontSize=13.sp,color=scheme.onSurfaceVariant)
+        }
         val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
-        if(scheduleMenu)TrenPopupDialog(onDismissRequest=closeMenu,title={Text("Изменить расписание")},
-            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                val choices=rows.filter{!published||it.value.optLong("a")>System.currentTimeMillis()/60000}
-                if(published&&choices.isEmpty())Text("Нет будущих тренировок на этот день")
-                for((index,s) in choices)ShellButton(s.getString("start")+" · "+if(s.optString("trainingType")=="window")"Личное окно" else sessionNames(s),{
-                    closeMenu();error=null
-                    if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)
-                },enabled=!offline&&!busy)
-                if(!published)ShellButton("Добавить тренировку",{closeMenu();target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
-            }},confirmButton={TrenTextButton(onClick=closeMenu){Text("Закрыть")}})
+        payment?.let{person->
+            NativePaymentsDialog(token,groupId,person.getString("id"),person.getString("name"),true,{payment=null},onAuthFailure)
+        }
+        slotMenu?.let{entry->
+            val s=entry.value
+            val index=entry.index
+            val member=personMenu
+            val edit=EditTarget(calendar,index,date)
+            val marks=calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id"))?.optJSONArray("editableMembers")
+            val markable=marks!=null&&(0 until marks.length()).any{member==null||marks.getString(it)==member.optString("id")}
+            fun submit(operation:String,id:String,dayText:String=date,time:String=s.getString("start")){
+                val body=JSONObject().put("week",week).put("date",dayText).put("start",time)
+                if(published){
+                    body.put("operation",operation).put("memberId",id)
+                    if(index>=0)body.put("sessionId",s.getString("id"))
+                    amend(calendar,body)
+                }else{
+                    val action=when(operation){"cancel"->"removeMember";"move"->"moveMember";else->operation}
+                    save(body.put("revision",draft.getInt("revision")).put("index",index).put("operation",action)
+                        .put("members",JSONArray().put(id)).put("trainingType","personal"))
+                }
+            }
+            var mode by remember(entry,member){mutableStateOf("")}
+            var chosen by remember(entry,member){mutableStateOf<JSONObject?>(null)}
+            var destination by remember(entry,member){mutableStateOf<Pair<String,String>?>(null)}
+            fun dismiss(){if(!busy){slotMenu=null;personMenu=null;error=null}}
+            TrenPopupDialog(onDismissRequest={dismiss()},title={Text(member?.optString("name")?:if(index<0)"Свободное время" else "Тренировка")},
+                text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                    Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+s.getString("start")+"–"+s.getString("end"),fontSize=14.sp)
+                    when{
+                        mode=="personal"->{
+                            val clients=calendar.optJSONArray("personalClients")?.objects().orEmpty().filter{p->
+                                rows.none{(_,r)->r.getJSONArray("members").objects().any{it.getString("id")==p.getString("id")}}
+                            }
+                            if(clients.isEmpty())Text("Нет доступных клиентов на этот день.")
+                            for(p in clients)ShellButton(p.getString("name"),{chosen=p},enabled=!busy,primary=chosen===p)
+                            Text(if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=13.sp)
+                            ShellButton("Сохранить",{chosen?.let{submit("addPersonal",it.getString("id"))}},enabled=!busy&&chosen!=null,primary=true)
+                        }
+                        mode=="cancel"&&member!=null->{
+                            Text(if(published)"Отменить занятие только для этого клиента? Списания не будет." else "Убрать клиента из этого времени? Его заявка останется в списке нераспределённых.")
+                            ShellButton("Отменить тренировку",{submit("cancel",member.getString("id"))},enabled=!busy,danger=true)
+                        }
+                        mode=="move"&&member!=null->{
+                            val id=member.getString("id")
+                            val choices=memberDestinations(calendar,source.objects(),index,id)
+                            if(choices.isEmpty())Text("Нет других доступных вариантов на этой неделе.")
+                            for((d,t) in choices)ShellButton(TrenCalendarText.day(LocalDate.parse(d))+" · "+t,{destination=d to t},enabled=!busy,primary=destination==(d to t))
+                            ShellButton("Сохранить перенос",{destination?.let{submit("move",id,it.first,it.second)}},enabled=!busy&&destination!=null,primary=true)
+                        }
+                        member!=null->{
+                            if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
+                                ShellButton("Перенести тренировку",{mode="move"},enabled=!busy)
+                                ShellButton("Отменить тренировку",{mode="cancel"},enabled=!busy,danger=true)
+                            }
+                            if(markable)ShellButton("Посещение и списание",{attendanceId=member.getString("id");dismiss();attendanceTarget=edit},enabled=!busy)
+                            if(published)ShellButton("Записать оплату",{dismiss();payment=member},enabled=!busy)
+                        }
+                        index<0->{
+                            if(!published)ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
+                            ShellButton("Назначить персональную тренировку",{mode="personal"},enabled=!busy)
+                        }
+                        else->{
+                            for(p in s.getJSONArray("members").objects())ShellButton(p.getString("name"),{personMenu=p},enabled=!busy)
+                            if(markable)ShellButton("Посещаемость",{attendanceId=null;dismiss();attendanceTarget=edit},enabled=!busy)
+                            if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
+                                ShellButton("Изменить всё занятие",{dismiss();if(published)amendTarget=edit else target=edit},enabled=!busy)
+                            }
+                            if(!published)ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
+                        }
+                    }
+                    if(mode.isNotEmpty()||member!=null)ShellButton("Назад",{error=null;if(mode.isNotEmpty())mode="" else personMenu=null},enabled=!busy)
+                    error?.let{Text(it,color=scheme.error)}
+                }},confirmButton={ShellButton("Закрыть",{dismiss()},enabled=!busy)})
+        }
         val timeline=diaryTimeline(day,rows,showFree)
-        if(timeline.isEmpty())Text("Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
+        if(timeline.isEmpty())Text(if(!day.optBoolean("working"))"Выходной" else "Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         DiaryGroup(timeline){(index,s)->
             if(index<0){
-                Column(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp)){
+                Column(Modifier.fillMaxWidth().clickable(enabled=!busy&&!offline){error=null;slotMenu=IndexedValue(index,s)}.padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp)){
                     SlotHeading(s,0,requests=true)
                 }
                 return@DiaryGroup
@@ -150,13 +231,13 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
             val marks=if(published)calendar.optJSONObject("attendance")?.optJSONObject(s.optString("id")) else null
             val markable=(marks?.optJSONArray("editableMembers")?.length()?:0)>0
             val movable=!published||(s.has("id")&&s.optLong("a")>System.currentTimeMillis()/60000)
-            val editable=!offline&&!busy&&(markable||movable)
+            val editable=!offline&&!busy&&(markable||movable||published&&s.getJSONArray("members").length()>0)
             val start=s.getString("start")
             DisposableEffect(drag,start){onDispose{drag.cards.remove(start)}}
             Surface(color=scheme.surface,border=if(drag.hover==start)BorderStroke(2.dp,scheme.primary) else null,
                 modifier=Modifier.fillMaxWidth().onGloballyPositioned{drag.cards[start]=it.boundsInRoot()}.combinedClickable(enabled=editable,onLongClickLabel=if(movable)"Перенести тренировку" else null,
                     onLongClick=if(movable) ({error=null;moveTarget=EditTarget(calendar,index,date)}) else null,
-                    onClick={error=null;if(markable)attendanceTarget=EditTarget(calendar,index,date) else if(published)amendTarget=EditTarget(calendar,index,date) else target=EditTarget(calendar,index,date)})){
+                    onClick={error=null;slotMenu=IndexedValue(index,s)})){
                 Column(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     val people=s.getJSONArray("members").objects()
                     SlotHeading(s,people.size)
@@ -165,7 +246,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                         val id=person.getString("id")
                         val canDrag=editable&&!published
                         MemberPill(person.getString("name"),if(canDrag)drag else null,
-                            if(canDrag)memberTimes(day,draft,s,id) else emptyList()){time->
+                            if(canDrag)memberTimes(day,draft,s,id) else emptyList(),
+                            onOpen=if(editable)({error=null;slotMenu=IndexedValue(index,s);personMenu=person}) else null){time->
                             save(JSONObject().put("week",calendar.getString("week")).put("revision",draft.getInt("revision"))
                                 .put("operation","moveMember").put("index",index).put("members",JSONArray().put(id)).put("start",time))
                         }
@@ -198,14 +280,14 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
             if(publication?.optBoolean("canWithdraw")==true)ShellButton("Снять публикацию",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,danger=true)
             else Text("Начавшиеся занятия защищены. Будущие можно переносить или отменять.",fontSize=12.sp,color=scheme.onSurfaceVariant)
         }else{
-            ShellButton("Утвердить расписание",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
+            if(ready)ShellButton("Утвердить неделю",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
             ShellButton("Добавить тренировку",{error=null;target=EditTarget(calendar,-1,date)},enabled=!offline&&!busy)
             key(groupId,calendar.getString("week"),draft.getInt("revision")){
                 NativeScheduleDraft(calendar,LocalDate.parse(calendar.getString("week")),LocalTrenGlassTheme.current.dark,busy||offline){save(it,true)}
             }
             TrenTextButton(onClick={error=null;clearConfirm=true},enabled=!offline&&!busy){Text("Очистить черновик недели",color=scheme.error)}
         }
-        if(error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(slotMenu==null&&error!=null&&target==null&&!clearConfirm&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
     val confirmedDraft=confirmed.getJSONObject("draft")
@@ -225,7 +307,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     attendanceTarget?.takeUnless{offline||!published}?.let{edit->
         val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
         val marks=edit.calendar.getJSONObject("attendance").getJSONObject(session.getString("id"))
-        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}}){statuses,charges->mark(edit.calendar,session,marks,statuses,charges)}
+        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}},attendanceId){statuses,charges->mark(edit.calendar,session,marks,statuses,charges)}
     }
     moveTarget?.takeUnless{offline}?.let{edit->
         ScheduleMoveDialog(edit.calendar,edit.index,busy,error,{if(!busy){moveTarget=null;error=null}}){body->
@@ -567,4 +649,30 @@ internal fun diaryTimeline(day:JSONObject,rows:List<IndexedValue<JSONObject>>,sh
             session.getString("start")<slot.getString("end")}
     }
     return (rows+free.map{IndexedValue(-1,it)}).sortedBy{it.value.getString("start")}
+}
+
+internal fun memberDestinations(calendar:JSONObject,sessions:List<JSONObject>,index:Int,id:String):List<Pair<String,String>>{
+    val source=sessions[index]
+    val solo=source.getJSONArray("members").length()==1
+    val kind=source.getString("trainingType")
+    val published=calendar.optJSONObject("publication")?.optString("state")=="published"
+    val capacity=calendar.getJSONObject("draft").optInt("capacity",1)
+    return calendar.getJSONArray("days").objects().flatMap{day->
+        val date=day.getString("date")
+        val others=sessions.filterIndexed{i,s->s.getString("date")==date&&(i!=index||!solo)}
+        day.getJSONArray("slots").objects().mapNotNull{slot->
+            val start=slot.getString("start")
+            val end=slot.getString("end")
+            val allowed=source.optBoolean("manualPersonal")||slot.optJSONArray("requests")?.objects().orEmpty().any{
+                it.optString("id")==id&&it.optString("trainingType")==kind
+            }
+            val blocked=others.any{other->
+                val people=other.getJSONArray("members").objects()
+                val join=!published&&kind=="regular"&&other.getString("trainingType")==kind&&other.getString("start")==start&&people.size<capacity
+                (other!==source&&people.any{it.getString("id")==id})||
+                    (!join&&other.getString("start")<end&&start<other.getString("end"))
+            }
+            if(!allowed||blocked||date==source.getString("date")&&start==source.getString("start"))null else date to start
+        }
+    }
 }

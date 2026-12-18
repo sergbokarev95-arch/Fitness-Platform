@@ -46,7 +46,7 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/")&&!path.contains("/chat/photo?"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                val detail=if((path.contains("/schedule/")||path.contains("/chat/"))&&code in listOf(400,409,429))runCatching{
+                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/"))&&code in listOf(400,409,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
                         val chars=CharArray(4096);val count=reader.read(chars);if(count>0)JSONObject(String(chars,0,count)).optString("detail").take(240) else null
                     }
@@ -151,6 +151,7 @@ internal object NativeApi {
     fun publicationHistory(token:String,id:String,week:java.time.LocalDate,before:Int?=null,revision:Int?=null)=
         call("/groups/"+groupId(id)+"/schedule/history?week=$week"+(before?.let{"&before=$it"}?:"")+
             (revision?.let{"&revision=$it"}?:""),token)
+    fun reviewDay(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/review",token,body)
     fun publishSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/publish",token,body)
     fun withdrawSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/withdraw",token,body)
     fun amendSchedule(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/schedule/amend",token,body)

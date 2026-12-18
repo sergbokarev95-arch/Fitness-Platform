@@ -415,6 +415,10 @@ function check(view,tab){
   assert.equal(elements["day-calendar"].children[0].textContent,"Черновик · не опубликован");
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.index",context),0);
+  const slotMenu=elements["draft-dialog-body"];
+  slotMenu.children.find(b=>b.textContent==="Synthetic Client").click();
+  assert.ok(slotMenu.children.some(b=>b.textContent==="Перенести тренировку"));
+  assert.ok(slotMenu.children.some(b=>b.textContent==="Отменить тренировку"));
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   const moves=vm.runInContext(`(()=>{
     const people=["a","b","c"].map(id=>({id,trainingType:"regular"}));
@@ -524,6 +528,7 @@ function check(view,tab){
   assert.equal(elements["day-calendar"].children[2].children[0].disabled,false);
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.published",context),true);
+  elements["draft-dialog-body"].children.find(b=>b.textContent==="Изменить всё занятие").click();
   const replacementPanel=elements["draft-dialog-body"];
   vm.runInContext('draftEditor.cal.replacementClients=[{id:"u3",name:"New client",trainingType:"regular"},{id:"u4",name:"Wrong format",trainingType:"personal"}]',context);
   const replaceButton=replacementPanel.children.find(e=>e.textContent==="Заменить участника");

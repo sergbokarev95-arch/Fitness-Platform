@@ -69,12 +69,12 @@ internal class MemberDrag {
     fun reset(){name="";times=emptyList();hover=null;buttons.clear();panel=null}
 }
 
-@Composable internal fun MemberPill(name:String,drag:MemberDrag?=null,times:List<String> = emptyList(),onMove:(String)->Unit={}){
+@Composable internal fun MemberPill(name:String,drag:MemberDrag?=null,times:List<String> = emptyList(),onOpen:(()->Unit)?=null,onMove:(String)->Unit={}){
     val color=MaterialTheme.colorScheme
     var pick by remember{mutableStateOf(false)}
     var origin by remember{mutableStateOf(Offset.Zero)}
     val commit by rememberUpdatedState(onMove)
-    val action=if(drag==null)Modifier else Modifier.clickable(onClickLabel="Перенести участника"){pick=true}
+    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else if(drag==null)Modifier else Modifier.clickable(onClickLabel="Перенести участника"){pick=true}
     Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(action).padding(start=12.dp,end=4.dp),
         verticalAlignment=Alignment.CenterVertically){
         Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
@@ -152,4 +152,12 @@ internal fun diaryTotal(calendar:JSONObject,day:JSONObject,alternatives:Boolean)
         .flatMap{it.optJSONArray("members")?.objects().orEmpty()}
         .map{it.optString("id")}.filter{it.isNotBlank()}.toSet()
     return DiaryTotal(if(published)"Записано" else "В плане",ids.size)
+}
+
+
+internal fun JSONObject.reviewHas(key:String,date:String):Boolean{
+    val review=optJSONObject("review")?:return false
+    if(review.optInt("revision")!=optJSONObject("draft")?.optInt("revision"))return false
+    val dates=review.optJSONArray(key)?:return false
+    return (0 until dates.length()).any{dates.optString(it)==date}
 }

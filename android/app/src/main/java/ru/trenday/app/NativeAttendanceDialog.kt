@@ -14,7 +14,7 @@ import org.json.JSONObject
 internal fun attendanceLabel(value:String)=when(value){"present"->"Посетил";"absent"->"Не пришёл";else->"Не отмечено"}
 
 @Composable
-internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject,JSONObject)->Unit){
+internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,focusId:String?=null,onSave:(JSONObject,JSONObject)->Unit){
     val members=marks.getJSONArray("editableMembers").let{a->(0 until a.length()).map{a.getString(it)}.toSet()}
     val old=marks.getJSONObject("statuses")
     var selected by remember(session.getString("id"),marks.getInt("revision")){mutableStateOf(members.associateWith{old.optString(it,"unmarked")})}
@@ -26,6 +26,7 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
             Text(session.getString("date")+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
             for(person in session.getJSONArray("members").objects()){
                 val id=person.getString("id")
+                if(focusId!=null&&id!=focusId)continue
                 Text(person.getString("name"),fontWeight=FontWeight.SemiBold)
                 if(id !in members)Text(attendanceLabel(old.optString(id))+" · участник больше не в группе",fontSize=12.sp)
                 else {

@@ -153,10 +153,14 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
                             slots[t]["requests"].append(person)
                         else:
                             d["unavailableRequests"].append({**person,"start":t})
-        from backend.schedules import draft_for
+        from backend.schedules import draft_for,review_state,week_row,personal_roster
         base["draft"]=draft_for(c,group_id,start) if collection else None
         if base["draft"]:
             draft=base["draft"]
+            request_week=week_row(c,group_id,start)
+            base["personalClients"]=list(personal_roster(c,group_id,request_week).values())
+            if not pub or pub["state"]!="published":
+                base["review"]=review_state(draft,request_week["saved_days"])
             for i,d in enumerate(days):
                 d["windowSlots"]=day_availability(dates[i],{**settings,"duration":draft["windowDuration"]},overrides.get(dates[i]))["slots"] if i in draft["personalDays"] else []
         return reply({**base,"duration":settings["duration"],"step":settings["step"],
@@ -176,8 +180,13 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
         c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
         day = parse_day(data.get("date"))
         ensure_no_open_requests(c, group_id, day)
-        from backend.schedules import require_unpublished
-        require_unpublished(c,group_id,day-timedelta(days=day.weekday()))
+        from backend.schedules import require_unpublished,draft_for
+        week=day-timedelta(days=day.weekday())
+        require_unpublished(c,group_id,week)
+        draft=draft_for(c,group_id,week)
+        if draft:
+            c.execute("UPDATE td_auth.request_weeks SET saved_days=array_remove(saved_days,%s) WHERE group_id=%s AND week=%s",
+                      (day.isoformat(),group_id,week))
         if data.get("reset") is True:
             c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
             return reply({"ok":True})
@@ -191,7 +200,9 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
         if not isinstance(breaks,list) or len(breaks)>6:
             fail(400,"Можно добавить до шести интервалов.")
         if closed:
-            breaks = []
+            previous=c.execute("SELECT settings FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",
+                               (group_id,day)).fetchone()
+            breaks=previous["settings"].get("breaks",[]) if previous else []
         else:
             work = settings["days"][day.weekday()]
             if not work["enabled"] or not breaks:
@@ -209,6 +220,11 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
             if any(parsed[i][0]<parsed[i-1][1] for i in range(1,len(parsed))):
                 fail(400,"Интервалы пересекаются.")
             breaks = [{"start":clock(s),"end":clock(e)} for s,e in parsed]
+        if draft:
+            for slot in draft["sessions"]:
+                if slot["date"]==day.isoformat() and (closed or any(
+                        b["start"]<slot["end"] and slot["start"]<b["end"] for b in breaks)):
+                    fail(409,"Сначала перенеси или убери тренировку в "+slot["start"]+".")
         c.execute("""INSERT INTO td_auth.work_exceptions(group_id,day,settings)
             VALUES (%s,%s,%s) ON CONFLICT(group_id,day)
             DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
