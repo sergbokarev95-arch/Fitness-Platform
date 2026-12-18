@@ -53,7 +53,16 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
-    if(route.endsWith("/calendar/month"))return {ok:true,json:async()=>({days:{[calendar.today]:[{name:"Client",amountMinor:250000}]}})};
+    if(route.endsWith("/calendar/month")){
+      assert.ok(path.includes("journal=true"));
+      return {ok:true,json:async()=>({days:{[calendar.today]:[
+        {start:"08:00",end:"09:00",trainingType:"regular",state:"finished",people:[
+          {name:"A",status:"present",charged:false},{name:"B",status:"absent",charged:true}]},
+        {start:"10:00",end:"11:00",trainingType:"personal",state:"finished",people:[
+          {name:"C",status:"present",paid:true,paidMinor:250000,paidOn:"2026-12-13"}]},
+        {name:"Client",category:"regular",units:2,amountMinor:200000}
+      ]}})};
+    }
     if(route.endsWith("/group-profile")){
       profilePayload=JSON.parse(options.body);simulatedProfile={...simulatedProfile,...profilePayload,revision:profilePayload.revision+1};
       return {ok:true,json:async()=>({profile:simulatedProfile})};
@@ -234,7 +243,15 @@ function check(view,tab){
   assert.equal(elements["diary-requests-open"].hidden,false);
   elements["month-open"].click();await settled();
   assert.equal(elements["month-dialog"].open,true);
-  assert.match(elements["month-detail"].children[1].textContent,/Оплата/);
+  const entries=elements["month-detail"].children;
+  assert.equal(entries[1].textContent,"Посетили 2 · Пропустили 1 · Списано 1");
+  assert.equal(entries[2].children[3].textContent,"Посетил · без списания");
+  assert.equal(entries[2].children[5].textContent,"Не пришёл · списано");
+  assert.match(entries[3].children[3].textContent,/оплачено 2.500,00 ₽/);
+  assert.match(entries[4].textContent,/Оплаты за день · 2.000,00 ₽/);
+  assert.equal(elements["calendar-archive-open"].hidden,true);
+  assert.equal(elements["month-legend"].hidden,false);
+  assert.equal(saved?.entries.g1["calendar/month"],undefined);
   assert.equal(vm.runInContext('mondayOf("2027-01-03")',context),"2026-12-28");
   elements["month-close"].click();
   assert.equal(elements["month-detail"].children.length,0);

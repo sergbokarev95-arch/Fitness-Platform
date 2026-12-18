@@ -233,9 +233,95 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
 
 
 
+def trainer_journal(c,gid,first,following,active,detailed):
+    """Online only. Receipts belong to their payment date, charges to the session."""
+    from backend.schedules import publication_for
+    from backend.attendance import records
+    lo,hi=first.isoformat(),following.isoformat()
+    days={}
+    linked={}
+    # A personal receipt can be recorded in a different month than the session.
+    # A reversal has the same date and session as its receipt.
+    payments=c.execute("""
+        WITH latest AS (
+            SELECT DISTINCT ON (account_id,session_id) account_id,session_id,kind,payload
+            FROM td_auth.personal_payment_events WHERE group_id=%s AND
+            payload->>'date'>=%s AND payload->>'date'<%s
+            ORDER BY account_id,session_id,revision DESC
+        )
+        SELECT account_id,session_id,payload FROM latest WHERE kind='receipt'
+        """,(gid,lo,hi)).fetchall() if detailed else []
+    for r in payments:
+        if str(r["account_id"]) in active:
+            linked[(str(r["session_id"]),str(r["account_id"]))]=r["payload"]
+    now=datetime.now(timezone.utc).timestamp()/60
+    week=first-timedelta(days=first.weekday())
+    while week<following:
+        pub=publication_for(c,gid,week)
+        if pub and pub["state"]=="published":
+            marks=records(c,gid,week)
+            for cancelled,items in ((False,pub["sessions"]),(True,pub.get("cancelledSessions",[]))):
+                for session in items:
+                    day=session["date"]
+                    if not lo<=day<hi:continue
+                    kind=session["trainingType"]
+                    if not detailed and (cancelled or kind=="window"):continue
+                    record=marks.get(session["id"],{})
+                    if not detailed:
+                        people=[{"name":m["name"],"status":record.get("statuses",{}).get(m["id"])}
+                                for m in session["members"]]
+                        days.setdefault(day,[]).append({"start":session["start"],"end":session["end"],"people":people})
+                        continue
+                    event={"start":session["start"],"end":session["end"],"trainingType":kind,
+                           "state":"cancelled" if cancelled else "finished" if session["b"]<=now
+                           else "ongoing" if session["a"]<=now else "scheduled","people":[]}
+                    if session.get("changes"):
+                        previous=session["changes"][-1]
+                        event["previous"]={k:previous[k] for k in ("date","start")}
+                    for m in session["members"]:
+                        mid=m["id"]
+                        person={"name":m["name"]}
+                        if event["state"]=="finished":
+                            person["status"]=record.get("statuses",{}).get(mid)
+                            if kind=="regular":
+                                person["charged"]=bool(record.get("charges",{}).get(mid))
+                            elif kind=="personal" and mid in active:
+                                receipt=linked.get((session["id"],mid))
+                                person["paid"]=bool(receipt)
+                                if receipt:
+                                    person.update(paidOn=receipt["paidOn"],paidMinor=receipt["amountMinor"])
+                        event["people"].append(person)
+                    days.setdefault(day,[]).append(event)
+        week+=timedelta(days=7)
+    for events in days.values():
+        events.sort(key=lambda e:(e["start"],e.get("state")=="cancelled",e["end"]))
+    # Entries are aggregated per client and type; never attribute a package to
+    # one workout. Do not mix a returned receipt with a payment for another day.
+    rows=c.execute("""
+        WITH events AS (
+            SELECT account_id,kind,payload,'regular' AS category FROM td_auth.payment_events WHERE group_id=%s
+            UNION ALL
+            SELECT account_id,kind,payload,'personal' FROM td_auth.personal_payment_events WHERE group_id=%s
+        )
+        SELECT e.payload->>'paidOn' AS paid,a.display_name,CASE WHEN %s THEN e.category END AS category,
+            SUM((e.payload->>'amountMinor')::bigint * CASE WHEN e.kind='receipt' THEN 1 ELSE -1 END) AS amount,
+            SUM((e.payload->>'units')::int * CASE WHEN e.kind='receipt' THEN 1 ELSE -1 END) AS units
+        FROM events e JOIN td_auth.accounts a ON a.id=e.account_id
+        JOIN td_auth.memberships m ON m.account_id=e.account_id AND m.group_id=%s AND m.role='client'
+        WHERE e.payload->>'paidOn'>=%s AND e.payload->>'paidOn'<%s
+        GROUP BY 1,a.id,a.display_name,3 ORDER BY 1,a.display_name,3,a.id
+    """,(gid,gid,detailed,gid,lo,hi)).fetchall()
+    for row in rows:
+        if row["amount"]>0:
+            payment={"name":row["display_name"],"amountMinor":int(row["amount"])}
+            if detailed:payment.update(category=row["category"],units=row["units"])
+            days.setdefault(row["paid"],[]).append(payment)
+    return {"days":days}
+
+
 @native_router.get("/groups/{group_id}/calendar/month")
 @router.get("/groups/{group_id}/calendar/month")
-def month_view(group_id: UUID, request: Request, month: str):
+def month_view(group_id: UUID, request: Request, month: str, journal: bool=False):
     """Read-only published activity. Financial information never enters offline snapshots."""
     from backend.schedules import publication_for, client_sessions
     from backend.attendance import records, active_clients
@@ -248,36 +334,20 @@ def month_view(group_id: UUID, request: Request, month: str):
         trainer = member_group(c, account, group_id)["role"] == "trainer"
         aid = str(account["id"])
         active = active_clients(c, group_id)
+        if trainer:
+            return reply(trainer_journal(c,group_id,first,following,active,journal))
         week = first - timedelta(days=first.weekday())
         while week < following:
             pub = publication_for(c, group_id, week)
             if pub and pub["state"] == "published":
                 marks = records(c, group_id, week)
-                sessions = pub["sessions"] if trainer else client_sessions(pub, aid, active)
+                sessions = client_sessions(pub, aid, active)
                 for s in sessions:
                     if not s["date"].startswith(month + "-") or s["trainingType"] == "window":
                         continue
                     statuses = marks.get(s["id"], {}).get("statuses", {})
-                    people = ([{"name": m["name"], "status": statuses.get(m["id"])} for m in s["members"]]
-                              if trainer else [{"name": "Я", "status": statuses.get(aid)}] +
+                    people = ([{"name": "Я", "status": statuses.get(aid)}] +
                               [{"name": name} for name in s["partners"]])
                     days.setdefault(s["date"], []).append({"start": s["start"], "end": s["end"], "people": people})
             week += timedelta(days=7)
-        if trainer:
-            rows = c.execute("""
-                WITH events AS (
-                    SELECT account_id,kind,payload FROM td_auth.payment_events WHERE group_id=%s
-                    UNION ALL
-                    SELECT account_id,kind,payload FROM td_auth.personal_payment_events WHERE group_id=%s
-                )
-                SELECT e.payload->>'paidOn' AS paid, a.display_name,
-                    SUM((e.payload->>'amountMinor')::bigint * CASE WHEN e.kind='receipt' THEN 1 ELSE -1 END) AS amount
-                FROM events e JOIN td_auth.accounts a ON a.id=e.account_id
-                JOIN td_auth.memberships m ON m.account_id=e.account_id AND m.group_id=%s AND m.role='client'
-                WHERE e.payload->>'paidOn'>=%s AND e.payload->>'paidOn'<%s
-                GROUP BY 1,a.id,a.display_name ORDER BY 1,a.display_name
-            """, (group_id, group_id, group_id, first.isoformat(), following.isoformat())).fetchall()
-            for row in rows:
-                if row["amount"] > 0:
-                    days.setdefault(row["paid"], []).append({"name": row["display_name"], "amountMinor": int(row["amount"])})
         return reply({"days": days})

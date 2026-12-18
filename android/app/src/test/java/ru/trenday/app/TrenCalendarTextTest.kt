@@ -3,6 +3,18 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun journalSeparatesAttendanceChargesAndPersonalReceipts(){
+        val event=org.json.JSONObject().put("state","finished")
+        val person=org.json.JSONObject().put("status","absent").put("charged",true)
+        assertEquals("Не пришёл · списано",journalStatus(event,person))
+        assertEquals("Не пришёл · без списания",journalStatus(event,person.put("charged",false)))
+        assertEquals("Посетил · без списания",journalStatus(event,person.put("status","present")))
+        val paid=org.json.JSONObject().put("status","present").put("paid",true)
+            .put("paidMinor",250050L).put("paidOn","2026-12-13")
+        assertTrue(journalStatus(event,paid).contains("500,50 ₽"))
+        assertEquals("",journalStatus(event.put("state","cancelled"),person))
+        assertEquals("",journalStatus(event.put("state","scheduled"),person))
+    }
     @Test fun freeTimeRespectsOverlapsAndKeepsServerIndices(){
         val day=org.json.JSONObject("""{"slots":[{"start":"08:00","end":"09:00"},
             {"start":"08:30","end":"09:30"},{"start":"09:00","end":"10:00"},

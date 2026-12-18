@@ -25,6 +25,7 @@ private fun eventTitle(event:JSONObject)=when(event.optString("operation")){
     "withdrawn"->"Публикация снята"
     "move"->"Тренировка перенесена"
     "cancel"->"Тренировка отменена"
+    "addPersonal"->"Назначена персональная тренировка"
     "replaceMember"->"Состав тренировки изменён"
     else->"Изменение расписания"
 }
@@ -42,7 +43,7 @@ internal fun NativePublicationHistoryButton(token:String,groupId:String,week:Loc
     key(token,groupId,week,trainer,foreground,offline){
         var opened by remember{mutableStateOf(false)}
         TrenTextButton(onClick={opened=true},enabled=foreground&&!offline,modifier=Modifier.fillMaxWidth()){
-            Text("История расписания")
+            Text(if(trainer)"Изменения за неделю" else "История расписания")
         }
         if(opened&&foreground&&!offline)PublicationHistoryDialog(token,groupId,week,trainer,
             onClose={opened=false},onAuthFailure=onAuthFailure)
@@ -77,7 +78,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
     val color=MaterialTheme.colorScheme
     val current=detail
     TrenPopupDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
-        containerColor=color.surface,title={Text("История расписания")},
+        containerColor=color.surface,title={Text(if(trainer)"Изменения за неделю" else "История расписания")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(TrenCalendarText.week(week),fontSize=13.sp,color=color.onSurfaceVariant)

@@ -77,7 +77,7 @@ function updateShell(){
   for(const id of ["week-prev","week-next","exception-open","app-sync","make-invite","copy-link","copy-invite"])el(id).disabled=Boolean(offlineSnapshot);
   el("exception-open").disabled=Boolean(offlineSnapshot);
   el("calendar-history-open").hidden=!calendarData;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
-  el("calendar-archive-open").hidden=!calendarData;el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
+  el("calendar-archive-open").hidden=!calendarData||currentGroup?.role==="trainer";el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
   el("requests-archive-open").hidden=!requestData||requestData.role==="trainer";el("requests-archive-open").disabled=Boolean(offlineSnapshot)||requestDirty;
   for(const id of ["requests-prev","requests-next","requests-refresh","requests-archive-open"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=["settings","work","group"].includes(activeView)?"group":["exception","requests"].includes(activeView)?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
@@ -1167,9 +1167,48 @@ let calendarData=null, selectedDate="", showAlternatives=false, draftEditor=null
 let monthState=null;
 function mondayOf(date){return shiftDay(date,-((new Date(date+"T12:00Z").getUTCDay()+6)%7));}
 function closeMonth(){
-  monthState=null;
+  monthState=null;el("month-legend").hidden=true;
   if(el("month-dialog").open)el("month-dialog").close();
   el("month-detail").replaceChildren();el("month-grid").replaceChildren();
+}
+function journalStatus(event,person){
+  if(["scheduled","ongoing","cancelled"].includes(event.state))return "";
+  const mark=attendanceText(person.status);
+  if(person.charged)return mark+" · списано";
+  if("charged" in person&&["present","absent"].includes(person.status))return mark+" · без списания";
+  if(person.paid)return mark+" · оплачено "+paymentMoney(person.paidMinor)+" ("+displayDate(person.paidOn,{day:"numeric",month:"short"})+")";
+  if("paid" in person)return mark+" · нет оплаты";
+  return mark;
+}
+function renderJournalDay(detail,rows){
+  const sessions=rows.filter(e=>!("amountMinor" in e)),payments=rows.filter(e=>"amountMinor" in e);
+  const people=sessions.filter(e=>e.state==="finished").flatMap(e=>e.people);
+  if(people.length){
+    const present=people.filter(p=>p.status==="present").length,absent=people.filter(p=>p.status==="absent").length;
+    detail.append(label("small","Посетили "+present+" · Пропустили "+absent+" · Списано "+people.filter(p=>p.charged).length,"hint"));
+  }
+  for(const e of sessions){
+    const item=label("div","","journal-entry");
+    const kind=({personal:"Персональная",window:"Моя тренировка",regular:"Обычная"})[e.trainingType]||"Тренировка";
+    const state=({scheduled:" · В плане",ongoing:" · Идёт",cancelled:" · Отменено"})[e.state]||"";
+    item.append(label("strong",e.start+" – "+e.end),label("small",kind+state,e.state==="cancelled"?"journal-absent":"hint"));
+    if(e.previous)item.append(label("small","Перенос с "+displayDate(e.previous.date,{day:"numeric",month:"short"})+", "+e.previous.start,"hint"));
+    for(const person of e.people){
+      item.append(label("span",person.name));
+      const text=journalStatus(e,person);
+      if(text)item.append(label("small",text,person.status==="present"?"journal-present":person.status==="absent"?"journal-absent":"hint"));
+    }
+    detail.append(item);
+  }
+  if(payments.length){
+    detail.append(label("strong","Оплаты за день · "+paymentMoney(payments.reduce((sum,e)=>sum+e.amountMinor,0)),"journal-present"));
+    for(const p of payments){
+      const item=label("div","","journal-entry");
+      item.append(label("span",p.name+" · "+paymentMoney(p.amountMinor)),
+        label("small",p.category==="personal"?"Персональные":p.units?"Обычные · занятий "+p.units:"Обычные","hint"));
+      detail.append(item);
+    }
+  }
 }
 function renderMonth(p){
   const grid=el("month-grid"),first=p.date.slice(0,7)+"-01",detail=el("month-detail");
@@ -1180,11 +1219,20 @@ function renderMonth(p){
   for(let d=first;d.slice(0,7)===first.slice(0,7);d=shiftDay(d,1)){
     const date=d,b=label("button",String(Number(d.slice(-2))),p.days[d]?"marked":"");
     b.type="button";b.setAttribute("aria-pressed",String(d===p.date));
+    if(p.trainer){
+      const entries=p.days[d]||[],training=entries.some(e=>!("amountMinor" in e)),paid=entries.some(e=>"amountMinor" in e);
+      const dots=label("span","","journal-dots");
+      if(training)dots.append(label("span","","journal-booking"));
+      if(paid)dots.append(label("span","","journal-payment"));
+      b.append(dots);
+      b.setAttribute("aria-label",displayDate(d,{weekday:"long",day:"numeric",month:"long"})+(training?", есть записи":"")+(paid?", есть оплаты":""));
+    }
     b.addEventListener("click",()=>{p.date=date;renderMonth(p);});grid.append(b);
   }
   detail.replaceChildren(label("strong",displayDate(p.date,{weekday:"long",day:"numeric",month:"long"})));
   const rows=p.days[p.date]||[];
   if(!rows.length)detail.append(label("p","Нет записей","hint"));
+  if(p.trainer){renderJournalDay(detail,rows);return;}
   for(const entry of rows){
     if(entry.amountMinor)detail.append(label("div","Оплата · "+entry.name+" · "+paymentMoney(entry.amountMinor)));
     else{
@@ -1195,10 +1243,13 @@ function renderMonth(p){
 }
 async function openMonth(date){
   if(!currentGroup||!account||offlineSnapshot||activeView!=="calendar")return;
-  const p={date,gid:currentGroup.id,uid:account.id};monthState=p;
+  const p={date,gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer"};monthState=p;
+  el("month-legend").hidden=!p.trainer;
+  el("calendar-history-open").textContent=p.trainer?"Изменения за неделю":"История расписания";
+  el("calendar-archive-open").hidden=p.trainer;
   el("month-grid").replaceChildren();el("month-detail").textContent="Загрузка…";
   if(!el("month-dialog").open)el("month-dialog").showModal();
-  const result=await api("/groups/"+encodeURIComponent(p.gid)+"/calendar/month?month="+date.slice(0,7));
+  const result=await api("/groups/"+encodeURIComponent(p.gid)+"/calendar/month?month="+date.slice(0,7)+"&journal=true");
   if(monthState!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
   p.days=result.days;renderMonth(p);
 }
@@ -1277,7 +1328,7 @@ function closePublicationHistory(){
   if(el("publication-history-dialog").open)el("publication-history-dialog").close();
 }
 function historyEventText(e){
-  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
+  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
 }
 function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;

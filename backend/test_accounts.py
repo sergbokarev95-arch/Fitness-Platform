@@ -137,6 +137,19 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(len(mine_month["days"][at.date().isoformat()]),3)
         self.assertNotIn("amountMinor",json.dumps(mine_month))
         self.assertNotIn("Synthetic Client",json.dumps(mine_month))
+        journal_path=month_path+at.strftime("%Y-%m")+"&journal=true"
+        _,own=self.call("GET",journal_path,cookie=client)
+        self.assertEqual(own,mine_month)
+        _,detail=self.call("GET",journal_path,cookie=trainer)
+        day=detail["days"][at.date().isoformat()]
+        self.assertEqual(sum(e.get("state")=="scheduled" for e in day),1)
+        self.assertEqual(sum(e.get("state")=="cancelled" for e in day),1)
+        linked=[p for e in day for p in e.get("people",[]) if p.get("paid")]
+        self.assertEqual(len(linked),1)
+        self.assertEqual((linked[0]["paidMinor"],linked[0]["paidOn"]),(250000,initial["today"]))
+        self.assertNotIn(sid,json.dumps(detail))
+        _,income=self.call("GET",month_path+initial["today"][:7]+"&journal=true",cookie=trainer)
+        self.assertEqual(sum(e.get("amountMinor",0) for e in income["days"][initial["today"]]),250000)
         _,repeat=self.call("POST",path,body,trainer);self.assertEqual(one,repeat)
         self.call("POST",path,{**body,"operationId":str(uuid4()),"revision":1},trainer,409)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["personal"]["paidMinor"],250000)
@@ -144,6 +157,10 @@ class AccountTests(unittest.TestCase):
         reverse={**body,"action":"personal_reverse","operationId":str(uuid4()),"revision":1}
         _,two=self.call("POST",path,reverse,trainer)
         self.assertEqual(two["personal"]["paidMinor"],0);self.assertFalse(two["personal"]["sessions"][0]["paid"])
+        _,after_reversal=self.call("GET",journal_path,cookie=trainer)
+        self.assertNotIn("paidMinor",json.dumps(after_reversal))
+        _,income=self.call("GET",month_path+initial["today"][:7]+"&journal=true",cookie=trainer)
+        self.assertNotIn("amountMinor",json.dumps(income))
         self.assertEqual(two["purchasedUnits"],0)
         self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":2},trainer,409)
 
@@ -308,6 +325,11 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(private,{"days":{}})
         _,totals=self.call("GET",month_path,cookie=trainer)
         self.assertEqual(totals["days"][initial["today"]][0]["amountMinor"],1200000)
+        _,detail=self.call("GET",month_path+"&journal=true",cookie=trainer)
+        payment=detail["days"][initial["today"]][0]
+        self.assertEqual((payment["category"],payment["amountMinor"],payment["units"]),("regular",1200000,12))
+        self.call("GET",month_path+"&journal=true",cookie=other,expected=404)
+        self.assertEqual(self.call("GET",month_path+"&journal=true",cookie=second)[1],private)
         self.assertEqual(three["events"][0]["kind"],"reverse")
         self.call("POST",path,{**reverse,"operationId":str(uuid4()),"revision":3},trainer,409)
         _,repeat=self.call("POST",path,reverse,trainer)
@@ -2022,6 +2044,15 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(view(b)["absentCount"],0)
         receipt(pa["id"])
         _,one=self.call("POST",url,body,trainer)
+        journal=base+"/calendar/month?month="+at.strftime("%Y-%m")+"&journal=true"
+        def journal_pair():
+            _,data=self.call("GET",journal,cookie=trainer)
+            events=data["days"][at.date().isoformat()]
+            return next(e["people"] for e in events if len(e.get("people",[]))==2)
+        self.assertEqual([(p["status"],p["charged"]) for p in journal_pair()],[("present",True),("absent",True)])
+        _,own=self.call("GET",journal,cookie=client)
+        for key in ("charged","amountMinor","paidMinor","absent"):
+            self.assertNotIn(key,json.dumps(own))
         self.assertEqual(one["attendance"]["charges"],{a:True,b:True})
         _,repeat=self.call("POST",url,body,trainer)
         self.assertEqual(one,repeat)
@@ -2054,6 +2085,7 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,reverse,trainer,409)
         self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked"},"charges":{}},trainer,409)
         _,fixed=self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked",b:"absent"},"charges":{a:False,b:False}},trainer)
+        self.assertEqual([(p["status"],p["charged"]) for p in journal_pair()],[(None,False),("absent",False)])
         self.assertEqual(fixed["attendance"]["charges"],{})
         self.assertEqual((view(a)["remainingUnits"],view(a)["presentCount"]),(1,1))
         self.assertEqual((view(b)["remainingUnits"],view(b)["absentCount"]),(1,1))

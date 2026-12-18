@@ -181,7 +181,7 @@ internal object NativeApi {
     fun setException(token:String,id:String,body:JSONObject){
         check(call("/groups/"+groupId(id)+"/calendar/exception",token,body).getBoolean("ok"))
     }
-    fun month(token:String,id:String,month:String)=call("/groups/"+groupId(id)+"/calendar/month?month="+month,token)
+    fun month(token:String,id:String,month:String)=call("/groups/"+groupId(id)+"/calendar/month?month="+month+"&journal=true",token)
     fun calendar(token:String,id:String,week:java.time.LocalDate?)=
         call("/groups/"+groupId(id)+"/calendar?attendance=true"+(week?.let{"&week="+it.toString()}?:""),token).also{NativeOfflineCache.put(token,id,"calendar",it)}
 }
