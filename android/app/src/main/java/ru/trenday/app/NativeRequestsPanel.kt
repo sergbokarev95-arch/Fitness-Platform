@@ -244,12 +244,13 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         if(excluded)Text("Исключён из этой недели",fontSize=13.sp,color=scheme.onSurfaceVariant)
                         else RequestSummary(response)
                         if(collection=="open"&&response==null){
-                            if(client.optBoolean("canRemind")&&!excluded)ShellButton("Уведомить",{
+                            val previous=client.optString("reminderId")
+                            if((client.optBoolean("canRemind")||previous.isNotBlank())&&!excluded)ShellButton(if(previous.isBlank())"Уведомить" else "Уведомить повторно",{
                                 mutate(null){
-                                    val n=withContext(Dispatchers.IO){NativeApi.remindRequests(token,groupId,weekText,id)}
+                                    val n=withContext(Dispatchers.IO){NativeApi.remindRequests(token,groupId,weekText,id,previous)}
                                     state.note=if(n>0)"Напоминание создано." else "Напоминание уже не требуется."
                                 }
-                            },enabled=enabled)
+                            },enabled=enabled,primary=true)
                             ShellButton(if(excluded)"Вернуть в неделю" else "Исключить из недели",{
                                 mutate(null){withContext(Dispatchers.IO){NativeApi.excludeRequest(token,groupId,weekText,id,!excluded)}}
                             },enabled=enabled)

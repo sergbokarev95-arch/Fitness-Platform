@@ -29,7 +29,7 @@ class ScheduleMoveCandidatesTest {
         val source=draft.getJSONArray("sessions").getJSONObject(0)
         day.getJSONArray("slots").put(JSONObject("""{"start":"11:00","end":"12:00","requests":[{"id":"a","trainingType":"regular"}]}"""))
         assertEquals(listOf("09:00","10:00","11:00"),memberTimes(day,draft,source,"a"))
-        assertEquals(listOf("09:00"),memberTimes(day,draft,source,"b"))
+        assertEquals(listOf("09:00","10:00","11:00"),memberTimes(day,draft,source,"b"))
         draft.put("capacity",1)
         assertFalse("11:00" in memberTimes(day,draft,source,"a"))
     }

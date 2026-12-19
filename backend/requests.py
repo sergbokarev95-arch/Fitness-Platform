@@ -122,12 +122,15 @@ def requests_view(group_id: UUID, request: Request, week: str=""):
                 FROM td_auth.memberships m JOIN td_auth.accounts a ON a.id=m.account_id
                 LEFT JOIN td_auth.client_training_formats f ON f.group_id=m.group_id AND f.account_id=m.account_id
                 WHERE m.group_id=%s AND m.role='client' ORDER BY a.display_name,a.id""",(group_id,)).fetchall()
-            eligible=set()
+            eligible=set(); reminders={}
             if opened and any(d["slots"] for d in future_slots(row["snapshot"])):
+                reminders={n["account_id"]:str(n["last_id"]) for n in c.execute("""SELECT account_id,max(id) AS last_id
+                    FROM td_auth.notifications WHERE group_id=%s AND week=%s AND kind='requests_reminder'
+                    GROUP BY account_id""",(group_id,chosen)).fetchall()}
                 eligible={r["account_id"] for r in c.execute("SELECT m.account_id "+REMINDABLE,
                     (group_id,chosen,request_reminder_key(chosen))).fetchall()}-excluded
             result["clients"]=[{"id":str(r["id"]),"name":r["display_name"],"trainingType":r["training_type"],
-                                "excluded":r["id"] in excluded,"canRemind":r["id"] in eligible,
+                                "excluded":r["id"] in excluded,"canRemind":r["id"] in eligible,"reminderId":reminders.get(r["id"],""),
                                 "response":public_request(latest(c,group_id,chosen,r["id"])) if row else None}
                                for r in rows if not r["blocked"]]
             from backend.schedules import draft_for,publication_for,publication_summary
@@ -271,6 +274,13 @@ def remind_requests(group_id: UUID, request: Request, data: dict=Depends(json_bo
         rate(("requests-remind:"+str(a["id"]),10))
         target=client_id(data) if "clientId" in data else None
         key=request_reminder_key(week)
+        if "previousReminderId" in data:
+            if not target:fail(400,"Выбери клиента.")
+            last=c.execute("""SELECT max(id) AS last_id FROM td_auth.notifications
+                WHERE group_id=%s AND week=%s AND account_id=%s AND kind='requests_reminder'""",
+                (group_id,week,target)).fetchone()["last_id"]
+            if not last or str(last)!=data["previousReminderId"]:return reply({"queued":0})
+            key+=f":{last}"
         inserted=c.execute("""INSERT INTO td_auth.notifications(group_id,account_id,event_key,kind,week)
             SELECT m.group_id,m.account_id,%s,'requests_reminder',%s """+REMINDABLE+"""
             AND NOT (m.account_id=ANY(%s::uuid[]))
@@ -283,9 +293,9 @@ def remind_requests(group_id: UUID, request: Request, data: dict=Depends(json_bo
 def dismiss_request_reminder(c,gid,week,aid=None):
     # Keep the history, suppress any not-yet-sent delivery for obsolete reminders.
     c.execute("""UPDATE td_auth.notifications SET read_at=now()
-        WHERE group_id=%s AND event_key=%s AND read_at IS NULL
+        WHERE group_id=%s AND week=%s AND kind='requests_reminder' AND read_at IS NULL
         AND (%s::uuid IS NULL OR account_id=%s::uuid)""",
-        (gid,request_reminder_key(week),aid,aid))
+        (gid,week,aid,aid))
 
 
 def client_id(data):

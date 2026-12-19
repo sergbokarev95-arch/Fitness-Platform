@@ -1441,7 +1441,7 @@ function memberTimes(cal,index,id){
   const source=cal.draft.sessions[index];
   if(!source?.members.some(m=>m.id===id)||source.trainingType==="window")return [];
   const slots=cal.days.find(d=>d.date===source.date)?.slots||[];
-  return slots.filter(t=>t.start!==source.start&&t.requests?.some(m=>m.id===id&&m.trainingType===source.trainingType)&&
+  return slots.filter(t=>t.start!==source.start&&
     cal.draft.sessions.every(s=>s.date!==source.date||s.end<=t.start||s.start>=t.end||
       (s===source&&s.members.length===1)||(s.start===t.start&&source.trainingType==="regular"&&s.trainingType==="regular"&&s.members.length<cal.draft.capacity))
   ).map(t=>t.start);
@@ -1464,14 +1464,14 @@ function memberChip(cal,index,m,canMove){
     }
     return pill;
   }
-  const handle=label("span","≡","member-grab");pill.append(handle);
+  pill.classList.add("movable-member");
   pill.tabIndex=0;pill.setAttribute("role","button");pill.setAttribute("aria-label","Тренировка · "+m.name);
   const times=memberTimes(cal,index,m.id),panel=el("member-times"),ghost=el("member-ghost");
   const valid=()=>!busy&&!offlineSnapshot&&calendarData===cal&&activeView==="calendar"&&selectedDate===cal.draft.sessions[index].date;
   let suppress=false;
   const apply=start=>{
     endMemberMove();
-    if(valid()&&times.includes(start))run(()=>saveDraftEdit(cal,{operation:"moveMember",index,start,members:[m.id]}));
+    if(valid()&&times.includes(start))run(()=>saveDraftEdit(cal,{operation:"moveMember",manualTime:true,index,start,members:[m.id]}));
   };
   function open(pointer,y){
     endMemberMove();
@@ -1495,7 +1495,7 @@ function memberChip(cal,index,m,canMove){
   pill.addEventListener("pointerdown",e=>{
     e.stopPropagation();suppress=false;
     if(e.button!==0||e.isPrimary===false||!valid())return;
-    if(e.target!==handle&&e.pointerType!=="mouse")return;
+
     endMemberMove();pill.setPointerCapture(e.pointerId);
     movingMember={pointer:e.pointerId,pill,x:e.clientX,y:e.clientY};
   });
@@ -1558,7 +1558,7 @@ function renderDraftDay(list,cal,day){
   for(const {session:s,index} of rows){
     if(index<0){
       const free=label("div","","calendar-slot diary-slot");
-      free.append(slotHeading(s,0,true));free.tabIndex=0;free.setAttribute("role","button");
+      free.dataset.dropTime=s.start;free.append(slotHeading(s,0,true));free.tabIndex=0;free.setAttribute("role","button");
       free.addEventListener("click",()=>openSlot(cal,-1,s));
       free.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();free.click();}});
       group.append(free);continue;
@@ -1723,6 +1723,18 @@ async function submitAttendance(){
     else el("draft-dialog-note").textContent=error.message||"Не удалось сохранить.";
   }finally{busy=false;if(attendanceEditor)renderAttendance();updateShell();}
 }
+function trainingFields(body,cal,date,start,change){
+  const day=document.createElement("input"),time=document.createElement("input");
+  day.type="date";day.min=cal.days[0].date;day.max=cal.days[cal.days.length-1].date;day.value=date;
+  time.type="time";time.step="60";time.value=start;
+  for(const [text,input] of [["Дата",day],["Начало",time]]){
+    const row=label("label",text,"training-field");row.append(input);body.append(row);
+    input.addEventListener("change",()=>{
+      if(!busy&&cal.days.some(d=>d.date===day.value)&&time.value)change(day.value,time.value);
+      else {day.value=date;time.value=start;}
+    });
+  }
+}
 function openSlot(cal,index,free=null,person=null){
   if(offlineSnapshot||busy||calendarData!==cal||draftEditor||attendanceEditor)return;
   const published=cal.publication?.state==="published",sessions=published?cal.publishedSessions:cal.draft.sessions;
@@ -1733,7 +1745,7 @@ function openSlot(cal,index,free=null,person=null){
     const b=label("button",text,cls);b.type="button";b.addEventListener("click",()=>{if(!busy&&!b.disabled)fn();});body.append(b);return b;
   }
   function submit(operation,id,d=date,time=s.start){
-    const fields={date:d,start:time};
+    const fields={date:d,start:time,manualTime:operation==="move"};
     if(published)Object.assign(fields,{operation,memberId:id,...(free?{}:{sessionId:s.id})});
     else Object.assign(fields,{operation:operation==="move"?"moveMember":operation==="cancel"?"removeMember":operation,index,members:[id],trainingType:"personal"});
     submitDraftEditor(fields);
@@ -1779,17 +1791,10 @@ function openSlot(cal,index,free=null,person=null){
       if(!published||s.a>Date.now()/60000){
         button("Перенести тренировку",()=>{
           body.replaceChildren();
-          for(const d of cal.days)for(const slot of d.slots||[]){
-            if(d.date===date&&slot.start===s.start)continue;
-            if(!s.manualPersonal&&!slot.requests?.some(m=>m.id===member.id&&m.trainingType===s.trainingType))continue;
-            if(sessions.some(t=>t.date===d.date&&(t!==s||s.members.length>1)&&(
-              (t!==s&&t.members.some(m=>m.id===member.id))||
-              (slot.start<t.end&&t.start<slot.end&&(published||t.trainingType!=="regular"||s.trainingType!=="regular"||slot.start!==t.start||t.members.length>=cal.draft.capacity)))))continue;
-            button(displayDate(d.date,{weekday:"short",day:"numeric",month:"long"})+" · "+slot.start,()=>{
-              if(window.confirm("Сохранить перенос на "+displayDate(d.date,{day:"numeric",month:"long"})+" в "+slot.start+"?"))submit("move",member.id,d.date,slot.start);
-            });
-          }
-          if(!body.children.length)body.append(label("p","Нет других вариантов на этой неделе."));
+          let day=date,start=s.start;
+          trainingFields(body,cal,date,start,(d,t)=>{day=d;start=t;save.disabled=d===date&&t===s.start;});
+          const save=button("Сохранить перенос",()=>submit("move",member.id,day,start),"primary");
+          save.disabled=true;
           button("Назад",()=>menu(member));
         });
         button("Отменить тренировку",()=>{if(window.confirm("Отменить занятие только для "+member.name+" без списания?"))submit("cancel",member.id);},"danger-button");
@@ -1902,12 +1907,13 @@ function renderScheduleMove(){
   handle.addEventListener("lostpointercapture",event=>finish(event,false));
   const selected=label("p",e.start?"Выбрано: "+displayDate(e.date,{weekday:"short",day:"numeric",month:"short"})+" · "+e.start:"Время не выбрано.","hint");body.append(selected);
   const save=label("button","Подтвердить перенос","primary");save.type="button";
-  save.disabled=busy||!slots.some(s=>s.start===e.start);
+  trainingFields(body,e.cal,e.date,e.start||original.start,(d,t)=>{e.date=d;e.start=t;renderScheduleMove();});
+  save.disabled=busy||!e.start||(e.date===original.date&&e.start===original.start);
   save.addEventListener("click",()=>{
     if(save.disabled||busy||offlineSnapshot||draftEditor!==e)return;
     const fields=e.published?{operation:"move",sessionId:original.id,date:e.date,start:e.start}:
       {operation:"replace",index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]};
-    submitDraftEditor(fields);
+    submitDraftEditor({...fields,manualTime:true});
   });body.append(save);
 }
 // Only suggest same-day regular sessions and free slots; the server checks all conflicts again.
@@ -1997,14 +2003,16 @@ function renderDraftEditor(){
   }
   if(e.regroup){renderDraftRegroup(e,body,options);return;}
   if(e.published&&e.replaceMember){renderPublishedReplacement(e,body,options);return;}
-  options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";if(!e.published)e.members.clear();});
+  const manual=e.original&&e.kind!=="window";
+  if(manual)trainingFields(body,e.cal,e.date,e.start,(d,t)=>{e.date=d;e.start=t;renderDraftEditor();});
+  else   options("День",e.cal.days.map(d=>[d.date,displayDate(d.date,{weekday:"short",day:"numeric",month:"short"})]),e.date,d=>{e.date=d;e.start="";if(!e.published)e.members.clear();});
   if(e.published){
     body.append(label("p",draftKind(e.kind)+(e.original.members.length?" · "+e.original.members.map(m=>m.name).join(", "):""),"hint"));
     const slots=(e.kind==="window"?day.windowSlots||[]:day.slots||[]).filter(s=>e.kind==="window"||[...e.members].every(id=>s.requests?.some(p=>p.id===id&&p.trainingType===e.kind)));
-    options("Время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.start,t=>{e.start=t;});
+    if(!manual)options("Время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.start,t=>{e.start=t;});
     const save=label("button","Подтвердить перенос","primary");save.type="button";
-    save.disabled=e.remove||!slots.some(s=>s.start===e.start)||(e.date===e.original.date&&e.start===e.original.start);
-    save.addEventListener("click",()=>submitDraftEditor({operation:"move",sessionId:e.original.id,date:e.date,start:e.start}));body.append(save);
+    save.disabled=e.remove||(!manual&&!slots.some(s=>s.start===e.start))||(e.date===e.original.date&&e.start===e.original.start);
+    save.addEventListener("click",()=>submitDraftEditor({operation:"move",manualTime:Boolean(manual),sessionId:e.original.id,date:e.date,start:e.start}));body.append(save);
     if(!e.remove&&e.original.trainingType!=="window"){
       const replace=label("button","Заменить участника","text-button");replace.type="button";
       replace.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.replaceMember=true;e.removedMember="";e.newMember="";e.confirmOutside=false;renderDraftEditor();}});body.append(replace);
@@ -2018,11 +2026,12 @@ function renderDraftEditor(){
   if(day.windowSlots?.length||e.kind==="window")kinds.push(["window","Личное окно тренера"]);
   options("Формат",kinds,e.kind,k=>{e.kind=k;e.start="";e.members.clear();});
   const slots=(e.kind==="window"?day.windowSlots||[]:day.slots||[]).filter(s=>e.kind==="window"||s.requests?.some(p=>p.trainingType===e.kind));
-  options("Время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.start,t=>{
+  if(!manual)options("Время",[["","Выбрать время"],...slots.map(s=>[s.start,s.start+" — "+s.end])],e.start,t=>{
     e.start=t;const eligible=new Set((slots.find(s=>s.start===t)?.requests||[]).filter(p=>p.trainingType===e.kind).map(p=>p.id));e.members=new Set([...e.members].filter(id=>eligible.has(id)));
   });
   const slot=slots.find(s=>s.start===e.start),limit=e.kind==="personal"?1:e.cal.draft.capacity;
   const candidates=(slot?.requests||[]).filter(p=>p.trainingType===e.kind);
+  if(manual&&e.original.trainingType===e.kind)for(const m of e.original.members)if(!candidates.some(p=>p.id===m.id))candidates.push(m);
   if(e.kind!=="window"){
     body.append(label("strong","Участники · до "+limit));
     for(const person of candidates){
@@ -2032,8 +2041,8 @@ function renderDraftEditor(){
     }
   }
   const save=label("button","Сохранить","primary");save.type="button";
-  save.disabled=!slot||e.remove||e.kind!=="window"&&(!e.members.size||e.members.size>limit||[...e.members].some(id=>!candidates.some(p=>p.id===id)));
-  save.addEventListener("click",()=>submitDraftEditor({operation:e.index<0?"add":"replace",index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]}));body.append(save);
+  save.disabled=(!manual&&!slot)||!e.start||e.remove||e.kind!=="window"&&(!e.members.size||e.members.size>limit||[...e.members].some(id=>!candidates.some(p=>p.id===id)));
+  save.addEventListener("click",()=>submitDraftEditor({operation:e.index<0?"add":"replace",manualTime:Boolean(manual),index:e.index,date:e.date,start:e.start,trainingType:e.kind,members:[...e.members]}));body.append(save);
   if(e.index>=0&&["regular","personal"].includes(e.original?.trainingType)&&!e.remove){
     const button=label("button","Поменять тренировки местами","text-button");button.type="button";
     button.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){e.regroup="swap";e.swapTarget="";renderDraftEditor();}});body.append(button);
@@ -2431,10 +2440,10 @@ function renderRequests(){
       const card=label("div","","form-card");
       card.append(label("strong",c.name,c.excluded?"":c.response?"reply-yes":"reply-no"),c.excluded?label("small","Исключён из этой недели"):requestSummary(c.response));
       if(data.state==="open"&&!c.response){
-        if(c.canRemind&&!c.excluded)card.append(actionButton("Уведомить",async()=>{
-          const result=await api(requestPath()+"/remind",{week:data.week,clientId:c.id});
+        if((c.canRemind||c.reminderId)&&!c.excluded)card.append(actionButton(c.reminderId?"Уведомить повторно":"Уведомить",async()=>{
+          const result=await api(requestPath()+"/remind",{week:data.week,clientId:c.id,previousReminderId:c.reminderId||undefined});
           await loadRequests(data.week);reqNote(result.queued?"Напоминание создано.":"Напоминание уже не требуется.");
-        }));
+        },"primary"));
         card.append(actionButton(c.excluded?"Вернуть в неделю":"Исключить из недели",async()=>{
           await api(requestPath()+"/exclude",{week:data.week,clientId:c.id,excluded:!c.excluded});await loadRequests(data.week);
         }));

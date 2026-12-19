@@ -2,6 +2,10 @@ package ru.trenday.app
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +100,19 @@ internal fun CalendarPopup(onClose:()->Unit,content:@Composable ColumnScope.()->
                 contentColor=theme.text,shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)){
                 Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
             }
+        }
+    }
+}
+
+@Composable
+internal fun DiaryDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
+    confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null){
+    CalendarPopup(onDismissRequest){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=20.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)){title()}
+            text()
+            confirmButton()
+            dismissButton?.invoke()
         }
     }
 }

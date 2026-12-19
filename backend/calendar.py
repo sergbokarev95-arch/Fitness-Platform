@@ -38,7 +38,7 @@ def valid_local(day, minute, tz):
     return a
 
 
-def day_availability(day, settings, exception=None):
+def day_availability(day, settings, exception=None, extra=()):
     work = settings["days"][day.weekday()]
     result = {"date":day.isoformat(),"working":work["enabled"],"slots":[],
               "start":None,"end":None,"breaks":[],"exception":exception}
@@ -51,7 +51,8 @@ def day_availability(day, settings, exception=None):
     result.update(start=work["start"],end=work["end"],breaks=blocked)
     duration, step = settings["duration"],settings["step"]
     tz = ZoneInfo(settings["timezone"])
-    for t in range(start,end-duration+1,step):
+    for t in sorted(set(range(start,end-duration+1,step)) | {minutes(x) for x in extra}):
+        if t<start or t+duration>end:continue
         if any(t < e and t+duration > s for s,e in intervals):
             continue
         a,b = valid_local(day,t,tz),valid_local(day,t+duration,tz)

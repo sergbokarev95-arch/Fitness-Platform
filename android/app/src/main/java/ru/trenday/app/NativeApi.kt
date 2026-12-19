@@ -138,7 +138,7 @@ internal object NativeApi {
     }
     fun excludeRequest(token:String,id:String,week:String,client:String,excluded:Boolean)=call("/groups/"+groupId(id)+"/requests/exclude",token,
         JSONObject().put("week",week).put("clientId",client).put("excluded",excluded))
-    fun remindRequests(token:String,id:String,week:String,client:String)=call("/groups/"+groupId(id)+"/requests/remind",token,JSONObject().put("week",week).put("clientId",client)).getInt("queued")
+    fun remindRequests(token:String,id:String,week:String,client:String,previous:String)=call("/groups/"+groupId(id)+"/requests/remind",token,JSONObject().put("week",week).put("clientId",client).apply{if(previous.isNotBlank())put("previousReminderId",previous)}).getInt("queued")
     fun submitRequest(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/requests/submit",token,body).getJSONObject("response")
     fun setTrainingType(token:String,id:String,clientId:String,kind:String){
         require(kind=="regular"||kind=="personal")

@@ -502,7 +502,7 @@ function check(view,tab){
     cal.draft.capacity=3;cal.draft.sessions[1].trainingType="personal";result.push(times("a"));
     return result;
   })()`,context);
-  assert.deepEqual([...moves],["09:00,10:00","","","10:00","10:00"]);
+  assert.deepEqual([...moves],["09:00,10:00","09:00,10:00","","10:00","10:00"]);
   // Regroup options use the original session, same day, shared availability and free slots.
   const regroup=vm.runInContext(`(()=>{
     const source={date:calendarData.week,start:"08:00",end:"09:00",trainingType:"regular",members:[{id:"a"},{id:"b"}]};

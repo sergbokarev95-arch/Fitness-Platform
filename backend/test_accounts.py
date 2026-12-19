@@ -874,7 +874,7 @@ class AccountTests(unittest.TestCase):
         today=date.today()
         week=(today-timedelta(days=today.weekday())+timedelta(days=14)).isoformat()
         body={"week":week}
-        work={"timezone":"UTC","duration":60,"step":30,"days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]}]+[{"enabled":False} for _ in range(6)]}
+        work={"timezone":"UTC","duration":60,"step":30,"days":[{"enabled":True,"start":"08:00","end":"18:00","breaks":[]}]*2+[{"enabled":False} for _ in range(5)]}
         self.call("POST",base+"/work-settings",work,trainer)
         self.call("POST",base+"/requests/open",body,trainer,201)
         for cookie,_ in clients:
@@ -955,6 +955,24 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(restored["draft"]["assigned"],2)
         self.call("POST",base+"/schedule/edit",payload,trainer,409)
 
+        manual={**payload,"revision":restored["draft"]["revision"],"manualTime":True,"start":"14:17"}
+        self.call("POST",base+"/schedule/edit",{**manual,"start":"17:01"},trainer,409)
+        _,changed=self.call("POST",base+"/schedule/edit",manual,trainer)
+        self.assertEqual(changed["draft"]["sessions"][0]["start"],"14:17")
+        single={**body,"operation":"moveMember","index":0,"members":[member],"manualTime":True,
+                "revision":changed["draft"]["revision"],"start":"11:13"}
+        _,changed=self.call("POST",base+"/schedule/edit",single,trainer)
+        self.assertEqual(changed["draft"]["assigned"],2)
+        self.assertEqual([s["start"] for s in changed["draft"]["sessions"]],["11:13","14:17"])
+
+        _,pub=self.call("POST",base+"/schedule/publish",{**body,"revision":changed["draft"]["revision"],
+                "publicationRevision":0,"acceptIncomplete":False},trainer)
+        move={**body,"operation":"move","publicationRevision":1,"sessionId":pub["publishedSessions"][0]["id"],
+              "manualTime":True,"date":(date.fromisoformat(week)+timedelta(days=1)).isoformat(),"start":"12:23"}
+        _,amended=self.call("POST",base+"/schedule/amend",move,trainer)
+        self.assertEqual(amended["draft"]["unassigned"],[])
+        self.assertEqual(amended["publishedSessions"][-1]["start"],"12:23")
+
     def test_waiting_slot_reasons(self):
         from datetime import datetime,timezone
         from backend.calendar import waiting_options
@@ -1015,6 +1033,10 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(result["queued"],1)
         _, view=self.call("GET",query,cookie=trainer)
         self.assertEqual([x["id"] for x in view["clients"] if x["canRemind"]],[cb["id"]])
+        last=next(x["reminderId"] for x in view["clients"] if x["id"]==ca["id"])
+        repeat={**body,"clientId":ca["id"],"previousReminderId":last}
+        for expected in [1,0]:
+            self.assertEqual(self.call("POST",base+"/requests/remind",repeat,trainer)[1]["queued"],expected)
         self.call("POST",base+"/requests/submit",submission,client)
         self.call("POST",exclude,{**choice,"clientId":ca["id"]},trainer,409)
         self.call("POST",exclude,choice,trainer)

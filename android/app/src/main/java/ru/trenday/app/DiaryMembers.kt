@@ -1,7 +1,7 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -40,9 +40,7 @@ internal fun memberTimes(day:JSONObject,draft:JSONObject,source:JSONObject,id:St
     return day.optJSONArray("slots")?.objects().orEmpty().filter{slot->
         val start=slot.getString("start")
         val end=slot.getString("end")
-        start!=source.getString("start")&&slot.optJSONArray("requests")?.objects().orEmpty().any{
-            it.optString("id")==id&&it.optString("trainingType")==kind
-        }&&sessions.all{s->
+        start!=source.getString("start")&&source.getJSONArray("members").objects().any{it.getString("id")==id}&&sessions.all{s->
             s.getString("end")<=start||s.getString("start")>=end||
             (s===source&&s.getJSONArray("members").length()==1)||
             (s.getString("start")==start&&kind=="regular"&&s.optString("trainingType")=="regular"&&s.getJSONArray("members").length()<draft.optInt("capacity"))
@@ -51,6 +49,7 @@ internal fun memberTimes(day:JSONObject,draft:JSONObject,source:JSONObject,id:St
 }
 
 internal class MemberDrag {
+    var expanded=false
     var name by mutableStateOf("")
     var times by mutableStateOf(emptyList<String>())
     var point by mutableStateOf(Offset.Zero)
@@ -71,39 +70,34 @@ internal class MemberDrag {
 
 @Composable internal fun MemberPill(name:String,drag:MemberDrag?=null,times:List<String> = emptyList(),onOpen:(()->Unit)?=null,onMove:(String)->Unit={}){
     val color=MaterialTheme.colorScheme
-    var pick by remember{mutableStateOf(false)}
+    val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
     var origin by remember{mutableStateOf(Offset.Zero)}
     val commit by rememberUpdatedState(onMove)
-    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else if(drag==null)Modifier else Modifier.clickable(onClickLabel="Перенести участника"){pick=true}
-    Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(action).padding(start=12.dp,end=4.dp),
-        verticalAlignment=Alignment.CenterVertically){
-        Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
-        if(drag!=null)Box(Modifier.size(44.dp).onGloballyPositioned{origin=it.positionInRoot()}
+    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else Modifier
+    val gesture=if(drag==null)Modifier else Modifier.onGloballyPositioned{origin=it.positionInRoot()}
             .pointerInput(drag,times,name){
                 try{
-                    detectDragGestures(onDragStart={p->
+                    detectDragGesturesAfterLongPress(onDragStart={p->
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         drag.reset();drag.top=origin.y>drag.height/2;drag.name=name;drag.times=times;drag.move(origin+p)
                     },onDragCancel={drag.reset()},onDragEnd={
                         val dest=drag.hover;drag.reset()
                         if(dest!=null)commit(dest)
                     }){change,_->change.consume();drag.move(origin+change.position)}
                 }finally{if(drag.name==name)drag.reset()}
-            },contentAlignment=Alignment.Center){Text("≡",fontSize=22.sp,color=color.onSurfaceVariant)}
+            }
+    Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(gesture).then(action)
+        .heightIn(min=44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
     }
-    if(pick&&drag!=null)TrenPopupDialog(onDismissRequest={pick=false},title={Text(name)},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
-            Text(if(times.isEmpty())"Нет другого подходящего времени в заявке" else "Перенести на")
-            for(t in times)ShellButton(t,{pick=false;commit(t)})
-        }
-    },confirmButton={TrenTextButton(onClick={pick=false}){Text("Отмена")}})
 }
 
 @Composable internal fun BoxScope.MemberTargets(drag:MemberDrag){
     Box(Modifier.matchParentSize().onGloballyPositioned{drag.height=it.size.height;drag.width=it.size.width})
     if(drag.name.isEmpty())return
     val scheme=MaterialTheme.colorScheme
-    Surface(Modifier.align(if(drag.top)Alignment.TopCenter else Alignment.BottomCenter).systemBarsPadding().padding(12.dp)
-        .onGloballyPositioned{drag.panel=it.boundsInRoot()},shape=RoundedCornerShape(24.dp),color=scheme.surface,shadowElevation=8.dp){
+    if(!drag.expanded)Surface(Modifier.align(if(drag.top)Alignment.TopCenter else Alignment.BottomCenter).systemBarsPadding().padding(12.dp)
+        .onGloballyPositioned{drag.panel=it.boundsInRoot()},shape=RoundedCornerShape(24.dp),color=scheme.surface,shadowElevation=0.dp){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(if(drag.times.isEmpty())"Нет другого подходящего времени" else "Перенести на",fontWeight=FontWeight.Bold)
             drag.times.chunked(5).forEach{row->
