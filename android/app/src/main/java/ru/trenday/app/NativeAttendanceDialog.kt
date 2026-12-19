@@ -15,14 +15,14 @@ internal fun attendanceLabel(value:String)=when(value){"present"->"Посети�
 
 @Composable
 internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,focusId:String?=null,onSave:(JSONObject,JSONObject)->Unit){
-    val members=marks.getJSONArray("editableMembers").let{a->(0 until a.length()).map{a.getString(it)}.toSet()}
+    val members=marks.getJSONArray("editableMembers").let{a->(0 until a.length()).map{a.getString(it)}.filter{focusId==null||it==focusId}.toSet()}
     val old=marks.getJSONObject("statuses")
     var selected by remember(session.getString("id"),marks.getInt("revision")){mutableStateOf(members.associateWith{old.optString(it,"unmarked")})}
     val regular=session.optString("trainingType")=="regular"
     var charges by remember(session.getString("id"),marks.getInt("revision")){mutableStateOf(members.associateWith{marks.optJSONObject("charges")?.optBoolean(it)==true})}
     val scheme=MaterialTheme.colorScheme
-    TrenPopupDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    DiaryDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(session.getString("date")+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
             for(person in session.getJSONArray("members").objects()){
                 val id=person.getString("id")
@@ -30,20 +30,27 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
                 Text(person.getString("name"),fontWeight=FontWeight.SemiBold)
                 if(id !in members)Text(attendanceLabel(old.optString(id))+" · участник больше не в группе",fontSize=12.sp)
                 else {
-                    for(status in listOf("unmarked","present","absent")){
-                        Row(Modifier.fillMaxWidth()){
-                            DraftOption(attendanceLabel(status),selected[id]==status,busy){if(selected[id]!=status){selected=selected+(id to status);charges=charges+(id to (regular&&status=="present"))}}
-                        }
+                    val choices=if(regular) listOf(
+                        Triple("Пришёл · списать занятие","present",true),
+                        Triple("Не пришёл · списать занятие","absent",true),
+                        Triple("Не пришёл · без списания","absent",false),
+                        Triple("Пришёл · без списания","present",false)
+                    ) else listOf(Triple("Пришёл","present",false),Triple("Не пришёл","absent",false))
+                    for((label,value,debit) in choices+Triple("Убрать отметку","unmarked",false)){
+                        if(value=="unmarked"&&!old.has(id)&&selected[id]=="unmarked")continue
+                        val active=selected[id]==value&&charges[id]==debit
+                        ShellButton((if(active)"✓ " else "")+label,{
+                            selected=selected+(id to value)
+                            charges=charges+(id to debit)
+                        },enabled=!busy,primary=active)
                     }
-                    if(regular&&selected[id]!="unmarked")Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Checkbox(checked=charges[id]==true,onCheckedChange={charges=charges+(id to it)},enabled=!busy)
-                        Text("Списать 1 оплаченное занятие",fontSize=13.sp)
-                    }
+                    if(marks.optJSONObject("charges")?.optBoolean(id)==true&&charges[id]!=true)
+                        Text("После сохранения занятие вернётся на баланс.",fontSize=13.sp)
                 }
             }
-            Text(if(regular)"Списание отдельно для каждого клиента. Без оплаченного остатка можно сохранить факт посещения без списания." else "Персональная оплата ведётся отдельно. Абонемент не расходуется.",fontSize=12.sp,color=scheme.onSurfaceVariant)
+            Text(if(regular)"Списание уменьшает остаток на одно оплаченное занятие." else "Персональная оплата ведётся отдельно. Абонемент не расходуется.",fontSize=12.sp,color=scheme.onSurfaceVariant)
             error?.let{Text(it,color=scheme.error)}
         }
-    },confirmButton={TrenTextButton(enabled=!busy&&members.isNotEmpty(),onClick={onSave(JSONObject(selected),JSONObject(charges))}){Text(if(busy)"Сохранение…" else "Сохранить")}},
-    dismissButton={TrenTextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
+    },confirmButton={ShellButton("Сохранить",{onSave(JSONObject(selected),JSONObject(charges))},enabled=!busy&&members.isNotEmpty(),primary=true)},
+    dismissButton={ShellButton("Отмена",onDismiss,enabled=!busy)})
 }

@@ -185,7 +185,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                 }else{
                     val action=when(operation){"cancel"->"removeMember";"move"->"moveMember";else->operation}
                     save(body.put("revision",draft.getInt("revision")).put("index",index).put("operation",action)
-                        .put("members",JSONArray().put(id)).put("trainingType","personal"))
+                        .put("members",JSONArray().put(id)).put("trainingType",if(operation=="addRegular")"regular" else "personal"))
                 }
             }
             val available=if(index<0&&!published)availableApplicants(s,rows.map{it.value}) else emptyList()
@@ -214,7 +214,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                     .put("start",s.getString("start")).put("members",JSONArray(selectedIds.toList())))
                             },enabled=!busy&&selectedIds.isNotEmpty(),primary=true)
                         }
-                        mode=="personal"->{
+                        mode=="personal"||mode=="extra"->{
+                            val regular=mode=="extra"
                             val clients=calendar.optJSONArray("personalClients")?.objects().orEmpty()
                             var expanded by remember{mutableStateOf(false)}
                             if(clients.isEmpty())Text("В группе нет доступных клиентов.")
@@ -233,8 +234,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                     }
                                 }
                             }
-                            Text(if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=13.sp)
-                            ShellButton("Сохранить",{chosen?.let{submit("addPersonal",it.getString("id"))}},enabled=!busy&&chosen!=null,primary=true)
+                            Text(if(regular)"Обычная тренировка без заявки. Списать занятие можно после тренировки." else if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=13.sp)
+                            ShellButton("Сохранить",{chosen?.let{submit(if(regular)"addRegular" else "addPersonal",it.getString("id"))}},enabled=!busy&&chosen!=null,primary=true)
                         }
                         mode=="cancel"&&member!=null->{
                             Text(if(published)"Отменить занятие только для этого клиента? Списания не будет." else "Убрать клиента из этого времени? Его заявка останется в списке нераспределённых.")
@@ -255,7 +256,14 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                 ShellButton("Перенести тренировку",{mode="move"},enabled=!busy,primary=true)
                                 ShellButton("Отменить тренировку",{mode="cancel"},enabled=!busy,danger=true)
                             }
-                            if(markable)ShellButton("Посещение и списание",{attendanceId=member.getString("id");dismiss();attendanceTarget=edit},enabled=!busy)
+                            val action=if(s.optString("trainingType")=="regular")"Посещение и списание" else "Посещение"
+                            if(markable)ShellButton(action,{attendanceId=member.getString("id");dismiss();attendanceTarget=edit},enabled=!busy,primary=true)
+                            else Text(when{
+                                !published->"$action — после утверждения недели и окончания занятия."
+                                marks!=null->"Участник больше не в группе."
+                                s.optLong("b")<=System.currentTimeMillis()/60000->"Обнови дневник для отметки посещения."
+                                else->"$action — "+TrenCalendarText.day(LocalDate.parse(date))+" после "+s.getString("end")
+                            },fontSize=14.sp,color=scheme.onSurfaceVariant)
                             ShellButton("Баланс занятий",{dismiss();payment=member},enabled=!busy)
                         }
                         index<0->{
@@ -267,7 +275,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                         .put("start",s.getString("start")).put("members",JSONArray()))
                                 },enabled=!busy)
                             ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
-                            ShellButton("Назначить персональную тренировку",{mode="personal"},enabled=!busy)
+                            ShellButton("Назначить обычную тренировку",{chosen=null;mode="extra"},enabled=!busy,primary=true)
+                            ShellButton("Назначить персональную тренировку",{chosen=null;mode="personal"},enabled=!busy)
                         }
                         else->{
                             for(p in s.getJSONArray("members").objects())ShellButton(p.getString("name"),{personMenu=p},enabled=!busy)
@@ -322,7 +331,10 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                     for(person in people)key(person.getString("id"),draft.optInt("revision")){
                         val id=person.getString("id")
                         val canDrag=editable&&movable
-                        MemberPill(person.getString("name"),if(canDrag)drag else null,
+                        val status=marks?.optJSONObject("statuses")?.optString(id).orEmpty()
+                        val note=if(status.isBlank())"" else " · "+attendanceLabel(status)+
+                            (if(s.optString("trainingType")!="regular")"" else if(marks?.optJSONObject("charges")?.optBoolean(id)==true)" · списано 1" else " · без списания")
+                        MemberPill(person.getString("name")+note,if(canDrag)drag else null,
                             if(canDrag)memberTimes(day,draft,s,id) else emptyList(),
                             onOpen=if(editable)({error=null;slotMenu=IndexedValue(index,s);personMenu=person}) else null){time->
                             if(published){
@@ -708,7 +720,7 @@ internal fun memberDestinations(calendar:JSONObject,sessions:List<JSONObject>,in
     }
 }
 internal fun availableApplicants(slot:JSONObject,sessionsOnDay:List<JSONObject>):List<JSONObject>{
-    val assigned=sessionsOnDay.filterNot{it.optBoolean("manualPersonal")}.flatMap{it.getJSONArray("members").objects()}.map{it.getString("id")}.toSet()
+    val assigned=sessionsOnDay.filterNot{it.optBoolean("manualPersonal")}.flatMap{it.getJSONArray("members").objects()}.filterNot{it.optBoolean("extraRegular")}.map{it.getString("id")}.toSet()
     return slot.optJSONArray("requests")?.objects().orEmpty().filter{
         it.optString("trainingType")=="regular"&&it.getString("id") !in assigned
     }

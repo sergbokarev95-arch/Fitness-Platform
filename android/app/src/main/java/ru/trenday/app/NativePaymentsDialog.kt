@@ -274,11 +274,11 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         events.forEach{e->
                             Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
                                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                    Text((if(e.optString("kind")=="reverse")"Сторно: " else "Оплата: ")+rub(e.optLong("amountMinor")),fontWeight=FontWeight.SemiBold)
+                                    Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor")),fontWeight=FontWeight.SemiBold)
                                     Text(e.optString("paidOn")+" · "+e.optInt("units")+" занятий",fontSize=13.sp)
                                     if(!e.isNull("periodStart"))Text(e.optString("periodStart")+" — "+e.optString("periodEnd"),fontSize=13.sp)
                                     if(clientId!=null&&e.optString("kind")=="receipt"&&e.optString("receiptId") !in reversed)
-                                        ShellButton("Сторнировать запись",{confirmation=base("reverse").put("receiptId",e.getString("receiptId"))},enabled=!busy&&pending==null,danger=true)
+                                        ShellButton("Отменить запись об оплате",{confirmation=base("reverse").put("receiptId",e.getString("receiptId"))},enabled=!busy&&pending==null,danger=true)
                                 }
                             }
                         }
@@ -297,7 +297,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                                         Text(s.optString("date")+" · "+s.optString("start"),fontWeight=FontWeight.SemiBold)
                                         Text(s.optString("timezone")+" · "+if(s.optBoolean("paid"))"Оплачено: "+rub(s.optLong("amountMinor")) else "Оплата не зарегистрирована",fontSize=13.sp)
-                                        if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись оплаты",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
+                                        if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись об оплате",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
                                         if(clientId!=null&&!s.optBoolean("paid")&&personalPrice>0)ShellButton("Отметить оплату "+rub(personalPrice),{preparePersonal(s)},enabled=!busy&&pending==null,primary=true)
                                     }
                                 }
@@ -305,7 +305,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(completed.before.isNotEmpty())ShellButton("Показать более ранние тренировки",{older(completed)},enabled=!busy&&pending==null)
                             Text("История персональных оплат",fontWeight=FontWeight.Bold)
                             individual.items.forEach{e->
-                                Text((if(e.optString("kind")=="reverse")"Сторно: " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
+                                Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
                             }
                             if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
                         }
@@ -318,14 +318,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             }
         }
         confirmation?.let{body->
-            TrenPopupDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
+            DiaryDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
                 text={Text(when(body.optString("action")){
-                    "reverse","personal_reverse"->"Отменить ошибочную запись оплаты? Это не банковский возврат."
+                    "reverse","personal_reverse"->"Отменить запись об оплате? Приложение пересчитает баланс. Деньги клиенту автоматически не вернутся."
                     "personal_receipt"->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" за одну персональную тренировку?"
                     else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+body.optLong("units")+" занятий?"
                 })},
-                confirmButton={TrenTextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
-                dismissButton={TrenTextButton(onClick={confirmation=null}){Text("Отмена")}})
+                confirmButton={ShellButton("Подтвердить",{confirmation=null;send(body)},primary=true)},
+                dismissButton={ShellButton("Отмена",{confirmation=null},danger=true)})
         }
     }
 }

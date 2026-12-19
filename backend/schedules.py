@@ -182,16 +182,20 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
     def transferred(source,mid):
         person=next((m for m in source["members"] if m["id"]==mid),None)
         if not person:return {"id":mid}
-        if manual_time and not source.get("manualPersonal"):
+        if manual_time and not source.get("manualPersonal") and not person.get("extraRegular"):
             return {**person,"requestDate":person.get("requestDate",source["date"])}
         return person
     if operation=="clear":
         sessions=[]
     elif operation=="delete":
         sessions.pop(index)
-    elif operation=="addPersonal":
+    elif operation in ("addPersonal","addRegular"):
         if len(members)!=1:fail(400,"Выбери одного клиента.")
-        sessions.append({"date":date,"start":start,"trainingType":"personal","manualPersonal":True,"members":[{"id":members[0]}]})
+        if operation=="addRegular":
+            sessions.append({"date":date,"start":start,"trainingType":"regular","manualStart":True,
+                             "members":[{"id":members[0],"extraRegular":True}]})
+        else:
+            sessions.append({"date":date,"start":start,"trainingType":"personal","manualPersonal":True,"members":[{"id":members[0]}]})
     elif operation=="removeMember":
         source=sessions[index]
         if members[0] not in [m["id"] for m in source["members"]]:fail(409,"Участник не найден.")
@@ -248,8 +252,9 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
             ids=[m["id"] for m in source["members"]]
             if len(members)!=1 or members[0] not in ids or len(ids)<2:
                 fail(409,"Выбери одного участника для отдельной тренировки.")
+            moving=transferred(source,members[0])
             source["members"]=[m for m in source["members"] if m["id"]!=members[0]]
-            sessions.append({"date":source["date"],"start":start,"trainingType":"regular","members":[{"id":members[0]}]})
+            sessions.append({"date":source["date"],"start":start,"trainingType":"regular","members":[moving]})
     slotmap={(s["date"],s["start"]):s for s in slots}
     windowmap={(s["date"],s["start"]):s for s in windows}
     requested={(v["id"],v["date"]):v for v in visits}
@@ -271,6 +276,11 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
         names=[]
         for person in old["members"]:
             id=person["id"]
+            if person.get("extraRegular") and kind=="regular":
+                v=(roster or {}).get(id)
+                if not v:fail(409,"Клиент больше недоступен для дополнительной тренировки.")
+                names.append({**v,"extraRegular":True})
+                continue
             if old.get("manualPersonal") and kind=="personal":
                 v=(roster or {}).get(id)
                 if not v:fail(409,"Клиент больше не доступен для персональной тренировки.")
@@ -308,7 +318,7 @@ def native_edit(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     operation=data.get("operation")
-    if operation not in ("add","replace","delete","clear","merge","split","swap","moveMember","removeMember","addPersonal"):fail(400,"Неизвестное действие.")
+    if operation not in ("add","replace","delete","clear","merge","split","swap","moveMember","removeMember","addPersonal","addRegular"):fail(400,"Неизвестное действие.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -340,7 +350,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if operation in ("replace","delete","merge","split","swap","moveMember","removeMember") and (type(index) is not int or not 0<=index<len(prev["sessions"])):
             fail(400,"Занятие не найдено.")
         date=start=kind=None;members=[]
-        if operation in ("add","replace","addPersonal"):
+        if operation in ("add","replace","addPersonal","addRegular"):
             day=parse_day(data.get("date"))
             if not week<=day<=week+timedelta(days=6):fail(400,"Дата вне выбранной недели.")
             date=day.isoformat();start=data.get("start");kind=data.get("trainingType");members=data.get("members")
@@ -357,7 +367,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             try:members=[str(UUID(members[0]))]
             except ValueError:fail(400,"Некорректный участник.")
         manual=data.get("manualTime") is True and operation in ("moveMember","replace")
-        extra=manual_starts(prev,date or prev["sessions"][index]["date"],start) if manual or operation=="addPersonal" else manual_starts(prev)
+        extra=manual_starts(prev,date or prev["sessions"][index]["date"],start) if manual or operation in ("addPersonal","addRegular") else manual_starts(prev)
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"],extra)
         payload=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),operation,index,date,start,kind,members,data.get("targetIndex"),personal_roster(c,group_id,row),manual)
         saved=[d for d in row["saved_days"] if day_content(prev,d)==day_content(payload,d)]
@@ -493,7 +503,7 @@ def publication_history(group_id: UUID, request: Request, week: str,
                                           "partners":[],"cancelled":True})
             return reply({"event":event,"sessions":sessions,"cancelledSessions":cancelled,
                           "affectedSessionId":payload.get("lastChange",{}).get("sessionId")
-                          if event["operation"] in ("move","cancel","replaceMember","addPersonal") else None})
+                          if event["operation"] in ("move","cancel","replaceMember","addPersonal","addRegular") else None})
         if before is not None:
             query+=" AND p.revision<%s"
             args.append(before)
@@ -623,11 +633,14 @@ def replace_published_member(pub,session_id,removed_id,new_member,confirmed,visi
     ids=(old_ids-{removed_id})|{new_id}
     rest=[s for s in pub["sessions"] if s["id"]!=session_id]
     if any(overlap(chosen,s) for s in rest):fail(409,"Тренировки пересекаются по времени.")
-    if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==original["date"] and ids.intersection(m["id"] for m in s["members"]) for s in rest):
+    ordinary={new_id if m["id"]==removed_id else m["id"] for m in original["members"] if not m.get("extraRegular")}
+    if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==original["date"] and ordinary.intersection(m["id"] for m in s["members"] if not m.get("extraRegular")) for s in rest):
         fail(409,"Участник уже назначен на этот день.")
     if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
         fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
     replacement={"id":new_id,"name":new_member["name"]}
+    if any(m["id"]==removed_id and m.get("extraRegular") for m in original["members"]):
+        replacement["extraRegular"]=True
     changed={**original,"members":[replacement if m["id"]==removed_id else m for m in original["members"]]}
     return sorted([*rest,changed],key=lambda s:(s["a"],s["id"])),list(pub.get("cancelledSessions",[]))
 
@@ -648,11 +661,12 @@ def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occu
         chosen=next((s for s in (windows if kind=="window" else slots) if s["date"]==date and s["start"]==start),None)
         if chosen is None or chosen["a"]<=now:fail(409,"Выбранное время вне доступного графика или уже прошло.")
         ids={m["id"] for m in original["members"]}
+        extras={m["id"] for m in original["members"] if m.get("extraRegular")}
         if manual_time and kind!="window":
             original={**original,"manualStart":True,"members":[
-                {**m,"requestDate":m.get("requestDate",original["date"])} if not original.get("manualPersonal") else m
+                {**m,"requestDate":m.get("requestDate",original["date"])} if not original.get("manualPersonal") and not m.get("extraRegular") else m
                 for m in original["members"]]}
-        for aid in ids:
+        for aid in ids-extras:
             if manual_time:
                 if not original.get("manualPersonal") and not any(v["id"]==aid and v["trainingType"]==kind for v in visits):
                     fail(409,"Участник больше недоступен.")
@@ -669,7 +683,7 @@ def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occu
             fail(409,"Время занято. Для объединения выбери то же начало обычной тренировки.")
         if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
             fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
-        if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==date and (kind=="window" and s["trainingType"]=="window" or ids.intersection(m["id"] for m in s["members"])) for s in rest):
+        if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==date and (kind=="window" and s["trainingType"]=="window" or (ids-extras).intersection(m["id"] for m in s["members"] if not m.get("extraRegular"))) for s in rest):
             fail(409,"Участник или личное окно уже назначены на этот день.")
         if (original["date"],original["start"],original["a"],original["b"])==(date,start,chosen["a"],chosen["b"]):
             fail(409,"Выбери другое время.")
@@ -697,12 +711,12 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     expected=data.get("publicationRevision")
     operation=data.get("operation")
-    if type(expected) is not int or expected<1 or operation not in ("move","cancel","replaceMember","addPersonal"):
+    if type(expected) is not int or expected<1 or operation not in ("move","cancel","replaceMember","addPersonal","addRegular"):
         fail(400,"Проверь действие и версию расписания.")
-    try:session_id=str(UUID(data.get("sessionId"))) if operation!="addPersonal" else None
+    try:session_id=str(UUID(data.get("sessionId"))) if operation not in ("addPersonal","addRegular") else None
     except (ValueError,TypeError,AttributeError):fail(400,"Некорректное занятие.")
     date=start=None
-    if operation in ("move","addPersonal"):
+    if operation in ("move","addPersonal","addRegular"):
         day=parse_day(data.get("date"))
         if not week<=day<=week+timedelta(days=6):fail(400,"Перенос возможен в пределах выбранной недели.")
         date=day.isoformat()
@@ -712,7 +726,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     manual=operation=="move" and data.get("manualTime") is True
     if manual:command["manualTime"]=True
     member=None
-    if "memberId" in data or operation=="addPersonal":
+    if "memberId" in data or operation in ("addPersonal","addRegular"):
         if operation=="replaceMember":fail(400,"Проверь действие.")
         try:member=str(UUID(str(data.get("memberId"))))
         except ValueError:fail(400,"Выбери клиента.")
@@ -742,21 +756,21 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         now=int(datetime.now(timezone.utc).timestamp()//60)
         visits=current_visits(c,group_id,week)
         slots=[];windows=[];occupied=[]
-        if operation in ("move","replaceMember","addPersonal"):
+        if operation in ("move","replaceMember","addPersonal","addRegular"):
             row=week_row(c,group_id,week)
             settings=settings_for(c,group_id)
             if not row or row["closed_at"] is None:fail(409,"Сначала закрой сбор заявок.")
             snapshot=row["snapshot"]
             if not settings or settings["timezone"]!=pub["timezone"] or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
                 fail(409,"Часовой пояс или длительность изменились после сбора. Перенос недоступен.")
-            extra=manual_starts(prev,date,start) if manual or operation=="addPersonal" else manual_starts(prev)
+            extra=manual_starts(prev,date,start) if manual or operation in ("addPersonal","addRegular") else manual_starts(prev)
             visits,slots,windows,_,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"],extra)
         # Retain the original group session ID for the remaining participants.
         # The detached participant gets a separate ID and history entry.
         change=dict(command)
         joined=[]
         original=next((s for s in pub["sessions"] if s["id"]==session_id),None)
-        if operation=="addPersonal":
+        if operation in ("addPersonal","addRegular"):
             person=personal_roster(c,group_id,row).get(member)
             slot=next((s for s in slots if s["date"]==date and s["start"]==start),None)
             if not person or not slot or slot["a"]<=now:fail(409,"Клиент или время недоступны.")
@@ -764,7 +778,11 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 fail(409,"Время занято другой тренировкой.")
             if any({str(a["id"]),member}.intersection(o["people"]) and overlap(slot,o) for o in occupied):
                 fail(409,"Пересечение с тренировкой в другой группе.")
-            original={**slot,"id":str(uuid4()),"members":[person],"trainingType":"personal","manualPersonal":True}
+            if operation=="addRegular":
+                original={**slot,"id":str(uuid4()),"members":[{**person,"extraRegular":True}],
+                          "trainingType":"regular","manualStart":True}
+            else:
+                original={**slot,"id":str(uuid4()),"members":[person],"trainingType":"personal","manualPersonal":True}
             change["sessionId"]=original["id"]
             sessions=sorted([*pub["sessions"],original],key=lambda s:s["a"])
             cancelled=pub.get("cancelledSessions",[])
@@ -784,6 +802,10 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                     change["sourceId"]=session_id
             if operation=="move" and original and original.get("manualPersonal") and original["members"][0]["id"] not in personal_roster(c,group_id,row):
                 fail(409,"Клиент недоступен.")
+            if operation=="move" and original:
+                extra_ids={m["id"] for m in original["members"] if m.get("extraRegular") and (not member or m["id"]==member)}
+                if extra_ids and not extra_ids.issubset(personal_roster(c,group_id,row)):
+                    fail(409,"Клиент больше недоступен.")
             sessions,cancelled=revise_session(source,change["sessionId"],operation,date,start,visits,slots,windows,occupied,str(a["id"]),now,manual,prev["capacity"])
             if operation=="move":
                 destination=next(s for s in sessions if s["date"]==date and s["start"]==start)
@@ -792,7 +814,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                     joined=[m["id"] for s in pub["sessions"] if s["id"]==destination["id"] for m in s["members"]]
         # Keep the draft reservation mirror in the same transaction. Withdrawal and later
         # republication cannot silently revive a cancelled session or undo a move.
-        assigned={(m["id"],m.get("requestDate",s["date"])) for s in sessions if not s.get("manualPersonal") for m in s["members"]}
+        assigned={(m["id"],m.get("requestDate",s["date"])) for s in sessions if not s.get("manualPersonal") for m in s["members"] if not m.get("extraRegular")}
         requested={(v["id"],v["date"]) for v in visits}
         missing=[{"id":v["id"],"name":v["name"],"date":v["date"],"times":v["times"],"reason":"manual"} for v in visits if (v["id"],v["date"]) not in assigned]
         window_days={s["date"] for s in sessions if s["trainingType"]=="window"}
@@ -820,7 +842,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             if joined:
                 emit(c,group_id,"session_members_changed",event_key,week,joined,
                      {"date":date,"start":start,"timezone":pub["timezone"]})
-            if operation=="addPersonal":
+            if operation in ("addPersonal","addRegular"):
                 emit(c,group_id,"session_added",event_key,week,[member],details)
             elif member:
                 emit(c,group_id,"session_moved" if operation=="move" else "session_cancelled",event_key,week,[member],details)

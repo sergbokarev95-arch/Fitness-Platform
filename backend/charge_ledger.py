@@ -27,7 +27,7 @@ def changes_for(c,gid,week,sid,session,old,new,changes,explicit):
             fail(400,"Списание доступно только для отмеченной обычной тренировки.")
         if charge:
             if not before.get(aid) and balance(c,gid,aid,session["date"],extra_day=session["date"])["unmatchedUnits"]:
-                fail(422,"Нет оплаченного занятия на эту дату. Сними списание, чтобы сохранить факт посещения.")
+                fail(422,"На эту дату нет оплаченных занятий. Выбери вариант без списания или внеси оплату в карточке клиента.")
             after[aid]=True
         else:after.pop(aid,None)
     return before,after

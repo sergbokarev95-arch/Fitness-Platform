@@ -140,7 +140,7 @@ def record(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             receipt=parse_id(data.get("receiptId"))
             original=c.execute("""SELECT kind,payload FROM td_auth.payment_events
                 WHERE group_id=%s AND account_id=%s AND receipt_id=%s ORDER BY revision DESC LIMIT 1""",(group_id,aid,receipt)).fetchone()
-            if not original or original["kind"]!="receipt":fail(409,"Оплата не найдена или уже сторнирована.")
+            if not original or original["kind"]!="receipt":fail(409,"Оплата не найдена или уже отменена.")
             payload=original["payload"]
             if balance(c,group_id,aid,group_today(c,group_id).isoformat(),exclude=receipt)["unmatchedUnits"]:
                 fail(409,"Сначала исправь связанные списания: после отмены оплаты не хватит оплаченных занятий.")

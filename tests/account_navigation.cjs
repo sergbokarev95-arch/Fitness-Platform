@@ -492,6 +492,16 @@ function check(view,tab){
   assert.ok(slotMenu.children.some(b=>b.textContent==="Перенести тренировку"));
   assert.ok(slotMenu.children.some(b=>b.textContent==="Отменить тренировку"));
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
+  vm.runInContext(`
+    globalThis.beforeMarks=calendarData;
+    calendarData={...calendarData,attendance:{finished:{editableMembers:["a","b"],statuses:{a:"present",b:"absent"},charges:{a:true,b:true}}}};
+    openAttendance(calendarData,{date:"2026-12-17",id:"finished",trainingType:"regular",start:"08:00",end:"09:00",members:[{id:"a",name:"A"},{id:"b",name:"B"}]},"a");
+  `,context);
+  for(const [text,status,charge] of [["Не пришёл · списать занятие","absent",true],["Не пришёл · без списания","absent",false],["Пришёл · списать занятие","present",true],["Убрать отметку","unmarked",false]]){
+    slotMenu.children.find(b=>b.textContent===text).click();
+    assert.equal(vm.runInContext("JSON.stringify([attendanceEditor.statuses,attendanceEditor.charges])",context),JSON.stringify([{a:status},{a:charge}]));
+  }
+  vm.runInContext("closeDraftEditor();calendarData=beforeMarks",context);
   const moves=vm.runInContext(`(()=>{
     const people=["a","b","c"].map(id=>({id,trainingType:"regular"}));
     const slots=["08:00","09:00","10:00"].map((start,i)=>({start,end:["09:00","10:00","11:00"][i],requests:i?[people[0]]:people}));

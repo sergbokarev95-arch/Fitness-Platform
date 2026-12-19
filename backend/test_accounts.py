@@ -969,6 +969,12 @@ class AccountTests(unittest.TestCase):
                "revision":changed["draft"]["revision"],"start":"16:00"}
         _,changed=self.call("POST",base+"/schedule/edit",extra,trainer)
         self.assertEqual(changed["draft"]["assigned"],2)
+        bonus={**extra,"operation":"addRegular","trainingType":"regular","start":"09:30","revision":changed["draft"]["revision"]}
+        _,changed=self.call("POST",base+"/schedule/edit",bonus,trainer)
+        self.assertTrue(changed["draft"]["sessions"][0]["members"][0]["extraRegular"])
+        self.assertEqual(changed["draft"]["assigned"],2)
+        _,changed=self.call("POST",base+"/schedule/edit",{**body,"operation":"delete","index":0,
+                            "revision":changed["draft"]["revision"]},trainer)
         _,pub=self.call("POST",base+"/schedule/publish",{**body,"revision":changed["draft"]["revision"],
                 "publicationRevision":0,"acceptIncomplete":False},trainer)
         move={**body,"operation":"move","publicationRevision":1,"sessionId":pub["publishedSessions"][0]["id"],
@@ -993,6 +999,13 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/schedule/amend",{**private,"start":"12:30"},trainer,409)
         _,added=self.call("POST",base+"/schedule/amend",{**private,"start":"15:00"},trainer)
         self.assertEqual(len(added["publishedSessions"]),3)
+        bonus={**private,"operation":"addRegular","publicationRevision":4,"start":"16:00"}
+        self.call("POST",base+"/schedule/amend",{**bonus,"start":"15:30"},trainer,409)
+        _,added=self.call("POST",base+"/schedule/amend",bonus,trainer)
+        self.assertEqual(added["publishedSessions"][-1]["trainingType"],"regular")
+        self.assertEqual(added["draft"]["assigned"],2)
+        _,retry=self.call("POST",base+"/schedule/amend",bonus,trainer)
+        self.assertEqual(len(retry["publishedSessions"]),4)
 
     def test_waiting_slot_reasons(self):
         from datetime import datetime,timezone
