@@ -930,6 +930,46 @@ class AccountTests(unittest.TestCase):
         _,private=self.call("GET",base+"/requests?week="+week,cookie=clients[0][0])
         self.assertNotIn("draft",private)
 
+        # Reassign an unplaced applicant without losing the remaining member.
+        pair=result["draft"]
+        member=clients[0][1]["id"]
+        _,removed=self.call("POST",base+"/schedule/edit",{**body,"revision":pair["revision"],
+            "operation":"removeMember","index":0,"members":[member]},trainer)
+        _,cal=self.call("GET",base+"/calendar?week="+week,cookie=trainer)
+        self.assertEqual(cal["waitingRevision"],removed["draft"]["revision"])
+        waiting=cal["days"][0]["waiting"]
+        self.assertEqual([row["id"] for row in waiting],[member])
+        choices=waiting[0]["choices"]
+        self.assertEqual(len(choices),2)
+        self.assertEqual(sum("index" not in o for o in choices),1)
+        join=next(o for o in choices if "index" in o)
+        self.assertEqual(join["index"],0)
+        self.assertEqual(join["start"],pair["sessions"][0]["start"])
+        _,private=self.call("GET",base+"/calendar?week="+week,cookie=clients[0][0])
+        self.assertNotIn("waitingRevision",private)
+        self.assertNotIn("waiting",private["days"][0])
+        payload={**body,**join,"operation":"replace","date":week,"revision":cal["waitingRevision"],
+                 "members":[clients[1][1]["id"],member]}
+        _,restored=self.call("POST",base+"/schedule/edit",payload,trainer)
+        self.assertEqual(restored["draft"]["unassigned"],[])
+        self.assertEqual(restored["draft"]["assigned"],2)
+        self.call("POST",base+"/schedule/edit",payload,trainer,409)
+
+    def test_waiting_slot_reasons(self):
+        from datetime import datetime,timezone
+        from backend.calendar import waiting_options
+        date="2026-12-18"
+        times=["08:00","10:00","11:00","12:00","13:00","14:00"]
+        slots=[{"start":t,"end":f"{int(t[:2])+1:02}:00","requests":[{"id":"a","trainingType":"regular"}]}
+               for t in times if t!="10:00"]
+        day={"date":date,"working":True,"slots":slots}
+        sessions=[{"date":date,"start":start,"end":end,"trainingType":kind,"members":[{"id":"b"}]}
+                  for start,end,kind in [("11:00","12:00","personal"),("12:00","13:00","regular"),("13:30","14:30","regular")]]
+        draft={"capacity":1,"sessions":sessions,"unassigned":[{"date":date,"id":"a","times":times}]}
+        waiting_options(draft,[day],"t",timezone.utc,datetime(2026,12,18,9,tzinfo=timezone.utc),[])
+        reasons=[o["reason"] for o in day["waiting"][0]["choices"]]
+        self.assertEqual(reasons,["Время прошло","Вне графика или перерыв","Время занято","Нет мест","Время занято","Время занято"])
+
     def test_trainer_compose_week(self):
         from datetime import date, timedelta
         trainer_data=self.registration("trainer")

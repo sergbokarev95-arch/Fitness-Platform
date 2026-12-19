@@ -477,3 +477,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #week-confirm h2{font-size:20px;font-weight:600}
 #week-confirm button{width:100%;min-height:48px;box-shadow:none;font-size:15px;font-weight:600}
 #week-confirm-cancel{color:var(--danger)}
+
+#day-calendar .waiting-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:4px 10px;width:100%;padding:12px 14px;background:var(--surface-hover);color:var(--text);border-radius:16px;box-shadow:none;overflow-wrap:anywhere}
+.waiting-card span{grid-row:2;font-size:14px;color:var(--muted)}
+.waiting-card b{grid-area:1/2/3/3;color:var(--danger);font-weight:500;font-size:14px}

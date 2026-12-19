@@ -61,6 +61,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
     var slotMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<IndexedValue<JSONObject>?>(null)}
     var personMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<JSONObject?>(null)}
     var payment by remember(groupId,week,date,offline){mutableStateOf<JSONObject?>(null)}
+    var waitingId by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<String?>(null)}
     var attendanceId by remember{mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -71,7 +72,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){NativeApi.editSchedule(token,groupId,body)}
-                slotMenu=null;target=null;moveTarget=null;onChanged(result)
+                slotMenu=null;waitingId=null;target=null;moveTarget=null;onChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -293,8 +294,61 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         }
         val missing=draft.getJSONArray("unassigned").objects().filter{it.getString("date")==date}
         if(missing.isNotEmpty()){
-            Text("Не распределены",fontWeight=FontWeight.SemiBold,color=scheme.error)
-            for(v in missing)Text(v.getString("name")+" · "+v.getJSONArray("times").let{a->(0 until a.length()).joinToString(", "){a.getString(it)}}+" — "+draftReason(v),fontSize=13.sp)
+            val past=date<calendar.getString("today")
+            Text(if(past||published)"Без записи" else "Ожидают назначения",fontWeight=FontWeight.SemiBold)
+            for(v in missing){
+                val id=v.getString("id")
+                val times=v.getJSONArray("times").let{a->(0 until a.length()).joinToString(", "){a.getString(it)}}
+                val options=if(calendar.optInt("waitingRevision",-1)==draft.getInt("revision"))
+                    day.optJSONArray("waiting")?.objects()?.firstOrNull{it.getString("id")==id}
+                        ?.optJSONArray("choices")?.objects().orEmpty() else emptyList()
+                val reason=when{
+                    offline->"Для записи нужен интернет."
+                    past->"День прошёл. Записать задним числом нельзя."
+                    published&&publication?.optBoolean("canWithdraw")==true->"Чтобы назначить время, верни неделю в черновик."
+                    published->"Неделя утверждена, занятия уже начались."
+                    options.isEmpty()->"Обнови дневник, чтобы проверить время."
+                    options.all{it.has("reason")}->"Нет доступного времени из заявки."
+                    else->null
+                }
+                Surface(onClick={error=null;waitingId=id},enabled=!offline&&!busy,modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(16.dp),color=scheme.surfaceVariant){
+                    Row(Modifier.padding(horizontal=14.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(v.getString("name"),fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                            Text(times,fontSize=14.sp,color=scheme.onSurfaceVariant)
+                        }
+                        Text(if(offline)"Офлайн" else if(reason==null)"Назначить" else "Подробнее",fontSize=14.sp,color=scheme.error)
+                    }
+                }
+                if(waitingId==id){
+                    fun closeWaiting(){if(!busy){waitingId=null;error=null}}
+                    CalendarPopup({closeWaiting()}){
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            Text(v.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=20.sp)
+                            Text(TrenCalendarText.day(LocalDate.parse(date)),fontSize=15.sp,color=scheme.onSurfaceVariant)
+                            Text(reason?:"Выбери время из заявки",fontSize=16.sp)
+                            if(!past&&!published){
+                                var selected by remember(id){mutableStateOf<String?>(null)}
+                                for(option in options){
+                                    val start=option.getString("start")
+                                    val label=waitingLabel(option,draft)
+                                    if(option.has("reason"))Text(label,color=scheme.onSurfaceVariant,fontSize=15.sp)
+                                    else ShellButton(label,{selected=start},enabled=!busy,primary=selected==start)
+                                }
+                                val chosen=options.firstOrNull{it.getString("start")==selected&&!it.has("reason")}
+                                if(reason==null)ShellButton("Записать"+(selected?.let{" на $it"}?:""),{
+                                    chosen?.let{save(waitingEdit(week,draft,date,id,it))}
+                                },enabled=!busy&&chosen!=null,primary=true)
+                            }else if(!past&&publication?.optBoolean("canWithdraw")==true){
+                                ShellButton("Вернуть неделю в черновик",{closeWaiting();publicationTarget=calendar},enabled=!busy)
+                            }
+                            error?.let{Text(it,color=scheme.error)}
+                            ShellButton(if(reason==null)"Отмена" else "Закрыть",{closeWaiting()},enabled=!busy,danger=true)
+                        }
+                    }
+                }
+            }
         }
         if(draft.getJSONArray("missingWindows").let{a->(0 until a.length()).any{a.getString(it)==date}})
             Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)
@@ -304,7 +358,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         }else{
             if(ready)ShellButton("Утвердить неделю",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
         }
-        if(slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(waitingId==null&&slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
         val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
@@ -715,4 +769,27 @@ internal fun weekPrompt(draft:JSONObject,withdraw:Boolean):WeekPrompt{
         if(empty)"На этой неделе ни одному клиенту не назначена тренировка."
         else "Клиенты увидят свои тренировки на эту неделю. Занятия не спишутся.",
         warning,if(empty)"Утвердить без тренировок" else "Утвердить неделю")
+}
+
+internal fun waitingLabel(option:JSONObject,draft:JSONObject):String{
+    val info=when{
+        option.has("reason")->option.getString("reason")
+        option.has("index")->draft.getJSONArray("sessions").getJSONObject(option.getInt("index"))
+            .getJSONArray("members").objects().joinToString(", "){it.getString("name")}
+        option.getString("trainingType")=="personal"->"Персональная"
+        else->"Свободно"
+    }
+    return option.getString("start")+" · "+info
+}
+
+internal fun waitingEdit(week:String,draft:JSONObject,date:String,id:String,option:JSONObject):JSONObject{
+    val edit=JSONObject().put("week",week).put("revision",draft.getInt("revision")).put("date",date)
+        .put("start",option.getString("start")).put("trainingType",option.getString("trainingType"))
+    val members=JSONArray()
+    if(option.has("index")){
+        val index=option.getInt("index")
+        edit.put("operation","replace").put("index",index)
+        draft.getJSONArray("sessions").getJSONObject(index).getJSONArray("members").objects().forEach{members.put(it.getString("id"))}
+    }else edit.put("operation","add")
+    return edit.put("members",members.put(id))
 }

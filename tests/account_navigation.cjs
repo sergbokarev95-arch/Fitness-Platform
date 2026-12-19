@@ -459,6 +459,24 @@ function check(view,tab){
   assert.deepEqual({...context.addPayload,members:[...context.addPayload.members]},{operation:"add",date:calendar.days[1].date,start:"08:00",trainingType:"regular",members:["u4"]});
   vm.runInContext("submitDraftEditor=realSubmit;closeDraftEditor();selectedDate=calendarData.week",context);
   reveal.checked=false;reveal.handlers.change[0]();
+  vm.runInContext(`
+    const savedCal=calendarData, originalSubmitWaiting=submitDraftEditor;
+    calendarData=JSON.parse(JSON.stringify(savedCal));
+    calendarData.waitingRevision=calendarData.draft.revision;
+    calendarData.draft.unassigned=[{id:"u4",name:"Test Four",date:selectedDate,times:["08:00","09:00"]}];
+    calendarData.days[0].waiting=[{id:"u4",choices:[{start:"08:00",trainingType:"regular",index:0},{start:"09:00",reason:"Нет мест"}]}];
+    submitDraftEditor=f=>{globalThis.waitingPayload=f};renderCalendar(false);
+  `,context);
+  elements["day-calendar"].children.find(b=>b.className==="waiting-card").click();
+  const waitingBody=elements["draft-dialog-body"];
+  assert.ok(waitingBody.children.some(b=>b.textContent==="09:00 · Нет мест"&&b.handlers.click===undefined));
+  const assign=waitingBody.children.find(b=>b.textContent==="Записать");
+  assert.equal(assign.disabled,true);
+  waitingBody.children.find(b=>b.textContent==="08:00 · Synthetic Client").click();
+  assert.equal(assign.disabled,false);assign.click();
+  assert.equal(context.waitingPayload.operation,"replace");
+  assert.deepEqual([...context.waitingPayload.members],["u2","u4"]);
+  vm.runInContext("submitDraftEditor=originalSubmitWaiting;closeDraftEditor();calendarData=savedCal;renderCalendar(false)",context);
   const beforeApproval=callCount;
   elements["day-calendar"].children.find(b=>b.textContent==="Утвердить неделю").click();
   assert.equal(elements["week-confirm"].open,true);

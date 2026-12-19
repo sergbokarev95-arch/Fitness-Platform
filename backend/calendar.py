@@ -69,6 +69,50 @@ def settings_for(c, group_id):
     return row["settings"] if row else None
 
 
+def waiting_options(draft,days,trainer,tz,now,occupied):
+    """Trainer-only choices. Session indices are valid only for this draft revision."""
+    from backend.schedules import stamp,overlap
+    by_date={d["date"]:d for d in days}
+    for visit in draft["unassigned"]:
+        date=visit["date"]
+        day=by_date.get(date)
+        if not day:
+            continue
+        choices=[]
+        day.setdefault("waiting",[]).append({"id":visit["id"],"choices":choices})
+        for start in sorted(visit["times"]):
+            choice={"start":start}
+            choices.append(choice)
+            slot=next((s for s in day["slots"] if s["start"]==start),None)
+            if (date,start)<=(now.date().isoformat(),now.strftime("%H:%M")):
+                choice["reason"]="Время прошло"
+                continue
+            if not day["working"] or not slot:
+                choice["reason"]="Выходной" if not day["working"] else "Вне графика или перерыв"
+                continue
+            person=next((m for m in slot["requests"] if m["id"]==visit["id"]),None)
+            if not person:
+                choice["reason"]="Заявка недоступна"
+                continue
+            timed=stamp(parse_day(date),slot,tz)
+            if any({trainer,visit["id"]}.intersection(o["people"]) and overlap(timed,o) for o in occupied):
+                choice["reason"]="Время занято"
+                continue
+            kind=person["trainingType"]
+            conflict=next(((i,s) for i,s in enumerate(draft["sessions"])
+                           if s["date"]==date and start<s["end"] and s["start"]<slot["end"]),None)
+            if conflict:
+                index,session=conflict
+                if kind!="regular" or session["trainingType"]!="regular" or session["start"]!=start or session["end"]!=slot["end"]:
+                    choice["reason"]="Время занято"
+                    continue
+                if len(session["members"])>=draft["capacity"]:
+                    choice["reason"]="Нет мест"
+                    continue
+                choice["index"]=index
+            choice["trainingType"]=kind
+
+
 @native_router.get("/groups/{group_id}/calendar")
 @router.get("/groups/{group_id}/calendar")
 def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool = False):
@@ -161,6 +205,11 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
             base["personalClients"]=list(personal_roster(c,group_id,request_week).values())
             if not pub or pub["state"]!="published":
                 base["review"]=review_state(draft,request_week["saved_days"])
+                if draft["unassigned"]:
+                    from backend.schedules import other_reservations
+                    occupied=other_reservations(c,group_id,start) if dates[-1]>=today else []
+                    base["waitingRevision"]=draft["revision"]
+                    waiting_options(draft,days,str(account["id"]),ZoneInfo(tz),datetime.now(ZoneInfo(tz)),occupied)
             for i,d in enumerate(days):
                 d["windowSlots"]=day_availability(dates[i],{**settings,"duration":draft["windowDuration"]},overrides.get(dates[i]))["slots"] if i in draft["personalDays"] else []
         return reply({**base,"duration":settings["duration"],"step":settings["step"],

@@ -1385,16 +1385,57 @@ el("publication-history-close").addEventListener("click",()=>{if(!busy)closePubl
 el("publication-history-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePublicationHistory();});
 
 function draftKind(kind){return kind==="window"?"Личная тренировка тренера":kind==="personal"?"Персональная":"Обычная";}
-function draftReason(v){
-  switch(v.detail||v.reason){
-    case "full": return "Все места на подходящее время заняты";
-    case "personal": return "В это время уже стоит персональная тренировка";
-    case "window": return "Время занято личным окном тренера";
-    case "occupied": return "Подходящее время пересекается с другими занятиями или окном тренера";
-    case "unavailable": return "Нет доступного времени по заявке";
-    case "manual": return "Не назначено после ручной правки";
-    default: return "Не вошло в найденный вариант";
-  }
+function waitingCard(cal,day,visit,published){
+  const past=day.date<cal.today;
+  const choices=cal.waitingRevision===cal.draft.revision?
+    day.waiting?.find(row=>row.id===visit.id)?.choices||[]:[];
+  const reason=past?"День прошёл. Записать задним числом нельзя.":
+    published?(cal.publication.canWithdraw?"Чтобы назначить время, верни неделю в черновик.":"Неделя утверждена, занятия уже начались."):
+    !choices.length?"Обнови дневник, чтобы проверить время.":
+    choices.every(o=>o.reason)?"Нет доступного времени из заявки.":"";
+  const card=label("button","","waiting-card");
+  card.type="button";card.disabled=Boolean(offlineSnapshot);
+  card.append(label("strong",visit.name),label("span",visit.times.join(", ")),label("b",offlineSnapshot?"Офлайн":reason?"Подробнее":"Назначить"));
+  card.addEventListener("click",()=>{
+    if(busy||offlineSnapshot||draftEditor||attendanceEditor||calendarData!==cal)return;
+    draftEditor={cal,date:day.date,published};
+    const body=el("draft-dialog-body");
+    el("draft-dialog-title").textContent=visit.name;
+    el("draft-dialog-note").textContent="";
+    body.replaceChildren(label("p",displayDate(day.date,{weekday:"long",day:"numeric",month:"long"}),"hint"),label("p",reason||"Выбери время из заявки"));
+    function button(text,action){
+      const b=label("button",text,"secondary");b.type="button";body.append(b);
+      b.addEventListener("click",()=>{if(!busy&&!b.disabled)action();});
+      return b;
+    }
+    if(!past&&!published){
+      let selected=null;
+      const buttons=[];
+      for(const o of choices){
+        if(o.reason){body.append(label("p",o.start+" · "+o.reason,"hint"));continue;}
+        const session=cal.draft.sessions[o.index];
+        const description=session?session.members.map(m=>m.name).join(", "):o.trainingType==="personal"?"Персональная":"Свободно";
+        const b=button(o.start+" · "+description,()=>{
+          selected=o;
+          buttons.forEach(t=>{t.setAttribute("aria-pressed",String(t===b));t.className=t===b?"primary":"secondary";});
+          save.disabled=false;save.textContent="Записать на "+o.start;
+        });
+        buttons.push(b);
+      }
+      const save=button("Записать",()=>{
+        if(!selected)return;
+        const {index,start,trainingType}=selected;
+        const session=cal.draft.sessions[index];
+        const members=session?session.members.map(m=>m.id):[];
+        submitDraftEditor({operation:session?"replace":"add",index,date:day.date,start,trainingType,members:[...members,visit.id]});
+      });
+      save.className="primary";save.disabled=true;save.hidden=Boolean(reason);
+    }else if(!past&&cal.publication.canWithdraw){
+      button("Вернуть неделю в черновик",()=>{closeDraftEditor();confirmWeek(cal,true);});
+    }
+    el("draft-dialog").showModal();
+  });
+  return card;
 }
 function memberTimes(cal,index,id){
   const source=cal.draft.sessions[index];
@@ -1507,7 +1548,7 @@ function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
   list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
-  if(el("free-time").checked){
+  if(day.date>=cal.today&&el("free-time").checked){
     const free=(day.slots||[]).filter(slot=>!rows.some(({session:s})=>slot.start<s.end&&s.start<slot.end));
     rows.push(...free.map(session=>({session,index:-1})));
     rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
@@ -1547,7 +1588,10 @@ function renderDraftDay(list,cal,day){
   }
   if(!offlineSnapshot&&rows.some(({session:s,index})=>index>=0&&(!published||s.id&&s.a>Date.now()/60000)))list.append(label("small",published?"Удерживай карточку для переноса.":"Потяни за ≡ или нажми на имя для переноса участника.","hint"));
   const missing=draft.unassigned.filter(v=>v.date===day.date);
-  if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", ")+" — "+draftReason(v),"hint"));}
+  if(missing.length){
+    list.append(label("strong",published||day.date<cal.today?"Без записи":"Ожидают назначения"));
+    for(const v of missing)list.append(waitingCard(cal,day,v,published));
+  }
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
   if(published){
     if(cal.publication.canWithdraw){
@@ -2132,7 +2176,7 @@ function renderCalendar(navigate=true){
   const draft=data.role==="trainer"?data.draft:null;
   const key=[currentGroup?.id,data.week,data.publication?.state].join("/");
   if(key!==freeKey){freeKey=key;el("free-time").checked=false;}
-  el("free-row").hidden=!draft||!day.working;
+  el("free-row").hidden=!draft||!day.working||day.date<data.today;
   if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Клиенты увидят расписание после утверждения.";
   }else if(data.role==="client"){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];

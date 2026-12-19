@@ -3,6 +3,20 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun waitingEditKeepsCurrentMembersAndRevision(){
+        val draft=org.json.JSONObject("""{"revision":7,"sessions":[{"members":[{"id":"a","name":"Test"}]}]}""")
+        val option=org.json.JSONObject("""{"start":"16:00","trainingType":"regular"}""")
+        val free=waitingEdit("week",draft,"day","b",option)
+        assertEquals("add",free.getString("operation"))
+        assertEquals("b",free.getJSONArray("members").getString(0))
+        option.put("index",0)
+        assertEquals("16:00 · Test",waitingLabel(option,draft))
+        val joined=waitingEdit("week",draft,"day","b",option)
+        assertEquals("replace",joined.getString("operation"))
+        assertEquals(7,joined.getInt("revision"))
+        assertEquals(listOf("a","b"),(0..1).map{joined.getJSONArray("members").getString(it)})
+    }
+
     @Test fun weekPromptMakesEmptyWeeksExplicit(){
         val draft=org.json.JSONObject("""{"requested":2,"sessions":[],"unassigned":[{},{}],"missingWindows":[]}""")
         val empty=weekPrompt(draft,false)

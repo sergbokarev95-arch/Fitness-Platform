@@ -150,6 +150,10 @@ def inputs(c,group_id,week,settings,snapshot,personal,duration):
             for s in day_availability(day,{**settings,"duration":duration},overrides.get(day))["slots"]:
                 v=stamp(day,s,tz)
                 if v["a"]>now:windows.append(v)
+    return visits,slots,windows,personal_dates,other_reservations(c,group_id,week)
+
+
+def other_reservations(c,group_id,week):
     occupied=[]
     # Latest drafts in other groups, including different time zones.
     # Do not expose their identities or contents to this group.
@@ -159,7 +163,7 @@ def inputs(c,group_id,week,settings,snapshot,personal,duration):
         ORDER BY d.group_id,d.week,d.revision DESC""",(group_id,week,week-timedelta(days=8),week+timedelta(days=8))).fetchall():
         for s in other["payload"]["sessions"]:
             occupied.append({"a":s["a"],"b":s["b"],"people":{str(other["owner_id"]),*(m["id"] for m in s["members"])}})
-    return visits,slots,windows,personal_dates,occupied
+    return occupied
 
 
 def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,operation,index,date,start,kind,members,target_index=None,roster=None):

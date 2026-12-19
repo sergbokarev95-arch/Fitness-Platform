@@ -11,17 +11,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.json.JSONObject
-
-internal fun draftReason(v:JSONObject):String = when(v.optString("detail",v.optString("reason"))){
-    "full" -> "Все места на подходящее время заняты"
-    "personal" -> "В это время уже стоит персональная тренировка"
-    "window" -> "Время занято личным окном тренера"
-    "occupied" -> "Подходящее время пересекается с другими занятиями или окном тренера"
-    "unavailable" -> "Нет доступного времени по заявке"
-    "manual" -> "Не назначено после ручной правки"
-    else -> "Не вошло в найденный вариант"
-}
 
 @Composable
 internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onClick:()->Unit){

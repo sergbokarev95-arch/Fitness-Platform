@@ -562,11 +562,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
                                 }else if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        if(current.optBoolean("working"))Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
+                                        val canShowFree=current.optBoolean("working")&&current.getString("date")>=cal.getString("today")
+                                        if(canShowFree)Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
                                             Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
                                             TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
                                         }
-                                        NativeDraftDay(cal,current,showFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},onPublicationChanged={result->
+                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},onPublicationChanged={result->
                                             val updated=JSONObject(cal.toString()).put("publication",result.getJSONObject("publication")).put("publishedSessions",result.getJSONArray("publishedSessions"))
                                             updated.put("cancelledSessions",result.optJSONArray("cancelledSessions")?:org.json.JSONArray())
                                             result.optJSONObject("draft")?.let{updated.put("draft",it)}
