@@ -98,7 +98,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
-                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Публикация не подтверждена сервером. Обнови календарь."
+                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Не удалось подтвердить изменение недели. Обнови дневник."
                 if(failure?.status in listOf(401,403,404)||e is java.io.IOException||failure?.status?.let{it>=500}==true)onAuthFailure()
             }finally{busy=false}
         }
@@ -299,8 +299,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         if(draft.getJSONArray("missingWindows").let{a->(0 until a.length()).any{a.getString(it)==date}})
             Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)
         if(published){
-            Text("Клиенты видят только собственные занятия. Время: "+publication?.optString("timezone").orEmpty(),fontSize=12.sp,color=scheme.onSurfaceVariant)
-            if(publication?.optBoolean("canWithdraw")==true)ShellButton("Снять публикацию",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,danger=true)
+            if(publication?.optBoolean("canWithdraw")==true)ShellButton("Вернуть неделю в черновик",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,danger=true)
             else Text("Начавшиеся занятия защищены. Будущие можно переносить или отменять.",fontSize=12.sp,color=scheme.onSurfaceVariant)
         }else{
             if(ready)ShellButton("Утвердить неделю",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
@@ -308,19 +307,20 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         if(slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
-    val confirmedDraft=confirmed.getJSONObject("draft")
-    val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
-    TrenPopupDialog(onDismissRequest={if(!busy)publicationTarget=null},title={Text(if(withdrawing)"Снять публикацию?" else "Утвердить расписание?")},
-        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(withdrawing)Text("До начала занятий можно вернуть неделю в черновик. Клиенты больше не увидят назначения, история сохранится.")
-            else{
-                Text("Клиенты увидят свои тренировки за всю неделю. Списаний и оплат не будет.")
-                val missing=confirmedDraft.getJSONArray("unassigned").length();val windows=confirmedDraft.getJSONArray("missingWindows").length()
-                if(missing+windows>0)Text("Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.",color=scheme.error)
+        val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
+        val prompt=weekPrompt(confirmed.getJSONObject("draft"),withdrawing)
+        fun dismissWeek(){if(!busy){publicationTarget=null;error=null}}
+        CalendarPopup({dismissWeek()}){
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text(prompt.title,fontWeight=FontWeight.SemiBold,fontSize=20.sp,lineHeight=24.sp)
+                Text(TrenCalendarText.week(LocalDate.parse(confirmed.getString("week"))),color=scheme.onSurfaceVariant,fontSize=15.sp)
+                Text(prompt.message,fontSize=16.sp,lineHeight=21.sp)
+                if(prompt.warning.isNotEmpty())Text(prompt.warning,color=scheme.error,fontSize=15.sp,lineHeight=20.sp)
+                error?.let{Text(it,color=scheme.error)}
+                ShellButton(if(busy)"Сохранение…" else prompt.action,{changePublication(confirmed,withdrawing)},enabled=!busy,primary=true)
+                ShellButton("Отмена",{dismissWeek()},enabled=!busy,danger=true)
             }
-            error?.let{Text(it,color=scheme.error)}
-        }},confirmButton={TrenTextButton(enabled=!busy,onClick={changePublication(confirmed,withdrawing)}){Text(if(busy)"Сохранение…" else if(withdrawing)"Снять" else "Утвердить")}},
-        dismissButton={TrenTextButton(enabled=!busy,onClick={publicationTarget=null}){Text("Отмена")}})
+        }
     }
     attendanceTarget?.takeUnless{offline||!published}?.let{edit->
         val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
@@ -696,4 +696,23 @@ internal fun availableApplicants(slot:JSONObject,sessionsOnDay:List<JSONObject>)
     return slot.optJSONArray("requests")?.objects().orEmpty().filter{
         it.optString("trainingType")=="regular"&&it.getString("id") !in assigned
     }
+}
+
+internal data class WeekPrompt(val title:String,val message:String,val warning:String,val action:String)
+
+internal fun weekPrompt(draft:JSONObject,withdraw:Boolean):WeekPrompt{
+    if(withdraw)return WeekPrompt("Вернуть неделю в черновик?",
+        "Клиенты перестанут видеть тренировки этой недели до повторного утверждения. Все назначения сохранятся в дневнике.",
+        "","Вернуть в черновик")
+    val missing=draft.getJSONArray("unassigned").length()
+    val windows=draft.getJSONArray("missingWindows").length()
+    val empty=draft.getJSONArray("sessions").objects().none{it.getJSONArray("members").length()>0}
+    val warning=listOfNotNull(
+        if(missing>0)"Посещения без времени: $missing из ${draft.getInt("requested")}." else null,
+        if(windows>0)"Не назначено личных тренировок тренера: $windows." else null
+    ).joinToString(" ")
+    return WeekPrompt("Утвердить неделю?",
+        if(empty)"На этой неделе ни одному клиенту не назначена тренировка."
+        else "Клиенты увидят свои тренировки на эту неделю. Занятия не спишутся.",
+        warning,if(empty)"Утвердить без тренировок" else "Утвердить неделю")
 }

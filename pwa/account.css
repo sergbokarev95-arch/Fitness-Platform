@@ -471,3 +471,9 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #month-dialog .month-actions button,#publication-history-dialog button{width:100%;min-height:48px;margin:0;box-shadow:none;font-size:15px;font-weight:600}
 #month-dialog #month-close{color:var(--danger)}
 #month-dialog .calendar-nav button{box-shadow:none}
+
+#week-confirm[open]{display:grid;gap:12px;padding:20px;max-height:85dvh;overflow:auto}
+#week-confirm > *{margin:0}
+#week-confirm h2{font-size:20px;font-weight:600}
+#week-confirm button{width:100%;min-height:48px;box-shadow:none;font-size:15px;font-weight:600}
+#week-confirm-cancel{color:var(--danger)}

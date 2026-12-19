@@ -91,7 +91,7 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
+  if(name!==activeView){if(el("week-confirm").open)el("week-confirm").close();endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   if(!account||!currentGroup||offlineSnapshot){groupProfile=null;renderGroupProfile();clearGroupProfileEditor();}
@@ -1327,7 +1327,7 @@ function closePublicationHistory(){
   if(el("publication-history-dialog").open)el("publication-history-dialog").close();
 }
 function historyEventText(e){
-  return ({published:"Расписание опубликовано",withdrawn:"Публикация снята",move:"Тренировка перенесена",cancel:"Тренировка отменена",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
+  return ({published:"Расписание утверждено",withdrawn:"Неделя возвращена в черновик",move:"Тренировка перенесена",cancel:"Тренировка отменена",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
 }
 function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
@@ -1359,7 +1359,7 @@ async function publicationHistoryDetail(p,revision){
   const result=await publicationHistoryFetch(p,"&revision="+revision);if(!result)return;
   const body=el("publication-history-body");body.replaceChildren(actionButton("К истории",()=>publicationHistoryPage(p,p.before),"secondary"),
     label("strong",historyEventText(result.event)),label("small",historyEventTime(result.event)),
-    label("p",result.event.operation==="withdrawn"?"Расписание перед снятием публикации. Не является действующим.":"Исторический снимок, только просмотр.","hint"));
+    label("p",result.event.operation==="withdrawn"?"Расписание до возврата в черновик.":"Исторический снимок, только просмотр.","hint"));
   const rows=[...result.sessions,...result.cancelledSessions].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
   if(!rows.length)body.append(label("p","Нет назначенных тренировок."));
   for(const s of rows){
@@ -1505,7 +1505,7 @@ let freeKey="";
 el("free-time").addEventListener("change",()=>renderCalendar(false));
 function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
-  list.append(label("strong",published?"Расписание опубликовано":"Черновик · не опубликован","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
+  list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(el("free-time").checked){
     const free=(day.slots||[]).filter(slot=>!rows.some(({session:s})=>slot.start<s.end&&s.start<slot.end));
@@ -1550,22 +1550,46 @@ function renderDraftDay(list,cal,day){
   if(missing.length){list.append(label("strong","Не распределены","draft-warning"));for(const v of missing)list.append(label("p",v.name+" · "+v.times.join(", ")+" — "+draftReason(v),"hint"));}
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
   if(published){
-    list.append(label("p","Клиенты видят только собственные занятия. Время: "+cal.publication.timezone,"hint"));
     if(cal.publication.canWithdraw){
-      const undo=label("button","Снять публикацию","danger-button");undo.type="button";undo.disabled=Boolean(offlineSnapshot);undo.dataset.onlineOnly="true";
-      undo.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Вернуть неделю в черновик? Клиенты больше не увидят назначения. История сохранится."))run(()=>changePublication(cal,true),undo);});list.append(undo);
+      const undo=label("button","Вернуть неделю в черновик","danger-button");undo.type="button";undo.disabled=Boolean(offlineSnapshot);undo.dataset.onlineOnly="true";
+      undo.addEventListener("click",()=>{if(!busy)confirmWeek(cal,true);});list.append(undo);
     }else list.append(label("p","Начавшиеся занятия защищены. Будущие можно переносить или отменять.","hint"));
     return;
   }
-  const approve=label("button","Утвердить расписание","primary");approve.type="button";approve.disabled=Boolean(offlineSnapshot);approve.dataset.onlineOnly="true";
-  approve.addEventListener("click",()=>{
-    const missing=draft.unassigned.length,windows=draft.missingWindows.length;
-    const warning=missing+windows?" Не распределено посещений: "+missing+". Личных окон: "+windows+". Подтверждая, ты принимаешь неполное расписание.":"";
-    if(!busy&&!offlineSnapshot&&window.confirm("Опубликовать расписание всей недели? Клиенты увидят только свои тренировки. Списаний и оплат не будет."+warning))run(()=>changePublication(cal,false),approve);
-  });if(!cal.review||cal.review.ready&&cal.review.revision===draft.revision)list.append(approve);
+  const approve=label("button","Утвердить неделю","primary");approve.type="button";approve.disabled=Boolean(offlineSnapshot);approve.dataset.onlineOnly="true";
+  approve.addEventListener("click",()=>{if(!busy)confirmWeek(cal,false);});
+  if(!cal.review||cal.review.ready&&cal.review.revision===draft.revision)list.append(approve);
   else list.append(label("p","Сохрани дни с красными точками.","hint"));
 
 }
+let pendingWeek=null;
+function confirmWeek(cal,withdraw){
+  const dialog=el("week-confirm");
+  if(dialog.open||offlineSnapshot||cal!==calendarData||!currentGroup)return;
+  pendingWeek={cal,withdraw,gid:currentGroup.id};
+  const draft=cal.draft,missing=draft.unassigned.length,windows=draft.missingWindows.length;
+  const empty=!draft.sessions.some(s=>s.members.length);
+  el("week-confirm-title").textContent=withdraw?"Вернуть неделю в черновик?":"Утвердить неделю?";
+  el("week-confirm-dates").textContent=el("week-label").textContent;
+  el("week-confirm-message").textContent=withdraw?
+    "Клиенты перестанут видеть тренировки этой недели до повторного утверждения. Все назначения сохранятся в дневнике.":
+    empty?"На этой неделе ни одному клиенту не назначена тренировка.":"Клиенты увидят свои тренировки на эту неделю. Занятия не спишутся.";
+  const warning=el("week-confirm-warning");
+  warning.textContent=withdraw?"":[missing?"Посещения без времени: "+missing+" из "+draft.requested+".":"",
+    windows?"Не назначено личных тренировок тренера: "+windows+".":""].filter(Boolean).join(" ");
+  warning.hidden=!warning.textContent;
+  el("week-confirm-save").textContent=withdraw?"Вернуть в черновик":empty?"Утвердить без тренировок":"Утвердить неделю";
+  dialog.showModal();
+}
+el("week-confirm").addEventListener("close",()=>{pendingWeek=null;});
+el("week-confirm-cancel").addEventListener("click",()=>{pendingWeek=null;el("week-confirm").close();});
+el("week-confirm-save").addEventListener("click",()=>{
+  if(busy||!pendingWeek||!el("week-confirm").open)return;
+  const {cal,withdraw,gid}=pendingWeek;
+  pendingWeek=null;el("week-confirm").close();
+  if(offlineSnapshot||gid!==currentGroup?.id||cal!==calendarData){message("Расписание изменилось. Проверь неделю ещё раз.",true);return;}
+  run(()=>changePublication(cal,withdraw));
+});
 async function changePublication(cal,withdraw){
   if(offlineSnapshot)throw Error("Нет соединения.");
   const id=currentGroup.id,epoch=offlineStore?.epoch(),uid=account?.id;
@@ -2057,10 +2081,7 @@ el("review-day").addEventListener("click",()=>run(async()=>{
   const review=await api("/groups/"+currentGroup.id+"/schedule/review",{week:cal.week,date:selectedDate,revision:cal.draft.revision});
   if(calendarData!==cal)return;
   cal.review=review;renderCalendar(false);
-  if(review.ready){
-    const warning=cal.draft.unassigned.length+cal.draft.missingWindows.length;
-    if(window.confirm("Утвердить неделю? Клиенты увидят свои тренировки."+(warning?" Осталось без назначения: "+warning+".":"")))await changePublication(cal,false);
-  }
+  if(review.ready)confirmWeek(cal,false);
 },el("review-day")));
 el("day-off").addEventListener("change",()=>{
   const control=el("day-off"),closed=control.checked,cal=calendarData,date=selectedDate;
@@ -2112,7 +2133,7 @@ function renderCalendar(navigate=true){
   const key=[currentGroup?.id,data.week,data.publication?.state].join("/");
   if(key!==freeKey){freeKey=key;el("free-time").checked=false;}
   el("free-row").hidden=!draft||!day.working;
-  if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Черновик не опубликован. Клиенты не видят назначения.";
+  if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Клиенты увидят расписание после утверждения.";
   }else if(data.role==="client"){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
     if(!sessions.length)list.append(label("p","Нет утверждённых тренировок на этот день.","calendar-empty"));
@@ -2129,7 +2150,7 @@ function renderCalendar(navigate=true){
         row.append(time,info);group.append(row);
       }
     }
-    el("calendar-note").textContent="Только твои опубликованные тренировки.";
+    el("calendar-note").textContent="Твои утверждённые тренировки.";
   }else if(!data.configured){
     list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
     el("calendar-note").textContent="";
@@ -2460,8 +2481,8 @@ function noticeText(n){
     case "requests_reminder":return ["Напоминание о заявке","Неделя с "+week+". Выбери удобное время или отметь, что не тренируешься."];
     case "requests_open":return ["Открыт сбор заявок","Неделя с "+week+". Можно выбрать удобное время."];
     case "requests_closed":return ["Сбор заявок завершён","Неделя с "+week];
-    case "schedule_published":return ["Расписание опубликовано","Неделя с "+week+". Проверь свои тренировки в календаре."];
-    case "schedule_withdrawn":return ["Публикация снята","Неделя с "+week+". Расписание будет уточнено."];
+    case "schedule_published":return ["Расписание утверждено","Неделя с "+week+". Проверь свои тренировки в календаре."];
+    case "schedule_withdrawn":return ["Неделя возвращена в черновик","Неделя с "+week+". Расписание будет уточнено."];
     case "session_moved":return ["Тренировка перенесена",local(d.previousDate,d.previousStart)+" → "+local(d.date,d.start)+" · "+(d.timezone||"")];
     case "session_reminder":return ["Скоро тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
     case "session_cancelled":return ["Тренировка отменена",local(d.date,d.start)+" · "+(d.timezone||"")];

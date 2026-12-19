@@ -39,8 +39,8 @@ internal object NotificationText {
             "requests_reminder"->"Напоминание о заявке" to "Неделя с $week. Выбери удобное время или отметь, что не тренируешься."
             "requests_open"->"Открыт сбор заявок" to "Неделя с $week. Можно выбрать удобное время."
             "requests_closed"->"Сбор заявок завершён" to "Неделя с $week"
-            "schedule_published"->"Расписание опубликовано" to "Неделя с $week. Проверь свои тренировки в календаре."
-            "schedule_withdrawn"->"Публикация снята" to "Неделя с $week. Расписание будет уточнено."
+            "schedule_published"->"Расписание утверждено" to "Неделя с $week. Проверь свои тренировки в календаре."
+            "schedule_withdrawn"->"Неделя возвращена в черновик" to "Неделя с $week. Расписание будет уточнено."
             "session_moved"->"Тренировка перенесена" to (slot("previousDate","previousStart")+" → "+slot("date","start")+" · "+zone)
             "session_reminder"->"Скоро тренировка" to (slot("date","start")+" · "+zone)
             "session_cancelled"->"Тренировка отменена" to (slot("date","start")+" · "+zone)

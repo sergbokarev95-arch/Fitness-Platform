@@ -110,6 +110,14 @@
 <dialog id="week-archive-dialog" class="member-dialog"><div class="section-heading"><h2>Архив недель</h2><button id="week-archive-close" type="button" class="text-button">Готово</button></div><div id="week-archive-body" class="field"></div></dialog>
 <dialog id="publication-history-dialog" class="member-dialog"><h2 id="publication-history-title">История расписания</h2><div id="publication-history-body" class="field"></div><button id="publication-history-close" type="button" class="primary">Готово</button></dialog>
 <dialog id="notifications-dialog" class="member-dialog"><div class="section-heading"><h2>Уведомления</h2><button id="notifications-close" type="button" class="text-button">Готово</button></div><div class="chat-pages"><button type="button" class="secondary" id="notifications-latest">Обновить</button><button type="button" class="secondary" id="notifications-older" hidden>Ранее</button></div><div id="notifications-list" class="notification-list"></div><p id="notifications-note" class="hint" role="status"></p><button id="notifications-read" class="secondary" type="button" hidden>Отметить прочитанными</button></dialog>
+<dialog id="week-confirm" class="member-dialog" aria-labelledby="week-confirm-title">
+<h2 id="week-confirm-title"></h2>
+<p id="week-confirm-dates" class="hint"></p>
+<p id="week-confirm-message"></p>
+<p id="week-confirm-warning" class="draft-warning"></p>
+<button type="button" class="primary" id="week-confirm-save"></button>
+<button type="button" class="secondary" id="week-confirm-cancel">Отмена</button>
+</dialog>
 <dialog id="draft-dialog" class="member-dialog"><h2 id="draft-dialog-title"></h2><div id="draft-dialog-body" class="field"></div><p id="draft-dialog-note" class="account-message" role="status"></p><button id="draft-dialog-cancel" class="secondary" type="button">Отмена</button></dialog>
 <dialog id="exercise-dialog" class="member-dialog"><h2>Справочник упражнений</h2><div id="exercise-body" class="field"></div><p id="exercise-note" class="hint" role="status"></p><button id="exercise-close" class="secondary" type="button">Готово</button></dialog>
 <dialog id="announcements-dialog" class="member-dialog"><h2>Системные объявления</h2><div id="announcements-body" class="field"></div><p id="announcements-note" class="hint" role="status"></p><button id="announcements-close" class="secondary" type="button">Готово</button></dialog>

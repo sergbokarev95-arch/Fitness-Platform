@@ -3,6 +3,17 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun weekPromptMakesEmptyWeeksExplicit(){
+        val draft=org.json.JSONObject("""{"requested":2,"sessions":[],"unassigned":[{},{}],"missingWindows":[]}""")
+        val empty=weekPrompt(draft,false)
+        assertEquals("Утвердить без тренировок",empty.action)
+        assertEquals("Посещения без времени: 2 из 2.",empty.warning)
+        assertEquals("",weekPrompt(draft,true).warning)
+        assertEquals("Вернуть в черновик",weekPrompt(draft,true).action)
+        draft.put("sessions",org.json.JSONArray("""[{"members":[{}]}]"""))
+        assertEquals("Утвердить неделю",weekPrompt(draft,false).action)
+    }
+
     @Test fun freeSlotOnlyOffersUnassignedRegularApplicants(){
         val slot=org.json.JSONObject("""{"requests":[{"id":"a","trainingType":"regular"},
           {"id":"b","trainingType":"regular"},{"id":"c","trainingType":"personal"}]}""")

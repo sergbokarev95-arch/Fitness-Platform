@@ -366,7 +366,7 @@ def publication_result(pub):
 def require_unpublished(c,gid,week):
     pub=publication_for(c,gid,week)
     if pub and pub["state"]=="published":
-        fail(409,"Расписание уже опубликовано. Сначала сними публикацию, если занятия ещё не начались.")
+        fail(409,"Расписание уже утверждено. До начала занятий можно вернуть неделю в черновик.")
 
 
 def client_sessions(pub,aid,active,cancelled=False):
@@ -474,7 +474,7 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     expected=data.get("publicationRevision")
     revision=data.get("revision")
     if type(expected) is not int or expected<0 or type(revision) is not int or revision<1 or type(data.get("acceptIncomplete")) is not bool:
-        fail(400,"Проверь версию и подтверждение публикации.")
+        fail(400,"Проверь версию и подтверждение недели.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -486,8 +486,8 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if pub and pub["state"]=="published":
             if pub["draftRevision"]==revision and expected in (current-1,current):
                 return reply(publication_result(pub))
-            fail(409,"Расписание уже опубликовано.")
-        if expected!=current:fail(409,"Состояние публикации изменилось. Обнови данные.")
+            fail(409,"Расписание уже утверждено.")
+        if expected!=current:fail(409,"Расписание изменилось. Обнови данные.")
         prev=draft_for(c,group_id,week)
         if not prev or revision!=prev["revision"]:fail(409,"Черновик изменился. Обнови данные.")
         row=week_row(c,group_id,week)
@@ -501,7 +501,7 @@ def publish(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"])
         checked=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),"validate",None,None,None,None,[],roster=personal_roster(c,group_id,row))
         if {(v["id"],v["date"]) for v in checked["unassigned"]}!={(v["id"],v["date"]) for v in prev["unassigned"]} or checked["missingWindows"]!=prev["missingWindows"]:
-            fail(409,"Состав заявок изменился. Пересчитай черновик перед публикацией.")
+            fail(409,"Состав заявок изменился. Проверь черновик перед утверждением.")
         if (checked["unassigned"] or checked["missingWindows"]) and not data["acceptIncomplete"]:
             fail(409,"Остались нераспределённые заявки или личные окна. Подтверди неполное расписание.")
         sessions=[{**s,"id":str(uuid4())} for s in checked["sessions"]]
@@ -522,7 +522,7 @@ def native_withdraw(group_id:UUID,request:Request,data:dict=Depends(native_json_
 def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     week=collection_week(data.get("week"))
     expected=data.get("publicationRevision")
-    if type(expected) is not int or expected<1:fail(400,"Проверь версию публикации.")
+    if type(expected) is not int or expected<1:fail(400,"Проверь версию расписания.")
     with db() as c:
         a=account_of(c,request)
         if not c.execute("SELECT pg_try_advisory_xact_lock(847120703) AS ok").fetchone()["ok"]:
@@ -530,14 +530,14 @@ def withdraw(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         lock_group(c,group_id,a,True)
         rate(("schedule-publish:"+str(a["id"]),30))
         pub=publication_for(c,group_id,week)
-        if not pub:fail(409,"Расписание ещё не опубликовано.")
+        if not pub:fail(409,"Расписание ещё не утверждено.")
         current=pub["revision"]
         if pub["state"]=="withdrawn" and expected in (current-1,current):
             return reply(publication_result(pub))
         if current!=expected or pub["state"]!="published":
-            fail(409,"Публикация изменилась. Обнови данные.")
+            fail(409,"Расписание изменилось. Обнови данные.")
         if not can_withdraw(pub):
-            fail(409,"Занятия уже начались. Снять публикацию всей недели нельзя.")
+            fail(409,"Занятия уже начались. Вернуть всю неделю в черновик нельзя.")
         payload={k:v for k,v in pub.items() if k not in ("revision","draftRevision")}
         payload.update(state="withdrawn",withdrawnAt=datetime.now(timezone.utc).isoformat())
         c.execute("INSERT INTO td_auth.schedule_publications(group_id,week,revision,draft_revision,payload) VALUES (%s,%s,%s,%s,%s)",
@@ -675,7 +675,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         rate(("schedule-amend:"+str(a["id"]),60))
         pub=publication_for(c,group_id,week)
         prev=draft_for(c,group_id,week)
-        if not pub or pub["state"]!="published" or not prev:fail(409,"Расписание не опубликовано.")
+        if not pub or pub["state"]!="published" or not prev:fail(409,"Расписание не утверждено.")
         current=pub["revision"]
         if expected==current-1 and pub.get("lastRequest",pub.get("lastChange"))==command:
             return reply({**publication_result(pub),"draft":prev})

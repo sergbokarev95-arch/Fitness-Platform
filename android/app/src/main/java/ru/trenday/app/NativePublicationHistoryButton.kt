@@ -20,8 +20,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private fun eventTitle(event:JSONObject)=when(event.optString("operation")){
-    "published"->"Расписание опубликовано"
-    "withdrawn"->"Публикация снята"
+    "published"->"Расписание утверждено"
+    "withdrawn"->"Неделя возвращена в черновик"
     "move"->"Тренировка перенесена"
     "cancel"->"Тренировка отменена"
     "addPersonal"->"Назначена персональная тренировка"
@@ -88,7 +88,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                             val event=current.getJSONObject("event")
                             Text(eventTitle(event),fontWeight=FontWeight.Bold)
                             Text(eventTime(event),fontSize=13.sp,color=color.onSurfaceVariant)
-                            Text(if(event.optString("operation")=="withdrawn")"Расписание до снятия публикации." else "Версия для просмотра",fontSize=13.sp)
+                            Text(if(event.optString("operation")=="withdrawn")"Расписание до возврата в черновик." else "Версия для просмотра",fontSize=13.sp)
                         }
                     }
                     val sessions=(current.getJSONArray("sessions").objects()+current.getJSONArray("cancelledSessions").objects())
