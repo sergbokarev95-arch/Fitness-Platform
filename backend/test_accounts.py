@@ -1110,6 +1110,27 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("review",mine)
         self.assertNotIn("personalClients",mine)
         self.assertEqual(mine["days"][1]["sessions"][0]["start"],"09:00")
+        # Date-only changes preserve published sessions and other weekdays.
+        wed=(monday+timedelta(days=2)).isoformat()
+        self.call("POST",exception,{"date":wed,"reopen":True},trainer)
+        _, cal=self.call("GET",calendar,cookie=trainer)
+        self.assertTrue(cal["days"][2]["working"])
+        self.assertFalse(cal["days"][3]["working"])
+        self.assertEqual(cal["days"][2]["breaks"],work["days"][1]["breaks"])
+        change={"date":wed,"closed":False,"replaceBreaks":True,"breaks":[{"start":"13:15","end":"14:00"}]}
+        self.call("POST",exception,change,trainer)
+        self.call("POST",exception,{"date":wed,"closed":True},trainer)
+        self.call("POST",exception,{"date":wed,"reopen":True},trainer)
+        _, cal=self.call("GET",calendar,cookie=trainer)
+        self.assertEqual(cal["days"][2]["breaks"],change["breaks"])
+        self.assertEqual(cal["days"][1]["breaks"],work["days"][1]["breaks"])
+        self.call("POST",exception,{**change,"date":tue,"breaks":[{"start":"09:30","end":"10:00"}]},trainer,409)
+        self.call("POST",exception,{**change,"date":tue,"breaks":[]},trainer)
+        _, cal=self.call("GET",calendar,cookie=trainer)
+        self.assertIn("12:00",[s["start"] for s in cal["days"][1]["slots"]])
+        self.assertEqual(cal["publication"]["state"],"published")
+        self.call("POST",base+"/schedule/amend",{**body,"operation":"addPersonal","date":wed,"start":"08:00",
+                  "publicationRevision":1,"memberId":ca["id"]},trainer)
         # A detached participant must never move or cancel the partner's booking.
         another=(monday+timedelta(days=7)).isoformat()
         self.call("POST",base+"/requests/open",{"week":another},trainer,201)
@@ -2103,6 +2124,9 @@ class AccountTests(unittest.TestCase):
             self.call("POST",path,body,trainer)
             return body
         receipt_a=receipt(ca["id"])
+        minimal=path+"?balanceOnly=true&clientId="+ca["id"]
+        self.assertEqual(self.call("GET",minimal,cookie=trainer)[1],{"remainingUnits":1,"needsReview":False})
+        self.call("GET",minimal,cookie=partner,expected=404)
         at=datetime.now(timezone.utc)-timedelta(hours=3)
         week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
         sid,personal,other=[str(uuid4()) for _ in range(3)]

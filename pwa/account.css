@@ -488,3 +488,5 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .training-field{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .training-field input{width:62%;min-height:46px;border-radius:18px}
 .movable-member{touch-action:none;user-select:none;cursor:grab}
+
+#day-calendar .calendar-break{width:100%;background:rgba(210,133,20,.14);color:var(--text);border:0;box-shadow:none;text-align:left;padding:15px 16px;font-weight:600;min-height:48px}

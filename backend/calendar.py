@@ -39,14 +39,14 @@ def valid_local(day, minute, tz):
 
 
 def day_availability(day, settings, exception=None, extra=()):
-    work = settings["days"][day.weekday()]
+    work = (exception or {}).get("work") or settings["days"][day.weekday()]
     result = {"date":day.isoformat(),"working":work["enabled"],"slots":[],
               "start":None,"end":None,"breaks":[],"exception":exception}
     if not work["enabled"] or (exception and exception["closed"]):
         result["working"] = False
         return result
     start, end = minutes(work["start"]), minutes(work["end"])
-    blocked = work["breaks"] + (exception["breaks"] if exception else [])
+    blocked = ([] if (exception or {}).get("replaceBreaks") else work["breaks"]) + (exception["breaks"] if exception else [])
     intervals = [(minutes(b["start"]),minutes(b["end"])) for b in blocked]
     result.update(start=work["start"],end=work["end"],breaks=blocked)
     duration, step = settings["duration"],settings["step"]
@@ -230,32 +230,40 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
         c.execute("SELECT id FROM td_auth.groups WHERE id=%s FOR UPDATE",(group_id,))
         day = parse_day(data.get("date"))
         ensure_no_open_requests(c, group_id, day)
-        from backend.schedules import require_unpublished,draft_for
+        from backend.schedules import draft_for,publication_for
         week=day-timedelta(days=day.weekday())
-        require_unpublished(c,group_id,week)
         draft=draft_for(c,group_id,week)
-        if draft:
-            c.execute("UPDATE td_auth.request_weeks SET saved_days=array_remove(saved_days,%s) WHERE group_id=%s AND week=%s",
-                      (day.isoformat(),group_id,week))
+        pub=publication_for(c,group_id,week)
+        published=pub and pub["state"]=="published"
+        settings=settings_for(c,group_id)
+        if not settings:fail(409,"Сначала настрой рабочий график.")
+        previous=c.execute("SELECT settings FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",
+                           (group_id,day)).fetchone()
+        old=previous["settings"] if previous else {}
+        base=settings["days"][day.weekday()]
+        work=old.get("work") or base
+        updated=None
         if data.get("reset") is True:
-            c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
-            return reply({"ok":True})
-        settings = settings_for(c,group_id)
-        if not settings:
-            fail(409,"Сначала настрой рабочий график.")
-        closed = data.get("closed")
-        if type(closed) is not bool:
-            fail(400,"Выбери тип исключения.")
-        breaks = data.get("breaks",[])
-        if not isinstance(breaks,list) or len(breaks)>6:
-            fail(400,"Можно добавить до шести интервалов.")
-        if closed:
-            previous=c.execute("SELECT settings FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",
-                               (group_id,day)).fetchone()
-            breaks=previous["settings"].get("breaks",[]) if previous else []
+            pass
+        elif data.get("closed") is True:
+            updated={**old,"closed":True,"breaks":old.get("breaks",[])}
+        elif data.get("reopen") is True:
+            if not work["enabled"]:
+                # An otherwise disabled weekday has no hours. Copy the nearest working
+                # day once, keeping the weekly template and other dates unchanged.
+                work=min(((i,d) for i,d in enumerate(settings["days"]) if d["enabled"]),
+                         key=lambda item:min(abs(item[0]-day.weekday()),7-abs(item[0]-day.weekday())))[1]
+                updated={"closed":False,"breaks":[],"work":work}
+            elif old.get("work") or old.get("replaceBreaks") or old.get("breaks"):
+                updated={**old,"closed":False}
         else:
-            work = settings["days"][day.weekday()]
-            if not work["enabled"] or not breaks:
+            if data.get("closed") is not False:fail(400,"Выбери тип исключения.")
+            breaks=data.get("breaks",[])
+            replace=data.get("replaceBreaks") is True
+            limit=12 if replace else 6
+            if not isinstance(breaks,list) or len(breaks)>limit:
+                fail(400,f"Можно добавить до {limit} интервалов.")
+            if not work["enabled"] or (not breaks and not replace):
                 fail(400,"Выбери рабочий день и хотя бы один интервал.")
             start,end = minutes(work["start"]),minutes(work["end"])
             parsed = []
@@ -270,15 +278,26 @@ def set_exception(group_id: UUID, request: Request, data: dict = Depends(json_bo
             if any(parsed[i][0]<parsed[i-1][1] for i in range(1,len(parsed))):
                 fail(400,"Интервалы пересекаются.")
             breaks = [{"start":clock(s),"end":clock(e)} for s,e in parsed]
-        if draft:
-            for slot in draft["sessions"]:
-                if slot["date"]==day.isoformat() and (closed or any(
-                        b["start"]<slot["end"] and slot["start"]<b["end"] for b in breaks)):
+            updated={"closed":False,"breaks":breaks}
+            if replace:updated["replaceBreaks"]=True
+            if old.get("work"):updated["work"]=work
+        if published or draft:
+            effective=day_availability(day,settings,updated)
+            for slot in (pub if published else draft)["sessions"]:
+                if slot["date"]!=day.isoformat():continue
+                if not effective["working"] or any(
+                        b["start"]<slot["end"] and slot["start"]<b["end"] for b in effective["breaks"]):
                     fail(409,"Сначала перенеси или убери тренировку в "+slot["start"]+".")
+            if not published:
+                c.execute("UPDATE td_auth.request_weeks SET saved_days=array_remove(saved_days,%s) WHERE group_id=%s AND week=%s",
+                          (day.isoformat(),group_id,week))
+        if updated is None:
+            c.execute("DELETE FROM td_auth.work_exceptions WHERE group_id=%s AND day=%s",(group_id,day))
+            return reply({"ok":True})
         c.execute("""INSERT INTO td_auth.work_exceptions(group_id,day,settings)
             VALUES (%s,%s,%s) ON CONFLICT(group_id,day)
             DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()""",
-            (group_id,day,Jsonb({"closed":closed,"breaks":breaks})))
+            (group_id,day,Jsonb(updated)))
         return reply({"ok":True})
 
 

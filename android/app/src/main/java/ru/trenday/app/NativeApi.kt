@@ -120,6 +120,7 @@ internal object NativeApi {
     fun saveExercise(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/exercises",token,body)
     fun healthForm(token:String,id:String,clientId:String?)=call("/groups/"+groupId(id)+"/health-form"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
     fun saveHealthForm(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/health-form",token,body)
+    fun diaryBalance(token:String,id:String,clientId:String)=call("/groups/"+groupId(id)+"/payments?balanceOnly=true&clientId="+groupId(clientId),token)
     fun payments(token:String,id:String,clientId:String?=null)=call("/groups/"+groupId(id)+"/payments"+(clientId?.let{"?clientId="+groupId(it)}?:""),token)
     fun olderOperations(token:String,id:String,clientId:String?,kind:String,before:String):JSONObject {
         val query=android.net.Uri.Builder().appendQueryParameter("history",kind).appendQueryParameter("before",before)

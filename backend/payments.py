@@ -66,7 +66,7 @@ def receipt_view(c,gid,aid,trainer):
 @native_router.get("/groups/{group_id}/payments")
 @router.get("/groups/{group_id}/payments")
 def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None,
-                 history:str|None=None,before:str|None=None):
+                 history:str|None=None,before:str|None=None,balanceOnly:bool=False):
     with db() as c:
         account=account_of(c,request)
         g=lock_group(c,group_id,account)
@@ -75,6 +75,9 @@ def get_payments(group_id:UUID,request:Request,clientId:UUID|None=None,
         if aid is None or (not trainer and clientId is not None and clientId!=aid):
             fail(404,"Клиент недоступен.")
         client_access(c,group_id,aid)
+        if balanceOnly:
+            units=balance(c,group_id,aid,group_today(c,group_id).isoformat())
+            return reply({"remainingUnits":units["remainingUnits"],"needsReview":bool(units["unmatchedUnits"])})
         if history is not None or before is not None:
             if history not in ("charges","payments","personal","training","completed") or not before or len(before)>80:
                 fail(400,"Некорректная страница истории.")

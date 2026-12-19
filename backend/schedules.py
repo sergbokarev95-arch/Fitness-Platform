@@ -133,7 +133,7 @@ def manual_starts(prev, date=None, start=None):
     # Revalidate saved exceptions against current working hours on every edit and approval.
     result={}
     for s in prev["sessions"]:
-        if s.get("manualStart"):result.setdefault(s["date"],set()).add(s["start"])
+        if s.get("manualStart") or s.get("manualPersonal"):result.setdefault(s["date"],set()).add(s["start"])
     if date:result.setdefault(date,set()).add(start)
     return result
 
@@ -357,7 +357,7 @@ def edit(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             try:members=[str(UUID(members[0]))]
             except ValueError:fail(400,"Некорректный участник.")
         manual=data.get("manualTime") is True and operation in ("moveMember","replace")
-        extra=manual_starts(prev,date or prev["sessions"][index]["date"],start) if manual else manual_starts(prev)
+        extra=manual_starts(prev,date or prev["sessions"][index]["date"],start) if manual or operation=="addPersonal" else manual_starts(prev)
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"],extra)
         payload=manual_payload(prev,visits,slots,windows,personal_dates,occupied,str(a["id"]),operation,index,date,start,kind,members,data.get("targetIndex"),personal_roster(c,group_id,row),manual)
         saved=[d for d in row["saved_days"] if day_content(prev,d)==day_content(payload,d)]
@@ -749,7 +749,7 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             snapshot=row["snapshot"]
             if not settings or settings["timezone"]!=pub["timezone"] or settings["timezone"]!=snapshot["timezone"] or settings["duration"]!=snapshot["duration"]:
                 fail(409,"Часовой пояс или длительность изменились после сбора. Перенос недоступен.")
-            extra=manual_starts(prev,date,start) if manual else manual_starts(prev)
+            extra=manual_starts(prev,date,start) if manual or operation=="addPersonal" else manual_starts(prev)
             visits,slots,windows,_,occupied=inputs(c,group_id,week,settings,snapshot,prev["personalDays"],prev["windowDuration"],extra)
         # Retain the original group session ID for the remaining participants.
         # The detached participant gets a separate ID and history entry.

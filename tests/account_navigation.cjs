@@ -623,7 +623,8 @@ function check(view,tab){
   assert.equal(elements["exception-open"].disabled,false);
   elements["exception-open"].click();
   assert.equal(elements["exception-dialog"].open,true);
-  assert.equal(elements["exception-form"].hidden,true);
+  assert.equal(elements["exception-form"].hidden,false);
+  assert.equal(elements["off-row"].hidden,false);
   assert.equal(elements["schedule-edit"].hidden,false);
   elements["exception-cancel"].click();
   elements["calendar-history-open"].click();await settled();

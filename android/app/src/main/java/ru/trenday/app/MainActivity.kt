@@ -295,7 +295,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 committed=true
                 editDay=null
                 val fresh=withContext(Dispatchers.IO){NativeApi.calendar(token,id,LocalDate.parse(week))}
-                if(group?.id==id&&calendar?.optString("week")==week)calendar=fresh
+                if(group?.id==id&&calendar?.optString("week")==week){
+                    calendar=fresh
+                    if(body.optBoolean("reopen"))showFree=true
+                }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 if((e as? NativeFailure)?.status==401)onReload()
@@ -534,16 +537,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         Text(totals[dayIndex.coerceAtLeast(0)].text,
                                             color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                                         if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")){
-                                            val closed=current.optJSONObject("exception")?.optBoolean("closed")==true
-                                            val unlocked=cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"
-                                            if(unlocked&&(closed||current.optBoolean("working"))){
+                                            val closed=!current.optBoolean("working")
+                                            if(cal.optString("requestState")!="open"){
                                                 Text(if(pending!=null)"Сохраняю…" else "Выходной",fontSize=14.sp)
                                                 TrenSwitch(pending?:closed,dark,{off->
                                                     val body=JSONObject().put("date",current.getString("date"))
-                                                    val pauses=current.optJSONObject("exception")?.optJSONArray("breaks")
-                                                    if(off)body.put("closed",true)
-                                                    else if(pauses!=null&&pauses.length()>0)body.put("closed",false).put("breaks",pauses)
-                                                    else body.put("reset",true)
+                                                    if(off)body.put("closed",true) else body.put("reopen",true)
                                                     saveException(body)
                                                 },!editBusy&&!isOffline,"Выходной")
                                             }
@@ -552,12 +551,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                                 if(editDay==null&&editError!=null)item{Text(editError.orEmpty(),color=MaterialTheme.colorScheme.error)}
                                 val draft=cal.optJSONObject("draft")
-                                if(pending==null&&current!=null&&cal.getString("role")=="trainer"&&current.optBoolean("working")&&cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"){
-                                    val pauses=current.optJSONObject("exception")?.optJSONArray("breaks")?.objects().orEmpty()
-                                    if(draft==null&&pauses.isNotEmpty())item{
-                                        ShellButton("Перерывы · "+pauses.joinToString(", "){it.getString("start")+"–"+it.getString("end")},{openBreak(current,null)},enabled=!isOffline&&!editBusy)
-                                    }
-                                }
                                 if(pending!=null){
                                     item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
                                 }else if(draft!=null&&cal.getString("role")=="trainer"){
@@ -602,10 +595,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     val closed=cal.optString("requestState")=="closed"
                                     val slots=current.optJSONArray("slots")?.objects().orEmpty().filter{!closed||(it.optJSONArray("requests")?.length()?:0)>0}
                                     items(current.optJSONArray("breaks")?.objects().orEmpty()){interval->
-                                        Surface(color=surface,shape=RoundedCornerShape(11.dp),modifier=Modifier.fillMaxWidth()){
-                                            Text(interval.getString("start")+" — "+interval.getString("end")+" · Перерыв",
-                                                color=muted,fontSize=13.sp,modifier=Modifier.padding(10.dp))
-                                        }
+                                        BreakRow(interval,!editBusy&&!isOffline&&cal.optString("requestState")!="open"){openBreak(current,interval)}
                                     }
                                     if(slots.isNotEmpty())item{DiaryGroup(slots){CalendarSlotCard(it,!closed&&!isOffline&&cal.optString("requestState")!="open"){openBreak(current,it)}}}
                                     if(slots.isEmpty())item{Text(if(closed)"Нет заявок на этот день" else "Нет доступных начал.",color=muted)}
@@ -885,39 +875,37 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 
 @Composable private fun DayExceptionDialog(backdrop:LayerBackdrop,day:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
-    val exception=day.optJSONObject("exception")
     val extra=day.optJSONObject("newBreak")
-    var intervals by remember{mutableStateOf(exception?.optJSONArray("breaks")?.objects()
-        ?.map{it.getString("start") to it.getString("end")}.orEmpty()+listOfNotNull(extra?.let{it.getString("start") to it.getString("end")}))}
+    val all=day.optJSONArray("breaks")?.objects().orEmpty().map{it.getString("start") to it.getString("end")}
+    val initial=extra?.let{it.getString("start") to it.getString("end")}
+    val index=all.indexOfFirst{it==initial}
+    val untouched=all.filterIndexed{i,_->i!=index}
+    var intervals by remember{mutableStateOf(listOfNotNull(initial))}
     val date=day.getString("date")
-    val reset=intervals.isEmpty()&&exception!=null
-    val valid=reset||(intervals.size in 1..6&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second})
+    val valid=(index>=0||intervals.isNotEmpty())&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second}
     val theme=LocalTrenGlassTheme.current
     BackHandler { if(!busy)onDismiss() }
     GlassPopup(backdrop,theme,onDismiss={if(!busy)onDismiss()},modifier=Modifier.semantics{paneTitle="Перерывы"}){ popup ->
         val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
         CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed){
-            Text("Перерывы",color=theme.text,fontWeight=FontWeight.SemiBold,fontSize=20.sp)
+            Text(if(index>=0)"Изменить перерыв" else "Добавить перерыв",color=theme.text,fontWeight=FontWeight.SemiBold,fontSize=20.sp)
             Text(TrenCalendarText.day(LocalDate.parse(date)).replaceFirstChar{it.uppercase()},color=theme.text,fontSize=16.sp)
                     intervals.forEachIndexed{index,pair->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             TimeWheelField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},"С",!busy,Modifier.weight(1f))
                             TimeWheelField(pair.second,{v->intervals=intervals.mapIndexed{i,p->if(i==index)p.first to v else p}},"До",!busy,Modifier.weight(1f))
                         }
-                        ShellButton("Убрать перерыв",{intervals=intervals.filterIndexed{i,_->i!=index}},enabled=!busy)
                     }
-                    ShellButton("+ Перерыв",{intervals=intervals+("12:00" to "13:00")},enabled=!busy&&intervals.size<6)
+            if(intervals.isEmpty())Text("Убрать перерыв только на эту дату?")
+            else if(index>=0)ShellButton("Убрать перерыв",{intervals=emptyList()},enabled=!busy,danger=true)
             if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
                 style=GlassButtonStyle.Primary,enabled=valid&&!busy,onClick={
-                    if(reset)onSave(JSONObject().put("date",date).put("reset",true))
-                    else{
                     val breaks=org.json.JSONArray()
-                    intervals.forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
-                    onSave(JSONObject().put("date",date).put("closed",false).put("breaks",breaks))
-                    }
-                }){Text("Сохранить",fontSize=16.sp,fontWeight=FontWeight.SemiBold)}
+                    (untouched+intervals).forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
+                    onSave(JSONObject().put("date",date).put("closed",false).put("replaceBreaks",true).put("breaks",breaks))
+                }){Text(if(intervals.isEmpty())"Подтвердить удаление" else "Сохранить",fontSize=16.sp,fontWeight=FontWeight.SemiBold)}
             GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
                 style=GlassButtonStyle.Cancel,enabled=!busy,onClick=onDismiss){
                 Text("Отмена",fontSize=16.sp,fontWeight=FontWeight.SemiBold)

@@ -1131,7 +1131,7 @@ function timeField(value,caption,cls){
   const input=document.createElement("input");input.type="time";input.value=value;input.className=cls;input.required=true;wrap.append(input);return wrap;
 }
 function addBreak(container,interval={start:"12:00",end:"13:00"}){
-  if(container.children.length>=6)return;
+  if(container.children.length>=(container===el("exception-breaks")?12:6))return;
   const row=label("div","","break-row");row.append(timeField(interval.start,"Перерыв с","break-start"),timeField(interval.end,"до","break-end"));
   const extra=container===el("exception-breaks");const remove=label("button",extra?"Убрать перерыв":"×",extra?"secondary":"icon-button");remove.type="button";remove.setAttribute("aria-label","Убрать перерыв");remove.addEventListener("click",()=>row.remove());row.append(remove);container.append(row);
 }
@@ -1551,6 +1551,12 @@ function slotHeading(slot,n,requests=false){
 
 let freeKey="";
 el("free-time").addEventListener("change",()=>renderCalendar(false));
+function breakRow(interval,editable){
+  const row=label("button",interval.start+" — "+interval.end+" · Перерыв"+(editable?"  ›":""),"calendar-break");
+  row.type="button";row.disabled=!editable||Boolean(offlineSnapshot);
+  row.addEventListener("click",()=>{if(!busy&&!row.disabled)openException();});
+  return row;
+}
 function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
   list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested));
@@ -1566,7 +1572,7 @@ function renderDraftDay(list,cal,day){
   const group=label("div","","diary-group");if(rows.length)list.append(group);
   for(const {session:s,index} of rows){
     if(index===-2){
-      group.append(label("div",s.start+" — "+s.end+" · Перерыв","calendar-slot diary-slot"));
+      group.append(breakRow(s,cal.requestState!=="open"));
       continue;
     }
     if(index<0){
@@ -1819,14 +1825,24 @@ function openSlot(cal,index,free=null,person=null){
         button("Отменить тренировку",()=>{if(window.confirm("Отменить занятие только для "+member.name+" без списания?"))submit("cancel",member.id);},"danger-button");
       }
       if(cal.attendance?.[s.id]?.editableMembers?.includes(member.id))button("Посещение и списание",()=>{closeDraftEditor();openAttendance(cal,s,member.id);});
-      if(published)button("Записать оплату",()=>{closeDraftEditor();run(()=>openPayments(member));});
+      button("Баланс занятий",async()=>{
+        const editor=draftEditor,notice=label("p","Загружаю баланс…");
+        body.replaceChildren(notice);
+        button("Назад",()=>menu(member));
+        try{
+          const units=await api("/groups/"+currentGroup.id+"/payments?balanceOnly=true&clientId="+encodeURIComponent(member.id));
+          if(editor!==draftEditor||calendarData!==cal||offlineSnapshot)return;
+          notice.textContent=units.needsReview?"Проверь списания в карточке клиента.":"Осталось занятий: "+units.remainingUnits;
+          if(!units.needsReview)notice.after(label("p","Персональные тренировки оплачиваются отдельно.","hint"));
+        }catch{notice.textContent="Не удалось загрузить баланс.";}
+      });
       button("Назад",()=>menu(null));
     }else{
       for(const m of s.members)button(m.name,()=>menu(m));
       if(cal.attendance?.[s.id]?.editableMembers?.length)button("Посещаемость",()=>{closeDraftEditor();openAttendance(cal,s);});
       if(!published||s.a>Date.now()/60000)button("Изменить всё занятие",()=>{closeDraftEditor();openDraftEditor(cal,index,date);});
     }
-    if(!published&&!member)button("+ Перерыв",()=>{closeDraftEditor();openException();addBreak(el("exception-breaks"),s);});
+    if(free&&!member)button("+ Перерыв",()=>{closeDraftEditor();openException();addBreak(el("exception-breaks"),s);});
   }
   menu(person);el("draft-dialog").showModal();
 }
@@ -2165,10 +2181,9 @@ el("day-off").addEventListener("change",()=>{
   el("free-row").hidden=true;
   el("day-calendar").replaceChildren(label("p",closed?"Выходной":"Открываю день…","calendar-empty"));
   run(async()=>{
-    const breaks=day.exception?.breaks||[];
     try{
-      await api("/groups/"+currentGroup.id+"/calendar/exception",{date,...(closed?{closed:true}:breaks.length?{closed:false,breaks}:{reset:true})});
-      if(calendarData===cal)await loadCalendar(cal.week,date);
+      await api("/groups/"+currentGroup.id+"/calendar/exception",{date,...(closed?{closed:true}:{reopen:true})});
+      if(calendarData===cal){if(!closed)el("free-time").checked=true;await loadCalendar(cal.week,date);}
     }finally{if(calendarData===cal)renderCalendar(false);}
   });
 });
@@ -2195,11 +2210,11 @@ function renderCalendar(navigate=true){
   setLens(data.days.indexOf(day));
   const list=el("day-calendar");list.replaceChildren();
   updateReviewButton(activeView==="calendar");
-  const editable=data.role==="trainer"&&data.configured&&data.requestState!=="open"&&data.publication?.state!=="published";
-  el("off-row").hidden=!editable||(!day.working&&!day.exception?.closed);
+  const editable=data.role==="trainer"&&data.configured&&data.requestState!=="open";
+  el("off-row").hidden=!editable;
   el("day-off").checked=!day.working;
-  el("day-off").disabled=Boolean(offlineSnapshot)||(!day.working&&!day.exception?.closed);
-  el("exception-open").hidden=!editable||!day.working||!day.exception?.breaks?.length;
+  el("day-off").disabled=Boolean(offlineSnapshot)||!editable;
+  el("exception-open").hidden=true;
   el("exception-open").disabled=Boolean(offlineSnapshot);
   const draft=data.role==="trainer"?data.draft:null;
   const key=[currentGroup?.id,data.week,data.publication?.state].join("/");
@@ -2232,7 +2247,7 @@ function renderCalendar(navigate=true){
     else{
       const closed=data.requestState==="closed",slots=day.slots.filter(s=>!closed||s.requests?.length);
 
-      for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
+      for(const b of day.breaks||[])list.append(breakRow(b,editable));
       if(!slots.length)list.append(label("p",closed?"Нет заявок на этот день":"Нет доступных начал.","calendar-empty"));
       const group=label("div","","diary-group");if(slots.length)list.append(group);
       for(const slot of slots){
@@ -2263,10 +2278,10 @@ function openException(){
   const day=calendarData.days.find(d=>d.date===selectedDate);
   el("exception-date").textContent=displayDate(selectedDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   el("exception-closed").checked=Boolean(day.exception?.closed);
-  el("exception-breaks").replaceChildren();for(const b of day.exception?.breaks||[])addBreak(el("exception-breaks"),b);
+  el("exception-breaks").replaceChildren();for(const b of day.breaks||[])addBreak(el("exception-breaks"),b);
   el("schedule-options").replaceChildren();el("day-error").textContent="";
   el("schedule-edit").hidden=!calendarData.draft&&calendarData.requestState!=="closed";
-  el("exception-form").hidden=calendarData.publication?.state==="published";
+  el("exception-form").hidden=false;
   toggleException();el("exception").hidden=false;el("exception-dialog").showModal();
 }
 el("exception-cancel").addEventListener("click",()=>{if(!busy)el("exception-dialog").close();});
@@ -2292,9 +2307,7 @@ el("exception-add").addEventListener("click",()=>addBreak(el("exception-breaks")
 bindForm("exception-form",async()=>{
   const closed=el("exception-closed").checked;
   const breaks=closed?[]:[...el("exception-breaks").querySelectorAll(".break-row")].map(b=>({start:b.querySelector(".break-start").value,end:b.querySelector(".break-end").value}));
-  const reset=!closed&&!breaks.length;
-  if(reset&&!calendarData.days.find(d=>d.date===selectedDate)?.exception){el("exception-dialog").close();return;}
-  await api("/groups/"+currentGroup.id+"/calendar/exception",reset?{date:selectedDate,reset:true}:{date:selectedDate,closed,breaks});
+  await api("/groups/"+currentGroup.id+"/calendar/exception",{date:selectedDate,closed,breaks,replaceBreaks:true});
   el("exception-dialog").close();
   await loadCalendar(calendarData.week,selectedDate);message("Изменения сохранены.");
 });

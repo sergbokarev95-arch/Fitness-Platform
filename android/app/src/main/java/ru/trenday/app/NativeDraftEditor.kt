@@ -144,7 +144,29 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
         payment?.let{person->
-            NativePaymentsDialog(token,groupId,person.getString("id"),person.getString("name"),true,{payment=null},onAuthFailure)
+            var result by remember(person){mutableStateOf<JSONObject?>(null)}
+            var failed by remember(person){mutableStateOf(false)}
+            LaunchedEffect(person,token,groupId){
+                try{result=withContext(Dispatchers.IO){NativeApi.diaryBalance(token,groupId,person.getString("id"))}}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    failed=true
+                    if((e as? NativeFailure)?.status in listOf(401,403,404))onAuthFailure()
+                }
+            }
+            DiaryDialog(onDismissRequest={payment=null},title={Text(person.getString("name"))},text={
+                val balance=result
+                when{
+                    failed->Text("Не удалось загрузить баланс.",color=scheme.error)
+                    balance==null->Text("Загружаю баланс…")
+                    balance.optBoolean("needsReview")->Text("Проверь списания в карточке клиента.",color=scheme.error)
+                    else->{
+                        Text("Осталось занятий",color=scheme.onSurfaceVariant)
+                        Text(balance.getLong("remainingUnits").toString(),fontSize=34.sp,fontWeight=FontWeight.Bold)
+                        Text("Персональные тренировки оплачиваются отдельно.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                    }
+                }
+            },confirmButton={ShellButton("Готово",{payment=null},primary=true)})
         }
         slotMenu?.let{entry->
             val s=entry.value
@@ -234,7 +256,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                 ShellButton("Отменить тренировку",{mode="cancel"},enabled=!busy,danger=true)
                             }
                             if(markable)ShellButton("Посещение и списание",{attendanceId=member.getString("id");dismiss();attendanceTarget=edit},enabled=!busy)
-                            if(published)ShellButton("Записать оплату",{dismiss();payment=member},enabled=!busy)
+                            ShellButton("Баланс занятий",{dismiss();payment=member},enabled=!busy)
                         }
                         index<0->{
                             if(available.isNotEmpty())ShellButton("Выбрать из заявок",{mode="regular"},enabled=!busy)
@@ -244,7 +266,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                         .put("operation","add").put("trainingType","window").put("date",date)
                                         .put("start",s.getString("start")).put("members",JSONArray()))
                                 },enabled=!busy)
-                            if(!published)ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
+                            ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
                             ShellButton("Назначить персональную тренировку",{mode="personal"},enabled=!busy)
                         }
                         else->{
@@ -253,7 +275,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                             if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
                                 ShellButton("Изменить всё занятие",{dismiss();if(published)amendTarget=edit else target=edit},enabled=!busy,primary=true)
                             }
-                            if(!published)ShellButton("+ Перерыв",{dismiss();onBreak(s)},enabled=!busy)
                         }
                     }
                     if(mode.isNotEmpty()||member!=null)ShellButton("Назад",{error=null;if(mode.isNotEmpty())mode="" else personMenu=null},enabled=!busy)
@@ -265,14 +286,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         if(timeline.isEmpty())Text(if(!day.optBoolean("working"))"Выходной" else "Нет назначенных тренировок.",color=scheme.onSurfaceVariant,fontSize=14.sp)
         DiaryGroup(timeline){(index,s)->
             if(index==-2){
-                val custom=day.optJSONObject("exception")?.optJSONArray("breaks")?.objects().orEmpty().any{
-                    it.getString("start")==s.getString("start")&&it.getString("end")==s.getString("end")
-                }
-                val action=if(custom&&!published)Modifier.clickable(enabled=!busy&&!offline){onBreak(null)} else Modifier
-                Row(Modifier.fillMaxWidth().then(action).padding(horizontal=TrenDesignTokens.edge.dp,vertical=15.dp)){
-                    Text(s.getString("start")+"  –  "+s.getString("end"),Modifier.weight(1f),fontSize=16.sp)
-                    Text("Перерыв",fontSize=14.sp,color=scheme.onSurfaceVariant)
-                }
+                BreakRow(s,!busy&&!offline&&calendar.optString("requestState")!="open"){onBreak(s)}
                 return@DiaryGroup
             }
             if(index<0){
@@ -736,4 +750,15 @@ internal fun waitingEdit(week:String,draft:JSONObject,date:String,id:String,opti
         draft.getJSONArray("sessions").getJSONObject(index).getJSONArray("members").objects().forEach{members.put(it.getString("id"))}
     }else edit.put("operation","add")
     return edit.put("members",members.put(id))
+}
+
+@Composable internal fun BreakRow(interval:JSONObject,enabled:Boolean,onOpen:()->Unit){
+    val dark=LocalTrenGlassTheme.current.dark
+    val amber=androidx.compose.ui.graphics.Color(if(dark)0xFFFFC46B else 0xFF874700)
+    Row(Modifier.fillMaxWidth().background(amber.copy(alpha=if(dark).15f else .09f))
+        .clickable(enabled=enabled,onClickLabel="Изменить перерыв",onClick=onOpen)
+        .padding(horizontal=TrenDesignTokens.edge.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(interval.getString("start")+"  –  "+interval.getString("end"),Modifier.weight(1f),fontSize=16.sp,color=amber)
+        Text(if(enabled)"Перерыв  ›" else "Перерыв",fontSize=14.sp,color=amber,fontWeight=FontWeight.SemiBold)
+    }
 }
