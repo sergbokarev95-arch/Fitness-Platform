@@ -37,13 +37,14 @@ import org.json.JSONObject
 internal fun memberTimes(day:JSONObject,draft:JSONObject,source:JSONObject,id:String):List<String>{
     val kind=source.getString("trainingType")
     val sessions=draft.getJSONArray("sessions").objects().filter{it.getString("date")==day.getString("date")}
-    return day.optJSONArray("slots")?.objects().orEmpty().filter{slot->
+    val choices=day.optJSONArray("slots")?.objects().orEmpty()+sessions
+    return choices.distinctBy{it.getString("start")}.sortedBy{it.getString("start")}.filter{slot->
         val start=slot.getString("start")
         val end=slot.getString("end")
         start!=source.getString("start")&&source.getJSONArray("members").objects().any{it.getString("id")==id}&&sessions.all{s->
             s.getString("end")<=start||s.getString("start")>=end||
-            (s===source&&s.getJSONArray("members").length()==1)||
-            (s.getString("start")==start&&kind=="regular"&&s.optString("trainingType")=="regular"&&s.getJSONArray("members").length()<draft.optInt("capacity"))
+            (s.getString("start")==source.getString("start")&&s.getJSONArray("members").length()==1)||
+            (s.getString("start")==start&&s.getString("end")==end&&kind=="regular"&&s.optString("trainingType")=="regular"&&s.getJSONArray("members").length()<draft.optInt("capacity"))
         }
     }.map{it.getString("start")}
 }
@@ -70,11 +71,19 @@ internal class MemberDrag {
 
 @Composable internal fun MemberPill(name:String,drag:MemberDrag?=null,times:List<String> = emptyList(),onOpen:(()->Unit)?=null,onMove:(String)->Unit={}){
     val color=MaterialTheme.colorScheme
+    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else Modifier
+    val gesture=if(drag==null)Modifier else dragGesture(drag,times,name,onMove)
+    Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(gesture).then(action)
+        .heightIn(min=44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
+    }
+}
+
+@Composable internal fun dragGesture(drag:MemberDrag,times:List<String>,name:String,onMove:(String)->Unit):Modifier{
     val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
     var origin by remember{mutableStateOf(Offset.Zero)}
     val commit by rememberUpdatedState(onMove)
-    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else Modifier
-    val gesture=if(drag==null)Modifier else Modifier.onGloballyPositioned{origin=it.positionInRoot()}
+    return Modifier.onGloballyPositioned{origin=it.positionInRoot()}
             .pointerInput(drag,times,name){
                 try{
                     detectDragGesturesAfterLongPress(onDragStart={p->
@@ -86,10 +95,6 @@ internal class MemberDrag {
                     }){change,_->change.consume();drag.move(origin+change.position)}
                 }finally{if(drag.name==name)drag.reset()}
             }
-    Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(gesture).then(action)
-        .heightIn(min=44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
-    }
 }
 
 @Composable internal fun BoxScope.MemberTargets(drag:MemberDrag){

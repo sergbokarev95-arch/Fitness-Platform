@@ -1349,7 +1349,6 @@ async function publicationHistoryPage(p,before=null){
   for(const item of result.items){
     const row=label("div","","history-entry");
     row.append(label("strong",historyEventText(item)),label("small",historyEventTime(item)));
-    if(p.trainer)row.append(label("small","Версия "+item.revision));
     row.append(actionButton("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision),"secondary"));body.append(row);
   }
   if(result.next)body.append(actionButton("Более ранние события",()=>publicationHistoryPage(p,result.next),"secondary"));
@@ -1359,7 +1358,7 @@ async function publicationHistoryDetail(p,revision){
   const result=await publicationHistoryFetch(p,"&revision="+revision);if(!result)return;
   const body=el("publication-history-body");body.replaceChildren(actionButton("К истории",()=>publicationHistoryPage(p,p.before),"secondary"),
     label("strong",historyEventText(result.event)),label("small",historyEventTime(result.event)),
-    label("p",result.event.operation==="withdrawn"?"Расписание до возврата в черновик.":"Исторический снимок, только просмотр.","hint"));
+    label("p",result.event.operation==="withdrawn"?"Расписание до возврата в черновик.":"Расписание на момент изменения.","hint"));
   const rows=[...result.sessions,...result.cancelledSessions].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
   if(!rows.length)body.append(label("p","Нет назначенных тренировок."));
   for(const s of rows){
@@ -1368,7 +1367,7 @@ async function publicationHistoryDetail(p,revision){
     const names=p.trainer?s.members:s.partners;
     if(names?.length)card.append(label("small",(p.trainer?"":"Вместе с: ")+names.join(", ")));
     if(s.previous)card.append(label("small","Перенесено: "+s.previous.date+" · "+s.previous.start));
-    if(s.id===result.affectedSessionId)card.append(label("small","Изменено в этой версии"));
+    if(s.id===result.affectedSessionId)card.append(label("small","Изменённая тренировка"));
     body.append(card);
   }
 }
@@ -1390,7 +1389,7 @@ function waitingCard(cal,day,visit,published){
   const choices=cal.waitingRevision===cal.draft.revision?
     day.waiting?.find(row=>row.id===visit.id)?.choices||[]:[];
   const reason=past?"День прошёл. Записать задним числом нельзя.":
-    published?(cal.publication.canWithdraw?"Чтобы назначить время, верни неделю в черновик.":"Неделя утверждена, занятия уже начались."):
+    published?(cal.publication.canWithdraw?"Чтобы заново разобрать заявки, можно временно скрыть расписание всей недели у клиентов.":"Неделя утверждена, занятия уже начались."):
     !choices.length?"Обнови дневник, чтобы проверить время.":
     choices.every(o=>o.reason)?"Нет доступного времени из заявки.":"";
   const card=label("button","","waiting-card");
@@ -1431,19 +1430,20 @@ function waitingCard(cal,day,visit,published){
       });
       save.className="primary";save.disabled=true;save.hidden=Boolean(reason);
     }else if(!past&&cal.publication.canWithdraw){
-      button("Вернуть неделю в черновик",()=>{closeDraftEditor();confirmWeek(cal,true);});
+      button("Скрыть неделю у клиентов",()=>{closeDraftEditor();confirmWeek(cal,true);});
     }
     el("draft-dialog").showModal();
   });
   return card;
 }
 function memberTimes(cal,index,id){
-  const source=cal.draft.sessions[index];
+  const sessions=cal.publishedSessions||cal.draft.sessions,source=sessions[index];
   if(!source?.members.some(m=>m.id===id)||source.trainingType==="window")return [];
   const slots=cal.days.find(d=>d.date===source.date)?.slots||[];
-  return slots.filter(t=>t.start!==source.start&&
-    cal.draft.sessions.every(s=>s.date!==source.date||s.end<=t.start||s.start>=t.end||
-      (s===source&&s.members.length===1)||(s.start===t.start&&source.trainingType==="regular"&&s.trainingType==="regular"&&s.members.length<cal.draft.capacity))
+  const targets=new Map([...slots,...sessions.filter(s=>s.date===source.date)].map(t=>[t.start,t]));
+  return [...targets.values()].filter(t=>t.start!==source.start&&
+    sessions.every(s=>s.date!==source.date||s.end<=t.start||s.start>=t.end||
+      (s===source&&s.members.length===1)||(s.start===t.start&&s.end===t.end&&source.trainingType==="regular"&&s.trainingType==="regular"&&s.members.length<cal.draft.capacity))
   ).map(t=>t.start);
 }
 let movingMember=null;
@@ -1471,11 +1471,18 @@ function memberChip(cal,index,m,canMove){
   let suppress=false;
   const apply=start=>{
     endMemberMove();
-    if(valid()&&times.includes(start))run(()=>saveDraftEdit(cal,{operation:"moveMember",manualTime:true,index,start,members:[m.id]}));
+    if(!valid()||!times.includes(start))return;
+    if(cal.publication?.state==="published"){
+      const source=cal.publishedSessions[index];
+      if(!window.confirm("Перенести "+m.name+" на "+start+"?"))return;
+      draftEditor={cal,index,date:source.date,published:true};
+      submitDraftEditor({operation:"move",manualTime:true,sessionId:source.id,memberId:m.id,date:source.date,start});
+    }else run(()=>saveDraftEdit(cal,{operation:"moveMember",manualTime:true,index,start,members:[m.id]}));
   };
   function open(pointer,y){
     endMemberMove();
     movingMember={pointer,pill};
+    if(el("free-time").checked)return;
     panel.dataset.side=y>window.innerHeight/2?"top":"bottom";
     panel.append(label("strong",times.length?m.name+" · перенести на":"Нет другого подходящего времени"));
     for(const t of times){
@@ -1546,16 +1553,22 @@ let freeKey="";
 el("free-time").addEventListener("change",()=>renderCalendar(false));
 function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
-  list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested+" · версия "+draft.revision));
+  list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested));
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
   if(day.date>=cal.today&&el("free-time").checked){
     const free=(day.slots||[]).filter(slot=>!rows.some(({session:s})=>slot.start<s.end&&s.start<slot.end));
     rows.push(...free.map(session=>({session,index:-1})));
     rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
   }
+  for(const session of day.breaks||[])rows.push({session,index:-2});
+  rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
   if(!rows.length)list.append(label("p",day.working?"Нет назначенных тренировок.":"Выходной","calendar-empty"));
   const group=label("div","","diary-group");if(rows.length)list.append(group);
   for(const {session:s,index} of rows){
+    if(index===-2){
+      group.append(label("div",s.start+" — "+s.end+" · Перерыв","calendar-slot diary-slot"));
+      continue;
+    }
     if(index<0){
       const free=label("div","","calendar-slot diary-slot");
       free.dataset.dropTime=s.start;free.append(slotHeading(s,0,true));free.tabIndex=0;free.setAttribute("role","button");
@@ -1573,7 +1586,7 @@ function renderDraftDay(list,cal,day){
     const time=slotHeading(s,s.members.length);
     const info=label("div","","draft-slot-info");
     if(s.trainingType==="personal")info.append(label("small","Персональная"));
-    for(const m of s.members)info.append(memberChip(cal,index,m,!published&&!offlineSnapshot));
+    for(const m of s.members)info.append(memberChip(cal,index,m,!offlineSnapshot&&(!published||s.a>Date.now()/60000)));
     if(s.changes?.length){const old=s.changes[s.changes.length-1];info.append(label("small","Перенесено: "+old.date+" · "+old.start));}
     row.append(time,info);
     if(marks){
@@ -1586,20 +1599,14 @@ function renderDraftDay(list,cal,day){
   if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
     list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
   }
-  if(!offlineSnapshot&&rows.some(({session:s,index})=>index>=0&&(!published||s.id&&s.a>Date.now()/60000)))list.append(label("small",published?"Удерживай карточку для переноса.":"Потяни за ≡ или нажми на имя для переноса участника.","hint"));
+  if(!offlineSnapshot&&rows.some(({session:s,index})=>index>=0&&(!published||s.id&&s.a>Date.now()/60000)))list.append(label("small","Удерживай имя для переноса клиента.","hint"));
   const missing=draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){
     list.append(label("strong",published||day.date<cal.today?"Без записи":"Ожидают назначения"));
     for(const v of missing)list.append(waitingCard(cal,day,v,published));
   }
   if(draft.missingWindows.includes(day.date))list.append(label("p","Личное окно не распределено.","draft-warning"));
-  if(published){
-    if(cal.publication.canWithdraw){
-      const undo=label("button","Вернуть неделю в черновик","danger-button");undo.type="button";undo.disabled=Boolean(offlineSnapshot);undo.dataset.onlineOnly="true";
-      undo.addEventListener("click",()=>{if(!busy)confirmWeek(cal,true);});list.append(undo);
-    }else list.append(label("p","Начавшиеся занятия защищены. Будущие можно переносить или отменять.","hint"));
-    return;
-  }
+  if(published)return;
   const approve=label("button","Утвердить неделю","primary");approve.type="button";approve.disabled=Boolean(offlineSnapshot);approve.dataset.onlineOnly="true";
   approve.addEventListener("click",()=>{if(!busy)confirmWeek(cal,false);});
   if(!cal.review||cal.review.ready&&cal.review.revision===draft.revision)list.append(approve);
@@ -1613,7 +1620,7 @@ function confirmWeek(cal,withdraw){
   pendingWeek={cal,withdraw,gid:currentGroup.id};
   const draft=cal.draft,missing=draft.unassigned.length,windows=draft.missingWindows.length;
   const empty=!draft.sessions.some(s=>s.members.length);
-  el("week-confirm-title").textContent=withdraw?"Вернуть неделю в черновик?":"Утвердить неделю?";
+  el("week-confirm-title").textContent=withdraw?"Скрыть неделю у клиентов?":"Утвердить неделю?";
   el("week-confirm-dates").textContent=el("week-label").textContent;
   el("week-confirm-message").textContent=withdraw?
     "Клиенты перестанут видеть тренировки этой недели до повторного утверждения. Все назначения сохранятся в дневнике.":
@@ -1756,7 +1763,7 @@ function openSlot(cal,index,free=null,person=null){
     el("draft-dialog-note").textContent="";
     if(free){
       if(!published){
-        const assigned=new Set(sessions.filter(t=>t.date===date).flatMap(t=>t.members.map(m=>m.id)));
+        const assigned=new Set(sessions.filter(t=>t.date===date&&!t.manualPersonal).flatMap(t=>t.members.map(m=>m.id)));
         const clients=(s.requests||[]).filter(p=>p.trainingType==="regular"&&!assigned.has(p.id));
         const add=(trainingType,members)=>submitDraftEditor({operation:"add",date,start:s.start,trainingType,members});
         if(clients.length)button("Выбрать из заявок",()=>{
@@ -1782,9 +1789,21 @@ function openSlot(cal,index,free=null,person=null){
       }
       button("Назначить персональную тренировку",()=>{
         body.replaceChildren();
-        const clients=(cal.personalClients||[]).filter(p=>!sessions.some(t=>t.date===date&&t.members.some(m=>m.id===p.id)));
-        if(!clients.length)body.append(label("p","Нет доступных клиентов на этот день."));
-        for(const p of clients)button(p.name,()=>{if(window.confirm("Назначить персональную тренировку для "+p.name+" в "+s.start+"? Оплата отдельно."))submit("addPersonal",p.id);});
+        const clients=cal.personalClients||[];
+        if(!clients.length)body.append(label("p","В группе нет доступных клиентов."));
+        else{
+          const select=document.createElement("select");
+          select.setAttribute("aria-label","Выбрать клиента");
+          const prompt=label("option","Выбрать клиента");prompt.value="";select.append(prompt);
+          for(const person of clients){
+            const other=sessions.filter(t=>t.date===date&&t.members.some(m=>m.id===person.id)).map(t=>t.start);
+            const option=label("option",person.name+(other.length?" · уже в "+other.join(", "):""));
+            option.value=person.id;select.append(option);
+          }
+          body.append(select,label("p","Оплата отдельно.","hint"));
+          const save=button("Сохранить",()=>submit("addPersonal",select.value),"primary");
+          save.disabled=true;select.addEventListener("change",()=>{save.disabled=!select.value;});
+        }
         button("Назад",()=>menu(null));
       });
     }else if(member){
@@ -2213,7 +2232,7 @@ function renderCalendar(navigate=true){
     else{
       const closed=data.requestState==="closed",slots=day.slots.filter(s=>!closed||s.requests?.length);
 
-      if(!closed)for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
+      for(const b of day.breaks||[])list.append(label("div",b.start+" — "+b.end+" · Перерыв","calendar-break"));
       if(!slots.length)list.append(label("p",closed?"Нет заявок на этот день":"Нет доступных начал.","calendar-empty"));
       const group=label("div","","diary-group");if(slots.length)list.append(group);
       for(const slot of slots){

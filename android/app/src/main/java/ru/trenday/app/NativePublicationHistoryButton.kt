@@ -88,7 +88,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                             val event=current.getJSONObject("event")
                             Text(eventTitle(event),fontWeight=FontWeight.Bold)
                             Text(eventTime(event),fontSize=13.sp,color=color.onSurfaceVariant)
-                            Text(if(event.optString("operation")=="withdrawn")"Расписание до возврата в черновик." else "Версия для просмотра",fontSize=13.sp)
+                            Text(if(event.optString("operation")=="withdrawn")"Расписание до возврата в черновик." else "Расписание на момент изменения",fontSize=13.sp)
                         }
                     }
                     val sessions=(current.getJSONArray("sessions").objects()+current.getJSONArray("cancelledSessions").objects())
@@ -102,7 +102,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                             val names=s.optJSONArray(if(trainer)"members" else "partners")
                             if(names!=null&&names.length()>0)Text((if(trainer)"" else "Вместе с: ")+(0 until names.length()).joinToString(", "){names.getString(it)},fontSize=13.sp)
                             s.optJSONObject("previous")?.let{p->Text("Перенесено: "+p.optString("date")+" · "+p.optString("start"),fontSize=12.sp)}
-                            if(!current.isNull("affectedSessionId")&&s.getString("id")==current.optString("affectedSessionId"))Text("Изменено в этой версии",color=color.primary,fontSize=12.sp)
+                            if(!current.isNull("affectedSessionId")&&s.getString("id")==current.optString("affectedSessionId"))Text("Изменённая тренировка",color=color.primary,fontSize=12.sp)
                         }
                     }
                 }else page?.let{p->
@@ -112,7 +112,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                             Text(eventTitle(event),fontWeight=FontWeight.SemiBold)
                             val revision=event.getInt("revision")
-                            Text(eventTime(event)+(if(trainer)" · Версия $revision" else ""),fontSize=13.sp,color=color.onSurfaceVariant)
+                            Text(eventTime(event),fontSize=13.sp,color=color.onSurfaceVariant)
                             ShellButton("Посмотреть расписание",{load(revision=revision)},enabled=!busy)
                         }
                     }

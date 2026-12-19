@@ -271,13 +271,16 @@ def manual_payload(prev,visits,slots,windows,personal_dates,occupied,trainer,ope
         names=[]
         for person in old["members"]:
             id=person["id"]
-            if (id,day) in actual:fail(409,"Клиент уже назначен на этот день.")
-            actual.add((id,day))
-            key=(id,person.get("requestDate",day));v=requested.get(key)
             if old.get("manualPersonal") and kind=="personal":
                 v=(roster or {}).get(id)
                 if not v:fail(409,"Клиент больше не доступен для персональной тренировки.")
-            elif not v or v["trainingType"]!=kind or ("requestDate" not in person and slot["start"] not in v["times"]):
+                # Extra lessons do not consume the client's weekly request.
+                names.append({"id":id,"name":v["name"]})
+                continue
+            if (id,day) in actual:fail(409,"Клиент уже назначен на этот день.")
+            actual.add((id,day))
+            key=(id,person.get("requestDate",day));v=requested.get(key)
+            if not v or v["trainingType"]!=kind or ("requestDate" not in person and slot["start"] not in v["times"]):
                 fail(409,"Клиент не выбирал это время или больше недоступен.")
             if key in assigned:fail(409,"Клиент уже назначен на этот день.")
             assigned.add(key);names.append({"id":id,"name":v["name"]})
@@ -620,7 +623,7 @@ def replace_published_member(pub,session_id,removed_id,new_member,confirmed,visi
     ids=(old_ids-{removed_id})|{new_id}
     rest=[s for s in pub["sessions"] if s["id"]!=session_id]
     if any(overlap(chosen,s) for s in rest):fail(409,"Тренировки пересекаются по времени.")
-    if any(s["date"]==original["date"] and ids.intersection(m["id"] for m in s["members"]) for s in rest):
+    if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==original["date"] and ids.intersection(m["id"] for m in s["members"]) for s in rest):
         fail(409,"Участник уже назначен на этот день.")
     if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
         fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
@@ -629,7 +632,7 @@ def replace_published_member(pub,session_id,removed_id,new_member,confirmed,visi
     return sorted([*rest,changed],key=lambda s:(s["a"],s["id"])),list(pub.get("cancelledSessions",[]))
 
 
-def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,trainer,now,manual_time=False):
+def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occupied,trainer,now,manual_time=False,capacity=None):
     """Only alter the selected future interval; unchanged and started sessions remain immutable."""
     sessions=list(pub["sessions"])
     original=next((s for s in sessions if s["id"]==session_id),None)
@@ -655,16 +658,26 @@ def revise_session(pub,session_id,operation,date,start,visits,slots,windows,occu
                     fail(409,"Участник больше недоступен.")
             elif not original.get("manualPersonal") and not any(v["id"]==aid and v["date"]==date and v["trainingType"]==kind and start in v["times"] for v in visits):
                 fail(409,"Не все участники выбирали это время или доступны.")
+        join=next((s for s in rest if s["a"]==chosen["a"] and s["b"]==chosen["b"]),None)
+        if join and capacity and manual_time and kind==join["trainingType"]=="regular":
+            if len(join["members"])+len(ids)>capacity:fail(409,"В этой тренировке нет свободных мест.")
+            if ids.intersection(m["id"] for m in join["members"]):fail(409,"Клиент уже записан на это время.")
+            rest.remove(join)
+        else:
+            join=None
         if any(overlap(chosen,s) for s in rest):
-            fail(409,"Тренировки пересекаются по времени.")
+            fail(409,"Время занято. Для объединения выбери то же начало обычной тренировки.")
         if any({trainer,*ids}.intersection(o["people"]) and overlap(chosen,o) for o in occupied):
             fail(409,"Пересечение с занятием тренера или клиента в другой группе.")
-        if any(s["date"]==date and (kind=="window" and s["trainingType"]=="window" or ids.intersection(m["id"] for m in s["members"])) for s in rest):
+        if not original.get("manualPersonal") and any(not s.get("manualPersonal") and s["date"]==date and (kind=="window" and s["trainingType"]=="window" or ids.intersection(m["id"] for m in s["members"])) for s in rest):
             fail(409,"Участник или личное окно уже назначены на этот день.")
         if (original["date"],original["start"],original["a"],original["b"])==(date,start,chosen["a"],chosen["b"]):
             fail(409,"Выбери другое время.")
         previous={k:original[k] for k in ("date","start","end")}
-        rest.append({**original,**chosen,"changes":[*original.get("changes",[]),previous]})
+        if join:
+            rest.append({**join,"members":[*join["members"],*original["members"]]})
+        else:
+            rest.append({**original,**chosen,"changes":[*original.get("changes",[]),previous]})
         affected.add(date)
     for s in rest:
         if s["trainingType"]=="window" and s["date"] in affected and s["a"]>now:
@@ -741,13 +754,14 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         # Retain the original group session ID for the remaining participants.
         # The detached participant gets a separate ID and history entry.
         change=dict(command)
+        joined=[]
         original=next((s for s in pub["sessions"] if s["id"]==session_id),None)
         if operation=="addPersonal":
             person=personal_roster(c,group_id,row).get(member)
             slot=next((s for s in slots if s["date"]==date and s["start"]==start),None)
             if not person or not slot or slot["a"]<=now:fail(409,"Клиент или время недоступны.")
-            if any(overlap(slot,s) or (s["date"]==date and any(m["id"]==member for m in s["members"])) for s in pub["sessions"]):
-                fail(409,"Время занято или клиент уже записан в этот день.")
+            if any(overlap(slot,s) for s in pub["sessions"]):
+                fail(409,"Время занято другой тренировкой.")
             if any({str(a["id"]),member}.intersection(o["people"]) and overlap(slot,o) for o in occupied):
                 fail(409,"Пересечение с тренировкой в другой группе.")
             original={**slot,"id":str(uuid4()),"members":[person],"trainingType":"personal","manualPersonal":True}
@@ -770,10 +784,15 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                     change["sourceId"]=session_id
             if operation=="move" and original and original.get("manualPersonal") and original["members"][0]["id"] not in personal_roster(c,group_id,row):
                 fail(409,"Клиент недоступен.")
-            sessions,cancelled=revise_session(source,change["sessionId"],operation,date,start,visits,slots,windows,occupied,str(a["id"]),now,manual)
+            sessions,cancelled=revise_session(source,change["sessionId"],operation,date,start,visits,slots,windows,occupied,str(a["id"]),now,manual,prev["capacity"])
+            if operation=="move":
+                destination=next(s for s in sessions if s["date"]==date and s["start"]==start)
+                if destination["id"]!=change["sessionId"]:
+                    change["sessionId"]=destination["id"]
+                    joined=[m["id"] for s in pub["sessions"] if s["id"]==destination["id"] for m in s["members"]]
         # Keep the draft reservation mirror in the same transaction. Withdrawal and later
         # republication cannot silently revive a cancelled session or undo a move.
-        assigned={(m["id"],m.get("requestDate",s["date"])) for s in sessions for m in s["members"]}
+        assigned={(m["id"],m.get("requestDate",s["date"])) for s in sessions if not s.get("manualPersonal") for m in s["members"]}
         requested={(v["id"],v["date"]) for v in visits}
         missing=[{"id":v["id"],"name":v["name"],"date":v["date"],"times":v["times"],"reason":"manual"} for v in visits if (v["id"],v["date"]) not in assigned]
         window_days={s["date"] for s in sessions if s["trainingType"]=="window"}
@@ -798,6 +817,9 @@ def amend(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             if operation=="move":
                 details.update(previousDate=original["date"],previousStart=original["start"],date=date,start=start)
             event_key=f"publication:{week}:{current+1}"
+            if joined:
+                emit(c,group_id,"session_members_changed",event_key,week,joined,
+                     {"date":date,"start":start,"timezone":pub["timezone"]})
             if operation=="addPersonal":
                 emit(c,group_id,"session_added",event_key,week,[member],details)
             elif member:

@@ -580,7 +580,8 @@ function check(view,tab){
   calendar.publishedSessions=sampleDraft.sessions.map(s=>({...s,id:"session-1",a:Math.ceil(Date.now()/60000)+120}));
   await vm.runInContext("loadCalendar()",context);await settled();
   const beforeWithdraw=callCount;
-  elements["day-calendar"].children.find(b=>b.textContent==="Вернуть неделю в черновик").click();
+  assert.ok(!elements["day-calendar"].children.some(b=>b.textContent==="Вернуть неделю в черновик"||b.textContent==="Скрыть неделю у клиентов"));
+  vm.runInContext("confirmWeek(calendarData,true)",context);
   assert.equal(elements["week-confirm"].open,true);
   assert.equal(elements["week-confirm-save"].textContent,"Вернуть в черновик");
   assert.match(elements["week-confirm-message"].textContent,/Клиенты перестанут видеть/);
@@ -629,7 +630,7 @@ function check(view,tab){
   assert.equal(elements["publication-history-dialog"].open,true);
   const historyBody=elements["publication-history-body"];
   assert.equal(historyBody.children[1].children[0].textContent,"Тренировка перенесена");
-  historyBody.children[1].children[3].click();await settled();
+  assert.ok(!historyBody.children[1].children.some(c=>c.textContent.startsWith("Версия")));historyBody.children[1].children.find(c=>c.textContent==="Посмотреть расписание").click();await settled();
   assert.match(historyBody.children[4].children[0].textContent,/09:00–10:00/);
   assert.match(historyBody.children[4].children[3].textContent,/08:00/);
   historyBody.children[0].click();await settled();

@@ -965,6 +965,10 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(changed["draft"]["assigned"],2)
         self.assertEqual([s["start"] for s in changed["draft"]["sessions"]],["11:13","14:17"])
 
+        extra={**body,"operation":"addPersonal","date":week,"trainingType":"personal","members":[member],
+               "revision":changed["draft"]["revision"],"start":"16:00"}
+        _,changed=self.call("POST",base+"/schedule/edit",extra,trainer)
+        self.assertEqual(changed["draft"]["assigned"],2)
         _,pub=self.call("POST",base+"/schedule/publish",{**body,"revision":changed["draft"]["revision"],
                 "publicationRevision":0,"acceptIncomplete":False},trainer)
         move={**body,"operation":"move","publicationRevision":1,"sessionId":pub["publishedSessions"][0]["id"],
@@ -972,6 +976,23 @@ class AccountTests(unittest.TestCase):
         _,amended=self.call("POST",base+"/schedule/amend",move,trainer)
         self.assertEqual(amended["draft"]["unassigned"],[])
         self.assertEqual(amended["publishedSessions"][-1]["start"],"12:23")
+
+        target=amended["publishedSessions"][-1]
+        join={**move,"publicationRevision":2,"sessionId":amended["publishedSessions"][0]["id"],
+              "memberId":clients[1][1]["id"]}
+        self.call("POST",base+"/schedule/amend",{**join,"start":"12:30"},trainer,409)
+        _,merged=self.call("POST",base+"/schedule/amend",join,trainer)
+        self.assertEqual(len(merged["publishedSessions"]),2)
+        pair=merged["publishedSessions"][-1]
+        self.assertEqual(pair["id"],target["id"])
+        self.assertEqual(len(pair["members"]),2)
+        self.assertEqual(merged["draft"]["unassigned"],[])
+        _,again=self.call("POST",base+"/schedule/amend",join,trainer)
+        self.assertEqual(again["publishedSessions"],merged["publishedSessions"])
+        private={**body,"operation":"addPersonal","publicationRevision":3,"date":move["date"],"memberId":member}
+        self.call("POST",base+"/schedule/amend",{**private,"start":"12:30"},trainer,409)
+        _,added=self.call("POST",base+"/schedule/amend",{**private,"start":"15:00"},trainer)
+        self.assertEqual(len(added["publishedSessions"]),3)
 
     def test_waiting_slot_reasons(self):
         from datetime import datetime,timezone

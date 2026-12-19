@@ -55,6 +55,10 @@ class TrenCalendarTextTest {
         val sessions=listOf(IndexedValue(4,org.json.JSONObject("""{"start":"09:00","end":"10:00"}""")),
             IndexedValue(6,org.json.JSONObject("""{"start":"11:00","end":"12:30","trainingType":"window"}""")))
         assertEquals(sessions,diaryTimeline(day,sessions,false))
+        day.put("breaks",org.json.JSONArray("""[{"start":"12:30","end":"13:15"}]"""))
+        assertEquals(listOf(4,6,-2),diaryTimeline(day,sessions,false).map{it.index})
+        assertEquals(listOf(-1,4,-1,6,-2),diaryTimeline(day,sessions,true).map{it.index})
+        day.remove("breaks")
         val full=diaryTimeline(day,sessions,true)
         assertEquals(listOf(-1,4,-1,6),full.map{it.index})
         assertEquals(listOf("08:00","09:00","10:00","11:00"),full.map{it.value.getString("start")})

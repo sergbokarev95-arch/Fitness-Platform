@@ -554,7 +554,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val draft=cal.optJSONObject("draft")
                                 if(pending==null&&current!=null&&cal.getString("role")=="trainer"&&current.optBoolean("working")&&cal.optString("requestState")!="open"&&cal.optJSONObject("publication")?.optString("state")!="published"){
                                     val pauses=current.optJSONObject("exception")?.optJSONArray("breaks")?.objects().orEmpty()
-                                    if(pauses.isNotEmpty())item{
+                                    if(draft==null&&pauses.isNotEmpty())item{
                                         ShellButton("Перерывы · "+pauses.joinToString(", "){it.getString("start")+"–"+it.getString("end")},{openBreak(current,null)},enabled=!isOffline&&!editBusy)
                                     }
                                 }
@@ -601,7 +601,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }else{
                                     val closed=cal.optString("requestState")=="closed"
                                     val slots=current.optJSONArray("slots")?.objects().orEmpty().filter{!closed||(it.optJSONArray("requests")?.length()?:0)>0}
-                                    if(!closed)items(current.optJSONArray("breaks")?.objects().orEmpty()){interval->
+                                    items(current.optJSONArray("breaks")?.objects().orEmpty()){interval->
                                         Surface(color=surface,shape=RoundedCornerShape(11.dp),modifier=Modifier.fillMaxWidth()){
                                             Text(interval.getString("start")+" — "+interval.getString("end")+" · Перерыв",
                                                 color=muted,fontSize=13.sp,modifier=Modifier.padding(10.dp))
