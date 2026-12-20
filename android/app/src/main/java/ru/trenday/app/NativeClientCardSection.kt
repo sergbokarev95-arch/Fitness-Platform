@@ -17,7 +17,7 @@ private val dayNames=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
 private fun format(kind:String)=if(kind=="personal")"Персональная" else "Обычная"
 
 @Composable
-internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boolean,history:List<JSONObject>,hasMore:Boolean,loadMore:()->Unit,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
+internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit,card:JSONObject,trainer:Boolean,enabled:Boolean,history:List<JSONObject>,hasMore:Boolean,loadMore:()->Unit,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
     val profile=card.optJSONObject("profile")?:return
     val revision=profile.optInt("revision")
     val kind=card.optString("trainingType")
@@ -42,56 +42,65 @@ internal fun NativeClientCardSection(card:JSONObject,trainer:Boolean,enabled:Boo
     var experience by remember(revision,card.optString("name")){mutableStateOf(profile.optString("experience"))}
     var days by remember(revision,card.optString("name")){mutableStateOf(storedDays)}
     var formatConfirm by remember(kind){mutableStateOf(false)}
-    Text("Карточка клиента",fontWeight=FontWeight.Bold)
-    Text(card.optString("name"),fontWeight=FontWeight.SemiBold)
-    Text("Формат: "+format(kind))
-    if(trainer||initial){
-        OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth())
-        if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-        OutlinedTextField(weight,{if(it.length<=8)weight=it},label={Text("Первоначальный вес, кг (необязательно)")},enabled=enabled,singleLine=true,isError=!weightValid,modifier=Modifier.fillMaxWidth())
-        Text("История веса записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
-        CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
-        CardChoice("Опыт тренировок",experienceOptions,experience,enabled){experience=it}
-        OutlinedTextField(monthlyGoal,{if(it.length<=240)monthlyGoal=it},label={Text("Цель на ближайший месяц (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(preferredStart,{if(it.length<=5)preferredStart=it},label={Text("Предпочтительное время с (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(preferredEnd,{if(it.length<=5)preferredEnd=it},label={Text("Предпочтительное время до (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth())
-        if(!timesValid)Text("Укажи оба времени, начало раньше конца, или оставь оба пустыми.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-        Text("Время по часовому поясу группы, справочно. Не заменяет недельную заявку.",fontSize=13.sp)
-        Text("Предпочтительные дни",fontWeight=FontWeight.Medium)
-        dayNames.chunked(4).forEachIndexed{row,labels->
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                labels.forEachIndexed{i,name->
-                    val n=row*4+i+1
-                    FilterChip(selected=n in days,onClick={days=if(n in days)days-n else days+n},label={Text(name)},enabled=enabled)
-                }
-            }
-        }
-        fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
-        ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
-        if(confirmInitial)TrenPopupDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
-            text={Text("После первого заполнения анкету ведёт тренер.")},
-            confirmButton={TrenTextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
-            dismissButton={TrenTextButton(onClick={confirmInitial=false}){Text("Отмена")}})
+    if(page==CardPage.FORMAT){
+        Text("Формат: "+format(kind))
         if(trainer)ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
         if(formatConfirm)TrenPopupDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
             confirmButton={TrenTextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
             dismissButton={TrenTextButton(onClick={formatConfirm=false}){Text("Отмена")}})
-    }else{
-        Text("ФИО: "+fullName.ifEmpty{"Не указано"})
-        Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")
-        Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
-        Text("Первоначальный вес: "+if(weight.isEmpty())"Не указан" else "$weight кг")
-        Text("Цель: "+(goals[goal]?:"Не указана"))
-        Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
-        Text("Цель на ближайший месяц: "+monthlyGoal.ifEmpty{"Не указана"})
-        Text("Предпочтительное время (время группы): "+if(preferredStart.isEmpty()||preferredEnd.isEmpty())"Не указано" else "$preferredStart–$preferredEnd")
-        Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})
+    }else if(page==CardPage.PROFILE||page==CardPage.GOALS){
+        val personal=page==CardPage.PROFILE
+        if(editing&&(trainer||initial)){
+            if(personal||initial){
+                OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                OutlinedTextField(weight,{if(it.length<=8)weight=it},label={Text("Первоначальный вес, кг (необязательно)")},enabled=enabled,singleLine=true,isError=!weightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                Text("История веса записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
+            }
+            if(!personal||initial){
+                CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
+                CardChoice("Опыт тренировок",experienceOptions,experience,enabled){experience=it}
+                OutlinedTextField(monthlyGoal,{if(it.length<=240)monthlyGoal=it},label={Text("Цель на ближайший месяц (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                OutlinedTextField(preferredStart,{if(it.length<=5)preferredStart=it},label={Text("Предпочтительное время с (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                OutlinedTextField(preferredEnd,{if(it.length<=5)preferredEnd=it},label={Text("Предпочтительное время до (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                if(!timesValid)Text("Укажи оба времени, начало раньше конца, или оставь оба пустыми.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                Text("Время по часовому поясу группы, справочно. Не заменяет недельную заявку.",fontSize=13.sp)
+                Text("Предпочтительные дни",fontWeight=FontWeight.Medium)
+                dayNames.chunked(4).forEachIndexed{row,labels->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        labels.forEachIndexed{i,name->
+                            val n=row*4+i+1
+                            TrenGlassAction(onClick={days=if(n in days)days-n else days+n},modifier=Modifier.weight(1f),primary=n in days,enabled=enabled,contentPadding=PaddingValues(0.dp)){Text(name)}
+                        }
+                    }
+                }
+            }
+            fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
+            ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
+            if(confirmInitial)TrenPopupDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
+                text={Text("После первого заполнения анкету ведёт тренер.")},
+                confirmButton={TrenTextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
+                dismissButton={TrenTextButton(onClick={confirmInitial=false}){Text("Отмена")}})
+        }else{
+            if(personal){
+                Text("ФИО: "+fullName.ifEmpty{"Не указано"})
+                Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")
+                Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
+                Text("Первоначальный вес: "+if(weight.isEmpty())"Не указан" else "$weight кг")
+            }else{
+                Text("Цель: "+(goals[goal]?:"Не указана"))
+                Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
+                Text("Цель на ближайший месяц: "+monthlyGoal.ifEmpty{"Не указана"})
+                Text("Предпочтительное время (время группы): "+if(preferredStart.isEmpty()||preferredEnd.isEmpty())"Не указано" else "$preferredStart–$preferredEnd")
+                Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})
+            }
+            if(trainer||initial)ShellButton(if(initial)"Заполнить анкету" else "Изменить",edit,enabled=enabled,primary=true)
+        }
     }
-    var showHistory by remember{mutableStateOf(false)}
-    ShellButton((if(showHistory)"Скрыть историю" else "История тренировок")+" · "+history.size+(if(hasMore)"+" else ""),{showHistory=!showHistory})
+    val showHistory=page==CardPage.TRAINING
     if(showHistory&&history.isEmpty())Text("Нет завершённых или отменённых занятий.",fontSize=13.sp)
     if(showHistory)history.forEach{s->
         Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){

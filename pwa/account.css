@@ -593,3 +593,50 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #member-actions,#member-dialog-note,#invite-dialog .invite-row{border:0;padding:0}
 #member-dialog-note,#invite-dialog .hint{font-size:14px;color:var(--muted)}
 #active-invites:empty{display:none}
+.card-profile{--card-glyph:url("./icon-card-profile.svg")}
+.card-goals{--card-glyph:url("./icon-card-goals.svg")}
+.card-health{--card-glyph:url("./icon-card-health.svg")}
+.card-format{--card-glyph:url("./icon-card-format.svg")}
+.card-program{--card-glyph:url("./icon-card-program.svg")}
+.card-training{--card-glyph:url("./icon-card-training.svg")}
+.card-attendance{--card-glyph:url("./icon-card-attendance.svg")}
+.card-progress{--card-glyph:url("./icon-card-progress.svg")}
+.card-balance{--card-glyph:url("./icon-card-balance.svg")}
+.card-receipts{--card-glyph:url("./icon-card-receipts.svg")}
+.card-charges{--card-glyph:url("./icon-card-charges.svg")}
+.card-personal{--card-glyph:url("./icon-card-personal.svg")}
+.card-more{--card-glyph:url("./icon-card-more.svg")}
+
+/* Full-screen client card, using the same materials as the diary. */
+#payments-dialog[open]{
+  --card-edge:max(16px,calc((100vw - 600px)/2));
+  position:fixed;inset:0;box-sizing:border-box;width:100%;height:100dvh;max-height:none;max-width:none;
+  margin:0;padding:0 var(--card-edge) calc(18px + env(safe-area-inset-bottom));border:0;border-radius:0;
+  background:var(--bg);color:var(--text);overscroll-behavior:contain;overflow:auto;box-shadow:none
+}
+.card-top{display:flex;align-items:center;gap:10px;position:sticky;z-index:3;top:0;padding:calc(env(safe-area-inset-top) + 10px) 0 10px;background:var(--bg)}
+.card-top h2{flex:1;font-size:20px;line-height:1.2;margin:0;overflow-wrap:anywhere}
+.card-top .icon-button{width:44px;height:44px;min-height:44px;flex:none;display:grid;place-items:center;padding:0}
+#payments-dialog [hidden]{display:none}
+#payments-dialog .card-glyph{display:block;width:22px;height:22px;background:var(--accent);-webkit-mask:var(--card-glyph) center/contain no-repeat;mask:var(--card-glyph) center/contain no-repeat}
+#payments-dialog #payments-body{display:grid;grid-template-columns:minmax(0,1fr);margin:8px 0 14px;gap:11px;overflow-wrap:anywhere}
+#payments-body :is(input:not([type=checkbox]),select,textarea){max-width:100%;width:100%;min-width:0;font-size:16px;border-radius:16px}
+#payments-body>label{display:grid;gap:6px}
+#payments-body>label.hint{display:flex;align-items:center;gap:6px}
+#payments-body p,#payments-body .hint{margin:0}
+.card-head{display:grid;justify-items:center;gap:5px;text-align:center;padding:2px 0}
+.card-head strong{font-size:22px}
+.card-initials{display:grid;place-items:center;border-radius:50%;width:64px;height:64px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent-text);font-size:24px;font-weight:700}
+.card-stats,.card-links{background:var(--surface);border-radius:22px;overflow:hidden}
+.card-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 3px;text-align:center}
+.card-stats strong{display:block;font-size:21px}
+.card-stats div:last-child strong{color:var(--accent-text)}
+.card-stats small{font-size:12px;color:var(--muted)}
+.card-heading{font-size:15px;margin:6px 6px 0;color:var(--muted);font-weight:600}
+#payments-body .card-link{display:flex;align-items:center;gap:10px;min-height:50px;width:100%;margin:0;padding:10px 14px;border:0;border-radius:0;box-shadow:none;background:none;text-align:left;color:var(--text);font:inherit;font-size:15px}
+.card-link>span:nth-child(2){flex:1}
+.card-link small{max-width:38%;color:var(--muted);font-size:13px;text-align:right}
+.card-link .td-icon{width:16px;height:16px;color:var(--muted)}
+#payments-body .card-link:active{background:var(--surface-hover)}
+#payments-note:empty{display:none}
+#payments-close{width:100%}

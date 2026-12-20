@@ -56,8 +56,8 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
         TrenPopupWindowEffects(blur=false)
         Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Назад")}}
+            Column(Modifier.fillMaxSize().cardBack(!busy,onDismiss).statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад в карточку",onDismiss,!busy);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->

@@ -1,6 +1,10 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +63,6 @@ private fun AttendanceStats(data:JSONObject){
     var expanded by remember(data){mutableStateOf(false)}
     val row=months.getOrNull(selected)?:data
     fun title(item:JSONObject)=YearMonth.parse(item.getString("month")).format(formatter)
-    Text("Посещаемость",fontWeight=FontWeight.Bold)
     if(months.isNotEmpty()){
         Box{
             ShellButton(if(selected<0)"За всё время" else title(row),{expanded=true})
@@ -90,7 +93,8 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 }
 
 @Composable
-internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit){
+internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit,
+    actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -102,6 +106,11 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     var periodEnd by remember{mutableStateOf("")}
     var pending by remember{mutableStateOf<JSONObject?>(null)}
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
+    var screen by remember{mutableStateOf(CardPage.HOME)}
+    val homeScroll=rememberScrollState()
+    var editing by remember{mutableStateOf(false)}
+    var discard by remember{mutableStateOf(false)}
+    var menu by remember{mutableStateOf(false)}
     var profileMessage by remember{mutableStateOf<String?>(null)}
     var showHealth by remember{mutableStateOf(false)}
     LaunchedEffect(foreground){if(!foreground)showHealth=false}
@@ -136,7 +145,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(busy)return
         busy=true;error=null;pending=body
         scope.launch{
-            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)})}
+            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)});if(screen==CardPage.PAY)screen=CardPage.HOME;profileMessage="Запись сохранена."}
             catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e);if(e is NativeFailure&&e.status in 400..499)pending=null}
             finally{busy=false}
@@ -197,24 +206,55 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         confirmation=base("receipt").put("amountMinor",value).put("units",units).put("tariffRevision",tariff.getInt("revision"))
             .put("paidOn",paidOn).put("periodStart",if(monthly)periodStart else JSONObject.NULL).put("periodEnd",if(monthly)periodEnd else JSONObject.NULL)
     }
-    Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+    val home=screen==CardPage.HOME
+    fun back(){
+        if(busy||menu)return
+        if(editing){discard=true;return}
+        if(home){onDismiss();return}
+        if(pending!=null){error="Сначала проверь результат операции.";return}
+        screen=CardPage.HOME;profileMessage=null;error=null
+    }
+    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(title,fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
+        val layer=rememberLayerBackdrop()
+        Box(Modifier.fillMaxSize()){
+        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()
+            .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
+            .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier)){
+            Column(Modifier.fillMaxSize().cardBack(!home&&!busy&&!menu,::back).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
+                Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    TrenIconButton(R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else "Назад в карточку",::back,!busy)
+                    Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                    if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy)
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                val scroll=if(home)homeScroll else key(screen,editing){rememberScrollState()}
+                Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+                    profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                     if(current!=null){
+                        if(home){
+                            ClientOverview(current,clientId!=null,!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
+                                rub(current.optLong("paidMinor"))){target->
+                                error=null;profileMessage=null
+                                when(target){
+                                    CardPage.HEALTH->if(foreground)showHealth=true
+                                    CardPage.PROGRAM->showPrograms=true
+                                    CardPage.PROGRESS->showProgress=true
+                                    else->screen=target
+                                }
+                            }
+                            ShellButton("Готово",::back,enabled=!busy)
+                        }
+                        if(screen in listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.FORMAT,CardPage.TRAINING))
                         current.optJSONObject("card")?.let{card->
-                            NativeClientCardSection(card,clientId!=null,!busy&&pending==null,
+                            NativeClientCardSection(screen,editing,{editing=true;profileMessage=null},card,clientId!=null,!busy&&pending==null,
                                 history=training.items,hasMore=training.before.isNotEmpty(),loadMore={older(training)},
                                 onSave={fields->
                                     if(!busy&&pending==null&&(clientId!=null||!card.optJSONObject("profile")!!.optBoolean("clientSubmitted"))){
                                         busy=true;error=null;profileMessage=null
                                         scope.launch{
-                                            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,fields.put("action",if(clientId==null)"card_initial" else "card_profile").apply{if(clientId!=null)put("clientId",clientId)})});profileMessage="Карточка сохранена."}
+                                            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,fields.put("action",if(clientId==null)"card_initial" else "card_profile").apply{if(clientId!=null)put("clientId",clientId)})});editing=false;profileMessage="Карточка сохранена."}
                                             catch(e:CancellationException){throw e}
                                             catch(e:Exception){failure(e)}
                                             finally{busy=false}
@@ -232,13 +272,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                         }
                                     }
                                 })
-                            profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                         }
-                        ShellButton("Медицинская анкета",{showHealth=true},enabled=foreground&&!busy&&pending==null)
-                        ShellButton("Программа тренировок",{showPrograms=true},enabled=!busy&&pending==null)
-                        ShellButton("Прогресс",{showProgress=true},enabled=!busy&&pending==null)
-                        if(current.has("presentCount"))AttendanceStats(current)
-                        Text("Оплаты и баланс",fontWeight=FontWeight.Bold)
+                        if(screen==CardPage.ATTENDANCE)AttendanceStats(current)
+                        if(screen==CardPage.BALANCE){
                         Text("Оплачено: "+rub(current.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                         Text("Начислено занятий: "+current.optLong("purchasedUnits"),fontWeight=FontWeight.SemiBold)
                         if(current.has("remainingUnits")){
@@ -249,14 +285,16 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 else Text("Из остатка бессрочно: "+current.optLong("prepaidUnits")+" · Сгорело: "+current.optLong("expiredUnits")+" · Ещё не действует: "+current.optLong("futureUnits"),fontSize=13.sp)
                                 Text("Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("История списаний",fontWeight=FontWeight.Bold)
+                        }else Text("Остаток пока недоступен.")
+                        }
+                        if(screen==CardPage.CHARGES){
                             val debits=charges.items
                             if(debits.isEmpty())Text("Пока нет списаний.")
                             debits.forEach{e->ChargeRow(e)}
                             if(charges.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(charges)},enabled=!busy&&pending==null)
-                        }else Text("Остаток пока недоступен.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if(clientId!=null&&tariff!=null){
-                            Text("Зарегистрировать оплату",fontWeight=FontWeight.Bold)
+                        }
+                        if(screen==CardPage.PAY&&clientId!=null){
+                            if(tariff!=null){
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
                             PayField(paidOn,{paidOn=it},"Дата оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
@@ -266,8 +304,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             }
                             Text(if(units in 1L..10000L)"Начислить занятий: "+units else "Сумма не соответствует тарифу.")
                             ShellButton("Подтвердить оплату",::prepare,enabled=!busy&&pending==null&&units in 1L..10000L,primary=true)
-                        }else if(clientId!=null)Text("Сначала настрой тариф группы.")
-                        Text("История оплат",fontWeight=FontWeight.Bold)
+                            }else Text("Сначала настрой тариф группы.")
+                        }
+                        if(screen==CardPage.RECEIPTS){
                         val events=receipts.items
                         val reversed=events.filter{it.optString("kind")=="reverse"}.map{it.optString("receiptId")}.toSet()
                         if(events.isEmpty())Text("Пока нет оплат.")
@@ -283,9 +322,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             }
                         }
                         if(receipts.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(receipts)},enabled=!busy&&pending==null)
-                        current.optJSONObject("personal")?.let{personal->
+                        }
+                        if(screen==CardPage.PERSONAL)current.optJSONObject("personal")?.let{personal->
                             val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
-                            Text("Персональные тренировки",fontWeight=FontWeight.Bold)
                             Text("Оплачено отдельно: "+rub(personal.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                             Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
                             if(clientId!=null&&personalPrice>0)PayField(personalPaidOn,{personalPaidOn=it},"Дата персональной оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
@@ -310,13 +349,18 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
                         }
                     }
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
-                    ShellButton("Обновить историю",::reload,enabled=!busy)
+                    if(current==null||pending!=null||(!home&&!editing&&screen!=CardPage.PAY))
+                        ShellButton("Обновить историю",::reload,enabled=!busy)
                 }
             }
         }
+        if(menu&&actions!=null)actions(layer){menu=false}
+        }
+        if(discard)DiaryDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},
+            text={Text("Изменения анкеты не сохранятся.")},
+            confirmButton={ShellButton("Выйти",{discard=false;editing=false;screen=CardPage.HOME;error=null},danger=true)},
+            dismissButton={ShellButton("Продолжить редактирование",{discard=false})})
         confirmation?.let{body->
             DiaryDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
                 text={Text(when(body.optString("action")){

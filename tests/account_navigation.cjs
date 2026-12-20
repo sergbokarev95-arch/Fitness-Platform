@@ -139,7 +139,7 @@ function check(view,tab){
   context.renderAttendanceStats(stats,{...totals,attendanceMonths:[
     {...totals,month:"2027-01",presentCount:0,chargedPresent:0},
     {...totals,month:"2026-12",absentCount:0,chargedAbsent:0}]});
-  const [,period,summary]=stats.children;
+  const [period,summary]=stats.children;
   assert.equal(period.children.length,3);
   assert.match(summary.children[0].textContent,/Посещено: 2/);
   period.selectedIndex=1;period.handlers.change[0]();
@@ -207,9 +207,21 @@ function check(view,tab){
   {
     const profile={revision:3,fullName:"",age:null,heightCm:null,goal:"strength",experience:"some",preferredDays:[1],monthlyGoal:"Synthetic technique goal",preferredStart:"09:00",preferredEnd:"11:30"};
     const card={name:"Synthetic Client",trainingType:"regular",profile,history:[]};
-    const p={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{card}};
+    const p={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{card,paidMinor:1000000,remainingUnits:10,presentCount:0,absentCount:0},screen:"goals",editing:true};
+    const overview=new Element();context.renderCardHome(p,overview);
+    const rows=overview.children.flatMap(e=>e.children).map(e=>e.dataset?.section).filter(Boolean);
+    assert.deepEqual(rows,["profile","goals","health","format","program","training","attendance","progress","balance","receipts","charges"]);
+    assert.ok(overview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
+    const clientOverview=new Element();context.renderCardHome({...p,trainer:false},clientOverview);
+    assert.ok(!clientOverview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
+    const details=new Element();context.renderClientCard({...p,editing:false,screen:"profile"},details);
+    assert.ok(details.children.some(e=>e.textContent==="Изменить"));
+    assert.ok(!details.children.some(e=>e.textContent.includes("Цель")));
+    const privateHistory=new Element();context.renderCardHome({...p,data:{...p.data,personal:{sessions:[],events:[{}]}}},privateHistory);
+    assert.ok(privateHistory.children.flatMap(e=>e.children).some(e=>e.dataset?.section==="personal"));
     const view=new Element();
     context.renderClientCard(p,view);
+    assert.ok(!view.children.some(e=>e.textContent?.startsWith("ФИО")));
     const field=title=>view.children.find(e=>e.textContent===title).children[0];
     const monthly=field("Цель на ближайший месяц (необязательно)");
     const start=field("Предпочтительное время с (необязательно)"),end=field("Предпочтительное время до (необязательно)");
