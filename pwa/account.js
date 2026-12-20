@@ -43,6 +43,7 @@ function persistRoute(name,replace=false){
   activeRoute=route;
 }
 function updateShell(){
+  el("edit-name").disabled=Boolean(offlineSnapshot);
   document.body.classList.toggle("booting",!navReady);
   el("startup-screen").hidden=navReady;
   const signed=navReady&&Boolean(account)&&protectedViews.has(activeView);
@@ -312,7 +313,8 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(activeView==="chat")el("chat-note").textContent=errorText;
+    if(el("name-dialog").open)el("name-note").textContent=errorText;
+    else if(activeView==="chat")el("chat-note").textContent=errorText;
     else if(el("exception-dialog").open)el("day-error").textContent=errorText;
     else if(el("month-dialog").open)el("month-detail").textContent=errorText;
     else if(el("announcements-dialog").open)el("announcements-note").textContent=errorText;
@@ -336,6 +338,20 @@ function bindForm(id, fn) {
 }
 function label(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
 function actionButton(text,fn,cls="secondary",local=false){const b=label("button",text,cls);b.type="button";b.dataset.onlineOnly=String(!local);b.disabled=Boolean(offlineSnapshot)&&!local;b.addEventListener("click",()=>{if(!offlineSnapshot||local)run(fn,b);});return b;}
+el("edit-name").addEventListener("click",()=>{
+  if(!account||offlineSnapshot||busy)return;
+  el("my-name").value=account.name;el("name-note").textContent="";el("name-dialog").showModal();
+});
+el("cancel-name").addEventListener("click",()=>{if(!busy)el("name-dialog").close();});
+el("name-dialog").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
+bindForm("name-form",async data=>{
+  const id=account?.id;
+  if(!id||offlineSnapshot)return;
+  const result=await api("/me/name",{name:data.name.trim()});
+  if(account?.id!==id)return;
+  account=result.account;el("account-name").textContent=account.name;
+  el("name-dialog").close();message("ФИО сохранено.");
+});
 function dashboard() {
   el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
   el("create-form").hidden=Boolean(offlineSnapshot)||!account.canCreateGroup;el("group-list").replaceChildren();
@@ -814,8 +830,7 @@ function renderClientCard(p,body){
     const chosen=new Set(profile.preferredDays);
     const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else if(type==="text")input.maxLength=max;wrap.append(input);if(initial||section===screen)body.append(wrap);return input;};
     let section="profile";
-    const fullName=field("ФИО (необязательно)",profile.fullName,"text",120);
-    fullName.placeholder=c.name;
+    if(initial||screen==="profile")body.append(label("strong",c.name));
     const age=field("Возраст, лет (необязательно)",profile.age,"number",120,1);
     const height=field("Рост, см (необязательно)",profile.heightCm,"number",250,30);
     const initialWeight=field("Первоначальный вес, кг (необязательно)",profile.initialWeightKg,"number",500,1);initialWeight.step="any";
@@ -841,7 +856,7 @@ function renderClientCard(p,body){
       if(initial&&!window.confirm("Сохранить первоначальную анкету? Дальше её ведёт тренер."))return;
       const weight=initialWeight.value.trim()===""?null:Number(initialWeight.value);
       if(weight!==null&&(!Number.isFinite(weight)||weight<1||weight>500))throw Error("Проверь вес в килограммах.");
-      const next=await api(p.path,{action:initial?"card_initial":"card_profile",...(initial?{}:{clientId:p.member.id}),revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:fullName.value.trim(),age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),initialWeightKg:weight,monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
+      const next=await api(p.path,{action:initial?"card_initial":"card_profile",...(initial?{}:{clientId:p.member.id}),revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:"",age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),initialWeightKg:weight,monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
       if(paymentPage!==p)return;p.data=next;p.editing=false;renderPayments();el("payments-note").textContent="Карточка сохранена.";
     },"primary"));
   }else if(screen==="format"){
@@ -863,7 +878,7 @@ function renderClientCard(p,body){
       body.append(label("h3",title,"card-heading"),box);
     }
     if(screen==="profile"){
-      block("Личные данные",[[profile.fullName?"ФИО":"Имя аккаунта",profile.fullName||c.name],["Возраст",profile.age&&profile.age+" лет"]]);
+      block("Личные данные",[["ФИО",c.name],["Возраст",profile.age&&profile.age+" лет"]]);
       block("Параметры",[["Рост",profile.heightCm&&profile.heightCm+" см"],["Начальный вес",profile.initialWeightKg&&profile.initialWeightKg+" кг"]]);
     }else{
       block("Тренировки",[["Цель",profile.goal&&valueLabel(cardGoals,profile.goal)],["Опыт",profile.experience&&valueLabel(cardExperience,profile.experience)],["Цель на месяц",profile.monthlyGoal]]);
@@ -1584,7 +1599,7 @@ function closePublicationHistory(){
   if(el("publication-history-dialog").open)el("publication-history-dialog").close();
 }
 function historyEventText(e){
-  return ({published:"Расписание утверждено",withdrawn:"Неделя возвращена в черновик",move:"Тренировка перенесена",cancel:"Тренировка отменена",addRegular:"Назначена обычная тренировка",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
+  return ({published:"Расписание утверждено",withdrawn:"Неделя возвращена в черновик",move:"Тренировка перенесена",cancel:"Тренировка отменена",book:"Клиент записан",addRegular:"Назначена обычная тренировка",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
 }
 function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
@@ -1641,12 +1656,50 @@ el("publication-history-close").addEventListener("click",()=>{if(!busy)closePubl
 el("publication-history-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePublicationHistory();});
 
 function draftKind(kind){return kind==="window"?"Личная тренировка тренера":kind==="personal"?"Персональная":"Обычная";}
+function bookingCard(cal,visit){
+  const current=visit.current,previous=visit.previous;
+  const action=current?"Перенести":previous?"Вернуть":"Записать";
+  const subtitle=current?"Уже есть запись на "+current:previous?"Отменено · "+previous:"Без записи";
+  const choices=visit.choices;
+  const card=label("button","","waiting-card");
+  card.type="button";card.disabled=Boolean(offlineSnapshot)||!choices.length;
+  card.append(label("strong",visit.name),label("span",subtitle));
+  if(!card.disabled)card.append(label("b",action));
+  else if(!choices.length&&visit.date>=cal.today)card.append(label("small",visit.reason||"Нет свободного времени","hint"));
+  card.addEventListener("click",()=>{
+    if(busy||offlineSnapshot||draftEditor||attendanceEditor||calendarData!==cal||!choices.length)return;
+    draftEditor={cal,date:visit.date,published:true};
+    const body=el("draft-dialog-body"),list=label("div","","booking-times");
+    el("draft-dialog-title").textContent=visit.name;
+    el("draft-dialog-note").textContent="";
+    body.replaceChildren(label("p",displayDate(visit.date,{day:"numeric",month:"long"})+" · "+subtitle));
+    if(previous&&!choices.some(c=>c.start===previous))body.append(label("p","Время "+previous+" недоступно. Выбери другое.","hint"));
+    let selected=choices[0].start;
+    const save=label("button",action+" на "+selected,"primary");save.type="button";
+    for(const choice of choices){
+      const time=choice.start,hint=choice.join?" · в группу":time===previous?" · прежнее время":visit.times.includes(time)?" · из заявки":"";
+      const b=label("button",time+hint,selected===time?"primary":"secondary");
+      b.type="button";b.setAttribute("aria-pressed",String(time===selected));
+      b.addEventListener("click",()=>{
+        if(busy)return;
+        selected=time;save.textContent=action+" на "+time;
+        for(const t of list.children){t.className=t===b?"primary":"secondary";t.setAttribute("aria-pressed",String(t===b));}
+      });
+      list.append(b);
+    }
+    save.addEventListener("click",()=>{
+      const op=current?{operation:"move",sessionId:visit.currentId,manualTime:true}:{operation:"book",cancelledId:visit.cancelledId};
+      submitDraftEditor({...op,memberId:visit.id,date:visit.date,start:selected});
+    });
+    body.append(list,save);el("draft-dialog").showModal();
+  });
+  return card;
+}
 function waitingCard(cal,day,visit,published){
   const past=day.date<cal.today;
   const choices=cal.waitingRevision===cal.draft.revision?
     day.waiting?.find(row=>row.id===visit.id)?.choices||[]:[];
   const reason=past?"День прошёл. Записать задним числом нельзя.":
-    published?(cal.publication.canWithdraw?"Чтобы заново разобрать заявки, можно временно скрыть расписание всей недели у клиентов.":"Неделя утверждена, занятия уже начались."):
     !choices.length?"Обнови дневник, чтобы проверить время.":
     choices.every(o=>o.reason)?"Нет доступного времени из заявки.":"";
   const card=label("button","","waiting-card");
@@ -1686,8 +1739,6 @@ function waitingCard(cal,day,visit,published){
         submitDraftEditor({operation:session?"replace":"add",index,date:day.date,start,trainingType,members:[...members,visit.id]});
       });
       save.className="primary";save.disabled=true;save.hidden=Boolean(reason);
-    }else if(!past&&cal.publication.canWithdraw){
-      button("Скрыть неделю у клиентов",()=>{closeDraftEditor();confirmWeek(cal,true);});
     }
     el("draft-dialog").showModal();
   });
@@ -1861,11 +1912,11 @@ function renderDraftDay(list,cal,day){
     }else bindScheduleCard(row,cal,index,day.date);
     group.append(row);
   }
-  if(published)for(const s of (cal.cancelledSessions||[]).filter(s=>s.date===day.date)){
-    list.append(label("p",s.start+" — "+s.end+" · Отменено"+(s.members.length?" · "+s.members.map(m=>m.name).join(", "):""),"draft-warning"));
+  if(published&&cal.bookingRevision===cal.publication.revision){
+    for(const v of day.bookings||[])list.append(bookingCard(cal,v));
   }
   if(!offlineSnapshot&&rows.some(({session:s,index})=>index>=0&&(!published||s.id&&s.a>Date.now()/60000)))list.append(label("small","Удерживай имя для переноса клиента.","hint"));
-  const missing=draft.unassigned.filter(v=>v.date===day.date);
+  const missing=published?[]:draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){
     list.append(label("strong",published||day.date<cal.today?"Без записи":"Ожидают назначения"));
     for(const v of missing)list.append(waitingCard(cal,day,v,published));
@@ -3445,6 +3496,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
 function appBack(){
+  if(el("name-dialog").open){if(!busy)el("name-dialog").close();return;}
   if(el("payment-picker").open){el("payment-picker").close();return;}
   if(el("group-picker").open){el("group-picker").close();return;}
   if(el("invite-dialog").open||el("group-create-dialog").open){closeGroupActions();return;}

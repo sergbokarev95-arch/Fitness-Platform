@@ -690,6 +690,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 Panel{
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
+                                    EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
                                     ShellButton("Мои группы",{navigate(3)})
                                     if(group?.role=="trainer"){
                                         if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
@@ -929,4 +930,36 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
     }
+}
+
+@Composable
+private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:()->Unit){
+    var open by remember{mutableStateOf(false)}
+    ShellButton("Изменить ФИО",{open=true},enabled=enabled)
+    if(!open)return
+    val scope=rememberCoroutineScope()
+    var value by remember{mutableStateOf(name)}
+    var saving by remember{mutableStateOf(false)}
+    var problem by remember{mutableStateOf<String?>(null)}
+    fun close(){if(!saving)open=false}
+    DiaryDialog(onDismissRequest=::close,title={Text("ФИО")},text={
+        OutlinedTextField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
+            singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))
+        Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=14.sp)
+        problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    },confirmButton={
+        ShellButton("Сохранить",{
+            if(!saving){
+                saving=true
+                scope.launch{
+                    try{
+                        withContext(Dispatchers.IO){NativeApi.updateName(token,value.trim())}
+                        open=false;onChanged()
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){problem=(e as? NativeFailure)?.detail?:"Не удалось сохранить ФИО."}
+                    finally{saving=false}
+                }
+            }
+        },enabled=enabled&&!saving&&value.trim()!=name&&value.trim().any{it.isWhitespace()},primary=true)
+    },dismissButton={ShellButton("Отмена",::close,enabled=!saving)})
 }

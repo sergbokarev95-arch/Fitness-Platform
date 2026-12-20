@@ -662,3 +662,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .profile-block .long-value dd{color:var(--text);max-width:none;text-align:left}
 .diary-credit{display:grid;gap:10px}
 .diary-credit strong{font-size:34px}
+.booking-times{display:grid;gap:7px;max-height:min(32dvh,248px);overflow-y:auto;overscroll-behavior:contain}
+#name-form{display:grid;gap:12px;min-width:0}
+#name-form input{width:100%;min-width:0;font-size:16px;padding:12px;border-radius:16px}
+#name-note:empty{display:none}

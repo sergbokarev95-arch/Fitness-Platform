@@ -204,6 +204,34 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
             draft=base["draft"]
             request_week=week_row(c,group_id,start)
             base["personalClients"]=list(personal_roster(c,group_id,request_week).values())
+            if pub and pub["state"]=="published" and (draft["unassigned"] or pub.get("cancelledSessions")):
+                from backend.schedules import booking_rows,booking_target,other_reservations,current_visits,stamp
+                base["bookingRevision"]=pub["revision"]
+                roster={p["id"]:p for p in base["personalClients"]}
+                occupied=other_reservations(c,group_id,start) if dates[-1]>=today else []
+                minute=datetime.now(timezone.utc).timestamp()/60
+                for item,old,_ in booking_rows(pub,draft,current_visits(c,group_id,start),roster):
+                    when=parse_day(item["date"])
+                    target=days[(when-start).days]
+                    target.setdefault("bookings",[]).append(item)
+                    if when<today or item.get("reason"):continue
+                    active=next((s for s in pub["sessions"] if s["id"]==item.get("currentId")),None)
+                    if active and active["a"]<=minute:
+                        item["reason"]="Занятие уже началось."
+                        continue
+                    availability=pub
+                    if active:
+                        item["trainingType"]=active["trainingType"]
+                        if len(active["members"])==1:
+                            availability={**pub,"sessions":[s for s in pub["sessions"] if s is not active]}
+                    extra=[old["start"]] if old else []
+                    for slot in day_availability(when,settings,overrides.get(when),extra)["slots"]:
+                        timed=stamp(when,slot,ZoneInfo(tz))
+                        if timed["a"]<=minute or slot["start"]==item.get("current"):continue
+                        join=booking_target(availability,timed,item["trainingType"],draft["capacity"],occupied,str(account["id"]),item["id"])
+                        if join is not False:
+                            item["choices"].append({"start":slot["start"],"join":bool(join)})
+                    item["choices"].sort(key=lambda s:(s["start"]!=item.get("previous"),s["start"] not in item["times"]))
             if not pub or pub["state"]!="published":
                 base["review"]=review_state(draft,request_week["saved_days"])
                 if draft["unassigned"]:

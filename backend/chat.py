@@ -57,7 +57,7 @@ def message_id(value):
     return value
 
 def public_message(row,aid):
-    result={"id":row["id"],"author":row["author_name"],"role":row["author_role"],
+    result={"id":row["id"],"author":(row.get("current_name") or row["author_name"]),"role":row["author_role"],
             "mine":row["author_id"]==aid,"text":row["body"] or "",
             "createdAt":row["created_at"].isoformat(),"removed":row["removed_at"] is not None}
     if row.get("has_photo") and not result["removed"]:result["hasPhoto"]=True
@@ -70,8 +70,10 @@ def public_message(row,aid):
 
 def message_view(c,gid,row,aid):
     if row.get("reply_to_id") is not None and row["removed_at"] is None:
-        source=c.execute("""SELECT author_name AS reply_author,body AS reply_body
-            FROM td_auth.group_messages WHERE group_id=%s AND id=%s AND removed_at IS NULL""",
+        source=c.execute("""SELECT COALESCE(a.display_name,m.author_name) AS reply_author,m.body AS reply_body
+            FROM td_auth.group_messages m LEFT JOIN td_auth.memberships u ON u.group_id=m.group_id AND u.account_id=m.author_id
+            LEFT JOIN td_auth.accounts a ON a.id=u.account_id
+            WHERE m.group_id=%s AND m.id=%s AND m.removed_at IS NULL""",
             (gid,row["reply_to_id"])).fetchone()
         if source:row={**row,**source}
     if row["removed_at"] is None and c.execute("SELECT 1 FROM td_auth.group_chat_photos WHERE group_id=%s AND message_id=%s",(gid,row["id"])).fetchone():
@@ -93,9 +95,11 @@ def add_reactions(c,gid,aid,messages):
     return messages
 
 def pinned_message(c,gid):
-    row=c.execute("""SELECT m.id,m.author_name,m.body,EXISTS(SELECT 1 FROM td_auth.group_chat_photos f
+    row=c.execute("""SELECT m.id,COALESCE(a.display_name,m.author_name) AS author_name,m.body,EXISTS(SELECT 1 FROM td_auth.group_chat_photos f
         WHERE f.group_id=m.group_id AND f.message_id=m.id) AS has_photo FROM td_auth.group_chat_pins p
         JOIN td_auth.group_messages m ON m.group_id=p.group_id AND m.id=p.message_id
+        LEFT JOIN td_auth.memberships u ON u.group_id=m.group_id AND u.account_id=m.author_id
+        LEFT JOIN td_auth.accounts a ON a.id=u.account_id
         WHERE p.group_id=%s AND m.removed_at IS NULL""",(gid,)).fetchone()
     if not row:return None
     result={"id":row["id"],"author":row["author_name"],"text":row["body"]}
@@ -124,10 +128,14 @@ def history(group_id:UUID,request:Request,before:str=""):
         # A supplied cursor must belong to this group; no foreign message probing.
         if before and not c.execute("SELECT 1 FROM td_auth.group_messages WHERE group_id=%s AND id=%s",(group_id,bound)).fetchone():
             fail(404,"Сообщение не найдено.")
-        rows=c.execute("""SELECT m.*, r.author_name AS reply_author,r.body AS reply_body,
+        rows=c.execute("""SELECT m.*, a.display_name AS current_name, COALESCE(ra.display_name,r.author_name) AS reply_author,r.body AS reply_body,
             EXISTS(SELECT 1 FROM td_auth.group_chat_photos f WHERE f.group_id=m.group_id AND f.message_id=m.id) AS has_photo
             FROM td_auth.group_messages m LEFT JOIN td_auth.group_messages r
             ON r.group_id=m.group_id AND r.id=m.reply_to_id AND r.removed_at IS NULL
+            LEFT JOIN td_auth.memberships u ON u.group_id=m.group_id AND u.account_id=m.author_id
+            LEFT JOIN td_auth.accounts a ON a.id=u.account_id
+            LEFT JOIN td_auth.memberships ru ON ru.group_id=r.group_id AND ru.account_id=r.author_id
+            LEFT JOIN td_auth.accounts ra ON ra.id=ru.account_id
             WHERE m.group_id=%s AND m.id<%s ORDER BY m.id DESC LIMIT %s""",(group_id,bound,PAGE+1)).fetchall()
         last=cursor(c,group_id,a["id"])
         # The notification recipients are the audience at send time. Never expose their IDs.

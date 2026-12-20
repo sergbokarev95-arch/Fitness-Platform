@@ -178,7 +178,7 @@ internal fun NativeSessionGate(
         Text("Закрытый тест. Только вымышленные имена, адреса .test и тестовые пароли.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         run {
-            if(kind!=null)OutlinedTextField(name,{name=it},label={Text("Тестовое имя")},singleLine=true,
+            if(kind!=null)OutlinedTextField(name,{name=it},label={Text("ФИО")},placeholder={Text("Фамилия и имя, отчество по желанию")},singleLine=true,
                 enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
             OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,
                 enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
@@ -191,7 +191,7 @@ internal fun NativeSessionGate(
                 enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
             if(kind!=null)OutlinedTextField(testCode,{testCode=it},label={Text("Код тестирования")},singleLine=true,
                 enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),visualTransformation=PasswordVisualTransformation())
-            val valid=if(kind==null)true else name.trim().length in 1..60&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
+            val valid=if(kind==null)true else name.trim().length in 1..60&&name.trim().any{it.isWhitespace()}&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
             ShellButton(if(kind==null)"Войти" else "Создать аккаунт",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128&&valid,
                 primary=true,onClick={
                     val inputEmail=email.trim();val inputPassword=password

@@ -20,7 +20,7 @@ def card_profile(c,gid,aid):
 def card_view(c,gid,aid):
     name=c.execute("SELECT display_name FROM td_auth.accounts WHERE id=%s",(aid,)).fetchone()["display_name"]
     page=training_page(c,gid,aid)
-    return {"name":name,"trainingType":format_for(c,gid,aid),"profile":card_profile(c,gid,aid),
+    return {"name":name,"trainingType":format_for(c,gid,aid),"profile":{**card_profile(c,gid,aid),"fullName":name},
         "history":page["items"],"hasOlderHistory":bool(page["next"]),"trainingBefore":page["next"]}
 
 
@@ -114,6 +114,9 @@ def save_profile(group_id,request,data):
         old=card_profile(c,group_id,aid);current=old.pop("revision")
         # Previous app versions do not send the extended fields. Preserve them.
         profile.update(extra if extra is not None else {key:old[key] for key in extended})
+        # Legacy apps may submit fullName. A card cannot rename an account.
+        profile.pop("fullName",None)
+        old.pop("fullName",None)
         profile.update(preferred if preferred is not None else {key:old[key] for key in preferences})
         profile["initialWeightKg"]=weight if "initialWeightKg" in data else old["initialWeightKg"]
         profile["clientSubmitted"]=initial or old["clientSubmitted"]

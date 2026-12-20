@@ -218,7 +218,7 @@ function check(view,tab){
     assert.ok(details.children.some(e=>e.textContent==="Изменить"));
     assert.ok(!details.children.some(e=>e.textContent.includes("Цель")));
     const nameRow=details.children.find(e=>e.className==="profile-block").children[0];
-    assert.equal(nameRow.children[0].textContent,"Имя аккаунта");
+    assert.equal(nameRow.children[0].textContent,"ФИО");
     assert.equal(nameRow.children[1].textContent,card.name);
     const privateHistory=new Element();context.renderCardHome({...p,data:{...p.data,personal:{sessions:[],events:[{}]}}},privateHistory);
     assert.ok(privateHistory.children.flatMap(e=>e.children).some(e=>e.dataset?.section==="personal"));

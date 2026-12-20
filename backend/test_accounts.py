@@ -1167,9 +1167,36 @@ class AccountTests(unittest.TestCase):
         detached=next(x for x in changed["publishedSessions"] if x["id"]!=original["id"])
         _, removed=self.call("POST",amend,{**move,"operation":"cancel","publicationRevision":2,"sessionId":detached["id"]},trainer)
         self.assertEqual(removed["publishedSessions"],[kept])
-        _, added=self.call("POST",amend,{"week":another,"operation":"addPersonal","publicationRevision":3,
+        regular={"week":another,"operation":"book","publicationRevision":3,"memberId":ca["id"],
+                 "date":another,"start":original["start"],"cancelledId":detached["id"]}
+        self.call("POST",amend,{**regular,"start":"12:00"},trainer,409)
+        self.call("POST",amend,regular,client,404)
+        _,joined=self.call("POST",amend,regular,trainer)
+        self.assertEqual(len(joined["publishedSessions"]),1)
+        self.assertEqual({m["id"] for m in joined["publishedSessions"][0]["members"]},{ca["id"],cb["id"]})
+        self.assertEqual(joined["cancelledSessions"],[])
+        self.assertEqual(joined["draft"]["unassigned"],[])
+        _,removed=self.call("POST",amend,{**move,"operation":"cancel","publicationRevision":4,"sessionId":kept["id"]},trainer)
+        detached=removed["cancelledSessions"][0]
+        _, added=self.call("POST",amend,{"week":another,"operation":"addPersonal","publicationRevision":5,
                           "memberId":ca["id"],"date":another,"start":"14:00"},trainer)
         self.assertEqual(added["publishedSessions"][-1]["trainingType"],"personal")
+        book={"week":another,"operation":"book","publicationRevision":6,"memberId":ca["id"],
+              "date":another,"start":dest,"cancelledId":detached["id"]}
+        self.call("POST",amend,book,trainer,409)  # Already booked for this day.
+        extra=added["publishedSessions"][-1]
+        _,cancelled=self.call("POST",amend,{"week":another,"operation":"cancel","publicationRevision":6,"sessionId":extra["id"]},trainer)
+        _,live=self.call("GET",base+"/calendar?week="+another,cookie=trainer)
+        choice=live["days"][0]["bookings"][0]
+        self.assertEqual(choice["previous"],"14:00")
+        book.update(publicationRevision=7,cancelledId=choice["cancelledId"],start="14:00")
+        self.call("POST",amend,{**book,"start":"00:00"},trainer,409)
+        _,restored=self.call("POST",amend,book,trainer)
+        self.assertEqual(restored["publication"]["state"],"published")
+        self.assertEqual(len(restored["publishedSessions"]),2)
+        self.assertFalse(any(s["id"]==extra["id"] for s in restored["cancelledSessions"]))
+        self.assertEqual(self.call("POST",amend,book,trainer)[1],restored)
+        self.call("POST",amend,{**book,"publicationRevision":8},trainer,409)
 
     def test_weekly_requests_lifecycle_and_privacy(self):
         from datetime import date, timedelta
@@ -1955,6 +1982,23 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(len(rows),4)
             self.assertEqual(rows[0]["terms"]["name"],body["name"])
 
+    def test_account_name_is_self_only(self):
+        trainer,t=self.register(self.registration("trainer"))
+        _,created=self.call("POST","/groups",{"name":"Synthetic names"},trainer,201)
+        base="/groups/"+created["group"]["id"]
+        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
+        client,ca=self.register(self.registration("client",inv["token"]))
+        self.call("POST","/me/name",{"name":"Foreign Name","clientId":ca["id"]},trainer,400)
+        self.call("POST","/me/name",{"name":"Single"},client,400)
+        self.call("POST","/me/name",{"name":"Synthetic   Renamed"},client)
+        card=self.call("GET",base+"/payments?clientId="+ca["id"],cookie=trainer)[1]["card"]
+        self.assertEqual((card["name"],card["profile"]["fullName"]),("Synthetic Renamed",)*2)
+        self.assertEqual(self.call("GET","/me",cookie=trainer)[1]["account"]["name"],t["name"])
+        with db() as c:
+            c.execute("DELETE FROM td_auth.groups WHERE id=%s AND owner_id=%s",(created["group"]["id"],t["id"]))
+            c.execute("DELETE FROM td_auth.accounts WHERE id=ANY(%s::uuid[]) AND email LIKE %s",
+                      ([t["id"],ca["id"]],"%@example.test"))
+
     def test_client_card_profile_and_private_history(self):
         from datetime import datetime,timezone,timedelta
         from psycopg.types.json import Jsonb
@@ -1975,7 +2019,7 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,{**body,"medical":"not supported"},trainer,400)
         self.call("POST",path,{**body,"preferredDays":[1,1]},trainer,400)
         _,one=self.call("POST",path,body,trainer)
-        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":"","age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":"","initialWeightKg":None,"clientSubmitted":False})
+        self.assertEqual(one["card"]["profile"],{"revision":1,"goal":"strength","experience":"beginner","preferredDays":[1,5],"fullName":ca["name"],"age":None,"heightCm":None,"monthlyGoal":"","preferredStart":"","preferredEnd":"","initialWeightKg":None,"clientSubmitted":False})
         _,same=self.call("POST",path,body,trainer);self.assertEqual(one,same)
         self.call("POST",path,{**body,"goal":"fitness"},trainer,409)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],one["card"]["profile"])
@@ -1986,12 +2030,12 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,extended,client,404)
         self.call("POST",path,extended,outsider,404)
         _,two=self.call("POST",path,extended,trainer)
-        self.assertEqual(two["card"]["profile"]["fullName"],"Synthetic Full Name")
+        self.assertEqual(two["card"]["profile"]["fullName"],ca["name"])
         self.assertEqual(two["card"]["profile"]["age"],32)
         self.assertEqual(two["card"]["profile"]["heightCm"],175)
         _,same=self.call("POST",path,extended,trainer);self.assertEqual(two,same)
         _,mine=self.call("GET",path,cookie=client);self.assertEqual(mine["card"]["profile"],two["card"]["profile"])
-        _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["fullName"],"")
+        _,theirs=self.call("GET",path,cookie=other);self.assertEqual(theirs["card"]["profile"]["fullName"],oa["name"])
         self.assertIsNone(theirs["card"]["profile"]["age"])
         preferences={**extended,"revision":2,"monthlyGoal":"Synthetic technique goal","preferredStart":"09:00","preferredEnd":"11:30"}
         for invalid in ({**preferences,"monthlyGoal":"x"*241},{**preferences,"monthlyGoal":4},
@@ -2018,14 +2062,14 @@ class AccountTests(unittest.TestCase):
             _,public=self.call("GET",route,cookie=client)
             self.assertNotIn("Synthetic technique goal",json.dumps(public))
         _,three=self.call("POST",path,{**body,"revision":3,"goal":"fitness"},trainer)
-        self.assertEqual(three["card"]["profile"]["fullName"],"Synthetic Full Name")
+        self.assertEqual(three["card"]["profile"]["fullName"],ca["name"])
         self.assertEqual(three["card"]["profile"]["age"],32)
         self.assertEqual(three["card"]["profile"]["heightCm"],175)
         for k in ("monthlyGoal","preferredStart","preferredEnd"):
             self.assertEqual(three["card"]["profile"][k],preferences[k])
         self.call("POST",path,{**extended,"fullName":"Stale Name"},trainer,409)
         _,four=self.call("POST",path,{**extended,"revision":4,"goal":"fitness","fullName":"","age":None,"heightCm":None},trainer)
-        self.assertEqual(four["card"]["profile"]["fullName"],"")
+        self.assertEqual(four["card"]["profile"]["fullName"],ca["name"])
         self.assertIsNone(four["card"]["profile"]["age"]);self.assertIsNone(four["card"]["profile"]["heightCm"])
         self.assertEqual(four["card"]["profile"]["monthlyGoal"],preferences["monthlyGoal"])
         _,cleared=self.call("POST",path,{**preferences,"revision":5,"goal":"fitness","fullName":"","age":None,"heightCm":None,

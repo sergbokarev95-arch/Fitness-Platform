@@ -92,6 +92,7 @@ internal object NativeApi {
         check(validToken(token))
         return NativeLogin(token)
     }
+    fun updateName(token:String,name:String)=call("/me/name",token,JSONObject().put("name",name)).getJSONObject("account").getString("name")
     fun createGroup(token:String,name:String):String=groupId(call("/groups",token,JSONObject().put("name",name)).getJSONObject("group").getString("id"))
     fun joinGroup(token:String,invite:String):String=groupId(call("/join",token,JSONObject().put("invite",invite)).getString("groupId"))
     fun makeInvitation(token:String,id:String):JSONObject=call("/groups/"+groupId(id)+"/invitations",token,JSONObject())

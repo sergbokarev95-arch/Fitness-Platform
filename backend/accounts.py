@@ -265,7 +265,7 @@ def register_account(request, data, session_issuer):
     if not isinstance(code, str) or not re.fullmatch(r"[a-fA-F0-9]{16}", code) or not valid_code(code):
         fail(403, "Нужен действующий тестовый код.")
     email = email_of(data.get("email"))
-    name = text_of(data.get("name"), 60, "Укажи тестовое имя до 60 символов.")
+    name = text_of(data.get("name"), 60, "Укажи ФИО до 60 символов.")
     password = password_of(data.get("password"))
     kind = data.get("kind")
     if kind not in ("trainer", "client"):
@@ -414,6 +414,27 @@ def recovery_reset(request: Request, data: dict = Depends(json_body)):
         c.execute("DELETE FROM td_auth.sessions WHERE account_id=%s",(row["id"],))
         c.execute("DELETE FROM td_auth.native_sessions WHERE account_id=%s",(row["id"],))
         return reply({"ok":True})
+
+
+@native_router.post("/me/name")
+def native_update_name(request:Request,data:dict=Depends(native_json_body)):
+    return update_name(request,data)
+
+
+@router.post("/me/name")
+def update_name(request:Request,data:dict=Depends(json_body)):
+    if set(data)!={"name"}:fail(400,"Можно изменить только своё ФИО.")
+    name=" ".join(text_of(data["name"],60,"ФИО — до 60 символов.").split())
+    if len(name.split())<2:fail(400,"Укажи фамилию и имя.")
+    with db() as c:
+        a=account_of(c,request)
+        rate(("account-name:"+str(a["id"]),10))
+        c.execute("UPDATE td_auth.accounts SET display_name=%s WHERE id=%s",(name,a["id"]))
+        # A previous group must not learn a former member's new name.
+        from backend.chat import bump_chat
+        for row in c.execute("SELECT group_id FROM td_auth.memberships WHERE account_id=%s ORDER BY group_id",(a["id"],)).fetchall():
+            bump_chat(c,row["group_id"])
+        return reply({"account":public_account({**a,"display_name":name})})
 
 
 @native_router.get("/me")

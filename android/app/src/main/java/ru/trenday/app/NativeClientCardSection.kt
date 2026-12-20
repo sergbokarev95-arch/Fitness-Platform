@@ -25,7 +25,6 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
     val kind=card.optString("trainingType")
     val storedDays=profile.optJSONArray("preferredDays")?.let{a->(0 until a.length()).map{a.getInt(it)}.toSet()}.orEmpty()
     fun optionalText(key:String)=if(profile.isNull(key))"" else profile.optString(key)
-    var fullName by remember(revision,card.optString("name")){mutableStateOf(optionalText("fullName"))}
     var age by remember(revision,card.optString("name")){mutableStateOf(optionalText("age"))}
     var height by remember(revision,card.optString("name")){mutableStateOf(optionalText("heightCm"))}
     var monthlyGoal by remember(revision,card.optString("name")){mutableStateOf(optionalText("monthlyGoal"))}
@@ -55,7 +54,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
         val personal=page==CardPage.PROFILE
         if(editing&&(trainer||initial)){
             if(personal||initial){
-                OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},placeholder={Text(card.optString("name"))},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                Text(card.getString("name"),fontWeight=FontWeight.SemiBold)
                 OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
@@ -80,7 +79,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
                     }
                 }
             }
-            fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName",fullName.trim()).put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
+            fun fields()=JSONObject().put("revision",revision).put("goal",goal).put("experience",experience).put("preferredDays",JSONArray(days.sorted())).put("fullName","").put("age",age.toIntOrNull()?:JSONObject.NULL).put("heightCm",height.toIntOrNull()?:JSONObject.NULL).put("monthlyGoal",monthlyGoal.trim()).put("preferredStart",preferredStart).put("preferredEnd",preferredEnd).put("initialWeightKg",weightNumber?:JSONObject.NULL)
             ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
             if(confirmInitial)TrenPopupDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
                 text={Text("После первого заполнения анкету ведёт тренер.")},
@@ -89,7 +88,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
         }else{
             if(personal){
                 ProfileBlock("Личные данные",
-                    (if(fullName.isBlank())"Имя аккаунта" else "ФИО") to fullName.ifBlank{card.optString("name")},
+                    "ФИО" to card.getString("name"),
                     "Возраст" to age.takeIf{it.isNotBlank()}?.let{"$it лет"})
                 ProfileBlock("Параметры",
                     "Рост" to height.takeIf{it.isNotBlank()}?.let{"$it см"},

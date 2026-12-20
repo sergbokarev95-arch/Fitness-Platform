@@ -109,7 +109,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){NativeApi.amendSchedule(token,groupId,body.put("week",snapshot.getString("week")).put("publicationRevision",snapshot.getJSONObject("publication").getInt("revision")))}
-                slotMenu=null;amendTarget=null;moveTarget=null;onPublicationChanged(result)
+                slotMenu=null;waitingId=null;amendTarget=null;moveTarget=null;onPublicationChanged(result)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
@@ -371,10 +371,68 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         }
         if(!offline&&rows.any{!published||(it.value.has("id")&&it.value.optLong("a")>System.currentTimeMillis()/60000)})
             Text(if(rows.any{it.value.getJSONArray("members").length()>1})"Удерживай имя для переноса клиента или время для переноса всей группы." else "Удерживай имя для переноса клиента.",color=scheme.onSurfaceVariant,fontSize=12.sp)
-        if(published)for(s in calendar.optJSONArray("cancelledSessions")?.objects().orEmpty().filter{it.getString("date")==date}){
-            Text(s.getString("start")+" — "+s.getString("end")+" · Отменено"+if(s.getString("trainingType")!="window")" · "+sessionNames(s) else "",color=scheme.error,fontSize=13.sp)
+        if(published&&calendar.optInt("bookingRevision",-1)==publication?.optInt("revision")){
+            for(item in day.optJSONArray("bookings")?.objects().orEmpty()){
+                val id=item.getString("id")
+                val previous=item.optString("previous")
+                val current=item.optString("current")
+                val choices=item.getJSONArray("choices").objects()
+                val action=when{
+                    current.isNotBlank()->"Перенести"
+                    previous.isNotBlank()->"Вернуть"
+                    else->"Записать"
+                }
+                val subtitle=when{
+                    current.isNotBlank()->"Уже есть запись на $current"
+                    previous.isNotBlank()->"Отменено · $previous"
+                    else->"Без записи"
+                }
+                val enabled=choices.isNotEmpty()&&!offline&&!busy
+                Surface(onClick={error=null;waitingId=id},enabled=enabled,modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(18.dp),color=scheme.surfaceVariant){
+                    Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(item.getString("name"),fontWeight=FontWeight.SemiBold)
+                            Text(subtitle,fontSize=14.sp,color=scheme.onSurfaceVariant)
+                            if(choices.isEmpty()&&date>=calendar.getString("today"))
+                                Text(item.optString("reason","Нет свободного времени"),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        }
+                        if(enabled)Text(action,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                    }
+                }
+                if(waitingId==id){
+                    fun closeBooking(){if(!busy){waitingId=null;error=null}}
+                    var selected by remember(item){mutableStateOf(choices.firstOrNull()?.getString("start"))}
+                    DiaryDialog(onDismissRequest=::closeBooking,title={Text(item.getString("name"))},text={
+                        Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+subtitle,fontSize=14.sp)
+                        if(previous.isNotEmpty()&&choices.none{it.getString("start")==previous})
+                            Text("Время $previous недоступно. Выбери другое.",color=scheme.onSurfaceVariant)
+                        val times=item.getJSONArray("times")
+                        Column(Modifier.fillMaxWidth().heightIn(max=232.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            for(option in choices){
+                                val time=option.getString("start")
+                                val hint=when{
+                                    option.optBoolean("join")->" · в группу"
+                                    time==previous->" · прежнее время"
+                                    (0 until times.length()).any{times.getString(it)==time}->" · из заявки"
+                                    else->""
+                                }
+                                ShellButton(time+hint,{selected=time},enabled=!busy,primary=selected==time)
+                            }
+                        }
+                        error?.let{Text(it,color=scheme.error)}
+                    },confirmButton={
+                        ShellButton("$action на "+selected.orEmpty(),{
+                            val body=JSONObject().put("memberId",id).put("date",date).put("start",selected)
+                            if(current.isNotBlank())body.put("operation","move").put("sessionId",item.getString("currentId")).put("manualTime",true)
+                            else body.put("operation","book").put("cancelledId",item.opt("cancelledId"))
+                            amend(calendar,body)
+                        },enabled=!busy&&selected!=null,primary=true)
+                    },dismissButton={ShellButton("Отмена",::closeBooking,enabled=!busy)})
+                }
+            }
         }
-        val missing=draft.getJSONArray("unassigned").objects().filter{it.getString("date")==date}
+        val missing=draft.getJSONArray("unassigned").objects().filter{!published&&it.getString("date")==date}
         if(missing.isNotEmpty()){
             val past=date<calendar.getString("today")
             Text(if(past||published)"Без записи" else "Ожидают назначения",fontWeight=FontWeight.SemiBold)
@@ -387,8 +445,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                 val reason=when{
                     offline->"Для записи нужен интернет."
                     past->"День прошёл. Записать задним числом нельзя."
-                    published&&publication?.optBoolean("canWithdraw")==true->"Чтобы заново разобрать заявки, можно временно скрыть расписание всей недели у клиентов."
-                    published->"Неделя утверждена, занятия уже начались."
                     options.isEmpty()->"Обнови дневник, чтобы проверить время."
                     options.all{it.has("reason")}->"Нет доступного времени из заявки."
                     else->null
@@ -422,8 +478,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                 if(reason==null)ShellButton("Записать"+(selected?.let{" на $it"}?:""),{
                                     chosen?.let{save(waitingEdit(week,draft,date,id,it))}
                                 },enabled=!busy&&chosen!=null,primary=true)
-                            }else if(!past&&publication?.optBoolean("canWithdraw")==true){
-                                ShellButton("Скрыть неделю у клиентов",{closeWaiting();publicationTarget=calendar},enabled=!busy)
+
                             }
                             error?.let{Text(it,color=scheme.error)}
                             ShellButton(if(reason==null)"Отмена" else "Закрыть",{closeWaiting()},enabled=!busy,danger=true)
