@@ -699,6 +699,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null,healthPage=null;
 function closePayments(){
+  if(el("payment-picker").open)el("payment-picker").close();
   if(paymentPage&&el("member-dialog").open)el("member-dialog").close();
   closeWeekArchive();closePublicationHistory();closeAnnouncements();closeSupport();
   healthPage=null;
@@ -1106,6 +1107,67 @@ function olderOperations(body,p,kind,source,items,render,afterLoad){
   });
   body.append(more);
 }
+function paymentDateField(title,today,allowFuture=false){
+  const button=label("button","","secondary payment-date");
+  button.type="button";
+  function set(value){
+    button.value=value;
+    button.replaceChildren(label("span",title),label("strong",value?displayDate(value,{day:"numeric",month:"long",year:"numeric"}):"Выбрать"));
+  }
+  set(allowFuture?"":today);
+  button.addEventListener("click",()=>{
+    if(busy||offlineSnapshot)return;
+    const dialog=el("payment-picker"),row=label("div","","date-drums");
+    const [maxYear,maxMonth,maxDay]=today.split("-").map(Number);
+    const [y,m,d]=(button.value||today).split("-").map(Number);
+    const months=Array.from({length:12},(_,i)=>displayDate("2000-"+String(i+1).padStart(2,"0")+"-01",{day:"numeric",month:"long"}).replace(/^1\s+/,""));
+    function drum(name,first){
+      const list=label("div","","date-drum");
+      list.tabIndex=0;list.setAttribute("role","spinbutton");list.setAttribute("aria-label",name);
+      list.setAttribute("aria-valuemin",first);row.append(list);
+      let last=first;
+      const read=()=>Math.min(last,Math.max(first,first+Math.round(list.scrollTop/44)));
+      function focusValue(){
+        const n=read();
+        list.setAttribute("aria-valuenow",n);
+        list.setAttribute("aria-valuetext",list.children[n-first].textContent);
+        list.querySelector(".chosen")?.classList.remove("chosen");
+        list.children[n-first].classList.add("chosen");
+      }
+      function range(end,n){
+        if(!list.children.length||end!==last){
+          last=end;list.setAttribute("aria-valuemax",end);
+          list.replaceChildren(...Array.from({length:end-first+1},(_,i)=>label("span",name==="Месяц"?months[i]:String(i+first))));
+        }
+        list.scrollTop=(Math.min(end,n)-first)*44;focusValue();
+      }
+      list.addEventListener("click",e=>{if(e.target!==list)list.scrollTop+=e.target.getBoundingClientRect().top-list.getBoundingClientRect().top-44;});
+      list.addEventListener("keydown",e=>{
+        if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();list.scrollTop+=e.key==="ArrowDown"?44:-44;}
+      });
+      list.addEventListener("scroll",()=>{focusValue();if(list!==day.list)sync();});
+      return {list,read,range};
+    }
+    const day=drum("День",1),month=drum("Месяц",1),year=drum("Год",1900);
+    function sync(){
+      const capped=!allowFuture&&year.read()===maxYear;
+      const lastMonth=capped?maxMonth:12;
+      if(+month.list.getAttribute("aria-valuemax")!==lastMonth)month.range(lastMonth,month.read());
+      const lastDay=capped&&month.read()===maxMonth?maxDay:new Date(Date.UTC(year.read(),month.read(),0)).getUTCDate();
+      if(+day.list.getAttribute("aria-valuemax")!==lastDay)day.range(lastDay,day.read());
+    }
+    const done=label("button","Готово","primary"),cancel=label("button","Отмена","secondary");
+    done.type=cancel.type="button";
+    done.addEventListener("click",()=>{
+      sync();set([year.read(),month.read(),day.read()].map(n=>String(n).padStart(2,"0")).join("-"));
+      button.dispatchEvent(new Event("input",{bubbles:true}));dialog.close();
+    });
+    cancel.addEventListener("click",()=>dialog.close());
+    dialog.replaceChildren(label("strong",title),row,done,cancel);dialog.showModal();
+    year.range(maxYear+(allowFuture?100:0),y);month.range(12,m);day.range(31,d);sync();
+  });
+  return button;
+}
 function renderPayments(){
   const p=paymentPage;if(!p)return;
   const d=p.data,body=el("payments-body");body.replaceChildren();
@@ -1136,9 +1198,9 @@ function renderPayments(){
   if(screen==="pay"){
   if(p.trainer&&t){
     const amount=label("input","");amount.inputMode="decimal";amount.placeholder="Сумма, ₽";amount.value=tariffPrice(t.priceMinor);
-    const date=label("input","");date.type="date";date.value=d.today;date.max=d.today;
-    const start=label("input","");start.type="date";
-    const end=label("input","");end.type="date";
+    const date=paymentDateField("Дата оплаты",d.today);
+    const start=paymentDateField("Начало периода",d.today,true);
+    const end=paymentDateField("Конец периода",d.today,true);
     const calculated=label("p","","hint");
     const calc=()=>{
       try{const a=parseTariffPrice(amount.value);const n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
@@ -1146,8 +1208,8 @@ function renderPayments(){
       }catch{calculated.textContent="Укажи точную сумму.";}
     };
     amount.addEventListener("input",calc);calc();
-    body.append(label("p",t.mode==="monthly"?"Один абонемент: "+paymentMoney(t.priceMinor):"За занятие: "+paymentMoney(t.priceMinor),"hint"),label("label","Сумма, ₽"),amount,label("label","Дата оплаты"),date);
-    if(t.mode==="monthly")body.append(label("label","Начало периода"),start,label("label","Конец периода"),end);
+    body.append(label("p",t.mode==="monthly"?"Один абонемент: "+paymentMoney(t.priceMinor):"За занятие: "+paymentMoney(t.priceMinor),"hint"),label("label","Сумма, ₽"),amount,date);
+    if(t.mode==="monthly")body.append(start,end);
     body.append(calculated,actionButton("Подтвердить оплату",async()=>{
       const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
       if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");
@@ -1177,8 +1239,8 @@ function renderPayments(){
   if(screen==="personal"&&d.personal){
     const personal=d.personal,price=t?.personalPriceMinor;
     body.append(label("strong","Оплачено отдельно: "+paymentMoney(personal.paidMinor)),label("p","Не расходуют абонемент. Оплата привязана к завершённому занятию.","hint"));
-    const paidOn=label("input","");paidOn.type="date";paidOn.value=d.today;paidOn.max=d.today;
-    if(p.trainer&&price)body.append(label("label","Дата персональной оплаты"),paidOn);
+    const paidOn=paymentDateField("Дата персональной оплаты",d.today);
+    if(p.trainer&&price)body.append(paidOn);
     if(p.trainer&&!price)body.append(label("p","Настрой персональный тариф группы.","hint"));
     if(!personal.sessions.length)body.append(label("p","Нет завершённых персональных тренировок.","hint"));
     function completedRow(s){
@@ -1866,18 +1928,19 @@ async function saveDraftEdit(cal,fields){
   }
 }
 function attendanceText(value){return value==="present"?"Посетил":value==="absent"?"Не пришёл":"Не отмечено";}
-function openAttendance(cal,session,focus=null){
+function openAttendance(cal,session,focus=null,preview=false){
   if(offlineSnapshot||busy||draftEditor||attendanceEditor||calendarData!==cal)return;
-  const marks=cal.attendance?.[session.id];
+  const marks=preview?{editableMembers:[focus],statuses:{},charges:{}}:cal.attendance?.[session.id];
   if(!marks?.editableMembers?.length)return;
-  attendanceEditor={cal,session,marks,focus,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,marks.statuses[id]||"unmarked"])),charges:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,Boolean(marks.charges?.[id])]))};
-  el("draft-dialog-title").textContent="Посещаемость";
+  attendanceEditor={cal,session,marks,focus,preview,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,marks.statuses[id]||"unmarked"])),charges:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,Boolean(marks.charges?.[id])]))};
+  el("draft-dialog-title").textContent=preview?"Пробная отметка":"Посещаемость";
   el("draft-dialog-note").textContent="";
   renderAttendance();el("draft-dialog").showModal();
 }
 function renderAttendance(){
   const e=attendanceEditor;if(!e)return;
   const body=el("draft-dialog-body");body.replaceChildren();
+  if(e.preview)body.append(label("p","Можно выбрать любой вариант. Посещаемость и баланс не изменятся."));
   body.append(label("p",e.session.start+" — "+e.session.end+" · "+displayDate(e.session.date,{day:"numeric",month:"long"}),"hint"));
   for(const person of e.session.members){
     if(e.focus&&e.focus!==person.id)continue;
@@ -1899,13 +1962,13 @@ function renderAttendance(){
     }
     if(e.marks.charges?.[id]&&!e.charges[id])body.append(label("small","После сохранения занятие вернётся на баланс.","hint"));
   }
-  body.append(label("small",e.session.trainingType==="regular"?"Списание отдельно для каждого клиента. Без оплаченного остатка можно сохранить факт посещения без списания.":"Персональная оплата ведётся отдельно. Абонемент не расходуется.","hint"));
-  const save=label("button","Сохранить","primary");save.type="button";save.disabled=busy;
-  save.addEventListener("click",submitAttendance);body.append(save);
+  body.append(label("small",e.session.trainingType==="regular"?"Без оплаченного остатка можно отметить посещение без списания. Оплату можно внести заранее через «Анкета» → «Зарегистрировать оплату».":"Оплата после занятия в разделе «Анкета» → «Персональные тренировки». Абонемент не расходуется.","hint"));
+  const save=label("button",e.preview?"Завершить пробу":"Сохранить","primary");save.type="button";save.disabled=busy;
+  save.addEventListener("click",e.preview?closeDraftEditor:submitAttendance);body.append(save);
 }
 async function submitAttendance(){
   const e=attendanceEditor;
-  if(!e||busy||offlineSnapshot||e.groupId!==currentGroup?.id||e.uid!==account?.id)return;
+  if(!e||e.preview||busy||offlineSnapshot||e.groupId!==currentGroup?.id||e.uid!==account?.id)return;
   busy=true;renderAttendance();el("draft-dialog-note").textContent="";
   try{
     const result=await api("/groups/"+e.groupId+"/attendance",{week:e.cal.week,sessionId:e.session.id,
@@ -2016,6 +2079,12 @@ function openSlot(cal,index,free=null,person=null){
       else body.append(label("p",!published?action+" — после утверждения недели и окончания занятия.":
         cal.attendance?.[s.id]?"Участник больше не в группе.":s.b<=Date.now()/60000?"Обнови дневник для отметки посещения.":
         action+" — "+displayDate(date,{day:"numeric",month:"long"})+" после "+s.end,"hint"));
+      if(!cal.attendance?.[s.id]&&(!published||s.b>Date.now()/60000))
+        button("Попробовать отметку",()=>{closeDraftEditor();openAttendance(cal,s,member.id,true);});
+      button("Анкета",()=>{
+        closeDraftEditor();
+        run(()=>openPayments(member));
+      });
       button("Баланс занятий",async()=>{
         const editor=draftEditor,notice=label("p","Загружаю баланс…");
         body.replaceChildren(notice);
@@ -3352,6 +3421,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
 function appBack(){
+  if(el("payment-picker").open){el("payment-picker").close();return;}
   if(el("group-picker").open){el("group-picker").close();return;}
   if(el("invite-dialog").open||el("group-create-dialog").open){closeGroupActions();return;}
   if(el("chat-photo-view").open){closeChatPhoto();return;}
@@ -3360,7 +3430,7 @@ function appBack(){
   if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
-  if(draftEditor){closeDraftEditor();return;}
+  if(draftEditor||attendanceEditor){closeDraftEditor();return;}
   if(el("announcements-dialog").open){closeAnnouncements();return;}
   if(el("support-dialog").open){closeSupport();return;}
   if(el("exercise-dialog").open){closeExercises();return;}

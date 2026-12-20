@@ -95,3 +95,43 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
         }
     }
 }
+
+@Composable
+internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boolean,allowFuture:Boolean,onChange:(String)->Unit){
+    val limit=LocalDate.parse(today)
+    val initial=if(value.isBlank())limit else LocalDate.parse(value)
+    val format=remember{java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))}
+    var open by remember{mutableStateOf(false)}
+    TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(14.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(label,Modifier.weight(1f),fontSize=14.sp)
+            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=MaterialTheme.colorScheme.primary,fontSize=15.sp)
+        }
+    }
+    if(!open||!enabled)return
+    var date by remember(initial){mutableStateOf(initial)}
+    val years=remember(limit,allowFuture){(1900..(limit.year+if(allowFuture)100 else 0)).map{it.toString()}}
+    val months=remember{(1..12).map{LocalDate.of(2000,it,1).format(java.time.format.DateTimeFormatter.ofPattern("MMMM",Locale.forLanguageTag("ru")))}}
+    val monthCount=if(!allowFuture&&date.year==limit.year)limit.monthValue else 12
+    val dayCount=if(!allowFuture&&date.year==limit.year&&date.month==limit.month)limit.dayOfMonth else date.lengthOfMonth()
+    fun select(next:LocalDate){date=if(allowFuture)next else minOf(next,limit)}
+    DiaryDialog(onDismissRequest={open=false},title={Text(label)},text={
+        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+            Box(Modifier.fillMaxWidth().height(44.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.08f),RoundedCornerShape(14.dp)))
+            Row(Modifier.fillMaxWidth()){
+                key(date.year,date.monthValue){
+                    Wheel(date.dayOfMonth-1,dayCount-1,"День",Modifier.weight(1f),(1..dayCount).map{it.toString()}){select(date.withDayOfMonth(it+1))}
+                }
+                key(date.year){
+                    Wheel(date.monthValue-1,monthCount-1,"Месяц",Modifier.weight(2.3f),months.take(monthCount)){select(date.withMonth(it+1))}
+                }
+                Wheel(date.year-1900,years.lastIndex,"Год",Modifier.weight(1.4f),years){select(date.withYear(it+1900))}
+            }
+        }
+    },confirmButton={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            ShellButton("Готово",{open=false;onChange(date.toString())},primary=true)
+            ShellButton("Отмена",{open=false})
+        }
+    })
+}

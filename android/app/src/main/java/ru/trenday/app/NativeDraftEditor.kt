@@ -36,7 +36,7 @@ private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinT
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,drag:MemberDrag,reviewPrompt:Boolean,consumePrompt:()->Unit,onBreak:(JSONObject?)->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,drag:MemberDrag,reviewPrompt:Boolean,consumePrompt:()->Unit,onBreak:(JSONObject?)->Unit,onCard:(String)->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -143,6 +143,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
         }
         val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
+        var preview by remember(groupId,week,date,offline){mutableStateOf<Pair<JSONObject,String>?>(null)}
+        preview?.let{(session,id)->
+            val sample=remember(session,id){JSONObject().put("revision",0).put("statuses",JSONObject())
+                .put("editableMembers",JSONArray(listOf(id)))}
+            NativeAttendanceDialog(session,sample,false,null,{preview=null},id,onSave=null)
+        }
         payment?.let{person->
             var result by remember(person){mutableStateOf<JSONObject?>(null)}
             var failed by remember(person){mutableStateOf(false)}
@@ -264,6 +270,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,showFree:Boolean,
                                 s.optLong("b")<=System.currentTimeMillis()/60000->"Обнови дневник для отметки посещения."
                                 else->"$action — "+TrenCalendarText.day(LocalDate.parse(date))+" после "+s.getString("end")
                             },fontSize=14.sp,color=scheme.onSurfaceVariant)
+                            if(!markable&&marks==null&&(!published||s.optLong("b")>System.currentTimeMillis()/60000))
+                                ShellButton("Попробовать отметку",{dismiss();preview=s to member.getString("id")},enabled=!busy)
+                            ShellButton("Анкета",{dismiss();onCard(member.getString("id"))},enabled=!busy)
                             ShellButton("Баланс занятий",{dismiss();payment=member},enabled=!busy)
                         }
                         index<0->{

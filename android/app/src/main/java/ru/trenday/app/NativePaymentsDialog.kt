@@ -297,10 +297,10 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(tariff!=null){
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
-                            PayField(paidOn,{paidOn=it},"Дата оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
+                            PaymentDateWheel(paidOn,"Дата оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){paidOn=it}
                             if(monthly){
-                                PayField(periodStart,{periodStart=it},"Начало периода (ГГГГ-ММ-ДД)",!busy&&pending==null)
-                                PayField(periodEnd,{periodEnd=it},"Конец периода (ГГГГ-ММ-ДД)",!busy&&pending==null)
+                                PaymentDateWheel(periodStart,"Начало периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodStart=it}
+                                PaymentDateWheel(periodEnd,"Конец периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodEnd=it}
                             }
                             Text(if(units in 1L..10000L)"Начислить занятий: "+units else "Сумма не соответствует тарифу.")
                             ShellButton("Подтвердить оплату",::prepare,enabled=!busy&&pending==null&&units in 1L..10000L,primary=true)
@@ -327,7 +327,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
                             Text("Оплачено отдельно: "+rub(personal.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
                             Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
-                            if(clientId!=null&&personalPrice>0)PayField(personalPaidOn,{personalPaidOn=it},"Дата персональной оплаты (ГГГГ-ММ-ДД)",!busy&&pending==null)
+                            if(clientId!=null&&personalPrice>0)PaymentDateWheel(personalPaidOn,"Дата персональной оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){personalPaidOn=it}
                             if(clientId!=null&&personalPrice<=0)Text("Настрой персональный тариф группы.")
                             val sessions=completed.items
                             if(sessions.isEmpty())Text("Нет завершённых персональных тренировок.")

@@ -561,6 +561,15 @@ function check(view,tab){
   slotMenu.children.find(b=>b.textContent==="Synthetic Client").click();
   assert.ok(slotMenu.children.some(b=>b.textContent==="Перенести тренировку"));
   assert.ok(slotMenu.children.some(b=>b.textContent==="Отменить тренировку"));
+  assert.ok(slotMenu.children.some(b=>b.textContent==="Анкета"));
+  const beforePreview=callCount;
+  slotMenu.children.find(b=>b.textContent==="Попробовать отметку").click();
+  slotMenu.children.find(b=>b.textContent==="Не пришёл · списать занятие").click();
+  assert.equal(vm.runInContext("attendanceEditor.charges.u2",context),true);
+  await vm.runInContext("submitAttendance()",context);
+  slotMenu.children.find(b=>b.textContent==="Завершить пробу").click();
+  assert.equal(callCount,beforePreview);
+  assert.equal(elements["draft-dialog"].open,false);
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   vm.runInContext(`
     globalThis.beforeMarks=calendarData;

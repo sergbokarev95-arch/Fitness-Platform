@@ -575,7 +575,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
                                             TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
                                         }
-                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},onPublicationChanged={result->
+                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},onCard={id->
+                                            val client=trainerDetail?.optJSONArray("members")?.objects()?.firstOrNull{it.optString("id")==id&&it.optString("role")=="client"}
+                                            if(client!=null)memberEditor=client else dataError="Обнови дневник, чтобы открыть карточку клиента."
+                                        },onPublicationChanged={result->
                                             val updated=JSONObject(cal.toString()).put("publication",result.getJSONObject("publication")).put("publishedSessions",result.getJSONArray("publishedSessions"))
                                             updated.put("cancelledSessions",result.optJSONArray("cancelledSessions")?:org.json.JSONArray())
                                             result.optJSONObject("draft")?.let{updated.put("draft",it)}
