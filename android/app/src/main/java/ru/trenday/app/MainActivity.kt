@@ -508,9 +508,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     val fmt=DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))
                                     val range=(if(first.month==last.month)first.dayOfMonth.toString() else first.format(fmt))+" – "+last.format(fmt)
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                        TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
+                                        TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{dayIndex=-1;requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
                                         Text(range,Modifier.weight(1f).datePill(),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                                        TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
+                                        TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{dayIndex=-1;requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
                                     }
                                 }
                                 item{
@@ -575,7 +575,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                             Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
                                             TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
                                         }
-                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},onCard={id->
+                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onCard={id->
                                             val client=trainerDetail?.optJSONArray("members")?.objects()?.firstOrNull{it.optString("id")==id&&it.optString("role")=="client"}
                                             if(client!=null)memberEditor=client else dataError="Обнови дневник, чтобы открыть карточку клиента."
                                         },onPublicationChanged={result->
@@ -631,7 +631,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         1 -> if(group!=null){
                             item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline){monday->
-                                requestedWeek=monday;dayIndex=0
+                                requestedWeek=monday;dayIndex=-1
                                 diaryReset++;dataRefresh++;navigate(0)
                             }}
                         }

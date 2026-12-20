@@ -211,12 +211,15 @@ function check(view,tab){
     const overview=new Element();context.renderCardHome(p,overview);
     const rows=overview.children.flatMap(e=>e.children).map(e=>e.dataset?.section).filter(Boolean);
     assert.deepEqual(rows,["profile","goals","health","format","program","training","attendance","progress","balance","receipts","charges"]);
-    assert.ok(overview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
+    assert.ok(!overview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
     const clientOverview=new Element();context.renderCardHome({...p,trainer:false},clientOverview);
     assert.ok(!clientOverview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
     const details=new Element();context.renderClientCard({...p,editing:false,screen:"profile"},details);
     assert.ok(details.children.some(e=>e.textContent==="Изменить"));
     assert.ok(!details.children.some(e=>e.textContent.includes("Цель")));
+    const nameRow=details.children.find(e=>e.className==="profile-block").children[0];
+    assert.equal(nameRow.children[0].textContent,"Имя аккаунта");
+    assert.equal(nameRow.children[1].textContent,card.name);
     const privateHistory=new Element();context.renderCardHome({...p,data:{...p.data,personal:{sessions:[],events:[{}]}}},privateHistory);
     assert.ok(privateHistory.children.flatMap(e=>e.children).some(e=>e.dataset?.section==="personal"));
     const view=new Element();
@@ -231,8 +234,9 @@ function check(view,tab){
     end.value="12:30";monthly.value="Synthetic revised goal";save.click();await settled();
     assert.equal(cardPayload.monthlyGoal,"Synthetic revised goal");assert.equal(cardPayload.preferredStart,"09:00");assert.equal(cardPayload.preferredEnd,"12:30");
     const read=new Element();context.renderClientCard({...p,trainer:false},read);
-    assert.ok(read.children.some(e=>e.textContent==="Цель на ближайший месяц: Synthetic technique goal"));
-    assert.ok(read.children.some(e=>e.textContent.includes("09:00–11:30")));
+    const fieldsRead=read.children.filter(e=>e.className==="profile-block").flatMap(e=>e.children).map(row=>row.children[1].textContent);
+    assert.ok(fieldsRead.includes("Synthetic technique goal"));
+    assert.ok(fieldsRead.includes("09:00–11:30"));
     assert.ok(!read.children.some(e=>e.textContent==="Сохранить анкету"));
     card.profile.clientSubmitted=false;card.profile.initialWeightKg=null;
     const first=new Element();context.renderClientCard({...p,trainer:false,member:null},first);
@@ -562,14 +566,9 @@ function check(view,tab){
   assert.ok(slotMenu.children.some(b=>b.textContent==="Перенести тренировку"));
   assert.ok(slotMenu.children.some(b=>b.textContent==="Отменить тренировку"));
   assert.ok(slotMenu.children.some(b=>b.textContent==="Анкета"));
-  const beforePreview=callCount;
-  slotMenu.children.find(b=>b.textContent==="Попробовать отметку").click();
-  slotMenu.children.find(b=>b.textContent==="Не пришёл · списать занятие").click();
-  assert.equal(vm.runInContext("attendanceEditor.charges.u2",context),true);
-  await vm.runInContext("submitAttendance()",context);
-  slotMenu.children.find(b=>b.textContent==="Завершить пробу").click();
-  assert.equal(callCount,beforePreview);
-  assert.equal(elements["draft-dialog"].open,false);
+  assert.ok(slotMenu.children.some(b=>b.textContent==="Зарегистрировать оплату"));
+  assert.ok(slotMenu.children.some(b=>b.textContent==="Остаток тренировок"));
+  assert.ok(!slotMenu.children.some(b=>b.textContent==="Попробовать отметку"));
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   vm.runInContext(`
     globalThis.beforeMarks=calendarData;

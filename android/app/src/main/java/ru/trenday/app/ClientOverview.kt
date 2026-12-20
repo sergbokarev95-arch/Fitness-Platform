@@ -53,7 +53,7 @@ internal fun Modifier.cardBack(enabled:Boolean,onBack:()->Unit):Modifier {
 }
 
 @Composable
-internal fun ClientOverview(data:JSONObject,trainer:Boolean,enabled:Boolean,count:String,paid:String,go:(CardPage)->Unit){
+internal fun ClientOverview(data:JSONObject,enabled:Boolean,count:String,paid:String,go:(CardPage)->Unit){
     val card=data.optJSONObject("card")
     val name=card?.optString("name").orEmpty()
     val scheme=MaterialTheme.colorScheme
@@ -76,6 +76,7 @@ internal fun ClientOverview(data:JSONObject,trainer:Boolean,enabled:Boolean,coun
     GlassCard(theme,contentPadding=PaddingValues(vertical=14.dp,horizontal=4.dp)){
         Row(Modifier.fillMaxWidth()){
             for((key,label) in listOf("presentCount" to "Посещено","absentCount" to "Пропущено","remainingUnits" to "Осталось")){
+                if(key!="presentCount")VerticalDivider(Modifier.height(32.dp).align(Alignment.CenterVertically),thickness=.5.dp,color=theme.separator)
                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                     Text(if(data.isNull(key))"—" else data.optLong(key).toString(),fontWeight=FontWeight.Bold,fontSize=21.sp,
                         color=if(key=="remainingUnits")scheme.primary else scheme.onSurface)
@@ -84,11 +85,11 @@ internal fun ClientOverview(data:JSONObject,trainer:Boolean,enabled:Boolean,coun
             }
         }
     }
-    if(trainer)ShellButton(CardPage.PAY.title,{go(CardPage.PAY)},enabled=enabled,primary=true)
     @Composable fun section(title:String,pages:List<CardPage>){
         Text(title,Modifier.padding(top=6.dp,start=6.dp),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=scheme.onSurfaceVariant)
         GlassCard(theme,contentPadding=PaddingValues(vertical=4.dp),spacing=0.dp){
-            for(page in pages){
+            for((index,page) in pages.withIndex()){
+                if(index>0)dev.appleuikit.glass.GlassDivider(theme,Modifier.padding(start=45.dp))
                 Row(Modifier.fillMaxWidth().clickable(enabled=enabled){go(page)}.heightIn(min=50.dp).padding(horizontal=14.dp,vertical=10.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Icon(painterResource(page.icon),null,tint=scheme.primary,modifier=Modifier.size(21.dp))

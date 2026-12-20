@@ -94,7 +94,7 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit,
-    actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
+    entry:CardPage=CardPage.HOME,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -106,7 +106,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     var periodEnd by remember{mutableStateOf("")}
     var pending by remember{mutableStateOf<JSONObject?>(null)}
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
-    var screen by remember{mutableStateOf(CardPage.HOME)}
+    var screen by remember{mutableStateOf(entry)}
     val homeScroll=rememberScrollState()
     var editing by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
@@ -145,7 +145,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(busy)return
         busy=true;error=null;pending=body
         scope.launch{
-            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)});if(screen==CardPage.PAY)screen=CardPage.HOME;profileMessage="Запись сохранена."}
+            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)});if(screen==CardPage.PAY)screen=CardPage.BALANCE;profileMessage="Запись сохранена."}
             catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e);if(e is NativeFailure&&e.status in 400..499)pending=null}
             finally{busy=false}
@@ -212,6 +212,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(editing){discard=true;return}
         if(home){onDismiss();return}
         if(pending!=null){error="Сначала проверь результат операции.";return}
+        if(entry!=CardPage.HOME){onDismiss();return}
         screen=CardPage.HOME;profileMessage=null;error=null
     }
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
@@ -223,7 +224,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier)){
             Column(Modifier.fillMaxSize().cardBack(!home&&!busy&&!menu,::back).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TrenIconButton(R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else "Назад в карточку",::back,!busy)
+                    TrenIconButton(R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else if(entry!=CardPage.HOME)"Назад в дневник" else "Назад в карточку",::back,!busy)
                     Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                     if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy)
                 }
@@ -234,7 +235,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                     if(current!=null){
                         if(home){
-                            ClientOverview(current,clientId!=null,!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
+                            ClientOverview(current,!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
                                 rub(current.optLong("paidMinor"))){target->
                                 error=null;profileMessage=null
                                 when(target){
@@ -350,7 +351,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         }
                     }
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
-                    if(current==null||pending!=null||(!home&&!editing&&screen!=CardPage.PAY))
+                    if(current==null||pending!=null||screen in listOf(CardPage.TRAINING,CardPage.RECEIPTS,CardPage.CHARGES,CardPage.PERSONAL))
                         ShellButton("Обновить историю",::reload,enabled=!busy)
                 }
             }

@@ -650,3 +650,15 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .date-drum:before,.date-drum:after{content:"";display:block;height:44px}
 .date-drum span{display:block;scroll-snap-align:center;text-align:center;line-height:44px;opacity:.48;font-size:16px;cursor:pointer;font-variant-numeric:tabular-nums}
 .date-drum .chosen{opacity:1;font-weight:600}
+.card-stats div+div{border-inline-start:1px solid var(--line)}
+#payments-body .card-link{position:relative}
+#payments-body .card-link+.card-link::before,.profile-block div+div::before{content:"";position:absolute;inset:0 0 auto 46px;height:1px;background:currentColor;opacity:.16;transform:scaleY(.5)}
+.profile-block{margin:0;padding:3px 0;background:var(--surface);border-radius:22px;overflow:hidden}
+.profile-block div{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;gap:12px}
+.profile-block div+div::before{left:16px}
+.profile-block dd{margin:0;color:var(--muted);max-width:56%;text-align:right}
+.profile-block .long-value{display:grid;gap:5px}
+.profile-block .long-value dt{font-size:14px;color:var(--muted)}
+.profile-block .long-value dd{color:var(--text);max-width:none;text-align:left}
+.diary-credit{display:grid;gap:10px}
+.diary-credit strong{font-size:34px}

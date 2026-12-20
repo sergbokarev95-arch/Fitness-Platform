@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import dev.appleuikit.glass.GlassCard
+import androidx.compose.ui.text.style.TextAlign
 import org.json.JSONArray
 
 private val goals=linkedMapOf("" to "Не указана","strength" to "Сила","fitness" to "Общая физическая форма","endurance" to "Выносливость","mobility" to "Подвижность","other" to "Другая")
@@ -53,7 +55,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
         val personal=page==CardPage.PROFILE
         if(editing&&(trainer||initial)){
             if(personal||initial){
-                OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                OutlinedTextField(fullName,{if(it.length<=120)fullName=it},label={Text("ФИО (необязательно)")},placeholder={Text(card.optString("name"))},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 OutlinedTextField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 OutlinedTextField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
@@ -86,16 +88,20 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
                 dismissButton={TrenTextButton(onClick={confirmInitial=false}){Text("Отмена")}})
         }else{
             if(personal){
-                Text("ФИО: "+fullName.ifEmpty{"Не указано"})
-                Text("Возраст: "+if(age.isEmpty())"Не указан" else "$age лет")
-                Text("Рост: "+if(height.isEmpty())"Не указан" else "$height см")
-                Text("Первоначальный вес: "+if(weight.isEmpty())"Не указан" else "$weight кг")
+                ProfileBlock("Личные данные",
+                    (if(fullName.isBlank())"Имя аккаунта" else "ФИО") to fullName.ifBlank{card.optString("name")},
+                    "Возраст" to age.takeIf{it.isNotBlank()}?.let{"$it лет"})
+                ProfileBlock("Параметры",
+                    "Рост" to height.takeIf{it.isNotBlank()}?.let{"$it см"},
+                    "Начальный вес" to weight.takeIf{it.isNotBlank()}?.let{"$it кг"})
             }else{
-                Text("Цель: "+(goals[goal]?:"Не указана"))
-                Text("Опыт: "+(experienceOptions[experience]?:"Не указан"))
-                Text("Цель на ближайший месяц: "+monthlyGoal.ifEmpty{"Не указана"})
-                Text("Предпочтительное время (время группы): "+if(preferredStart.isEmpty()||preferredEnd.isEmpty())"Не указано" else "$preferredStart–$preferredEnd")
-                Text("Предпочтительные дни: "+storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", ").ifEmpty{"Не указаны"})
+                ProfileBlock("Тренировки",
+                    "Цель" to goals[goal]?.takeIf{goal.isNotBlank()},
+                    "Опыт" to experienceOptions[experience]?.takeIf{experience.isNotBlank()},
+                    "Цель на месяц" to monthlyGoal)
+                ProfileBlock("Удобное расписание",
+                    "Дни недели" to storedDays.sorted().mapNotNull{dayNames.getOrNull(it-1)}.joinToString(", "),
+                    "Время группы" to if(preferredStart.isBlank()||preferredEnd.isBlank())null else "$preferredStart–$preferredEnd")
             }
             if(trainer||initial)ShellButton(if(initial)"Заполнить анкету" else "Изменить",edit,enabled=enabled,primary=true)
         }
@@ -128,3 +134,25 @@ private fun CardChoice(title:String,options:Map<String,String>,value:String,enab
     }
 }
 
+
+@Composable
+private fun ProfileBlock(title:String,vararg rows:Pair<String,String?>){
+    val scheme=MaterialTheme.colorScheme
+    Text(title,Modifier.padding(start=6.dp,top=6.dp),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=scheme.onSurfaceVariant)
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
+        rows.forEachIndexed{index,(key,value)->
+            if(index>0)dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(start=16.dp))
+            val line=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=14.dp)
+            if(value!=null&&value.length>20){
+                Column(line,verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text(key,fontSize=14.sp,color=scheme.onSurfaceVariant)
+                    Text(value,fontSize=16.sp)
+                }
+            }else Row(line,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Text(key,Modifier.weight(1f),fontSize=16.sp)
+                Text(value?.takeIf{it.isNotBlank()}?:"—",Modifier.weight(1f),textAlign=TextAlign.End,
+                    color=scheme.onSurfaceVariant,fontSize=15.sp)
+            }
+        }
+    }
+}

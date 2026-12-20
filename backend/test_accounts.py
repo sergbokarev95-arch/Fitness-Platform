@@ -2152,7 +2152,7 @@ class AccountTests(unittest.TestCase):
             return body
         receipt_a=receipt(ca["id"])
         minimal=path+"?balanceOnly=true&clientId="+ca["id"]
-        self.assertEqual(self.call("GET",minimal,cookie=trainer)[1],{"remainingUnits":1,"needsReview":False})
+        self.assertEqual(self.call("GET",minimal,cookie=trainer)[1],{"remainingUnits":1,"needsReview":False,"purchasedUnits":1,"chargedPresent":0,"chargedAbsent":0})
         self.call("GET",minimal,cookie=partner,expected=404)
         at=datetime.now(timezone.utc)-timedelta(hours=3)
         week=at.date()-timedelta(days=at.weekday());minute=int(at.timestamp()//60)
@@ -2195,6 +2195,9 @@ class AccountTests(unittest.TestCase):
         self.assertEqual((vb["usedUnits"],vb["remainingUnits"],vb["absentCount"],vb["presentCount"]),(1,0,1,0))
         self.assertEqual(len(va["chargeEvents"]),1)
         self.assertEqual((va["chargedPresent"],va["chargedAbsent"]),(1,0))
+        for person,visits,misses in ((ca,1,0),(pa,0,1)):
+            brief=self.call("GET",path+"?balanceOnly=true&clientId="+person["id"],cookie=trainer)[1]
+            self.assertEqual((brief["purchasedUnits"],brief["chargedPresent"],brief["chargedAbsent"],brief["remainingUnits"]),(1,visits,misses,0))
         self.assertEqual((vb["chargedAbsent"],vb["unchargedAbsent"]),(1,0))
         self.assertEqual([m["month"] for m in vb["attendanceMonths"]],[at.strftime("%Y-%m")])
         _,own=self.call("GET",path,cookie=partner)
