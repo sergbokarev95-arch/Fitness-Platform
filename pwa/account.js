@@ -296,7 +296,8 @@ async function run(action, button) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
-    if(el("exception-dialog").open)el("day-error").textContent=errorText;
+    if(el("chat-photo-confirm").open)el("chat-photo-label").textContent=errorText;
+    else if(el("exception-dialog").open)el("day-error").textContent=errorText;
     else if(el("month-dialog").open)el("month-detail").textContent=errorText;
     else if(el("announcements-dialog").open)el("announcements-note").textContent=errorText;
     else if(el("support-dialog").open)el("support-note").textContent=errorText;
@@ -2654,33 +2655,110 @@ setInterval(notificationPoll,15000);
 // Text chat is kept only in the active view's memory, not in the offline store.
 let chatPage=null,chatBefore=0,chatNonce=null,chatNonceText="",chatReplyId=null,chatPhotoPending=null,chatPhotoId=null,chatWaitController=null,chatWaitRetryAt=0;
 function clearChat(){
+  for(const id of ["chat-menu","chat-photo-confirm"])if(el(id).open)el(id).close();
+  el("chat-menu").replaceChildren();el("chat-text").style.height="";
   chatWaitController?.abort();chatWaitController=null;chatWaitRetryAt=0;
   chatPage=null;chatBefore=0;chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();renderChatPin(null);
   el("chat-messages").replaceChildren();el("chat-text").value="";el("chat-note").textContent="";chatPhotoPending=null;el("chat-photo-file").value="";closeChatPhoto();
 }
+function chatQuote(q){
+  const quote=label("div","","chat-quote");
+  if(q.available===false)quote.append(label("span","Сообщение недоступно"));
+  else quote.append(label("strong",q.author),label("span",q.text?.slice(0,160)||"Фото"));
+  return quote;
+}
 function renderChatReply(){
   const box=el("chat-reply");box.replaceChildren();box.hidden=true;
   const target=chatPage?.messages.find(m=>m.id===chatReplyId&&!m.removed);
-  if(!target||chatBefore||offlineSnapshot){chatReplyId=null;return;}
-  box.hidden=false;box.append(label("p","Ответ: "+target.author+" · "+target.text.slice(0,160)));
-  const cancel=label("button","Отменить ответ","text-button");cancel.type="button";cancel.addEventListener("click",()=>{if(!busy){chatReplyId=null;renderChatReply();}});box.append(cancel);
+  if(!target||offlineSnapshot){chatReplyId=null;return;}
+  box.hidden=false;box.append(chatQuote(target));
+  const cancel=label("button","×","chat-close");cancel.type="button";cancel.setAttribute("aria-label","Отменить ответ");
+  cancel.addEventListener("click",()=>{if(!busy){chatReplyId=null;renderChatReply();}});box.append(cancel);
 }
+function replyChat(m){
+  if(busy||offlineSnapshot||!chatPage?.messages.some(item=>item.id===m.id&&!item.removed))return;
+  const list=el("chat-messages"),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
+  chatReplyId=m.id;renderChatReply();el("chat-text").focus?.();
+  if(bottom)list.scrollTop=list.scrollHeight;
+}
+function chatActions(row,m){
+  const menu=el("chat-menu"),gid=currentGroup.id;
+  let timer=null,down=null;
+  function reset(){
+    clearTimeout(timer);down=null;row.style.transform="";row.classList.toggle("reply-ready",false);
+  }
+  function open(){
+    reset();
+    if(busy||offlineSnapshot||menu.open||gid!==currentGroup?.id||activeView!=="chat")return;
+    const data=chatPage;
+    if(!data?.messages.some(item=>item.id===m.id&&!item.removed))return;
+    menu.replaceChildren();
+    function action(parent,title,fn,cls=""){
+      const b=label("button",title,cls);b.type="button";
+      b.addEventListener("click",()=>{
+        if(busy||offlineSnapshot||gid!==currentGroup?.id)return;
+        menu.close();fn(b);
+      });parent.append(b);return b;
+    }
+    const mine=m.reactions?.find(r=>r.mine)?.kind,strip=label("div","","emoji-strip");
+    for(const [kind,emoji,name] of chatReactions){
+      const b=action(strip,emoji,btn=>run(()=>chatMutation("reaction",{id:m.id,reaction:mine===kind?null:kind}),btn));
+      b.setAttribute("aria-label",name);b.setAttribute("aria-pressed",String(mine===kind));
+    }
+    menu.append(strip);
+    action(menu,"Ответить",()=>replyChat(m));
+    if(data.canModerate){
+      const pinned=data.pinned?.id===m.id;
+      action(menu,pinned?"Открепить":"Закрепить",btn=>{
+        if(window.confirm(pinned?"Открепить сообщение?":data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))
+          run(()=>chatMutation("pin",{id:pinned?null:m.id,expectedId:data.pinned?.id??null}),btn);
+      });
+      action(menu,"Удалить",btn=>{
+        if(window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
+      },"remove");
+    }
+    menu.showModal();
+    const rect=row.getBoundingClientRect?.();
+    if(rect){
+      menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+"px";
+      menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))+"px";
+    }
+  }
+  row.tabIndex=0;
+  row.addEventListener("contextmenu",e=>{e.preventDefault();open();});
+  row.addEventListener("keydown",e=>{if(e.target===row&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open();}});
+  row.addEventListener("pointerdown",e=>{
+    if(e.button!==0||e.target.closest("button"))return;
+    reset();down={x:e.clientX,y:e.clientY,id:e.pointerId};
+    timer=setTimeout(open,470);
+  });
+  row.addEventListener("pointermove",e=>{
+    if(!down||down.id!==e.pointerId)return;
+    const dx=e.clientX-down.x,dy=Math.abs(e.clientY-down.y);
+    if(Math.abs(dx)+dy>8)clearTimeout(timer);
+    if(dy>10&&dy>Math.abs(dx)){reset();return;}
+    if(dx>8)row.setPointerCapture?.(e.pointerId);
+    row.style.transform="translateX("+Math.max(0,Math.min(68,dx))+"px)";
+    row.classList.toggle("reply-ready",dx>=52);
+  });
+  row.addEventListener("pointercancel",reset);
+  row.addEventListener("pointerup",e=>{
+    if(!down||down.id!==e.pointerId)return;
+    const dx=e.clientX-down.x,ok=dx>=52&&dx>Math.abs(e.clientY-down.y);
+    reset();if(ok)replyChat(m);
+  });
+}
+el("chat-menu").addEventListener("click",event=>{if(event.target===el("chat-menu"))el("chat-menu").close();});
 const chatReactions=[["like","👍","Нравится"],["heart","❤️","Сердце"],["fire","🔥","Огонь"],["laugh","😂","Смех"],["clap","👏","Аплодисменты"]];
 function reactionControls(m){
   const box=label("div","","chat-reactions"),mine=m.reactions?.find(r=>r.mine)?.kind||"";
   const counts=new Map((m.reactions||[]).map(r=>[r.kind,r.count]));
-  const select=document.createElement("select");select.setAttribute("aria-label","Реакция на сообщение");
-  for(const [kind,emoji,name] of [["","","Без реакции"],...chatReactions]){
-    const option=label("option",kind?emoji+" "+name:"Без реакции");option.value=kind;select.append(option);
-  }
-  select.value=mine;
-  select.addEventListener("change",()=>{const chosen=select.value||null;if(busy||offlineSnapshot){select.value=mine;return;}select.value=mine;run(()=>chatMutation("reaction",{id:m.id,reaction:chosen}),select);});
   for(const [kind,emoji,name] of chatReactions){
     if(!counts.has(kind))continue;
     const chip=label("button",emoji+" "+counts.get(kind),"chat-reaction-chip");chip.type="button";chip.setAttribute("aria-pressed",String(mine===kind));chip.setAttribute("aria-label",name+": "+counts.get(kind));
     chip.addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>chatMutation("reaction",{id:m.id,reaction:mine===kind?null:kind}),chip);});box.append(chip);
   }
-  box.append(select);return box;
+  return box;
 }
 function closeChatPhoto(){
   chatPhotoId=null;const box=el("chat-photo-view");box.replaceChildren();box.hidden=true;
@@ -2712,16 +2790,29 @@ async function prepareChatPhoto(file){
     throw Error("Не удалось уменьшить фотографию.");
   }finally{URL.revokeObjectURL(url);}
 }
-el("chat-photo-file").addEventListener("change",()=>{chatPhotoPending=null;});
+el("chat-attach").addEventListener("click",()=>{if(!busy)el("chat-photo-file").click();});
+el("chat-text").addEventListener("input",()=>{
+  const list=el("chat-messages"),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
+  const field=el("chat-text");field.style.height="auto";field.style.height=Math.min(field.scrollHeight,116)+"px";
+  if(bottom)list.scrollTop=list.scrollHeight;
+});
+el("chat-photo-file").addEventListener("change",()=>{
+  chatPhotoPending=null;
+  if(!el("chat-photo-file").files?.length)return;
+  el("chat-photo-label").textContent="Отправить фото в группу «"+currentGroup.name+"» отдельным сообщением?";
+  el("chat-photo-confirm").showModal();
+});
+el("chat-photo-cancel").addEventListener("click",()=>el("chat-photo-confirm").close());
+el("chat-photo-confirm").addEventListener("close",()=>{el("chat-photo-file").value="";chatPhotoPending=null;});
 el("chat-photo-send").addEventListener("click",()=>run(async()=>{
   const gid=currentGroup?.id,uid=account?.id,file=el("chat-photo-file").files?.[0];
-  if(!gid||offlineSnapshot||activeView!=="chat"||chatBefore||!chatPage)return;
+  if(!gid||offlineSnapshot||activeView!=="chat"||!chatPage)return;
   if(!file)throw Error("Сначала выбери фотографию.");
   if(!chatPhotoPending||chatPhotoPending.file!==file)chatPhotoPending={file,clientId:crypto.randomUUID(),jpeg:await prepareChatPhoto(file)};
-  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot||activeView!=="chat"){chatPhotoPending=null;return;}
+  if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot||activeView!=="chat"||!el("chat-photo-confirm").open){chatPhotoPending=null;return;}
   await api("/groups/"+encodeURIComponent(gid)+"/chat/photo",{clientId:chatPhotoPending.clientId,jpeg:chatPhotoPending.jpeg});
   if(currentGroup?.id!==gid||account?.id!==uid||activeView!=="chat")return;
-  chatPhotoPending=null;el("chat-photo-file").value="";await loadChat(0,false);
+  el("chat-photo-confirm").close();await loadChat(0,false);
 },el("chat-photo-send")));
 function renderChatPin(data){
   const box=el("chat-pinned");box.replaceChildren();box.hidden=true;
@@ -2739,11 +2830,11 @@ function renderChat(){
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
   renderChatPin(data);
   if(chatPhotoId!==null&&(!data||(!data.messages.some(m=>m.id===chatPhotoId&&m.hasPhoto&&!m.removed)&&!(data.pinned?.id===chatPhotoId&&data.pinned.hasPhoto))))closeChatPhoto();
-  el("chat-photo-file").disabled=local||!data||chatBefore!==0;el("chat-photo-send").disabled=local||!data||chatBefore!==0;
+  el("chat-photo-file").disabled=local||!data;el("chat-photo-send").disabled=local||!data;
   el("chat-group").textContent=currentGroup?.name||"";
   el("chat-text").disabled=local||!data;
-  el("chat-send").disabled=local||!data||chatBefore!==0;
-  el("chat-form").hidden=local||!data||chatBefore!==0;
+  el("chat-send").disabled=local||!data;
+  el("chat-form").hidden=local||!data;
   el("chat-older").hidden=!data?.hasOlder;
   el("chat-latest").hidden=!chatBefore||local;
   el("chat-refresh").disabled=local;
@@ -2755,25 +2846,14 @@ function renderChat(){
   if(!data.messages.length)list.append(label("p","Пока нет сообщений.","hint"));
   for(const m of data.messages){
     const row=label("article","","chat-message"+(m.mine?" chat-own":""));
-    row.append(label("strong",m.author+(m.role==="trainer"?" · Тренер":"")));
-    if(m.replyTo&&!m.removed)row.append(label("p",m.replyTo.available?"Ответ: "+m.replyTo.author+" · "+m.replyTo.text:"Исходное сообщение недоступно","hint"));
-    row.append(label("p",m.removed?"Сообщение удалено":m.text,m.removed?"hint":"chat-content"));
-    const meta=label("div","","chat-meta");meta.append(label("small",new Date(m.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
-    if(!chatBefore&&!m.removed){
-      const respond=label("button","Ответить","text-button");respond.type="button";
-      respond.addEventListener("click",()=>{if(!busy&&!offlineSnapshot){chatReplyId=m.id;renderChatReply();}});meta.append(respond);
-    }
-    if(data.canModerate&&!m.removed){
-      if(data.pinned?.id!==m.id){
-        const pin=label("button","Закрепить","text-button");pin.type="button";
-        pin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm(data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))run(()=>chatMutation("pin",{id:m.id,expectedId:data.pinned?.id??null}),pin);});
-        meta.append(pin);
-      }
-      const del=label("button","Удалить","text-button");del.type="button";
-      del.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),del);});
-      meta.append(del);
-    }
-    row.append(meta);if(!m.removed){row.append(reactionControls(m));if(m.hasPhoto)row.append(photoButton(m.id));}list.append(row);
+    row.append(label("strong",m.author));
+    if(m.replyTo&&!m.removed)row.append(chatQuote(m.replyTo));
+    if(m.hasPhoto&&!m.removed)row.append(photoButton(m.id));
+    else row.append(label("p",m.removed?"Сообщение удалено":m.text,m.removed?"hint":"chat-content"));
+    const meta=label("div","","chat-meta");
+    if(!m.removed&&m.reactions?.length)meta.append(reactionControls(m));
+    meta.append(label("small",new Date(m.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+    row.append(meta);if(!m.removed)chatActions(row,m);list.append(row);
   }
   if(!chatBefore&&atBottom)list.scrollTop=list.scrollHeight;
   el("chat-note").textContent=data.unread?"Непрочитанных: "+data.unread:"";
@@ -2809,7 +2889,7 @@ async function chatMutation(action,body){
   try{
     await api("/groups/"+encodeURIComponent(id)+"/chat/"+action,body);
     if(currentGroup?.id!==id||account?.id!==uid||activeView!=="chat")return;
-    if(action==="send"){el("chat-text").value="";chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();}
+    if(action==="send"){el("chat-text").style.height="";chatBefore=0;el("chat-text").value="";chatNonce=null;chatNonceText="";chatReplyId=null;renderChatReply();}
     await loadChat(chatBefore,false);
   }catch(error){
     if([401,403,404].includes(error.status)){clearChat();renderChat();if(error.status===404){currentGroup=null;await refreshMe();}else{account=null;groups=[];currentGroup=null;show("login");}}
@@ -2818,7 +2898,7 @@ async function chatMutation(action,body){
 }
 el("chat-form").addEventListener("submit",event=>{
   event.preventDefault();
-  if(busy||offlineSnapshot||chatBefore||!chatPage)return;
+  if(busy||offlineSnapshot||!chatPage)return;
   const text=el("chat-text").value.trim();
   if(!text||[...text].length>1000)return;
   const target=chatReplyId,signature=JSON.stringify([text,target]);

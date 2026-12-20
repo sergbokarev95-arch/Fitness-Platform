@@ -97,12 +97,22 @@
 <p class="request-state" id="requests-state" role="status"></p><div id="requests-body" class="field"></div>
 <p id="requests-feedback" class="account-message" role="status" aria-live="polite"></p>
 </section>
-<section class="view" id="chat" hidden><div class="section-heading"><h1 class="calendar-title">Чат</h1><button type="button" class="text-button" id="chat-refresh">Обновить</button></div>
-<p class="hint" id="chat-group"></p><div class="chat-pages"><button type="button" id="chat-older" class="secondary" hidden>Ранее</button><button type="button" id="chat-latest" class="secondary" hidden>Последние</button></div>
+<section class="view" id="chat" hidden>
+<div class="section-heading"><strong id="chat-group"></strong><button type="button" class="text-button" id="chat-refresh">Обновить</button></div>
+<div class="chat-pages"><button type="button" id="chat-older" class="secondary" hidden>Ранее</button><button type="button" id="chat-latest" class="secondary" hidden>Последние</button></div>
 <div id="chat-pinned" class="chat-pinned" hidden></div>
 <div id="chat-photo-view" class="chat-photo-view" hidden></div>
 <div id="chat-messages" class="chat-messages" aria-label="Сообщения группы"></div>
-<p id="chat-note" class="hint" role="status"></p><form id="chat-form" class="chat-form" method="post"><div id="chat-reply" class="hint" hidden></div><div class="chat-photo-actions"><label>Фото<input id="chat-photo-file" type="file" accept="image/*"></label><button id="chat-photo-send" type="button" class="secondary">Отправить фото</button></div><textarea id="chat-text" maxlength="1000" rows="2" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="submit" class="primary" id="chat-send">Отправить</button></form></section>
+<p id="chat-note" class="hint" role="status"></p><form id="chat-form" class="chat-form" method="post">
+<div id="chat-reply" hidden></div>
+<input id="chat-photo-file" type="file" accept="image/*" hidden>
+<button type="button" id="chat-attach" class="icon-button" aria-label="Прикрепить фото"></button>
+<textarea id="chat-text" maxlength="1000" rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea>
+<button type="submit" class="primary" id="chat-send" aria-label="Отправить"></button></form>
+<dialog id="chat-menu" aria-label="Действия с сообщением"></dialog>
+<dialog id="chat-photo-confirm" aria-label="Отправить фото"><p id="chat-photo-label"></p>
+<button type="button" id="chat-photo-cancel" class="secondary">Отмена</button>
+<button type="button" id="chat-photo-send" class="primary" aria-label="Отправить фото"></button></dialog></section>
 <dialog class="member-dialog" id="month-dialog"><div class="section-heading"><button id="month-prev" class="icon-button" aria-label="Предыдущий месяц">‹</button><strong id="month-title"></strong><button id="month-next" class="icon-button" aria-label="Следующий месяц">›</button></div>
 <div id="month-grid"></div>
 <div id="month-legend" hidden><span class="journal-booking">Записи</span><span class="journal-payment">Оплаты</span></div>

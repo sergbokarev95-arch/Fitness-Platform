@@ -418,12 +418,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg)){
             key(selected,settingsOpen,diaryReset){
                 LazyColumn(state=listState,
-                    modifier=Modifier.fillMaxSize(),
+                    modifier=Modifier.fillMaxSize().then(if(selected==2&&!settingsOpen)Modifier.imePadding() else Modifier),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=headerHeight+14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
-                    item{
+                    if(settingsOpen||selected!=2||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
                             Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.titleForScreen(selected),
@@ -618,7 +618,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }}
                         }
                         2 -> if(group!=null){
-                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload){count,read->
+                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload,Modifier.fillParentMaxHeight()){count,read->
                                 chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
                                 if(read)chatRefresh++
                             }}}

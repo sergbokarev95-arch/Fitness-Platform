@@ -1,6 +1,22 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import dev.appleuikit.glass.GlassCard
 import androidx.compose.foundation.Image
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +39,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.OffsetDateTime
@@ -34,7 +51,7 @@ private val chatReactions=linkedMapOf("like" to "👍","heart" to "❤️","fire
 
 /** Messages and unsent text live only in this active composition, not in saved state or the offline store. */
 @Composable
-internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,
+internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,modifier:Modifier=Modifier,
     onUnread:(Int,Boolean)->Unit={_,_->}){
     val scheme=MaterialTheme.colorScheme
     val scope=rememberCoroutineScope()
@@ -55,6 +72,13 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var photoId by remember(group.id,token){mutableStateOf<Long?>(null)}
     var photoBitmap by remember(group.id,token){mutableStateOf<Bitmap?>(null)}
     val scroll=rememberScrollState()
+    var followEnd by remember{mutableStateOf(true)}
+    LaunchedEffect(scroll){
+        snapshotFlow{scroll.value to scroll.maxValue}.collect{(value,max)->
+            if(scroll.isScrollInProgress)followEnd=max-value<48
+            else if(followEnd&&before==0L&&max!=Int.MAX_VALUE&&value<max)scroll.scrollTo(max)
+        }
+    }
     val updateUnread by rememberUpdatedState(onUnread)
     val connected by rememberUpdatedState(foreground&&!offline)
     fun closePhoto(){photoId=null;photoBitmap=null}
@@ -73,7 +97,9 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             else->"Не удалось подтвердить связь с чатом."
         }
     }
+    var picking by remember(group.id,token){mutableStateOf(false)}
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        picking=false
         if(uri!=null&&!offline){photoUri=uri;photoPending=null}
     }
     suspend fun load(target:Long){
@@ -85,7 +111,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             before=target;page=data;error=null
             val messages=data.getJSONArray("messages")
             if(photoId!=null&&messages.objects().none{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")&&!it.optBoolean("removed")}&&data.optJSONObject("pinned")?.let{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")}!=true)closePhoto()
-            if(target!=0L||messages.objects().none{it.optLong("id")==replyId&&!it.optBoolean("removed")})replyId=null
+            if(messages.objects().none{it.optLong("id")==replyId&&!it.optBoolean("removed")})replyId=null
             if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
                 val last=messages.getJSONObject(messages.length()-1).getLong("id")
                 val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,last)}
@@ -99,7 +125,11 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         finally{fetching=false}
     }
     LaunchedEffect(group.id,token,foreground,offline){
-        if(offline||!foreground){clear();return@LaunchedEffect}
+        if(offline||!foreground){
+            if(!offline&&picking){page=null;closePhoto();removeId=null;pinConfirm=null}
+            else clear()
+            return@LaunchedEffect
+        }
         while(true){
             if(sending||fetching){delay(250);continue}
             val snapshot=page
@@ -118,9 +148,9 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     }
     val messages=page?.optJSONArray("messages")?.objects().orEmpty()
     val last=messages.lastOrNull()?.optLong("id")
-    LaunchedEffect(before,last){if(before==0L)scroll.scrollTo(scroll.maxValue) else scroll.scrollTo(0)}
+    LaunchedEffect(before,last){if(before==0L){if(followEnd)scroll.scrollTo(scroll.maxValue)}else scroll.scrollTo(0)}
     fun send(){
-        if(offline||!foreground||sending||fetching||before!=0L||page==null)return
+        if(offline||!foreground||sending||fetching||page==null)return
         val body=text.trim()
         if(body.isBlank()||body.length>1000)return
         val target=replyId
@@ -131,7 +161,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         scope.launch{
             try{
                 withContext(Dispatchers.IO){NativeApi.sendChat(token,group.id,body,key,target)}
-                text="";nonce=null;nonceText="";replyId=null
+                text="";nonce=null;nonceText="";replyId=null;followEnd=true
                 load(0L)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}
@@ -140,7 +170,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     }
     fun sendPhoto(){
         val uri=photoUri?:return
-        if(!connected||sending||fetching||before!=0L||page==null)return
+        if(!connected||sending||fetching||page==null)return
         sending=true;error=null
         scope.launch{
             try{
@@ -148,7 +178,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                 if(!connected)return@launch
                 photoPending=pending
                 withContext(Dispatchers.IO){NativeApi.sendChatPhoto(token,group.id,pending.first,pending.second)}
-                photoUri=null;photoPending=null;load(0L)
+                photoUri=null;photoPending=null;followEnd=true;load(0L)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(e is NativeFailure)failure(e) else error="Не удалось обработать или отправить фотографию."}
             finally{sending=false}
@@ -202,9 +232,10 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             finally{sending=false}
         }
     }
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    val focus=remember{FocusRequester()}
+    Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text(group.name,modifier=Modifier.weight(1f),fontSize=13.sp,color=scheme.onSurfaceVariant)
+            Text(group.name,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
             TrenTextButton(onClick={scope.launch{load(before)}},enabled=!offline&&foreground&&!fetching&&!sending){Text("Обновить")}
         }
         if(offline||!foreground){
@@ -226,74 +257,40 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                     DraftOption("Ранее",false,fetching||sending){scope.launch{load(messages.first().getLong("id"))}}
                 if(before!=0L)DraftOption("Последние",false,fetching||sending){scope.launch{load(0L)}}
             }
-            Column(Modifier.fillMaxWidth().heightIn(min=100.dp,max=350.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(page==null)Text(if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=14.sp)
                 else if(messages.isEmpty())Text("Пока нет сообщений.",color=scheme.onSurfaceVariant,fontSize=14.sp)
-                for(m in messages){
-                    val mine=m.optBoolean("mine")
-                    Surface(color=scheme.surface,shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),
-                        border=BorderStroke(1.dp,if(mine)scheme.primary else scheme.outline),
-                        modifier=Modifier.fillMaxWidth(.90f).align(if(mine)Alignment.End else Alignment.Start)){
-                        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text(m.getString("author")+(if(m.optString("role")=="trainer")" · Тренер" else ""),fontSize=12.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
-                            if(!m.optBoolean("removed"))m.optJSONObject("replyTo")?.let{q->
-                                Text(if(q.optBoolean("available"))"Ответ: "+q.optString("author")+" · "+q.optString("text") else "Исходное сообщение недоступно",fontSize=12.sp,color=scheme.onSurfaceVariant)
-                            }
-                            Text(if(m.optBoolean("removed"))"Сообщение удалено" else m.optString("text"),fontSize=14.sp,
-                                color=if(m.optBoolean("removed"))scheme.onSurfaceVariant else scheme.onSurface)
-                            if(!m.optBoolean("removed")&&m.optBoolean("hasPhoto"))TrenTextButton(enabled=!sending&&!fetching,onClick={viewPhoto(m.getLong("id"))}){Text("Открыть фото")}
-                            if(!m.optBoolean("removed")){
-                                val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
-                                val mineReaction=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
-                                var expanded by remember(m.getLong("id")){mutableStateOf(false)}
-                                if(reactions.isNotEmpty())reactions.chunked(3).forEach{items->
-                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                        items.forEach{r->
-                                            val kind=r.optString("kind")
-                                            FilterChip(selected=r.optBoolean("mine"),enabled=!sending&&!fetching,
-                                                onClick={react(m.getLong("id"),if(r.optBoolean("mine"))null else kind)},
-                                                label={Text((chatReactions[kind]?:"")+" "+r.optInt("count"),fontSize=12.sp)})
-                                        }
-                                    }
-                                }
-                                Box{
-                                    TrenTextButton(enabled=!sending&&!fetching,onClick={expanded=true}){Text(if(mineReaction==null)"Реакция" else "Изменить реакцию",fontSize=12.sp)}
-                                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-                                        chatReactions.forEach{(kind,emoji)->DropdownMenuItem(text={Text(emoji)},onClick={expanded=false;react(m.getLong("id"),kind)})}
-                                        if(mineReaction!=null)DropdownMenuItem(text={Text("Убрать реакцию")},onClick={expanded=false;react(m.getLong("id"),null)})
-                                    }
-                                }
-                            }
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                val time=runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
-                                Text(time,fontSize=11.sp,color=scheme.onSurfaceVariant,modifier=Modifier.weight(1f))
-                                if(before==0L&&!m.optBoolean("removed"))
-                                    TrenTextButton(enabled=!sending&&!fetching,onClick={replyId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Ответить",fontSize=12.sp)}
-                                if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed"))
-                                    TrenTextButton(enabled=!sending&&!fetching,onClick={removeId=m.getLong("id")},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=12.sp,color=scheme.error)}
-                            }
-                            if(page?.optBoolean("canModerate")==true&&!m.optBoolean("removed")&&page?.optJSONObject("pinned")?.optLong("id")!=m.getLong("id"))
-                                TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(m.getLong("id"),page?.optJSONObject("pinned")?.getLong("id"))}){Text("Закрепить",fontSize=12.sp)}
-                        }
-                    }
+                for(m in messages)key(m.getLong("id")){
+                    val id=m.getLong("id")
+                    MessageBubble(m,page?.optBoolean("canModerate")==true,page?.optJSONObject("pinned")?.optLong("id"),
+                        !sending&&!fetching,
+                        onReply={replyId=id;focus.requestFocus()},
+                        onReact={react(id,it)},onPin={pinConfirm=it},onRemove={removeId=id},onPhoto={viewPhoto(id)})
                 }
             }
-            val unread=page?.optInt("unread")?:0
-            if(unread>0)Text("Непрочитанных: "+unread,fontSize=12.sp,color=scheme.onSurfaceVariant)
-            if(before==0L&&page!=null){
-                TrenTextButton(enabled=!sending&&!fetching,onClick={photoPicker.launch("image/*")}){Text(if(photoUri==null)"Выбрать фото" else "Заменить фото")}
-                if(photoUri!=null){
-                    Text("Фото выбрано",fontSize=12.sp)
-                    ShellButton("Отправить фото",::sendPhoto,enabled=!sending&&!fetching)
-                    TrenTextButton(enabled=!sending,onClick={photoUri=null;photoPending=null}){Text("Отмена")}
+            if(page!=null){
+                GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(4.dp),spacing=3.dp,shape=RoundedCornerShape(26.dp)){
+                    messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
+                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=10.dp)){
+                            Box(Modifier.weight(1f)){ChatQuote(q)}
+                            TextButton(onClick={replyId=null},enabled=!sending){Text("×",fontSize=23.sp)}
+                        }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        TrenIconButton(R.drawable.ic_paperclip,"Прикрепить фото",{picking=true;photoPicker.launch("image/*")},!sending&&!fetching)
+                        Box(Modifier.weight(1f).padding(horizontal=8.dp,vertical=6.dp)){
+                            if(text.isEmpty())Text("Сообщение",color=scheme.onSurfaceVariant,fontSize=16.sp)
+                            BasicTextField(value=text,onValueChange={if(it.length<=1000)text=it},maxLines=4,
+                                enabled=!sending,modifier=Modifier.fillMaxWidth().focusRequester(focus),
+                                cursorBrush=SolidColor(scheme.primary),textStyle=LocalTextStyle.current.copy(color=scheme.onSurface,fontSize=16.sp))
+                        }
+                        ChatSend(!sending&&!fetching&&text.isNotBlank(),::send)
+                    }
                 }
-                messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
-                    Text("Ответ: "+q.optString("author")+" · "+q.optString("text").take(160),fontSize=12.sp,color=scheme.onSurfaceVariant)
-                    TrenTextButton(onClick={replyId=null},enabled=!sending){Text("Отменить ответ")}
-                }
-                OutlinedTextField(value=text,onValueChange={if(it.length<=1000)text=it},label={Text("Сообщение")},minLines=2,maxLines=4,
-                    enabled=!sending,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp))
-                ShellButton(if(sending)"Отправка…" else "Отправить",::send,enabled=text.isNotBlank()&&!fetching&&!sending,primary=true)
+                if(photoUri!=null)DiaryDialog(onDismissRequest={if(!sending){photoUri=null;photoPending=null}},
+                    title={Text("Отправить фото?")},text={Text("Фотография будет отправлена в группу «"+group.name+"» отдельным сообщением.")},
+                    confirmButton={Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){ChatSend(!sending&&!fetching,::sendPhoto)}},
+                    dismissButton={ShellButton("Отмена",{photoUri=null;photoPending=null},enabled=!sending)})
             }
         }
         error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
@@ -315,5 +312,109 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             text={Text("В чате останется отметка об удалении без текста сообщения.")},
             confirmButton={TrenTextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
             dismissButton={TrenTextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})
+    }
+}
+
+@Composable
+private fun ChatSend(enabled:Boolean,send:()->Unit){
+    TrenGlassAction(onClick=send,modifier=Modifier.size(44.dp),primary=true,enabled=enabled,
+        contentPadding=PaddingValues(0.dp),minHeight=44.dp){
+        Icon(painterResource(R.drawable.ic_send),"Отправить",modifier=Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun ChatQuote(q:JSONObject){
+    val scheme=MaterialTheme.colorScheme
+    val available=q.optBoolean("available",true)
+    Row(Modifier.background(scheme.primary.copy(alpha=.08f),RoundedCornerShape(8.dp))
+        .height(IntrinsicSize.Min)){
+        Box(Modifier.fillMaxHeight().width(3.dp).background(scheme.primary))
+        Column(Modifier.padding(horizontal=8.dp,vertical=4.dp)){
+            if(available)Text(q.optString("author"),fontSize=13.sp,fontWeight=FontWeight.SemiBold,
+                color=scheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(if(available)q.optString("text").ifBlank{"Фото"} else "Сообщение недоступно",
+                fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=scheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(m:JSONObject,moderator:Boolean,pinned:Long?,enabled:Boolean,
+    onReply:()->Unit,onReact:(String?)->Unit,onPin:(Pair<Long?,Long?>)->Unit,onRemove:()->Unit,onPhoto:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val id=m.getLong("id")
+    val mine=m.optBoolean("mine")
+    val removed=m.optBoolean("removed")
+    val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
+    val chosen=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
+    var menu by remember{mutableStateOf(false)}
+    var shift by remember{mutableFloatStateOf(0f)}
+    val threshold=with(LocalDensity.current){52.dp.toPx()}
+    val currentReply by rememberUpdatedState(onReply)
+    val canAct by rememberUpdatedState(enabled&&!removed)
+    val shape=RoundedCornerShape(18.dp,18.dp,if(mine)4.dp else 18.dp,if(mine)18.dp else 4.dp)
+    val gestures=if(removed)Modifier else Modifier.pointerInput(id){
+        detectTapGestures(onLongPress={if(canAct)menu=true})
+    }.pointerInput(id){
+        detectHorizontalDragGestures(onDragEnd={
+            if(shift>=threshold&&canAct)currentReply()
+            shift=0f
+        },onDragCancel={shift=0f}){change,dx->
+            if(canAct){change.consume();shift=(shift+dx).coerceIn(0f,threshold*1.35f)}
+        }
+    }
+    val time=remember(m.optString("createdAt")){
+        runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("dd.MM  HH:mm"))}.getOrDefault("")
+    }
+    Box(Modifier.fillMaxWidth(),contentAlignment=if(mine)Alignment.CenterEnd else Alignment.CenterStart){
+        Box(Modifier.fillMaxWidth(.88f).wrapContentWidth(if(mine)Alignment.End else Alignment.Start)){
+            if(shift>0f)Text("↩",Modifier.align(Alignment.CenterStart).padding(start=6.dp),fontSize=22.sp,
+                color=scheme.primary.copy(alpha=(shift/threshold).coerceAtMost(1f)))
+            Column(Modifier.offset{androidx.compose.ui.unit.IntOffset(shift.toInt(),0)}.then(gestures)
+                .background(if(mine)scheme.primary.copy(alpha=.11f).compositeOver(scheme.surface) else scheme.surface,shape)
+                .padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(m.optString("author"),fontSize=13.sp,lineHeight=16.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                if(!removed)m.optJSONObject("replyTo")?.let{ChatQuote(it)}
+                if(!removed&&m.optBoolean("hasPhoto")){
+                    Text("Открыть фото",Modifier.clickable(enabled=enabled,onClick=onPhoto).padding(vertical=6.dp),color=scheme.primary)
+                }else Text(if(removed)"Сообщение удалено" else m.optString("text"),fontSize=16.sp,lineHeight=20.sp,
+                    color=if(removed)scheme.onSurfaceVariant else scheme.onSurface)
+                if(!removed)for(batch in reactions.chunked(3))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    for(r in batch){
+                        val kind=r.optString("kind")
+                        Text(chatReactions[kind].orEmpty()+" "+r.optInt("count"),fontSize=13.sp,
+                            modifier=Modifier.background(scheme.primary.copy(alpha=if(chosen==kind).19f else .07f),RoundedCornerShape(16.dp))
+                                .clickable(enabled=enabled){onReact(if(chosen==kind)null else kind)}.padding(horizontal=8.dp,vertical=4.dp))
+                    }
+                }
+                Text(time,Modifier.align(Alignment.End),fontSize=11.sp,lineHeight=13.sp,color=scheme.onSurfaceVariant)
+            }
+            if(menu&&!removed)Popup(alignment=if(mine)Alignment.BottomEnd else Alignment.BottomStart,
+                onDismissRequest={menu=false},properties=PopupProperties(focusable=true)){
+                Surface(shape=RoundedCornerShape(22.dp),color=scheme.surface,border=BorderStroke(1.dp,scheme.outline.copy(alpha=.2f))){
+                    Column(Modifier.width(242.dp).padding(6.dp)){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                            for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)
+                                .background(scheme.primary.copy(alpha=if(kind==chosen).15f else 0f),RoundedCornerShape(22.dp))
+                                .clickable(enabled=enabled){menu=false;onReact(if(kind==chosen)null else kind)},contentAlignment=Alignment.Center){
+                                Text(emoji,fontSize=23.sp)
+                            }
+                        }
+                        @Composable fun action(label:String,danger:Boolean=false,go:()->Unit){
+                            HorizontalDivider(color=scheme.outline.copy(alpha=.2f),thickness=.5.dp)
+                            Text(label,Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.padding(13.dp),
+                                color=if(danger)scheme.error else scheme.onSurface,fontSize=16.sp)
+                        }
+                        action("Ответить"){onReply()}
+                        if(moderator){
+                            action(if(pinned==id)"Открепить" else "Закрепить"){onPin(Pair(if(pinned==id)null else id,pinned))}
+                            action("Удалить",true){onRemove()}
+                        }
+                    }
+                }
+            }
+        }
     }
 }

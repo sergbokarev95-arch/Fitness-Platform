@@ -401,15 +401,31 @@ function check(view,tab){
   dock[1].click();await settled();check("chat","chat");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
-  elements["chat-messages"].children[0].children[2].children[1].click();
-  assert.equal(elements["chat-reply"].hidden,false);
-  assert.match(elements["chat-reply"].children[0].textContent,/<test>/);
+  const bubble=elements["chat-messages"].children[0],chatMenu=elements["chat-menu"];
+  assert.equal(bubble.children[2].children.length,1);
+  function dragChat(x,y){
+    const sample={pointerId:1,button:0,target:{closest:()=>null},clientX:0,clientY:0};
+    bubble.handlers.pointerdown[0](sample);
+    const end={...sample,clientX:x,clientY:y};
+    bubble.handlers.pointermove[0](end);bubble.handlers.pointerup[0](end);
+  }
+  dragChat(14,86);assert.equal(elements["chat-reply"].hidden,true);
+  dragChat(65,4);assert.equal(elements["chat-reply"].hidden,false);
+  assert.equal(elements["chat-reply"].children[0].children[1].textContent,"<test>");
   elements["chat-reply"].children[1].click();
   assert.equal(elements["chat-reply"].hidden,true);
-  const reactionPicker=elements["chat-messages"].children[0].children[3].children[0];
-  assert.equal(reactionPicker.attrs["aria-label"],"Реакция на сообщение");
-  assert.equal(reactionPicker.children.length,6);
-  assert.equal(reactionPicker.value,"");
+  bubble.handlers.pointerdown[0]({pointerId:1,button:0,target:{closest:()=>null},clientX:10,clientY:20});
+  await new Promise(resolve=>setTimeout(resolve,510));
+  assert.equal(chatMenu.open,true);
+  assert.equal(chatMenu.children[0].children.length,5);
+  assert.deepEqual(chatMenu.children.slice(1).map(b=>b.textContent),["Ответить","Закрепить","Удалить"]);
+  chatMenu.children[1].click();
+  assert.equal(elements["chat-reply"].hidden,false);
+  elements["chat-reply"].children[1].click();
+  vm.runInContext("chatPage.canModerate=false",context);
+  bubble.handlers.contextmenu[0]({preventDefault(){}});
+  assert.equal(chatMenu.children.length,2);
+  chatMenu.close();
   assert.equal(elements["chat-pinned"].hidden,true);
   assert.equal(elements["chat-photo-view"].hidden,true);
   assert.equal(elements["chat-photo-file"].disabled,false);
