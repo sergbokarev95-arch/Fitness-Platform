@@ -80,7 +80,7 @@ internal fun TrenPopupDialog(
 }
 
 @Composable
-private fun Modifier.popupGlass():Modifier {
+internal fun Modifier.popupGlass():Modifier {
     val theme=LocalTrenGlassTheme.current
     val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
     val fill=if(theme.dark) Color(0xED1C1C20) else Color(0xEDFFFFFF)

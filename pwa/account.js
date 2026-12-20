@@ -2736,12 +2736,12 @@ function chatActions(row,m){
       action(menu,pinned?"Открепить":"Закрепить",btn=>{
         if(window.confirm(pinned?"Открепить сообщение?":data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))
           run(()=>chatMutation("pin",{id:pinned?null:m.id,expectedId:data.pinned?.id??null}),btn);
-      });
+      },"pin");
       action(menu,"Удалить",btn=>{
         if(window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
       },"remove");
     }
-    menu.showModal();
+    menu.showModal();hapticTick();
     const rect=row.getBoundingClientRect?.();
     if(rect){
       menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+"px";
@@ -2763,6 +2763,7 @@ function chatActions(row,m){
     if(dy>10&&dy>Math.abs(dx)){reset();return;}
     if(dx>8)row.setPointerCapture?.(e.pointerId);
     row.style.transform="translateX("+Math.max(0,Math.min(68,dx))+"px)";
+    if(dx>=52&&!down.ticked){down.ticked=true;hapticTick();}
     row.classList.toggle("reply-ready",dx>=52);
   });
   row.addEventListener("pointercancel",reset);
@@ -2785,8 +2786,12 @@ function reactionControls(m){
   return box;
 }
 function closeChatPhoto(){
-  chatPhotoId=null;const box=el("chat-photo-view");box.replaceChildren();box.hidden=true;
+  chatPhotoId=null;
+  const box=el("chat-photo-view");
+  if(box.open)box.close();
+  box.replaceChildren();box.hidden=true;
 }
+el("chat-photo-view").addEventListener("cancel",e=>{e.preventDefault();closeChatPhoto();});
 async function viewChatPhoto(mid){
   const gid=currentGroup?.id,uid=account?.id;
   if(!gid||offlineSnapshot||activeView!=="chat")return;
@@ -2795,7 +2800,31 @@ async function viewChatPhoto(mid){
   if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot||activeView!=="chat")return;
   if(typeof result.jpeg!=="string"||result.jpeg.length>699052||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.jpeg))throw Error("Некорректная фотография.");
   const box=el("chat-photo-view"),img=document.createElement("img");img.alt="Фотография из группового чата";img.src="data:image/jpeg;base64,"+result.jpeg;
-  const close=label("button","Закрыть фото","secondary");close.type="button";close.addEventListener("click",closeChatPhoto);box.append(img,close);box.hidden=false;chatPhotoId=mid;
+  const file=new File([Uint8Array.from(atob(result.jpeg),c=>c.charCodeAt(0))],"TrenDay-"+mid+".jpg",{type:"image/jpeg"});
+  const controls=label("div","","photo-controls");
+  function control(title,icon,fn){
+    const button=label("button","","photo-control photo-"+icon);
+    button.type="button";button.title=title;button.setAttribute("aria-label",title);
+    button.addEventListener("click",fn);
+    return button;
+  }
+  const close=control("Закрыть фото","close",closeChatPhoto);
+  const save=control("Сохранить фото","save",()=>{
+    const link=document.createElement("a");
+    link.href=img.src;link.download=file.name;
+    box.append(link);link.click();link.remove();
+  });
+  controls.append(save);
+  const data={files:[file]};
+  const status=label("span","","photo-status");status.setAttribute("role","status");
+  if(navigator.share&&navigator.canShare?.(data)){
+    controls.append(control("Поделиться","share",async()=>{
+      status.textContent="";
+      try{await navigator.share(data);}
+      catch(error){if(error.name!=="AbortError")status.textContent="Не удалось поделиться. Сохраните фото на устройство.";}
+    }));
+  }
+  box.append(img,close,controls,status);box.hidden=false;chatPhotoId=mid;box.showModal();
 }
 function photoButton(mid){
   const gid=currentGroup.id,uid=account.id;
@@ -3143,6 +3172,8 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
 function appBack(){
+  if(el("chat-photo-view").open){closeChatPhoto();return;}
+  if(el("chat-menu").open){el("chat-menu").close();return;}
   if(busy||!mayLeaveRequests())return;
   if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}

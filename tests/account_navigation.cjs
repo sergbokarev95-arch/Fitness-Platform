@@ -403,13 +403,16 @@ function check(view,tab){
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
   const bubble=elements["chat-messages"].children[0],chatMenu=elements["chat-menu"];
   assert.equal(bubble.children[2].children.length,1);
+  const ticks=[];
+  context.navigator.vibrate=ms=>ticks.push(ms);
   function dragChat(x,y){
     const sample={pointerId:1,button:0,target:{closest:()=>null},clientX:0,clientY:0};
     bubble.handlers.pointerdown[0](sample);
     const end={...sample,clientX:x,clientY:y};
-    bubble.handlers.pointermove[0](end);bubble.handlers.pointerup[0](end);
+    bubble.handlers.pointermove[0](end);bubble.handlers.pointermove[0](end);bubble.handlers.pointerup[0](end);
   }
   dragChat(14,86);assert.equal(elements["chat-reply"].hidden,true);
+  assert.equal(ticks.length,0);
   dragChat(65,4);assert.equal(elements["chat-reply"].hidden,false);
   assert.equal(elements["chat-reply"].children[0].children[1].textContent,"<test>");
   elements["chat-reply"].children[1].click();
@@ -417,6 +420,7 @@ function check(view,tab){
   bubble.handlers.pointerdown[0]({pointerId:1,button:0,target:{closest:()=>null},clientX:10,clientY:20});
   await new Promise(resolve=>setTimeout(resolve,510));
   assert.equal(chatMenu.open,true);
+  assert.deepEqual(ticks,[9,9]);
   assert.equal(chatMenu.children[0].children.length,5);
   assert.deepEqual(chatMenu.children.slice(1).map(b=>b.textContent),["Ответить","Закрепить","Удалить"]);
   chatMenu.children[1].click();

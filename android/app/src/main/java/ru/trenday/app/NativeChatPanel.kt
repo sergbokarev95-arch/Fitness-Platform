@@ -1,7 +1,8 @@
 package ru.trenday.app
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -9,6 +10,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicTextField
@@ -20,8 +22,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
 import dev.appleuikit.glass.glassSurface
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -85,7 +88,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var photoUri by remember(group.id,token){mutableStateOf<Uri?>(null)}
     var photoPending by remember(group.id,token){mutableStateOf<Pair<String,String>?>(null)}
     var photoId by remember(group.id,token){mutableStateOf<Long?>(null)}
-    var photoBitmap by remember(group.id,token){mutableStateOf<Bitmap?>(null)}
+    var photoBitmap by remember(group.id,token){mutableStateOf<Pair<Bitmap,String>?>(null)}
     val transcript=rememberLayerBackdrop()
     val density=LocalDensity.current
     var barHeight by remember{mutableStateOf(52.dp)}
@@ -227,8 +230,8 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         sending=true;error=null;closePhoto()
         scope.launch{
             try{
-                val bitmap=withContext(Dispatchers.IO){NativeChatPhotos.decode(NativeApi.chatPhoto(token,group.id,id).getString("jpeg"))}
-                if(connected){photoId=id;photoBitmap=bitmap}else bitmap.recycle()
+                val bitmap=withContext(Dispatchers.IO){NativeApi.chatPhoto(token,group.id,id).getString("jpeg").let{NativeChatPhotos.decode(it) to it}}
+                if(connected){photoId=id;photoBitmap=bitmap}else bitmap.first.recycle()
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(e is NativeFailure&&e.status!=404)failure(e) else error="Фотография недоступна."}
             finally{sending=false}
@@ -283,7 +286,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                 Row(Modifier.fillMaxWidth().background(scheme.surface,RoundedCornerShape(14.dp)).padding(horizontal=10.dp),
                     verticalAlignment=Alignment.CenterVertically){
                     val id=pinned.getLong("id")
-                    if(pinned.optBoolean("hasPhoto"))ChatImage(token,group.id,id,thumbnails,Modifier.size(42.dp)){viewPhoto(id)}
+                    if(pinned.optBoolean("hasPhoto"))ChatImage(token,group.id,id,thumbnails,Modifier.size(42.dp),onOpen={viewPhoto(id)})
                     Column(Modifier.weight(1f).padding(6.dp)){
                         Text("Закреплено · "+pinned.optString("author"),fontSize=12.sp,maxLines=1,color=scheme.primary)
                         Text(pinned.optString("text"),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -353,9 +356,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
     }
     photoBitmap?.takeUnless{offline||!foreground}?.let{bitmap->
-        TrenPopupDialog(onDismissRequest=::closePhoto,title={Text("Фотография")},
-            text={Image(bitmap.asImageBitmap(),"Фото из группового чата",modifier=Modifier.fillMaxWidth().heightIn(max=400.dp))},
-            confirmButton={TrenTextButton(onClick=::closePhoto){Text("Готово")}})
+        ChatPhotoViewer(bitmap.first,bitmap.second,::closePhoto)
     }
     pinConfirm?.takeUnless{offline||!foreground}?.let{(target,expected)->
         TrenPopupDialog(onDismissRequest={if(!sending)pinConfirm=null},
@@ -405,20 +406,35 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
     val removed=m.optBoolean("removed")
     val reactions=m.optJSONArray("reactions")?.objects().orEmpty()
     val chosen=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
-    var menu by remember{mutableStateOf(false)}
+    val view=LocalView.current
+    var menu by remember(id){mutableStateOf(false)}
+    fun showMenu(){
+        if(!menu){
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            menu=true
+        }
+    }
     var shift by remember{mutableFloatStateOf(0f)}
     val threshold=with(LocalDensity.current){52.dp.toPx()}
     val currentReply by rememberUpdatedState(onReply)
     val canAct by rememberUpdatedState(enabled&&!removed)
     val shape=RoundedCornerShape(18.dp,18.dp,if(mine)4.dp else 18.dp,if(mine)18.dp else 4.dp)
     val gestures=if(removed)Modifier else Modifier.pointerInput(id){
-        detectTapGestures(onLongPress={if(canAct)menu=true})
+        detectTapGestures(onLongPress={if(canAct)showMenu()})
     }.pointerInput(id){
-        detectHorizontalDragGestures(onDragEnd={
+        var ticked=false
+        detectHorizontalDragGestures(onDragStart={ticked=false},onDragEnd={
             if(shift>=threshold&&canAct)currentReply()
             shift=0f
         },onDragCancel={shift=0f}){change,dx->
-            if(canAct){change.consume();shift=(shift+dx).coerceIn(0f,threshold*1.35f)}
+            if(canAct){
+                change.consume()
+                shift=(shift+dx).coerceIn(0f,threshold*1.35f)
+                if(!ticked&&shift>=threshold){
+                    ticked=true
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }
         }
     }
     val time=remember(m.optString("createdAt")){
@@ -427,15 +443,15 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
     }
     Box(Modifier.fillMaxWidth(),contentAlignment=if(mine)Alignment.CenterEnd else Alignment.CenterStart){
         Box(Modifier.fillMaxWidth(.88f).wrapContentWidth(if(mine)Alignment.End else Alignment.Start)){
-            if(shift>0f)Text("↩",Modifier.align(Alignment.CenterStart).padding(start=6.dp),fontSize=22.sp,
-                color=scheme.primary.copy(alpha=(shift/threshold).coerceAtMost(1f)))
+            if(shift>0f)Icon(painterResource(R.drawable.ic_chat_reply),"Ответить",
+                Modifier.align(Alignment.CenterStart).padding(start=6.dp).size(24.dp),tint=scheme.primary.copy(alpha=(shift/threshold).coerceAtMost(1f)))
             Column(Modifier.offset{androidx.compose.ui.unit.IntOffset(shift.toInt(),0)}.then(gestures)
                 .background(if(mine)scheme.primary.copy(alpha=.11f).compositeOver(scheme.surface) else scheme.surface,shape)
                 .padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text(m.optString("author"),fontSize=13.sp,lineHeight=16.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
                 if(!removed)m.optJSONObject("replyTo")?.let{ChatQuote(it)}
                 if(!removed&&m.optBoolean("hasPhoto")){
-                    ChatImage(token,gid,id,cache,Modifier.widthIn(max=244.dp).fillMaxWidth().height(170.dp),onPhoto)
+                    ChatImage(token,gid,id,cache,Modifier.widthIn(max=244.dp).fillMaxWidth().height(170.dp),onPhoto,{if(canAct)showMenu()})
                 }
                 if(removed||!m.optBoolean("hasPhoto")||m.optString("text")!="Фотография")
                     Text(if(removed)"Сообщение удалено" else m.optString("text"),fontSize=16.sp,lineHeight=20.sp,
@@ -453,10 +469,11 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                     if(mine&&!removed){Spacer(Modifier.width(4.dp));ChatReceipt(receipt)}
                 }
             }
-            if(menu&&!removed)Popup(alignment=if(mine)Alignment.BottomEnd else Alignment.BottomStart,
-                onDismissRequest={menu=false},properties=PopupProperties(focusable=true)){
-                Surface(shape=RoundedCornerShape(22.dp),color=scheme.surface,border=BorderStroke(1.dp,scheme.outline.copy(alpha=.2f))){
-                    Column(Modifier.width(242.dp).padding(6.dp)){
+            if(menu&&!removed)Dialog(onDismissRequest={menu=false}){
+                TrenPopupWindowEffects(blur=false)
+                Surface(modifier=Modifier.popupGlass(),shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp),
+                    color=androidx.compose.ui.graphics.Color.Transparent){
+                    Column(Modifier.width(242.dp).verticalScroll(rememberScrollState()).padding(6.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)
                                 .background(scheme.primary.copy(alpha=if(kind==chosen).15f else 0f),RoundedCornerShape(22.dp))
@@ -464,15 +481,19 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                                 Text(emoji,fontSize=23.sp)
                             }
                         }
-                        @Composable fun action(label:String,danger:Boolean=false,go:()->Unit){
+                        @Composable fun action(label:String,icon:Int,danger:Boolean=false,go:()->Unit){
                             HorizontalDivider(color=scheme.outline.copy(alpha=.2f),thickness=.5.dp)
-                            Text(label,Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.padding(13.dp),
-                                color=if(danger)scheme.error else scheme.onSurface,fontSize=16.sp)
+                            val tint=if(danger)scheme.error else scheme.onSurface
+                            Row(Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.padding(13.dp),
+                                verticalAlignment=Alignment.CenterVertically){
+                                Text(label,Modifier.weight(1f),color=tint,fontSize=16.sp)
+                                Icon(painterResource(icon),null,Modifier.size(21.dp),tint=tint)
+                            }
                         }
-                        action("Ответить"){onReply()}
+                        action("Ответить",R.drawable.ic_chat_reply){onReply()}
                         if(moderator){
-                            action(if(pinned==id)"Открепить" else "Закрепить"){onPin(Pair(if(pinned==id)null else id,pinned))}
-                            action("Удалить",true){onRemove()}
+                            action(if(pinned==id)"Открепить" else "Закрепить",R.drawable.ic_chat_pin){onPin(Pair(if(pinned==id)null else id,pinned))}
+                            action("Удалить",R.drawable.ic_chat_trash,true){onRemove()}
                         }
                     }
                 }
@@ -482,7 +503,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
 }
 
 @Composable
-private fun ChatImage(token:String,gid:String,id:Long,cache:android.util.LruCache<Long,Bitmap>,modifier:Modifier,onOpen:()->Unit){
+private fun ChatImage(token:String,gid:String,id:Long,cache:android.util.LruCache<Long,Bitmap>,modifier:Modifier,onOpen:()->Unit,onHold:(()->Unit)?=null){
     var bitmap by remember(id){mutableStateOf(cache.get(id))}
     var failed by remember(id){mutableStateOf(false)}
     LaunchedEffect(id){
@@ -493,7 +514,7 @@ private fun ChatImage(token:String,gid:String,id:Long,cache:android.util.LruCach
         catch(e:Exception){failed=true}
     }
     Box(modifier.clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-        .clickable(onClick=onOpen),contentAlignment=Alignment.Center){
+        .then(if(onHold==null)Modifier.clickable(onClick=onOpen) else Modifier.combinedClickable(hapticFeedbackEnabled=false,onLongClick=onHold,onClick=onOpen)),contentAlignment=Alignment.Center){
         bitmap?.let{Image(it.asImageBitmap(),"Фото",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
             ?:Text(if(failed)"Фото недоступно" else "…",fontSize=13.sp)
     }

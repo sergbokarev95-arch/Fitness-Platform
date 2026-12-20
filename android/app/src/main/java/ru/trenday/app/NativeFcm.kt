@@ -122,6 +122,7 @@ class TrenDayApplication:Application(){
     override fun onCreate(){
         super.onCreate()
         NativeOfflineCache.init(this)
+        expireSharedPhotos(this)
         NativeFcm.restoreConfiguration(this)
     }
 }
