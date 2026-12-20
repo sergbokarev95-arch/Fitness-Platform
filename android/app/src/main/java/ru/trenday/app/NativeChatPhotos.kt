@@ -43,13 +43,16 @@ internal object NativeChatPhotos {
             error("Image too large")
         }finally{bitmap.recycle()}
     }
-    fun decode(encoded:String):Bitmap {
+    fun decode(encoded:String,preview:Boolean=false):Bitmap {
         require(encoded.length in 1..699052)
         val bytes=Base64.decode(encoded,Base64.DEFAULT)
         require(bytes.size in 1..maxJpeg)
         val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
         BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
         require(bounds.outWidth in 1..1280&&bounds.outHeight in 1..1280)
-        return BitmapFactory.decodeByteArray(bytes,0,bytes.size)?:error("Image unavailable")
+        val options=BitmapFactory.Options()
+        if(preview)while(maxOf(bounds.outWidth,bounds.outHeight)/options.inSampleSize.coerceAtLeast(1)>640)
+            options.inSampleSize=options.inSampleSize.coerceAtLeast(1)*2
+        return BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)?:error("Image unavailable")
     }
 }

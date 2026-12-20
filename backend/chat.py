@@ -1,4 +1,4 @@
-"""First group-only text chat. No account data, push, attachments or offline copies."""
+"""Group chat with authenticated photo access, captions and replies."""
 from uuid import UUID
 import asyncio
 import threading
@@ -193,9 +193,11 @@ def native_photo(group_id:UUID,request:Request,data:dict=Depends(native_json_bod
 
 @router.post("/groups/{group_id}/chat/photo")
 def send_photo(group_id:UUID,request:Request,data:dict=Depends(json_body)):
-    if set(data)!={"clientId","jpeg"}:fail(400,"Неизвестные поля фотографии.")
-    try:key=UUID(data["clientId"])
-    except (ValueError,TypeError,AttributeError):fail(400,"Некорректный идентификатор отправки.")
+    if not {"clientId","jpeg"}<=set(data) or set(data)-{"clientId","jpeg","text","replyToId"}:
+        fail(400,"Неизвестные поля фотографии.")
+    caption=data.get("text","")
+    if isinstance(caption,str) and not caption.strip():caption="Фотография"
+    text,key,target=parse_send({"clientId":data["clientId"],"text":caption,"replyToId":data.get("replyToId")})
     encoded=data["jpeg"]
     if not isinstance(encoded,str) or not 1<=len(encoded)<=699052:
         fail(400,"Фотография слишком большая.")
@@ -208,15 +210,20 @@ def send_photo(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         old=c.execute("SELECT * FROM td_auth.group_messages WHERE group_id=%s AND author_id=%s AND client_id=%s",(group_id,a["id"],key)).fetchone()
         if old:
             photo=c.execute("SELECT source_hash FROM td_auth.group_chat_photos WHERE group_id=%s AND message_id=%s",(group_id,old["id"])).fetchone()
-            if old["removed_at"] is None and (not photo or photo["source_hash"]!=source_hash):fail(409,"Эта отправка уже использована.")
+            if old["reply_to_id"]!=target or (old["removed_at"] is None and
+                    (not photo or photo["source_hash"]!=source_hash or old["body"]!=text)):
+                fail(409,"Эта отправка уже использована.")
             return reply({"message":message_view(c,group_id,old,a["id"])})
+        if target is not None and not c.execute("""SELECT 1 FROM td_auth.group_messages
+            WHERE group_id=%s AND id=%s AND removed_at IS NULL""",(group_id,target)).fetchone():
+            fail(409,"Сообщение для ответа недоступно.")
         rate(("chat-photo:"+str(a["id"]),10),("chat-photo:global",60))
         jpeg=clean_jpeg(raw)
         usage=c.execute("SELECT count(*) AS n,COALESCE(sum(octet_length(jpeg)),0) AS size FROM td_auth.group_chat_photos WHERE group_id=%s",(group_id,)).fetchone()
         if usage["n"]>=PHOTO_COUNT or usage["size"]+len(jpeg)>PHOTO_QUOTA:
             fail(409,"Хранилище фотографий группы заполнено. Обратись к тренеру.")
-        row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body)
-            VALUES (%s,%s,%s,%s,%s,'Фотография') RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key)).fetchone()
+        row=c.execute("""INSERT INTO td_auth.group_messages(group_id,author_id,author_name,author_role,client_id,body,reply_to_id)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *""",(group_id,a["id"],a["display_name"],g["role"],key,text,target)).fetchone()
         c.execute("INSERT INTO td_auth.group_chat_photos(group_id,message_id,jpeg,source_hash) VALUES (%s,%s,%s,%s)",(group_id,row["id"],jpeg,source_hash))
         emit_chat(c,group_id,a["id"],row["id"])
         bump_chat(c,group_id)

@@ -401,6 +401,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val listState=key(selected,settingsOpen,diaryReset){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
+    val chatIme=if(selected==2&&!settingsOpen)WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
     val navigationBottom=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tappableBottom=WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
@@ -417,8 +418,18 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         var headerHeight by remember{mutableStateOf(initialHeight)}
         Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg)){
             key(selected,settingsOpen,diaryReset){
-                LazyColumn(state=listState,
-                    modifier=Modifier.fillMaxSize().then(if(selected==2&&!settingsOpen)Modifier.imePadding() else Modifier),
+                if(selected==2&&!settingsOpen&&group!=null){
+                    key(group.id,token){
+                        NativeChatPanel(token,group,foreground,isOffline,onReload,
+                            Modifier.fillMaxSize().padding(top=headerHeight,bottom=chatIme).padding(horizontal=TrenDesignTokens.edge.dp),
+                            if(chatIme>0.dp)6.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp,listState
+                        ){count,read->
+                            chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
+                            if(read)chatRefresh++
+                        }
+                    }
+                }else LazyColumn(state=listState,
+                    modifier=Modifier.fillMaxSize(),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=headerHeight+14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
@@ -617,12 +628,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 diaryReset++;dataRefresh++;navigate(0)
                             }}
                         }
-                        2 -> if(group!=null){
-                            item{key(group.id,token){NativeChatPanel(token,group,foreground,isOffline,onReload,Modifier.fillParentMaxHeight()){count,read->
-                                chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
-                                if(read)chatRefresh++
-                            }}}
-                        }
                         3 -> {
                             item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
                             if(account.groups.isEmpty())item{Text("Пока нет групп.",color=muted)}
@@ -801,7 +806,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
             }
         }
-        if(!settingsOpen)key(dockReset){
+        if(!settingsOpen&&chatIme==0.dp)key(dockReset){
             TrenLiquidGlassBottomBar(
                 dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)

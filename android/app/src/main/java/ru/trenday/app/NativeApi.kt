@@ -164,7 +164,9 @@ internal object NativeApi {
     fun sendChat(token:String,id:String,text:String,clientId:String,replyToId:Long?=null)=call("/groups/"+groupId(id)+"/chat/send",token,JSONObject().put("text",text).put("clientId",clientId).apply{if(replyToId!=null)put("replyToId",replyToId)})
     fun reactChat(token:String,id:String,messageId:Long,reaction:String?)=call("/groups/"+groupId(id)+"/chat/reaction",token,JSONObject().put("id",messageId).put("reaction",reaction?:JSONObject.NULL))
     fun pinChat(token:String,id:String,messageId:Long?,expectedId:Long?)=call("/groups/"+groupId(id)+"/chat/pin",token,JSONObject().put("id",messageId?:JSONObject.NULL).put("expectedId",expectedId?:JSONObject.NULL))
-    fun sendChatPhoto(token:String,id:String,clientId:String,jpeg:String)=call("/groups/"+groupId(id)+"/chat/photo",token,JSONObject().put("clientId",clientId).put("jpeg",jpeg))
+    fun sendChatPhoto(token:String,id:String,clientId:String,jpeg:String,text:String,target:Long?)=
+        call("/groups/"+groupId(id)+"/chat/photo",token,JSONObject().put("clientId",clientId).put("jpeg",jpeg)
+            .put("text",text).put("replyToId",target))
     fun chatPhoto(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/photo?id="+messageId,token)
     fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))

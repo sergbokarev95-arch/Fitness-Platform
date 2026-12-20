@@ -25,6 +25,7 @@ ASSETS = {
     "tokens.css": "text/css",
     "icon-settings.svg": "image/svg+xml",
     "icon-paperclip.svg": "image/svg+xml",
+    "icon-refresh.svg": "image/svg+xml",
     "icon-send.svg": "image/svg+xml",
     "icon-chevron-left.svg": "image/svg+xml",
     "icon-chevron-right.svg": "image/svg+xml",

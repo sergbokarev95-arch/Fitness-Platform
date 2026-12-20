@@ -47,7 +47,7 @@ const media={matches:false,addEventListener:(name,fn)=>{if(name==="change")theme
 const context=vm.createContext({
   TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:k=>k==="trenday-glass-blur"?storedBlur:storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;else if(k==="trenday-glass-blur")storedBlur=v;}},
-  FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
+  crypto:require("node:crypto").webcrypto,FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f2f7"}),
   fetch:async (path,options)=>{
     callCount++;
@@ -429,6 +429,24 @@ function check(view,tab){
   assert.equal(elements["chat-pinned"].hidden,true);
   assert.equal(elements["chat-photo-view"].hidden,true);
   assert.equal(elements["chat-photo-file"].disabled,false);
+  assert.match(html,/id="chat-text" autocapitalize="sentences"/);
+  assert.ok(!elements["chat-photo-confirm"]);
+  vm.runInContext(`
+    globalThis.originalChatMutation=chatMutation;
+    chatMutation=async(action,body)=>{globalThis.combined={action,body};};
+    chatPhotoPending={gid:currentGroup.id,uid:account.id,id:"fixture",jpeg:"fixture"};
+    chatReplyId=1;
+  `,context);
+  elements["chat-text"].value="С тренировки";
+  elements["chat-form"].handlers.submit[0]({preventDefault(){}});
+  await settled();
+  assert.equal(context.combined.action,"photo");
+  assert.equal(context.combined.body.text,"С тренировки");
+  assert.equal(context.combined.body.jpeg,"fixture");
+  assert.equal(context.combined.body.replyToId,1);
+  elements["chat-detach"].click();
+  assert.equal(vm.runInContext("chatPhotoPending",context),null);
+  vm.runInContext("chatMutation=originalChatMutation;chatReplyId=null",context);
   vm.runInContext('renderChatPin({pinned:{id:1,author:"Synthetic",text:"<pin>"},canModerate:false})',context);
   assert.equal(elements["chat-pinned"].hidden,false);
   assert.equal(elements["chat-pinned"].children[2].textContent,"<pin>");
