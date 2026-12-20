@@ -57,14 +57,14 @@
 <dialog class="member-dialog" id="group-create-dialog">
 <h2>Создать группу</h2>
 <form id="group-create-form" class="field" method="post">
-<label for="group-create-name">Название группы</label><input id="group-create-name" name="name" required maxlength="80">
+<label for="group-create-name">Название группы</label><input id="group-create-name" name="name" autocomplete="off" required maxlength="80">
 <p id="group-create-note" role="status" class="hint"></p>
 <button type="submit" class="primary">Создать группу</button><button type="button" id="group-create-close" class="secondary">Отмена</button></form></dialog>
-<dialog id="invite-dialog" class="member-dialog"><h2 id="invite-heading">Приглашения</h2><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Создать приглашение</button>
+<dialog id="invite-dialog" class="member-dialog"><h2>Приглашения</h2><strong id="invite-heading"></strong><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Создать приглашение</button>
 <div id="new-invite" class="field" hidden><label for="invite-output">Код клиента</label><input id="invite-output" readonly><button id="copy-invite" class="secondary" type="button">Копировать код</button><button id="copy-link" class="secondary" type="button">Копировать ссылку</button></div><div id="active-invites"></div>
 <p class="hint" id="invite-note" role="status"></p><button class="secondary" type="button" id="invite-close">Готово</button></dialog></div>
 <p class="hint" id="client-hint" hidden>Ты в группе. Здесь будет доступен твой личный календарь.</p><button id="my-payments" type="button" class="secondary" hidden>Моя карточка</button></section>
-<section class="view" id="settings" hidden><button class="back" data-go="group">‹ Группа</button><div class="hero compact"><h1>Настройки группы</h1></div>
+<section class="view" id="settings" hidden><div class="hero compact"><h1>Настройки группы</h1></div>
 <form id="rename-form" class="form-card" method="post"><h2>Название</h2><label for="rename-name">Название группы</label><input id="rename-name" name="name" required maxlength="80"><button class="primary" type="submit">Сохранить название</button></form>
 <form id="group-profile-form" class="form-card" method="post"><h2>Зал и логотип</h2>
 <label for="group-profile-gym">Название зала</label><input id="group-profile-gym" name="gym" maxlength="100" placeholder="Необязательно">
@@ -81,7 +81,9 @@
 <div class="field" id="tariff-count-field" hidden><label for="tariff-count">Занятий в абонементе</label><input id="tariff-count" name="count" type="number" min="1" max="100"></div>
 <label for="tariff-personal">Персональная тренировка, ₽</label><input id="tariff-personal" name="personal" inputmode="decimal" maxlength="12" placeholder="Не задано">
 <p class="hint">Персональная тренировка оплачивается отдельно. Сохранение тарифа не начисляет и не списывает занятия.</p>
-<button class="primary" type="submit">Сохранить тарифы</button></form></section>
+<button class="primary" type="submit">Сохранить тарифы</button></form>
+<button id="group-settings-done" class="primary" type="button">Готово</button>
+<p id="group-settings-status" class="hint" role="status"></p></section>
 <section class="view" id="work" hidden><button class="back" data-go="settings">‹ Настройки группы</button><div class="hero compact"><h1>Рабочий график</h1><p>Настрой время работы и регулярные перерывы. Они будут определять доступные начала занятий.</p></div>
 <form id="work-form" class="form-card" method="post">
 <label for="work-timezone">Часовой пояс группы</label><input id="work-timezone" name="timezone" required maxlength="80" placeholder="Asia/Vladivostok" list="timezones" autocapitalize="off"><datalist id="timezones"><option value="Asia/Vladivostok"><option value="Europe/Moscow"><option value="Asia/Yekaterinburg"><option value="Asia/Novosibirsk"><option value="Asia/Irkutsk"><option value="Europe/Berlin"><option value="UTC"></datalist>

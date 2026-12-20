@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.ZoneId
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import androidx.compose.ui.text.style.TextAlign
 
 internal fun settingsError(e:Exception,work:Boolean=false)=when((e as? NativeFailure)?.status){
     400->if(work)"Проверь часовой пояс, время работы, продолжительность и перерывы. Интервалы не должны пересекаться." else "Проверь введённые данные."
@@ -66,12 +68,12 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     var work by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
-    var success by remember{mutableStateOf<String?>(null)}
+    var saveConfirmed by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
     val context=LocalContext.current
     val logoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
         if(uri!=null&&!busy){
-            busy=true;error=null;success=null
+            busy=true;error=null;saveConfirmed=false
             scope.launch{
                 try{logo=withContext(Dispatchers.IO){NativeGroupLogo.prepare(context.contentResolver,uri)}}
                 catch(e:CancellationException){throw e}
@@ -84,12 +86,12 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
         if(busy)return
         val body=JSONObject().put("revision",profile?.optInt("revision")?:0).put("gym",gym.trim()).put("address",address.trim())
         if(logo!=NativeGroupLogo.value(profile))body.put("logo",if(logo.isBlank())JSONObject.NULL else logo)
-        busy=true;error=null;success=null
+        busy=true;error=null;saveConfirmed=false
         scope.launch{
             try{
                 profile=withContext(Dispatchers.IO){NativeApi.saveGroupProfile(token,groupId,body)}
                 gym=profile?.optString("gym").orEmpty();address=profile?.optString("address").orEmpty();logo=NativeGroupLogo.value(profile)
-                success="Данные группы сохранены.";onChanged()
+                saveConfirmed=true;onChanged()
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 error=if((e as? NativeFailure)?.status==409)"Данные группы изменились. Открой настройки заново." else (e as? NativeFailure)?.detail?:settingsError(e)
@@ -101,11 +103,11 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     fun saveName(){
         if(busy)return
         val value=name.trim()
-        busy=true;error=null;success=null
+        busy=true;error=null;saveConfirmed=false
         scope.launch{
             try{
                 withContext(Dispatchers.IO){NativeApi.renameGroup(token,groupId,value)}
-                name=value;savedName=value;success="Название сохранено.";onChanged()
+                name=value;savedName=value;saveConfirmed=true;onChanged()
             }catch(e:CancellationException){throw e}
             catch(e:Exception){error=settingsError(e);if((e as? NativeFailure)?.status==401)onAuthFailure()}
             finally{busy=false}
@@ -126,20 +128,20 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                 .put("currency","RUB").put("priceMinor",minor(price))
                 .put("sessionCount",n).put("personalPriceMinor",minor(personal,true)?:JSONObject.NULL)
         }catch(e:Exception){error="Проверь стоимость и количество занятий.";return}
-        busy=true;error=null;success=null
+        busy=true;error=null;saveConfirmed=false
         scope.launch{
             try{
                 tariff=withContext(Dispatchers.IO){NativeApi.saveTariff(token,groupId,body)}
                 price=priceText("priceMinor");personal=priceText("personalPriceMinor")
                 count=if(tariffMode=="monthly")tariff?.optInt("sessionCount")?.toString()?:"" else ""
-                success="Тарифы сохранены.";onChanged()
+                saveConfirmed=true;onChanged()
             }catch(e:CancellationException){throw e}
             catch(e:Exception){error=if((e as? NativeFailure)?.status==409)"Тариф изменился. Открой настройки группы заново." else settingsError(e);if((e as? NativeFailure)?.status==401)onAuthFailure()}
             finally{busy=false}
         }
     }
     if(work){
-        NativeWorkEditor(token,groupId,saved,dark,onDismiss={work=false},onSaved={saved=it;work=false;success="Рабочий график сохранён.";onChanged()},onAuthFailure=onAuthFailure)
+        NativeWorkEditor(token,groupId,saved,dark,onDismiss={work=false},onSaved={saved=it;work=false;saveConfirmed=true;onChanged()},onAuthFailure=onAuthFailure)
         return
     }
     fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty()||profileDirty())discard=true else onDismiss()}}
@@ -149,7 +151,6 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("Настройки группы",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TrenTextButton(onClick=::close,enabled=!busy){Text("Готово")}
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     SettingsPanel{
@@ -175,7 +176,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                         Text(if(config==null)"График пока не настроен." else
                             config.getJSONArray("days").objects().count{it.getBoolean("enabled")}.toString()+" рабочих дней · "+config.getInt("duration")+" мин · шаг "+config.getInt("step")+" мин",
                             fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        ShellButton("Настроить график",{work=true;error=null;success=null},enabled=!busy)
+                        ShellButton("Настроить график",{work=true;error=null;saveConfirmed=false},enabled=!busy)
                     }
                     SettingsPanel{
                         Text("Тарифы",fontWeight=FontWeight.SemiBold)
@@ -191,7 +192,13 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                     }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                    success?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
+                    ShellButton("Готово",::close,enabled=!busy,primary=true)
+                    if(saveConfirmed&&!busy&&error==null){
+                        val pending=name.trim()!=savedName||profileDirty()||tariffDirty()
+                        Text(if(pending)"Есть несохранённые изменения" else "Данные сохранены",
+                            modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
+                            fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -298,7 +305,7 @@ internal fun memberActions(status:String):List<MemberAction>{
     }
 }
 @Composable
-internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,foreground:Boolean,onDismiss:()->Unit,onChanged:()->Unit,onAuthFailure:()->Unit){
+internal fun NativeMemberDialog(backdrop:LayerBackdrop,token:String,groupId:String,member:JSONObject,foreground:Boolean,onDismiss:()->Unit,onChanged:()->Unit,onAuthFailure:()->Unit){
     var payments by remember{mutableStateOf(false)}
     var action by remember{mutableStateOf<MemberAction?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -318,23 +325,24 @@ internal fun NativeMemberDialog(token:String,groupId:String,member:JSONObject,fo
         NativePaymentsDialog(token,groupId,member.getString("id"),member.getString("name"),foreground,onDismiss={payments=false},onAuthFailure=onAuthFailure)
         return
     }
-    TrenPopupDialog(onDismissRequest={if(!busy)onDismiss()},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
-        containerColor=MaterialTheme.colorScheme.surface,title={Text(member.getString("name"))},
-        text={
-            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                val chosen=action
-                if(chosen==null){
-                    Text("Действия относятся только к этой группе.",fontSize=14.sp)
-                    if(member.getString("status")=="active")ShellButton("Карточка клиента",{payments=true},enabled=!busy)
-                    memberActions(member.getString("status")).forEachIndexed{index,option->
-                        if(index>0||member.getString("status")=="active")dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
-                        ShellButton(option.label,{action=option;error=null},enabled=!busy,danger=option.action!="unblock",primary=option.action=="unblock")
-                    }
-                }else Text(chosen.explanation)
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    fun cancel(){
+        if(busy)return
+        if(action!=null){action=null;error=null}else onDismiss()
+    }
+    GroupGlassPopup(backdrop,member.getString("name"),::cancel){
+        val chosen=action
+        if(chosen==null){
+            Text("Действия относятся только к этой группе.",fontSize=14.sp)
+            if(member.getString("status")=="active")ShellButton("Карточка клиента",{payments=true},enabled=!busy,primary=true)
+            memberActions(member.getString("status")).forEach{option->
+                ShellButton(option.label,{action=option;error=null},enabled=!busy,danger=option.action!="unblock",primary=option.action=="unblock")
             }
-        },
-        confirmButton={action?.let{chosen->TrenTextButton(enabled=!busy,onClick={confirm(chosen)}){Text("Подтвердить",color=if(chosen.action=="unblock")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}}},
-        dismissButton={TrenTextButton(enabled=!busy,onClick={if(action!=null){action=null;error=null}else onDismiss()}){Text("Отмена")}})
+        }else{
+            Text(chosen.explanation)
+            ShellButton("Подтвердить",{confirm(chosen)},enabled=!busy,danger=chosen.action!="unblock",primary=chosen.action=="unblock")
+        }
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+        ShellButton("Отмена",::cancel,enabled=!busy)
+    }
 }

@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")){
+if(!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -25,6 +25,9 @@ function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
   if(name==="calendar"||name==="exception"){route.week=calendarData?.week||"";route.day=selectedDate||"";}
   if(name==="requests"){route.week=requestData?.week||"";route.diaryParent=diaryParent;}
+  if((name==="settings"||name==="work")&&activeRoute?.uid===route.uid&&activeRoute.groupId===route.groupId){
+    route.groupDepth=activeRoute.view==="group"?activeRoute.depth:activeRoute.groupDepth;
+  }
   if(name==="registration")route.kind=kind;
   return route;
 }
@@ -521,7 +524,7 @@ function memberDialog(m) {
   const dialog=el("member-dialog"), actions=el("member-actions");
   el("member-dialog-name").textContent=m.name;actions.replaceChildren();
   el("member-dialog-note").textContent="Действия относятся только к этой группе.";
-  if(m.status==="active")actions.append(actionButton("Карточка клиента",async()=>{dialog.close();await openPayments(m); }));
+  if(m.status==="active")actions.append(actionButton("Карточка клиента",async()=>{dialog.close();await openPayments(m); },"primary"));
   const options=m.status==="blocked"?[["unblock","Разблокировать","Вернуть клиенту доступ к группе?"]]:m.status==="removed"?[["block","Заблокировать","Запретить повторное вступление по приглашению?"]]:[["block","Заблокировать","Клиент потеряет доступ к группе до разблокировки. Медицинская анкета и согласие будут сброшены."],["remove","Исключить из группы","Клиент потеряет доступ, но сможет вступить по новому приглашению. Медицинская анкета и согласие будут сброшены."]];
   for(const [action,title,description] of options){
     const button=label("button",title,action==="unblock"?"primary":"danger-button");button.type="button";
@@ -1121,7 +1124,34 @@ async function submitPayment(fields){
 el("my-payments").addEventListener("click",()=>run(()=>openPayments(),el("my-payments")));
 el("payments-close").addEventListener("click",()=>{if(!busy)closePayments();});
 el("payments-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closePayments();});
+function groupSettingsChanged(){
+  return el("rename-name").value.trim()!==currentGroup.name||
+    el("group-profile-gym").value.trim()!==(groupProfile?.gym||"")||
+    el("group-profile-address").value.trim()!==(groupProfile?.address||"")||
+    Boolean(el("group-profile-file").files?.length)||removeGroupLogo||
+    el("tariff-mode").value!==(groupTariff?.mode||"per_session")||
+    el("tariff-price").value!==tariffPrice(groupTariff?.priceMinor)||
+    el("tariff-personal").value!==tariffPrice(groupTariff?.personalPriceMinor)||
+    (el("tariff-mode").value==="monthly"&&el("tariff-count").value!==String(groupTariff?.sessionCount??""));
+}
+function groupSettingsSaved(){
+  el("group-settings-status").textContent=groupSettingsChanged()?"Есть несохранённые изменения":"Данные сохранены";
+}
+function clearGroupStatus(){el("group-settings-status").textContent="";}
+el("settings").addEventListener("input",clearGroupStatus);
+el("settings").addEventListener("change",clearGroupStatus);
+el("settings").addEventListener("submit",clearGroupStatus,true);
+el("group-settings-done").addEventListener("click",()=>{
+  if(busy||!currentGroup||activeView!=="settings")return;
+  if(groupSettingsChanged()&&!window.confirm("Выйти без сохранения изменений?"))return;
+  const depth=activeRoute?.groupDepth;
+  if(Number.isInteger(depth)&&depth>=0&&depth<navDepth){
+    if(navDepth-depth===1)history.back();else history.go(depth-navDepth);
+  }
+  else run(()=>openGroup(currentGroup.id));
+});
 function openSettings(){
+  clearGroupStatus();
   if(offlineSnapshot)return;
   el("rename-name").value=currentGroup.name;
   renderGroupProfileEditor();
@@ -1158,9 +1188,9 @@ bindForm("tariff-form",async(data)=>{
   const result=await api("/groups/"+currentGroup.id+"/tariff",{
     revision:groupTariff?.revision||0,mode:data.mode,currency:"RUB",
     priceMinor:parseTariffPrice(data.price),sessionCount:count,personalPriceMinor:parseTariffPrice(data.personal,true)});
-  groupTariff=result.tariff;renderTariff();message("Тарифы сохранены.");
+  groupTariff=result.tariff;renderTariff();groupSettingsSaved();
 });
-bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();message("Название сохранено.");});
+bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();groupSettingsSaved();});
 el("group-profile-file").addEventListener("change",()=>{
   if(offlineSnapshot||busy)return;
   removeGroupLogo=false;const file=el("group-profile-file").files?.[0];
@@ -1170,7 +1200,7 @@ el("group-profile-file").addEventListener("change",()=>{
 });
 el("group-profile-remove").addEventListener("click",()=>{
   if(offlineSnapshot||busy)return;
-  removeGroupLogo=true;el("group-profile-file").value="";setGroupLogo("group-profile-preview",null);
+  clearGroupStatus();removeGroupLogo=true;el("group-profile-file").value="";setGroupLogo("group-profile-preview",null);
   el("group-profile-remove").hidden=true;el("group-profile-note").textContent="Логотип будет удалён после сохранения.";
 });
 bindForm("group-profile-form",async()=>{
@@ -1181,7 +1211,7 @@ bindForm("group-profile-form",async()=>{
   if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
   const result=await api("/groups/"+gid+"/group-profile",body);
   if(currentGroup?.id!==gid||account?.id!==uid)return;
-  groupProfile=result.profile;renderGroupProfile();renderGroupProfileEditor();message("Данные группы сохранены.");
+  groupProfile=result.profile;renderGroupProfile();renderGroupProfileEditor();groupSettingsSaved();
 });
 
 const weekdays=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
@@ -1219,7 +1249,7 @@ bindForm("work-form",async()=>{
     return {enabled:true,start:row.querySelector(".day-start").value,end:row.querySelector(".day-end").value,breaks:[...row.querySelectorAll(".break-row")].map(b=>({start:b.querySelector(".break-start").value,end:b.querySelector(".break-end").value}))};
   });
   const result=await api("/groups/"+currentGroup.id+"/work-settings",{timezone:el("work-timezone").value.trim(),duration:Number(el("work-duration").value),step:Number(el("work-step").value),days});
-  workSettings=result.settings;openSettings();message("Рабочий график сохранён.");
+  workSettings=result.settings;openSettings();groupSettingsSaved();
 });
 
 let calendarData=null, selectedDate="", draftEditor=null, attendanceEditor=null;

@@ -42,4 +42,22 @@ class TrenGlassActionContractTest {
         assertTrue(lens.contains("lerp(thumbColor, pressedFill, progress)"))
         assertTrue(lens.contains("if(lightDay) Color(0xFFE6E6EB)"))
     }
+
+    @Test fun groupActionsUseTheKitWithoutDividers() {
+        val dir = "android/app/src/main/java/ru/trenday/app/"
+        val actions = source(dir+"NativeGroupActions.kt")
+        val settings = source(dir+"NativeGroupSettings.kt")
+        val member = settings.substringAfter("internal fun NativeMemberDialog(")
+        assertTrue(actions.contains("GlassPopup(backdrop,theme"))
+        assertTrue(actions.contains("LocalTrenControlBackdrop provides popup"))
+        for (block in listOf(actions.substringAfter("internal fun GroupActionDialog(").substringBefore("internal fun NativeInvitationDialog("),
+            actions.substringAfter("internal fun NativeInvitationDialog("), member)) {
+            assertTrue(block.contains("GroupGlassPopup(backdrop,"))
+            assertFalse(block.contains("Divider("))
+            assertFalse(block.contains("TrenPopupDialog("))
+        }
+        val done = settings.indexOf("ShellButton(\"Готово\"")
+        assertTrue(done > settings.indexOf("Сохранить тарифы"))
+        assertTrue(settings.indexOf("Данные сохранены") > done)
+    }
 }

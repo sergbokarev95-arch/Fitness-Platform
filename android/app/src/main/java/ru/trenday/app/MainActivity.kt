@@ -250,22 +250,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }finally{groupBusy=false}
         }
     }
-    groupAction?.takeUnless{isOffline}?.let{action->
-        if(action=="invite"){
-            group?.let{g->key(g.id){NativeInvitationDialog(token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
-        }else GroupActionDialog(action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
-    }
     val trainerDetail=detail?.takeIf{it.optJSONObject("group")?.optString("role")=="trainer"&&it.optJSONObject("group")?.optString("id")==group?.id}
     val settingsSnapshot=groupSettings
     if(!isOffline&&settingsSnapshot!=null&&group?.role=="trainer"){
         key(group.id){NativeGroupSettings(token,group.id,settingsSnapshot,dark,
             onDismiss={groupSettings=null;onReload()},onChanged={dataRefresh++},onAuthFailure=onReload)}
-    }
-    memberEditor?.takeUnless{isOffline}?.let{member->
-        if(group?.role=="trainer"){
-            key(group.id,member.getString("id")){NativeMemberDialog(token,group.id,member,foreground,
-                onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
-        }
     }
     if(showAnnouncements&&!isOffline)NativeAnnouncementsDialog(token,onDismiss={showAnnouncements=false},onAuthFailure=onReload)
     if(showSupport&&!isOffline&&account.canCreateGroup)NativeSupportDialog(token,onDismiss={showSupport=false},onAuthFailure=onReload)
@@ -424,7 +413,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val direction=LocalLayoutDirection.current
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
     Box(Modifier.fillMaxSize().background(bg)){
-        Box(Modifier.fillMaxSize().then(if(editDay!=null&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
+        Box(Modifier.fillMaxSize().then(if((editDay!=null||groupAction!=null||memberEditor!=null)&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
         // The controls sample a static sibling layer; the dock and header sample scrolling content.
         Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
         CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
@@ -839,6 +828,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             )
         }
         MemberTargets(memberDrag)
+        }
+        groupAction?.takeUnless{isOffline}?.let{action->
+            if(action=="invite"){
+                group?.let{g->key(g.id){NativeInvitationDialog(backdrop,token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
+            }else GroupActionDialog(backdrop,action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
+        }
+        memberEditor?.takeUnless{isOffline}?.let{member->
+            if(group?.role=="trainer"){
+                key(group.id,member.getString("id")){NativeMemberDialog(backdrop,token,group.id,member,foreground,
+                    onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
+            }
         }
         editDay?.takeUnless{isOffline}?.let{day->
             key(day.getString("date")){

@@ -578,3 +578,18 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #invite-dialog[open],#group-create-dialog[open]{display:grid;gap:12px;overflow-wrap:anywhere}
 #invite-dialog .field,#group-create-dialog .field{margin:0}
 #invite-note:empty,#group-create-note:empty{display:none}
+
+#group-settings-status{text-align:center;margin:0;font-size:14px}
+#group-settings-status:empty{display:none}
+:is(#group-create-dialog,#invite-dialog,#member-dialog)[open]{
+  display:grid;gap:14px;padding:20px;width:min(420px,calc(100vw - 64px));max-height:calc(100dvh - 40px);
+  overscroll-behavior:contain;overflow-wrap:anywhere
+}
+:is(#group-create-dialog,#invite-dialog,#member-dialog) :is(h2,p,.field,button){margin:0}
+:is(#group-create-dialog,#invite-dialog,#member-dialog) h2{font-size:20px;font-weight:600;padding:0;border:0}
+:is(#group-create-dialog,#invite-dialog,#member-dialog) :is(.primary,.secondary,.danger-button){width:100%;min-height:48px}
+:is(#group-create-dialog,#invite-dialog,#member-dialog) .field{gap:14px}
+#group-create-dialog input,#invite-dialog input{width:100%;min-width:0;border:0;border-radius:16px;padding:14px;background:var(--surface);color:var(--text);font-size:16px}
+#member-actions,#member-dialog-note,#invite-dialog .invite-row{border:0;padding:0}
+#member-dialog-note,#invite-dialog .hint{font-size:14px;color:var(--muted)}
+#active-invites:empty{display:none}

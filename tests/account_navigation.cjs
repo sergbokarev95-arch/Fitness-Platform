@@ -354,7 +354,11 @@ function check(view,tab){
   assert.equal(elements["group-gym"].textContent,"New gym");
   assert.equal(elements["group-logo"].hidden,true);
 
-  elements["header-back"].click();await settled();check("group","group");
+  assert.equal(elements["group-settings-status"].textContent,"Данные сохранены");
+  assert.match(html,/id="tariff-form"[\s\S]*id="group-settings-done"[\s\S]*id="group-settings-status"/);
+  elements["settings"].handlers.input[0]();
+  assert.equal(elements["group-settings-status"].textContent,"");
+  elements["group-settings-done"].click();await settled();check("group","group");
   history.back();await settled();check("requests","calendar");
   vm.runInContext("requestDirty=true",context);
   const before=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,before);
