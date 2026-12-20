@@ -23,8 +23,8 @@ internal object NativeApi {
         val connection=URL(base+path).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects=false
-            connection.connectTimeout=10000
-            connection.readTimeout=if(path.contains("/chat/wait?"))15000 else 10000
+            connection.connectTimeout=if(path.endsWith("/chat-preview"))2000 else 10000
+            connection.readTimeout=if(path.endsWith("/chat-preview"))2500 else if(path.contains("/chat/wait?"))15000 else 10000
             connection.useCaches=false
             connection.setRequestProperty("Accept","application/json")
             if(token!=null){
@@ -168,6 +168,9 @@ internal object NativeApi {
         call("/groups/"+groupId(id)+"/chat/photo",token,JSONObject().put("clientId",clientId).put("jpeg",jpeg)
             .put("text",text).put("replyToId",target))
     fun chatPhoto(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/photo?id="+messageId,token)
+    fun chatPreview(token:String,job:Long)=call("/notifications/chat-preview",token,JSONObject().put("job",job))
+    fun deliveredChat(token:String,id:String,last:Long,ids:List<Long>)=call("/groups/"+groupId(id)+"/chat/read",token,
+        JSONObject().put("id",last).put("ids",org.json.JSONArray(ids)).put("deliveredOnly",true))
     fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun notifications(token:String,before:Long=0,summary:Boolean=false)=call("/notifications?excludeChat=true"+(if(summary)"&summary=true" else if(before>0)"&before="+before else ""),token)

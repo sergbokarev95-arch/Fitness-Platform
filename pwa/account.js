@@ -2663,7 +2663,7 @@ function sizeChat(){
   if(activeView!=="chat")return;
   const list=el("chat-messages"),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
   const viewport=window.visualViewport;
-  const typing=(document.activeElement===el("chat-text")&&navigator.maxTouchPoints>0)||Boolean(viewport&&innerHeight-viewport.height>130);
+  const typing=Boolean(viewport&&viewport.scale===1&&innerHeight-viewport.height>110)||(!viewport&&document.activeElement===el("chat-text")&&navigator.maxTouchPoints>0);
   document.body.classList.toggle("chat-typing",typing);
   if(viewport&&viewport.scale===1){
     document.body.style.setProperty("--chat-height",viewport.height+"px");
@@ -2844,7 +2844,7 @@ async function prepareChatPhoto(file){
     throw Error("Не удалось уменьшить фотографию.");
   }finally{URL.revokeObjectURL(url);}
 }
-el("chat-attach").addEventListener("click",()=>{if(!busy)el("chat-photo-file").click();});
+el("chat-photo-file").addEventListener("click",e=>{if(busy)e.preventDefault();});
 el("chat-text").addEventListener("input",()=>{
   const list=el("chat-messages"),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
   const field=el("chat-text");field.style.height="auto";field.style.height=Math.min(field.scrollHeight,116)+"px";
@@ -2876,12 +2876,18 @@ function renderChatPin(data){
     unpin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Открепить сообщение?"))run(()=>chatMutation("pin",{id:null,expectedId:pin.id}),unpin);});box.append(unpin);
   }
 }
+function chatReceipt(state){
+  const title=({sending:"Отправляется",delivered:"Доставлено всем",read:"Все прочитали"})[state]||"Отправлено";
+  const mark=label("span","","chat-receipt "+(state||"sent"));
+  mark.title=title;mark.setAttribute("role","img");mark.setAttribute("aria-label",title);
+  return mark;
+}
 function renderChat(){
   renderChatReply();
   const local=Boolean(offlineSnapshot),data=local?null:chatPage;
   renderChatPin(data);
   if(chatPhotoId!==null&&(!data||(!data.messages.some(m=>m.id===chatPhotoId&&m.hasPhoto&&!m.removed)&&!(data.pinned?.id===chatPhotoId&&data.pinned.hasPhoto))))closeChatPhoto();
-  el("chat-photo-file").disabled=local||!data;el("chat-attach").disabled=local||!data;
+  el("chat-photo-file").disabled=local||!data;
   el("chat-group").textContent=currentGroup?.name||"";
   el("chat-text").disabled=local||!data;
   el("chat-send").disabled=local||!data;
@@ -2905,11 +2911,28 @@ function renderChat(){
     const meta=label("div","","chat-meta");
     if(!m.removed&&m.reactions?.length)meta.append(reactionControls(m));
     meta.append(label("small",new Date(m.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+    if(m.mine&&!m.removed)meta.append(chatReceipt(data.receipts?.[m.id]));
     row.append(meta);if(!m.removed)chatActions(row,m);list.append(row);
   }
   if(!chatBefore&&atBottom)list.scrollTop=list.scrollHeight;
   el("chat-note").textContent=data.unread?"Непрочитанных: "+data.unread:"";
 }
+let chatReading=null;
+async function markChatRead(data){
+  const list=el("chat-messages"),id=currentGroup?.id,uid=account?.id;
+  if(!id||chatReading===data||activeView!=="chat"||chatPage!==data||chatBefore||!data?.unread||offlineSnapshot||
+      document.visibilityState==="hidden"||list.scrollHeight-list.scrollTop-list.clientHeight>48)return;
+  const seen=data.messages[data.messages.length-1]?.id;
+  if(!seen)return;
+  chatReading=data;
+  try{
+    const read=await api("/groups/"+encodeURIComponent(id)+"/chat/read",{id:seen});
+    if(currentGroup?.id===id&&account?.id===uid&&activeView==="chat"&&chatPage===data){
+      chatPage={...data,...read};updateChatUnread(id,read.unread);el("chat-note").textContent=read.unread?"Непрочитанных: "+read.unread:"";
+    }
+  }finally{if(chatReading===data)chatReading=null;}
+}
+el("chat-messages").addEventListener("scroll",()=>{markChatRead(chatPage).catch(()=>{});});
 async function loadChat(before=0,navigate=true){
   if(offlineSnapshot&&!offlineChecking){clearChat();renderChat();if(navigate)show("chat");return;}
   const id=currentGroup?.id,uid=account?.id;
@@ -2917,14 +2940,17 @@ async function loadChat(before=0,navigate=true){
   try{
     const data=await api("/groups/"+encodeURIComponent(id)+"/chat"+(before?"?before="+before:""));
     if(currentGroup?.id!==id||account?.id!==uid)return;
+    const list=el("chat-messages");
+    const follow=navigate||chatBefore!==before||list.scrollHeight-list.scrollTop-list.clientHeight<48;
     chatBefore=before;chatPage=data;updateChatUnread(id,data.unread);renderChat();
     if(navigate)show("chat");
     sizeChat();
-    if(!before&&activeView==="chat"&&document.visibilityState!=="hidden"&&data.messages.length&&data.unread){
-      const seen=data.messages[data.messages.length-1].id;
-      const read=await api("/groups/"+encodeURIComponent(id)+"/chat/read",{id:seen});
-      if(currentGroup?.id===id&&account?.id===uid&&activeView==="chat"&&chatPage===data){
-        chatPage={...data,...read};updateChatUnread(id,read.unread);el("chat-note").textContent=read.unread?"Непрочитанных: "+read.unread:"";
+    if(follow&&!before)list.scrollTop=list.scrollHeight;
+    if(activeView==="chat"&&data.messages.length&&data.unread){
+      if(!before&&follow&&document.visibilityState!=="hidden")await markChatRead(data);
+      else{
+        const ids=data.messages.filter(m=>!m.mine&&!m.removed).map(m=>m.id);
+        if(ids.length)await api("/groups/"+encodeURIComponent(id)+"/chat/read",{id:ids[ids.length-1],ids,deliveredOnly:true});
       }
     }
   }catch(error){
@@ -2960,8 +2986,10 @@ el("chat-form").addEventListener("submit",event=>{
   if(chatNonceText!==signature||!chatNonce){chatNonce=crypto.randomUUID();chatNonceText=signature;}
   const body={text,clientId:chatNonce,...(target===null?{}:{replyToId:target})};
   if(attachment)body.jpeg=attachment.jpeg;
-  field.readOnly=true;
-  run(()=>chatMutation(attachment?"photo":"send",body),el("chat-send")).finally(()=>{field.readOnly=false;});
+  const list=el("chat-messages"),pending=label("article","","chat-message chat-own");
+  pending.append(label("p",text||"Фотография","chat-content"),chatReceipt("sending"));
+  list.append(pending);list.scrollTop=list.scrollHeight;field.readOnly=true;
+  run(()=>chatMutation(attachment?"photo":"send",body),el("chat-send")).finally(()=>{field.readOnly=false;pending.remove?.();});
 });
 el("chat-older").addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&chatPage?.hasOlder&&chatPage.messages.length)run(()=>loadChat(chatPage.messages[0].id,false));});
 el("chat-latest").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(0,false));});

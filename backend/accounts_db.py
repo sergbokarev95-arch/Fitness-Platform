@@ -242,6 +242,8 @@ DDL = (
         END IF;
     END;
     $body$""",
+    "ALTER TABLE td_auth.notifications ADD COLUMN IF NOT EXISTS chat_delivered_at timestamptz",
+    "CREATE INDEX IF NOT EXISTS chat_notification_message ON td_auth.notifications(group_id,event_key) WHERE kind='chat_message'",
     "CREATE INDEX IF NOT EXISTS notifications_account_history ON td_auth.notifications(account_id,id DESC)",
     "CREATE INDEX IF NOT EXISTS notifications_account_unread ON td_auth.notifications(account_id,id DESC) WHERE read_at IS NULL",
     """CREATE TABLE IF NOT EXISTS td_auth.notification_preferences (

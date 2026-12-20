@@ -105,7 +105,7 @@ def eligible_sql():
       LEFT JOIN td_auth.notification_preferences p ON p.account_id=d.account_id
       WHERE j.finished_at IS NULL AND j.attempts<3 AND j.created_at>now()-interval '10 minutes'
       AND s.expires_at>now() AND (j.notification_id IS NULL OR
-        (n.account_id=d.account_id AND n.read_at IS NULL
+        (n.account_id=d.account_id AND (n.kind='chat_message' OR n.read_at IS NULL)
         AND EXISTS(SELECT 1 FROM td_auth.memberships m WHERE m.group_id=n.group_id AND m.account_id=n.account_id)
         AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END"""+DELIVERY_GUARD+"))"
 
@@ -127,9 +127,9 @@ def deliver(subscription,kind,job_id):
     tag=("td-support-" if kind=="support_update" else "td-")+str(job_id)
     with NoRedirectSession() as session:
         try:
-            response=webpush(subscription_info=subscription,data=json.dumps({"title":"TrenDay","body":body,"tag":tag},ensure_ascii=False),
+            response=webpush(subscription_info=subscription,data=json.dumps({"title":"TrenDay","body":body,"tag":tag,**({"chatJob":job_id} if kind=="chat_message" else {})},ensure_ascii=False),
                 vapid_private_key=str(path),vapid_claims={"sub":"https://trenday.ru"},ttl=60,timeout=8,
-                headers={"Urgency":"normal"},requests_session=session)
+                headers={"Urgency":"high" if kind=="chat_message" else "normal"},requests_session=session)
             return response.status_code
         except WebPushException as exc:
             response=getattr(exc,"response",None)
@@ -155,7 +155,8 @@ def process_one(sender=deliver):
 
 async def delivery_loop():
     while True:
-        try:await asyncio.to_thread(process_one)
+        sent=False
+        try:sent=await asyncio.to_thread(process_one)
         except asyncio.CancelledError:raise
         except Exception:LOG.warning("Web push queue temporarily unavailable")
-        await asyncio.sleep(3)
+        await asyncio.sleep(.05 if sent else 1)

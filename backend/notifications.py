@@ -1,7 +1,7 @@
 """Transactional, recipient-specific in-app notifications. No push or sensitive chat data."""
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
-from backend.accounts import router,native_router,account_of,json_body,native_json_body,fail,reply
+from backend.accounts import router,native_router,account_of,json_body,native_json_body,fail,reply,native_token,digest,COOKIE
 from backend.accounts_db import db
 
 PAGE=40
@@ -108,3 +108,35 @@ def read(request:Request,data:dict=Depends(json_body)):
             AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL
             AND (NOT %s OR n.kind<>'chat_message')""",(aid,last,exclude_chat))
         return reply({"unread":count_unread(c,aid,exclude_chat)})
+
+# Only an authenticated device that received this particular job can fetch a preview.
+@native_router.post("/notifications/chat-preview")
+def native_preview(request:Request,data:dict=Depends(native_json_body)):
+    return chat_preview(request,data,True)
+
+@router.post("/notifications/chat-preview")
+def web_preview(request:Request,data:dict=Depends(json_body)):
+    return chat_preview(request,data,False)
+
+def chat_preview(request,data,native):
+    from backend.chat import bump_chat
+    job=valid_id(data.get("job"))
+    source=("td_auth.android_push_jobs j JOIN td_auth.android_push_devices d USING(registration_token)" if native else
+            "td_auth.web_push_jobs j JOIN td_auth.web_push_devices d USING(endpoint)")
+    with db() as c:
+        aid=account_of(c,request)["id"]
+        session=digest(native_token(request) if native else request.cookies[COOKIE])
+        row=c.execute("""SELECT n.id,n.group_id,m.author_name,m.body FROM """+source+"""
+            JOIN td_auth.notifications n ON n.id=j.notification_id AND n.account_id=d.account_id
+            JOIN td_auth.memberships g ON g.group_id=n.group_id AND g.account_id=n.account_id
+            JOIN td_auth.group_messages m ON m.group_id=n.group_id AND m.id=(n.payload->>'messageId')::bigint
+            LEFT JOIN td_auth.notification_preferences p ON p.account_id=n.account_id
+            WHERE j.id=%s AND d.session_hash=%s AND d.account_id=%s AND n.kind='chat_message'
+              AND j.attempts>0 AND j.created_at>now()-interval '10 minutes'
+              AND COALESCE(p.chat,true) AND m.removed_at IS NULL""",(job,session,aid)).fetchone()
+        if not row:fail(404,"Сообщение недоступно.")
+        if c.execute("UPDATE td_auth.notifications SET chat_delivered_at=now() WHERE id=%s AND chat_delivered_at IS NULL",
+                     (row["id"],)).rowcount:
+            bump_chat(c,row["group_id"])
+        body=" ".join(row["body"].split())
+        return reply({"title":row["author_name"],"body":body[:160]+("…" if len(body)>160 else "")})

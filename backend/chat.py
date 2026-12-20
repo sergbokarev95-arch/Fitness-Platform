@@ -130,7 +130,19 @@ def history(group_id:UUID,request:Request,before:str=""):
             ON r.group_id=m.group_id AND r.id=m.reply_to_id AND r.removed_at IS NULL
             WHERE m.group_id=%s AND m.id<%s ORDER BY m.id DESC LIMIT %s""",(group_id,bound,PAGE+1)).fetchall()
         last=cursor(c,group_id,a["id"])
-        return reply({"messages":add_reactions(c,group_id,a["id"],[public_message(row,a["id"]) for row in reversed(rows[:PAGE])]),
+        # The notification recipients are the audience at send time. Never expose their IDs.
+        own=[f"chat:{m['id']}" for m in rows[:PAGE] if m["author_id"]==a["id"] and not m["removed_at"]]
+        receipts={}
+        if own:
+            states=c.execute("""SELECT n.event_key,
+                    bool_and(COALESCE(r.last_id,0)>=(n.payload->>'messageId')::bigint) AS seen,
+                    bool_and(n.chat_delivered_at IS NOT NULL OR COALESCE(r.last_id,0)>=(n.payload->>'messageId')::bigint) AS delivered
+                FROM td_auth.notifications n LEFT JOIN td_auth.group_message_reads r
+                ON r.group_id=n.group_id AND r.account_id=n.account_id
+                WHERE n.group_id=%s AND n.kind='chat_message' AND n.event_key=ANY(%s)
+                GROUP BY n.event_key""",(group_id,own)).fetchall()
+            receipts={r["event_key"][5:]:"read" if r["seen"] else "delivered" if r["delivered"] else "sent" for r in states}
+        return reply({"receipts":receipts,"messages":add_reactions(c,group_id,a["id"],[public_message(row,a["id"]) for row in reversed(rows[:PAGE])]),
                       "hasOlder":len(rows)>PAGE,"unread":unread(c,group_id,a["id"],last),"lastRead":last,
                       "canModerate":g["role"]=="trainer","pinned":pinned_message(c,group_id),"revision":chat_revision(c,group_id)})
 
@@ -311,9 +323,20 @@ def read(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         lock_group(c,group_id,a)
         if not c.execute("SELECT 1 FROM td_auth.group_messages WHERE group_id=%s AND id=%s",(group_id,last)).fetchone():
             fail(404,"Сообщение не найдено.")
+        previous=cursor(c,group_id,a["id"])
+        if data.get("deliveredOnly") is True:
+            ids=data.get("ids",[last])
+            if not isinstance(ids,list) or not 1<=len(ids)<=PAGE or any(type(i) is not int or not 0<i<=last for i in ids):
+                fail(400,"Некорректный список сообщений.")
+            if c.execute("""UPDATE td_auth.notifications SET chat_delivered_at=now()
+                    WHERE group_id=%s AND account_id=%s AND kind='chat_message' AND chat_delivered_at IS NULL
+                    AND event_key=ANY(%s)""",(group_id,a["id"],[f"chat:{i}" for i in ids if i>previous])).rowcount:
+                bump_chat(c,group_id)
+            return reply({"delivered":True})
         row=c.execute("""INSERT INTO td_auth.group_message_reads(group_id,account_id,last_id) VALUES (%s,%s,%s)
             ON CONFLICT(group_id,account_id) DO UPDATE SET last_id=GREATEST(td_auth.group_message_reads.last_id,EXCLUDED.last_id)
             RETURNING last_id""",(group_id,a["id"],last)).fetchone()
+        if row["last_id"]>previous:bump_chat(c,group_id)
         read_chat_notifications(c,group_id,a["id"],row["last_id"])
         return reply({"lastRead":row["last_id"],"unread":unread(c,group_id,a["id"],row["last_id"])})
 

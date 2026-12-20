@@ -1519,8 +1519,14 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/chat/send",body,trainer)
         with db() as c:
             self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.web_push_jobs WHERE endpoint=%s",(sub["endpoint"],)).fetchone()["n"],1)
-        calls=[]
-        self.assertTrue(delivery.process_one(lambda subscription,kind,id:(calls.append((subscription,kind)),201)[1]))
+        _,history=self.call("GET",base+"/chat",cookie=client)
+        self.call("POST",base+"/chat/read",{"id":history["messages"][-1]["id"]},client)
+        calls=[];jobs=[]
+        self.assertTrue(delivery.process_one(lambda subscription,kind,id:(calls.append((subscription,kind)),jobs.append(id),201)[2]))
+        preview_path="/notifications/chat-preview"
+        self.call("POST",preview_path,{"job":jobs[0]},trainer,404)
+        _,preview=self.call("POST",preview_path,{"job":jobs[0]},client)
+        self.assertEqual(preview,{"title":history["messages"][-1]["author"],"body":"Synthetic push"})
         self.assertEqual(calls,[(sub,"chat_message")])
         self.call("POST","/notifications/web-push/test",{},client,202)
         self.call("POST","/logout",{},client)
@@ -1567,8 +1573,16 @@ class AccountTests(unittest.TestCase):
             self.call("POST",base+"/chat/send",msg,trainer)
             with db() as c:
                 self.assertEqual(c.execute("SELECT count(*) AS n FROM td_auth.android_push_jobs WHERE registration_token=%s",(registration,)).fetchone()["n"],1)
-            sent=[]
-            self.assertTrue(fcm.process_one(lambda reg,binding,kind,job:(sent.append((reg,str(binding),kind)),(200,False))[1]))
+            sent=[];jobs=[]
+            self.assertTrue(fcm.process_one(lambda reg,binding,kind,job:(sent.append((reg,str(binding),kind)),jobs.append(job),(200,False))[2]))
+            _,history=self.call("GET",base+"/chat",cookie=trainer)
+            mid=str(history["messages"][-1]["id"])
+            self.assertEqual(history["receipts"][mid],"sent")
+            status,_,preview=request("POST","/api/native/v1/notifications/chat-preview",{"job":jobs[0]},origin=None,bearer=token)
+            self.assertEqual(status,200)
+            self.assertEqual(preview["body"],msg["text"])
+            _,history=self.call("GET",base+"/chat",cookie=trainer)
+            self.assertEqual(history["receipts"][mid],"delivered")
             self.assertEqual(sent,[(registration,registered["binding"],"chat_message")])
             native("POST","/test",{},202)
             status,_,_=request("POST","/api/native/v1/logout",{},origin=None,bearer=token)
@@ -2580,6 +2594,13 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(view["unread"],1)
         self.assertFalse(view["messages"][0]["mine"])
         self.assertEqual(view["messages"][0]["text"],"<synthetic>")
+        self.assertEqual(view["receipts"],{})
+        def receipt():
+            return self.call("GET",base+"/chat",cookie=client)[1]["receipts"][str(mid)]
+        self.assertEqual(receipt(),"sent")
+        for who,expected in [(partner,"sent"),(trainer,"delivered")]:
+            self.call("POST",base+"/chat/read",{"id":mid,"ids":[mid],"deliveredOnly":True},who)
+            self.assertEqual(receipt(),expected)
         for recipient in (trainer,partner):
             _,notice=self.call("GET","/notifications",cookie=recipient)
             self.assertEqual(notice["unread"],1)
@@ -2603,6 +2624,9 @@ class AccountTests(unittest.TestCase):
         self.call("POST",base+"/chat/read",{"id":mid+9999},partner,404)
         _,read=self.call("POST",base+"/chat/read",{"id":mid},partner)
         self.assertEqual(read,{"lastRead":mid,"unread":0})
+        self.assertEqual(receipt(),"delivered")
+        self.call("POST",base+"/chat/read",{"id":mid},trainer)
+        self.assertEqual(receipt(),"read")
         _,notice=self.call("GET","/notifications?summary=true",cookie=partner)
         self.assertEqual(notice["unread"],0)
         self.assertEqual(notice["chatUnread"],{})

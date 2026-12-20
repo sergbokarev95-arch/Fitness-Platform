@@ -540,3 +540,13 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #chat-menu .remove{color:var(--danger)}
 #chat-menu .emoji-strip{display:flex;justify-content:space-evenly}
 #chat-menu .emoji-strip button{width:44px;font-size:23px;text-align:center;padding:0;border:none;border-radius:50%}
+/* A real file input at the tap location anchors the iOS media popover. */
+#chat-attach{position:relative;display:grid;place-items:center;overflow:hidden;padding:0;margin:0}
+#chat-photo-file{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;min-height:0;opacity:0;cursor:pointer;font-size:16px}
+#chat-attach:focus-within{outline:2px solid var(--accent)}
+.chat-receipt{position:relative;display:inline-block;width:18px;height:14px;color:var(--muted);vertical-align:middle}
+.chat-receipt.read{color:var(--accent)}
+.chat-receipt:not(.sending):before,.chat-receipt.delivered:after,.chat-receipt.read:after{content:"";position:absolute;top:3px;left:1px;width:10px;height:5px;border:solid currentColor;border-width:0 0 1.7px 1.7px;transform:rotate(-45deg)}
+.chat-receipt.delivered:after,.chat-receipt.read:after{left:7px}
+.chat-receipt.sending{width:13px;height:13px;border:1.5px solid currentColor;border-radius:50%}
+.chat-receipt.sending:before{content:"";position:absolute;top:1.5px;left:4px;width:3px;height:4px;border:solid currentColor;border-width:0 0 1.4px 1.4px}

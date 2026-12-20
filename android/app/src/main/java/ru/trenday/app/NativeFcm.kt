@@ -108,7 +108,13 @@ internal object NativeFcm {
             data["category"]=="schedule"&&data["kind"]=="requests_reminder"->"request_reminder"
             else->data["category"].orEmpty()
         }
-        NativeSystemNotifications.postRemote(context,category,data["job"].orEmpty())
+        val job=data["job"].orEmpty()
+        val preview=if(category=="chat")runCatching{
+            val session=NativeTokenStore(context).load()?:return
+            NativeApi.chatPreview(session,job.toLong())
+        }.getOrNull() else null
+        if(!matchesBinding(context,binding))return
+        NativeSystemNotifications.postRemote(context,category,job,preview?.optString("title"),preview?.optString("body"))
     }
 }
 

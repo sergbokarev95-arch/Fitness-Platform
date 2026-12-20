@@ -106,8 +106,7 @@
 <p id="chat-note" class="hint" role="status"></p><form id="chat-form" class="chat-form" method="post">
 <div id="chat-attachment" hidden><img id="chat-preview" alt="Прикреплённое фото"><button type="button" class="chat-close" id="chat-detach" aria-label="Убрать фото">×</button></div>
 <div id="chat-reply" hidden></div>
-<input id="chat-photo-file" type="file" accept="image/*" hidden>
-<button type="button" id="chat-attach" class="icon-button" aria-label="Прикрепить фото"></button>
+<label id="chat-attach" class="icon-button"><input id="chat-photo-file" type="file" accept="image/*" aria-label="Прикрепить фото"></label>
 <textarea id="chat-text" autocapitalize="sentences" maxlength="1000" rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea>
 <button type="submit" class="primary" id="chat-send" aria-label="Отправить"></button></form>
 <dialog id="chat-menu" aria-label="Действия с сообщением"></dialog>

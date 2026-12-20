@@ -113,7 +113,7 @@ def eligible_sql():
       LEFT JOIN td_auth.notification_preferences p ON p.account_id=d.account_id
       WHERE j.finished_at IS NULL AND j.attempts<3 AND j.created_at>now()-interval '10 minutes'
       AND s.expires_at>now() AND (j.notification_id IS NULL OR
-        (n.account_id=d.account_id AND n.read_at IS NULL
+        (n.account_id=d.account_id AND (n.kind='chat_message' OR n.read_at IS NULL)
         AND EXISTS(SELECT 1 FROM td_auth.memberships m WHERE m.group_id=n.group_id AND m.account_id=n.account_id)
         AND CASE WHEN n.kind='chat_message' THEN COALESCE(p.chat,true) ELSE COALESCE(p.schedule,true) END"""+DELIVERY_GUARD+"))"
 
@@ -177,7 +177,8 @@ def process_one(sender=deliver):
 
 async def android_delivery_loop():
     while True:
-        try:await asyncio.to_thread(process_one)
+        sent=False
+        try:sent=await asyncio.to_thread(process_one)
         except asyncio.CancelledError:raise
         except Exception:LOG.warning("Android push queue temporarily unavailable")
-        await asyncio.sleep(3)
+        await asyncio.sleep(.05 if sent else 1)

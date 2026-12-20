@@ -56,17 +56,18 @@ internal object NativeSystemNotifications {
     fun settings(context:Context){
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))
     }
-    fun postRemote(context:Context,category:String,job:String):Boolean{
+    fun postRemote(context:Context,category:String,job:String,title:String?=null,preview:String?=null):Boolean{
         val channel=when(category){"chat"->CHAT;"schedule","reminder","request_reminder"->SCHEDULE;"support"->SUPPORT;"test"->TEST;else->return false}
         if(!enabled(context)||manager(context).getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return false
         if(!job.matches(Regex("[0-9]{1,18}")))return false
         val open=PendingIntent.getActivity(context,TEST_ID,
             Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text=when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";"request_reminder"->"Не забудь подать заявку в TrenDay.";"support"->"Новое событие технической поддержки TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
+        val text=preview?.takeIf{it.isNotBlank()}?:when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";"request_reminder"->"Не забудь подать заявку в TrenDay.";"support"->"Новое событие технической поддержки TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
         val message=NotificationCompat.Builder(context,channel)
             .setSmallIcon(R.drawable.ic_notification_trenday)
-            .setContentTitle("TrenDay").setContentText(text)
+            .setContentTitle(title?.takeIf{it.isNotBlank()}?:"TrenDay").setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true).setContentIntent(open).build()
         return try{manager(context).notify((if(category=="support")"td-fcm-support-" else "td-fcm-")+job,27002,message);true}catch(_:SecurityException){false}

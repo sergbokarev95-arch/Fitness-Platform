@@ -58,10 +58,28 @@ self.addEventListener("message", event => {
 self.addEventListener("push", event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch {}
-  event.waitUntil(self.registration.showNotification(
-    typeof payload?.title === "string" ? payload.title : "TrenDay",
-    {body:typeof payload?.body === "string" ? payload.body : "Тестовое уведомление.", icon:"/api/pwa/icon-red-192.png", tag:typeof payload?.tag==="string"&&/^td-(?:support-)?\d+$/.test(payload.tag)?payload.tag:"trenday-probe"}
-  ));
+  event.waitUntil((async()=>{
+    if(Number.isSafeInteger(payload?.chatJob)&&payload.chatJob>0){
+      const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),2500);
+      try{
+        const response=await fetch("/api/accounts/notifications/chat-preview",{
+          method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
+          cache:"no-store",signal:abort.signal,body:JSON.stringify({job:payload.chatJob})
+        });
+        if(response.ok){
+          const preview=await response.json();
+          if(typeof preview.title==="string"&&typeof preview.body==="string"){
+            payload.title=preview.title;payload.body=preview.body;
+          }
+        }
+      }catch{}finally{clearTimeout(timer);}
+    }
+    await self.registration.showNotification(
+      typeof payload?.title==="string"?payload.title:"TrenDay",
+      {body:typeof payload?.body==="string"?payload.body:"Тестовое уведомление.",icon:"/api/pwa/icon-red-192.png",
+       tag:typeof payload?.tag==="string"&&/^td-(?:support-)?\d+$/.test(payload.tag)?payload.tag:"trenday-probe"}
+    );
+  })());
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();

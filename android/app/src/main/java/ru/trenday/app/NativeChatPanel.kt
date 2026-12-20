@@ -1,6 +1,12 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -70,6 +76,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     var nonceText by remember(group.id,token){mutableStateOf("")}
     var replyId by remember(group.id,token){mutableStateOf<Long?>(null)}
     var fetching by remember{mutableStateOf(false)}
+    var outgoing by remember{mutableStateOf<String?>(null)}
     var sending by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     var removeId by remember{mutableStateOf<Long?>(null)}
@@ -133,14 +140,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             if(photoId!=null&&messages.objects().none{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")&&!it.optBoolean("removed")}&&data.optJSONObject("pinned")?.let{it.optLong("id")==photoId&&it.optBoolean("hasPhoto")}!=true)closePhoto()
             messages.objects().filter{it.optBoolean("removed")}.forEach{thumbnails.remove(it.optLong("id"))}
             if(messages.objects().none{it.optLong("id")==replyId&&!it.optBoolean("removed")})replyId=null
-            if(target==0L&&data.optInt("unread")>0&&messages.length()>0){
-                val last=messages.getJSONObject(messages.length()-1).getLong("id")
-                val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,last)}
-                if(connected){
-                    page=JSONObject(data.toString()).put("lastRead",read.getLong("lastRead")).put("unread",read.getInt("unread"))
-                    updateUnread(read.getInt("unread"),true)
-                }
-            }else if(connected)updateUnread(data.optInt("unread"),false)
+            updateUnread(data.optInt("unread"),false)
         }catch(e:CancellationException){throw e}
         catch(e:Exception){failure(e)}
         finally{fetching=false}
@@ -170,6 +170,27 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     val messages=page?.optJSONArray("messages")?.objects().orEmpty()
     LaunchedEffect(before){scroll.scrollToItem(0)}
     var previousLast by remember{mutableStateOf<Long?>(null)}
+    val atEnd by remember(scroll){derivedStateOf{scroll.firstVisibleItemIndex==0&&scroll.firstVisibleItemScrollOffset<48}}
+    LaunchedEffect(page,atEnd,foreground,offline,before){
+        val data=page?:return@LaunchedEffect
+        if(!connected||data.optInt("unread")==0||messages.isEmpty())return@LaunchedEffect
+        val newest=messages.last().getLong("id")
+        try{
+            if(before==0L&&atEnd){
+                delay(180)
+                if(!connected||!atEnd||page!==data)return@LaunchedEffect
+                val read=withContext(Dispatchers.IO){NativeApi.readChat(token,group.id,newest)}
+                if(connected&&page===data){
+                    page=JSONObject(data.toString()).put("lastRead",read.getLong("lastRead")).put("unread",read.getInt("unread"))
+                    updateUnread(read.getInt("unread"),true)
+                }
+            }else{
+                val ids=messages.filter{!it.optBoolean("mine")&&!it.optBoolean("removed")}.map{it.getLong("id")}
+                if(ids.isNotEmpty())withContext(Dispatchers.IO){NativeApi.deliveredChat(token,group.id,newest,ids)}
+            }
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){if((e as? NativeFailure)?.status in listOf(401,403,404))failure(e)}
+    }
     val last=messages.lastOrNull()?.optLong("id")
     LaunchedEffect(last){
         if(before==0L&&last!=previousLast&&scroll.firstVisibleItemIndex<=1&&scroll.firstVisibleItemScrollOffset<48&&!scroll.isScrollInProgress)
@@ -185,6 +206,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         val signature=JSONObject().put("attachment",attachment?.first).put("text",body).put("replyToId",target?:JSONObject.NULL).toString()
         if(nonce==null||nonceText!=signature){nonce=UUID.randomUUID().toString();nonceText=signature}
         val key=nonce?:return
+        outgoing=body.ifBlank{"Фотография"}
         sending=true;error=null
         scope.launch{
             try{
@@ -197,7 +219,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                 scroll.scrollToItem(0)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}
-            finally{sending=false}
+            finally{outgoing=null;sending=false}
         }
     }
     fun viewPhoto(id:Long){
@@ -280,10 +302,18 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                     .background(LocalTrenGlassTheme.current.background),
                 contentPadding=PaddingValues(bottom=bottom+barHeight+8.dp,top=6.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.Bottom)){
-                if(messages.isEmpty())item{Text(if(page!=null)"Пока нет сообщений." else if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=14.sp)}
+                outgoing?.let{line->item(key="sending"){
+                    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
+                        Row(Modifier.background(scheme.surface,RoundedCornerShape(16.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text(line,Modifier.weight(1f,fill=false),maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(6.dp));ChatReceipt("sending")
+                        }
+                    }
+                }}
+                if(messages.isEmpty()&&outgoing==null)item{Text(if(page!=null)"Пока нет сообщений." else if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=14.sp)}
                 items(messages.asReversed(),key={it.getLong("id")}){m->
                     val id=m.getLong("id")
-                    MessageBubble(m,token,group.id,thumbnails,page?.optBoolean("canModerate")==true,page?.optJSONObject("pinned")?.optLong("id"),
+                    MessageBubble(m,page?.optJSONObject("receipts")?.optString(id.toString()).orEmpty(),token,group.id,thumbnails,page?.optBoolean("canModerate")==true,page?.optJSONObject("pinned")?.optLong("id"),
                         !sending&&!fetching,
                         onReply={replyId=id;focus.requestFocus()},
                         onReact={react(id,it)},onPin={pinConfirm=it},onRemove={removeId=id},onPhoto={viewPhoto(id)})
@@ -367,7 +397,7 @@ private fun ChatQuote(q:JSONObject){
 }
 
 @Composable
-private fun MessageBubble(m:JSONObject,token:String,gid:String,cache:android.util.LruCache<Long,Bitmap>,moderator:Boolean,pinned:Long?,enabled:Boolean,
+private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,cache:android.util.LruCache<Long,Bitmap>,moderator:Boolean,pinned:Long?,enabled:Boolean,
     onReply:()->Unit,onReact:(String?)->Unit,onPin:(Pair<Long?,Long?>)->Unit,onRemove:()->Unit,onPhoto:()->Unit){
     val scheme=MaterialTheme.colorScheme
     val id=m.getLong("id")
@@ -418,7 +448,10 @@ private fun MessageBubble(m:JSONObject,token:String,gid:String,cache:android.uti
                                 .clickable(enabled=enabled){onReact(if(chosen==kind)null else kind)}.padding(horizontal=8.dp,vertical=4.dp))
                     }
                 }
-                Text(time,Modifier.align(Alignment.End),fontSize=11.sp,lineHeight=13.sp,color=scheme.onSurfaceVariant)
+                Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
+                    Text(time,fontSize=11.sp,lineHeight=13.sp,color=scheme.onSurfaceVariant)
+                    if(mine&&!removed){Spacer(Modifier.width(4.dp));ChatReceipt(receipt)}
+                }
             }
             if(menu&&!removed)Popup(alignment=if(mine)Alignment.BottomEnd else Alignment.BottomStart,
                 onDismissRequest={menu=false},properties=PopupProperties(focusable=true)){
@@ -463,5 +496,22 @@ private fun ChatImage(token:String,gid:String,id:Long,cache:android.util.LruCach
         .clickable(onClick=onOpen),contentAlignment=Alignment.Center){
         bitmap?.let{Image(it.asImageBitmap(),"Фото",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
             ?:Text(if(failed)"Фото недоступно" else "…",fontSize=13.sp)
+    }
+}
+
+@Composable
+private fun ChatReceipt(status:String){
+    val label=when(status){"sending"->"Отправляется";"read"->"Все прочитали";"delivered"->"Доставлено всем";else->"Отправлено"}
+    val color=if(status=="read")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(19.dp,14.dp).semantics{contentDescription=label}){
+        val w=1.55.dp.toPx()
+        fun line(x:Float,y:Float,u:Float,v:Float)=drawLine(color,Offset(x.dp.toPx(),y.dp.toPx()),Offset(u.dp.toPx(),v.dp.toPx()),w,StrokeCap.Round)
+        if(status=="sending"){
+            drawCircle(color,5.6.dp.toPx(),style=Stroke(w))
+            line(9.5f,4f,9.5f,7f);line(9.5f,7f,12f,8.5f)
+        }else{
+            line(1f,7f,5f,11f);line(5f,11f,12f,3f)
+            if(status=="delivered"||status=="read"){line(9f,10f,10f,11f);line(10f,11f,17f,3f)}
+        }
     }
 }
