@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")){
+if(!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -60,6 +60,15 @@ function updateShell(){
   el("notifications-open").hidden=!signed||appSettings;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
   el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
+  const trainer=signed&&currentGroup?.role==="trainer";
+  el("exercise-open").hidden=!trainer&&!(signed&&!currentGroup&&groups.some(g=>g.role==="trainer"));
+  el("exercise-open").disabled=Boolean(offlineSnapshot);
+  el("exercise-group").hidden=!trainer||groups.length<2;
+  el("exercise-group").textContent=trainer?currentGroup.name:"";
+  el("join-open").hidden=!signed||Boolean(offlineSnapshot)||account?.canCreateGroup||groups.some(g=>g.role==="trainer");
+  el("group-switch").hidden=groups.length<2;
+  el("group-create-open").hidden=!trainer||!account?.canCreateGroup;
+  for(const id of ["group-create-open","group-settings-open","invite-open"])el(id).disabled=Boolean(offlineSnapshot);
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){endMemberMove();closeWeekArchive();closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
@@ -91,7 +100,8 @@ function updateShell(){
   globalThis.TrenDayDock?.sync();
 }
 function show(name) {
-  if(name!==activeView){if(el("week-confirm").open)el("week-confirm").close();endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
+  if(name!==activeView){if(el("group-picker").open)el("group-picker").close();if(el("week-confirm").open)el("week-confirm").close();endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
+  if(name!=="group"||offlineSnapshot||currentGroup?.role!=="trainer")closeGroupActions();
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   if(!account||!currentGroup||offlineSnapshot){groupProfile=null;renderGroupProfile();clearGroupProfileEditor();}
@@ -102,7 +112,10 @@ function show(name) {
   updateShell();
   if(name==="app-settings"&&account&&!offlineSnapshot)loadPushSettings();
 }
-function message(text="", error=false) { el("message").textContent=text; el("message").dataset.error=String(error); }
+function message(text="", error=false) {
+  const target=el("invite-dialog").open?"invite-note":el("group-create-dialog").open?"group-create-note":"message";
+  el(target).textContent=text;el(target).dataset.error=String(error);
+}
 let themeMode="dark";
 const themeMedia=window.matchMedia?.("(prefers-color-scheme: dark)");
 function theme(value) {
@@ -349,7 +362,7 @@ function setGroupLogo(id,value){
 }
 function renderGroupProfile(){
   const p=groupProfile;
-  el("group-profile-details").hidden=!p||!(p.gym||p.address||groupLogoSrc(p.logo));
+  el("group-profile-details").hidden=currentGroup?.role==="trainer"||!p||!(p.gym||p.address||groupLogoSrc(p.logo));
   el("group-gym").textContent=p?.gym||"";el("group-gym").hidden=!p?.gym;
   el("group-address").textContent=p?.address||"";el("group-address").hidden=!p?.address;
   setGroupLogo("group-logo",p?.logo);
@@ -383,8 +396,9 @@ async function openGroup(id, preserve=false, render=true) {
   const local=offlineSnapshot&&!offlineChecking;
   const result=local?{group:groups.find(g=>g.id===id)}:await api("/groups/"+encodeURIComponent(id));
   if(!result.group)throw Error("Группа недоступна.");
-  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){closePayments();clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
+  if(currentGroup?.id!==result.group.id||currentGroup?.role!==result.group.role){closeGroupActions();closePayments();clearChat();calendarData=null;selectedDate="";requestData=null;requestChoices={};requestSkip=false;reqDirty(false);}
   currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;groupProfile=local?null:result.profile||null;renderGroupProfile();el("group-title").textContent=currentGroup.name;
+  el("group-role").hidden=currentGroup.role==="trainer";
   el("group-role").textContent=currentGroup.role==="trainer"?"ТРЕНЕР":"КЛИЕНТ";
   el("trainer-tools").hidden=currentGroup.role!=="trainer";el("client-hint").hidden=currentGroup.role!=="client";el("my-payments").hidden=local||currentGroup.role!=="client";el("exercise-open").disabled=Boolean(local);
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
@@ -392,15 +406,16 @@ async function openGroup(id, preserve=false, render=true) {
   const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
   if(currentGroup.role==="trainer"&&!clients.length)el("members").append(label("p",local?"Сведения об участниках обновятся после подключения.":"Пока нет клиентов."));
   for(const m of clients){
-    const row=label("div","","member-row");const info=label("div","","role-text");
+    const row=label("button","","member-row");row.type="button";const info=label("span","","role-text");
     info.append(label("strong",m.name),label("small",m.role==="trainer"?"Тренер":m.status==="blocked"?"Заблокирован":m.status==="removed"?"Исключён":"Клиент"));
     row.append(info);
-    if(m.role==="client"){const button=label("button","⋯","icon-button");button.type="button";button.setAttribute("aria-label","Управление: "+m.name);button.addEventListener("click",()=>{if(!busy)memberDialog(m)});row.append(button);}
+    row.append(label("span","","td-icon td-icon-chevron-right"));
+    row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&currentGroup?.id===id)memberDialog(m);});
     el("members").append(row);
   }
   for(const inv of result.invitations||[]){
     const row=label("div","","invite-row");
-    row.append(label("span","До "+new Date(inv.expiresAt).toLocaleDateString("ru-RU")),actionButton("Отозвать",async()=>{await api("/groups/"+id+"/invitations/"+inv.id+"/revoke",{});await openGroup(id);message("Приглашение отозвано.");},"text-button"));
+    row.append(label("span","До "+new Date(inv.expiresAt).toLocaleDateString("ru-RU")),actionButton("Отозвать",async()=>{await api("/groups/"+id+"/invitations/"+inv.id+"/revoke",{});await openGroup(id,false,false);message("Приглашение отозвано.");},"text-button"));
     el("active-invites").append(row);
   }
   if(render)show("group");
@@ -456,7 +471,32 @@ el("recovery-reset-form").addEventListener("submit",e=>{
   }catch(error){if(dialog.open)el("recovery-reset-note").textContent=error.message;}},el("recovery-reset-submit"));
 });
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")closeRecovery();});
-bindForm("create-form",async(data,form)=>{const result=await api("/groups",data);form.reset();await refreshMe();await openGroup(result.group.id);message("Группа создана.");});
+function clearInviteOutput(){
+  newToken="";el("new-invite").hidden=true;el("invite-output").value="";el("invite-note").textContent="";
+}
+function closeGroupActions(){
+  for(const id of ["invite-dialog","group-create-dialog"])if(el(id).open)el(id).close();
+  clearInviteOutput();el("group-create-name").value="";el("group-create-note").textContent="";
+}
+el("invite-open").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||currentGroup?.role!=="trainer")return;
+  el("invite-heading").textContent=currentGroup.name;
+  el("invite-dialog").showModal();
+});
+el("invite-dialog").addEventListener("close",clearInviteOutput);
+el("invite-close").addEventListener("click",closeGroupActions);
+el("group-create-open").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!account?.canCreateGroup||currentGroup?.role!=="trainer")return;
+  el("group-create-note").textContent="";el("group-create-dialog").showModal();
+});
+el("group-create-close").addEventListener("click",closeGroupActions);
+async function createGroup(data,form){
+  if(!account?.canCreateGroup||offlineSnapshot)return;
+  const result=await api("/groups",data);
+  form.reset();closeGroupActions();await refreshMe();await openGroup(result.group.id);message("Группа создана.");
+}
+bindForm("create-form",createGroup);
+bindForm("group-create-form",createGroup);
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
 el("logout").addEventListener("click",()=>run(async()=>{
   if(offlineSnapshot){
@@ -470,7 +510,7 @@ el("logout").addEventListener("click",()=>run(async()=>{
   }else{await offlineStore?.clear();await api("/logout",{});}
   closePayments();calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
 el("make-invite").addEventListener("click",()=>run(async()=>{
-  const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true);message("Приглашение создано. Передай код клиенту.");
+  const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true,false);message("Приглашение создано. Передай код клиенту.");
 },el("make-invite")));
 async function copy(value){try{await navigator.clipboard.writeText(value);message("Скопировано.");}catch{el("invite-output").focus();el("invite-output").select();message("Скопируй код из поля вручную.");}}
 el("copy-invite").addEventListener("click",()=>{if(newToken)copy(newToken);});
@@ -550,7 +590,25 @@ async function saveExercise(p,fields){
   const next=await api(p.path,fields);
   if(exercisePage!==p)return;p.data=next;p.editing=null;renderExercises();el("exercise-note").textContent="Справочник сохранён.";
 }
-el("exercise-open").addEventListener("click",()=>run(openExercises,el("exercise-open")));
+function chooseGroup(forExercises){
+  if(busy||!account||(forExercises&&offlineSnapshot))return;
+  const dialog=el("group-picker"),options=el("group-options");
+  options.replaceChildren();
+  for(const g of groups){
+    if(forExercises&&g.role!=="trainer")continue;
+    const button=actionButton(g.name,async()=>{
+      dialog.close();
+      await openGroup(g.id,false,!forExercises);
+      if(forExercises){show("profile");await openExercises();}
+    },g.id===currentGroup?.id?"primary":"secondary",!forExercises);
+    const badge=label("span","","group-chat-badge");badge.dataset.chatGroup=g.id;
+    button.append(badge);options.append(button);
+  }
+  renderChatUnread();dialog.showModal();
+}
+el("group-picker-close").addEventListener("click",()=>el("group-picker").close());
+el("group-switch").addEventListener("click",()=>chooseGroup(false));
+el("exercise-open").addEventListener("click",()=>currentGroup?run(openExercises,el("exercise-open")):chooseGroup(true));
 el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
 el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
 function closeAnnouncements(){
@@ -3056,7 +3114,7 @@ setInterval(chatWaitTick,800);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !(["calendar","group"].includes(activeView)||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
+     !(["calendar","group"].includes(activeView)||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -3172,6 +3230,8 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
 function appBack(){
+  if(el("group-picker").open){el("group-picker").close();return;}
+  if(el("invite-dialog").open||el("group-create-dialog").open){closeGroupActions();return;}
   if(el("chat-photo-view").open){closeChatPhoto();return;}
   if(el("chat-menu").open){el("chat-menu").close();return;}
   if(busy||!mayLeaveRequests())return;

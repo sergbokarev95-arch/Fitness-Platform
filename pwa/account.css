@@ -569,3 +569,12 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .chat-receipt.delivered:after,.chat-receipt.read:after{left:7px}
 .chat-receipt.sending{width:13px;height:13px;border:1.5px solid currentColor;border-radius:50%}
 .chat-receipt.sending:before{content:"";position:absolute;top:1.5px;left:4px;width:3px;height:4px;border:solid currentColor;border-width:0 0 1.4px 1.4px}
+
+#members .member-row{width:100%;margin:0;padding:14px;border:1px solid var(--line);border-radius:var(--td-panel-radius,22px);background:var(--surface);color:var(--text);text-align:left;font-size:16px;box-shadow:none}
+#members .role-text{min-width:0;display:grid;gap:4px}
+#members .role-text small,#members .td-icon,#exercise-group{color:var(--muted)}
+#members .td-icon{width:20px;height:20px}
+#group-actions{display:grid;gap:10px}
+#invite-dialog[open],#group-create-dialog[open]{display:grid;gap:12px;overflow-wrap:anywhere}
+#invite-dialog .field,#group-create-dialog .field{margin:0}
+#invite-note:empty,#group-create-note:empty{display:none}

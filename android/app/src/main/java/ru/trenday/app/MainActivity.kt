@@ -209,6 +209,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var groupSettings by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var myPayments by remember(group?.id){mutableStateOf(false)}
+    var chooseGroup by remember(account.id,group?.id){mutableStateOf(false)}
     var showExercises by remember(group?.id){mutableStateOf(false)}
     var showAnnouncements by remember(account.id,token){mutableStateOf(false)}
     var showSupport by remember(account.id){mutableStateOf(false)}
@@ -398,7 +399,21 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
-    val listState=key(selected,settingsOpen,diaryReset){androidx.compose.foundation.lazy.rememberLazyListState()}
+    if(chooseGroup&&selected==3&&!settingsOpen&&account.groups.size>1){
+        CalendarPopup(onClose={chooseGroup=false}){
+            Text("Мои группы",color=ink,fontWeight=FontWeight.Bold,fontSize=20.sp)
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=360.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                items(account.groups){g->
+                    TrenGlassAction(onClick={chooseGroup=false;groupId=g.id},modifier=Modifier.fillMaxWidth(),primary=g.id==group?.id){
+                        Text(g.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                        val unread=activeChatUnread[g.id]?:0
+                        if(unread>0)TrenUnreadBadge(unread,Modifier.padding(start=8.dp))
+                    }
+                }
+            }
+        }
+    }
+    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
     val chatIme=if(selected==2&&!settingsOpen)WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
@@ -437,7 +452,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     if(settingsOpen||selected!=2||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
-                            Text(if(settingsOpen)"Настройки" else TrenLiquidDockTabs.titleForScreen(selected),
+                            Text(if(settingsOpen)"Настройки" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                         }
                     }
@@ -629,45 +644,23 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }}
                         }
                         3 -> {
-                            item{Text("Мои группы",fontWeight=FontWeight.SemiBold,color=ink)}
-                            if(account.groups.isEmpty())item{Text("Пока нет групп.",color=muted)}
-                            items(account.groups){g->
-                                val chosen=group?.id==g.id
-                                Surface(onClick={groupId=g.id},shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp),
-                                    color=if(chosen)brand else surface,modifier=Modifier.fillMaxWidth(),
-                                    border=if(chosen)null else BorderStroke(1.dp,line)){
-                                    Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                            Text(g.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else ink)
-                                            Text(if(g.role=="trainer")"Тренер" else "Клиент",fontSize=12.sp,color=if(chosen)Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)else muted)
-                                        }
-                                        val unread=activeChatUnread[g.id]?:0
-                                        if(unread>0)TrenUnreadBadge(unread,Modifier.padding(end=8.dp))
-                                        if(chosen)Text("✓",fontWeight=FontWeight.SemiBold,color=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))
-                                    }
+                            if(group==null)item{Text("Пока нет групп.",color=muted)}
+                            if(account.groups.size>1)item{
+                                TrenTextButton(onClick={chooseGroup=true},enabled=!busy&&!groupBusy){
+                                    Text("Сменить группу")
+                                    val other=activeChatUnread.filterKeys{it!=group?.id}.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                    if(other>0)TrenUnreadBadge(other,Modifier.padding(start=8.dp))
                                 }
                             }
-                            if(!isOffline&&group!=null){
+                            if(!isOffline&&group?.role=="client"){
                                 detail?.takeIf{it.optJSONObject("group")?.optString("id")==group.id}?.optJSONObject("profile")?.let{profile->
                                     item{NativeGroupProfileSummary(profile)}
-                                }
-                            }
-                            item{
-                                Panel{
-                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy&&!isOffline,primary=true)
-                                    ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
-                                    if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
-                                    if(group?.role=="trainer"){
-                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=!busy&&!groupBusy&&!isOffline&&trainerDetail!=null)
-                                        ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
-                                        ShellButton("Приглашения клиентов",{openGroupAction("invite")},enabled=!busy&&!groupBusy&&!isOffline)
-                                    }
                                 }
                             }
                             if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
                             if(isOffline)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=13.sp)}
-                            val d=detail
+                            val d=trainerDetail
                             if(group?.role=="trainer"&&d!=null){
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
                                 item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
@@ -686,7 +679,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
-
+                            item{
+                                val ready=!busy&&!groupBusy&&!isOffline
+                                Panel{
+                                    if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
+                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=group==null)
+                                    if(group?.role=="trainer"){
+                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
+                                    }else{
+                                        if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
+                                        if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
+                                    }
+                                }
+                            }
                         }
                         else -> {
                             item{
@@ -694,6 +699,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
                                     ShellButton("Мои группы",{navigate(3)})
+                                    if(group?.role=="trainer"){
+                                        if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
+                                        ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
+                                    }
                                 }
                             }
                             item{

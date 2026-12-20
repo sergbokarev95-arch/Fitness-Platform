@@ -317,6 +317,21 @@ function check(view,tab){
   dock[2].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
+  const groupMarkup=html.slice(html.indexOf('id="group"'),html.indexOf('id="settings"'));
+  assert.ok(groupMarkup.includes('id="members"'));
+  assert.match(groupMarkup,/id="members"[\s\S]*id="invite-open"[\s\S]*id="group-create-open"[\s\S]*id="group-settings-open"/);
+  assert.doesNotMatch(groupMarkup,/exercise-open|data-go="join"/);
+  assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="exercise-open"/);
+  assert.equal(elements["group-title"].textContent,group.name);
+  assert.equal(elements["group-switch"].hidden,true);
+  assert.equal(elements["group-profile-details"].hidden,true);
+  assert.equal(elements["group-role"].hidden,true);
+  assert.equal(elements["join-open"].hidden,true);
+  assert.equal(elements["group-create-open"].hidden,false);
+  elements["invite-open"].click();assert.equal(elements["invite-dialog"].open,true);
+  elements["invite-close"].click();assert.equal(elements["invite-dialog"].open,false);
+  elements["group-create-open"].click();assert.equal(elements["group-create-dialog"].open,true);
+  elements["group-create-close"].click();assert.equal(elements["group-create-dialog"].open,false);
   assert.equal(elements["members"].children.length,1);
   assert.equal(elements["members"].children[0].children[0].children[0].textContent,"Synthetic Client");
   assert.equal(elements["group-gym"].textContent,"Synthetic gym");
@@ -370,6 +385,7 @@ function check(view,tab){
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
   dock[3].click();await settled();check("profile","profile");
+  assert.equal(elements["exercise-open"].hidden,false);
   elements["announcements-open"].click();await settled();
   assert.equal(elements["announcements-dialog"].open,true);
   assert.equal(elements["announcements-body"].children[1].children[1].textContent,"<test>");
