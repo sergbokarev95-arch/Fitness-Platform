@@ -389,7 +389,15 @@ function check(view,tab){
   req.clients=[{id:"u2",canRemind:true,name:"Synthetic Client",trainingType:"regular",response:{revision:2,trainingType:"regular",noTraining:true,selections:{}}}];
   await vm.runInContext("refreshDiaryRequestsBadge()",context);
   assert.equal(elements["diary-requests-badge"].hidden,true); // previously reviewed
+  vm.runInContext('calendarData.requestState="open"',context);
   req.clients[0].response.revision=3;
+  req.state="closed";
+  await vm.runInContext("refreshDiaryRequestsBadge()",context);
+  assert.equal(elements["diary-requests-badge"].hidden,true);
+  req.state="open";req.publication={state:"published"};
+  await vm.runInContext("refreshDiaryRequestsBadge()",context);
+  assert.equal(elements["diary-requests-badge"].hidden,true);
+  delete req.publication;
   await vm.runInContext("refreshDiaryRequestsBadge()",context);
   assert.equal(elements["diary-requests-badge"].textContent,"1");
   elements["week-days"].children[2].click();await settled();
@@ -512,6 +520,15 @@ function check(view,tab){
   assert.equal(elements["chat-messages"].children.length,0);
   assert.equal(elements["calendar-mode"],undefined,"diary follows the week state without tabs");
   vm.runInContext('calendarData.draft.sessions[0].members.push({id:"u3",name:"Partner"});renderCalendar(false)',context);
+  const outcomes=vm.runInContext(`diaryOutcomes({role:"trainer",publication:{state:"published"},
+    attendance:{s:{statuses:{a:"present",b:"absent"},charges:{a:true}}}},
+    {id:"s",trainingType:"regular",members:[{id:"a"},{id:"b"},{id:"c"}]})`,context);
+  assert.deepEqual(Array.from(outcomes,r=>r.text),["Пришёл · Списано","Пропуск · Без списания",""]);
+  for(const paid of [true,false]){
+    assert.equal(vm.runInContext(`diaryOutcomes({role:"trainer",publication:{state:"published"},
+      attendance:{s:{personalPaid:{a:${paid}}}}},{id:"s",trainingType:"personal",members:[{id:"a"}]})[0].text`,context),
+      paid?"Оплачено":"Не оплачено");
+  }
   const sharedCard=elements["day-calendar"].children[2].children[0];
   assert.equal(sharedCard.children[0].textContent,"Synthetic Client - Partner");
   assert.equal(sharedCard.children[1].className,"lesson-time");

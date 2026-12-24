@@ -153,7 +153,10 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
             base["cancelledSessions"]=pub.get("cancelledSessions",[])
             from backend.schedules import replacement_clients
             base["replacementClients"]=replacement_clients(c,group_id)
-            if attendance:base["attendance"]=projection(pub,marks,active_clients(c,group_id))
+            if attendance:
+                from backend.attendance import attach_personal_payments
+                base["attendance"]=projection(pub,marks,active_clients(c,group_id))
+                attach_personal_payments(c,group_id,pub["sessions"],base["attendance"])
         if not settings:
             return reply({**base,"days":[{"date":d.isoformat(),"working":False,"slots":[]} for d in dates]})
         rows = c.execute("""SELECT day,settings FROM td_auth.work_exceptions

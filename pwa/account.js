@@ -714,6 +714,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null,healthPage=null;
 function closePayments(){
+  if(paymentPage?.refreshDiary&&activeView==="calendar")window.setTimeout(()=>void autoSync(),0);
   if(el("payment-picker").open)el("payment-picker").close();
   if(paymentPage&&el("member-dialog").open)el("member-dialog").close();
   closeWeekArchive();closePublicationHistory();closeAnnouncements();closeSupport();
@@ -1337,6 +1338,7 @@ async function submitPayment(fields){
   try{
     const next=await api(p.path,p.pending.body);
     if(paymentPage!==p)return;
+    if(fields.action.startsWith("personal_")&&activeView==="calendar")p.refreshDiary=true;
     p.data=next;p.pending=null;p.dirty=false;if(p.screen==="pay")p.screen="balance";renderPayments();el("payments-note").textContent="Запись сохранена.";
   }catch(e){if(e.status)p.pending=null;throw e;}
 }
@@ -1881,12 +1883,31 @@ function workTicks(start,end,spacing){
     if(t-start>=spacing&&end-t>=spacing)ticks.push(t);
   return [...ticks,end];
 }
+function diaryOutcomes(cal,s){
+  if(cal.role!=="trainer"||cal.publication?.state!=="published")return [];
+  const marks=cal.attendance?.[s.id];
+  if(!marks)return [];
+  const rows=s.members.map(({id,name})=>{
+    const status=marks.statuses?.[id];
+    const visit=status==="present"?"Пришёл":status==="absent"?"Пропуск":"";
+    const paid=marks.personalPaid?.[id];
+    const billing=s.trainingType==="personal"?
+      (typeof paid==="boolean"?(paid?"Оплачено":"Не оплачено"):""):
+      (visit?(marks.charges?.[id]?"Списано":"Без списания"):"");
+    return {name,text:[visit,billing].filter(Boolean).join(" · ")};
+  });
+  return rows.some(r=>r.text)?rows:[];
+}
 function makeScale(list,cal,day,lessons=[]){
   const grid=label("div","","day-scale");
   const start=minuteOf(day.start),end=minuteOf(day.end),span=end-start;
   if(span>0)list.append(grid);
   const step=cal.step||30,shortest=lessons.length?Math.min(...lessons.map(spanOf)):cal.duration||60;
-  const scale=Math.max((parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--td-diary-hour"))||60)/60,
+  const markedScale=lessons.reduce((scale,s)=>{
+    const count=diaryOutcomes(cal,s).length;
+    return count?Math.max(scale,(31+count*19)/Math.max(spanOf(s),1)):scale;
+  },0);
+  const scale=Math.max(markedScale,(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--td-diary-hour"))||60)/60,
     28/step,46/Math.max(15,shortest),((window.innerHeight||0)-260)/Math.max(span,1));
   const axis=label("div","","day-axis"),outside=[];
   axis.style.height=span*scale+24+"px";
@@ -2110,8 +2131,14 @@ function renderDraftDay(list,cal,day){
     row.disabled=Boolean(offlineSnapshot);
     row.setAttribute("role","button");row.tabIndex=row.disabled?-1:0;
     row.addEventListener("keydown",e=>{if(e.target===row&&(e.key==="Enter"||e.key===" ")){e.preventDefault();row.click();}});
-    const info=label("div",s.members.map(m=>m.name).join(" - "),"scale-people");
-    row.append(info,label("small",s.start+" – "+s.end+(done?" · Проведено":s.trainingType==="personal"?" · Персональная":s.trainingType==="window"?" · Моя тренировка":""),s.members.length?"lesson-time":""));
+    const outcomes=diaryOutcomes(cal,s);
+    const info=outcomes.length?label("div","","scale-outcomes"):label("div",s.members.map(m=>m.name).join(" - "),"scale-people");
+    for(const {name,text} of outcomes){
+      const line=label("div","","scale-outcome");
+      line.append(label("strong",name),label("span",text||"Не отмечено"));
+      info.append(line);
+    }
+    row.append(info,label("small",s.start+" – "+s.end+(s.trainingType==="personal"?" · Персональная":s.trainingType==="window"?" · Моя тренировка":""),s.members.length?"lesson-time":""));
     if(movable)bindScheduleCard(row,cal,index,day.date);
     else row.addEventListener("click",()=>openSlot(cal,index));
     grid.add(row,s,done?"done":s.trainingType);
@@ -2844,13 +2871,17 @@ const requestPath=()=>"/groups/"+currentGroup.id+"/requests";
 // Background reads must not replace the offline copy of a deliberately opened week.
 function requestBadgeKey(group,week){return group+"/"+week;}
 function responseRevisions(data){
-  return new Map((data?.role==="trainer"?data.clients||[]:[]).filter(c=>c.id&&Number.isInteger(c.response?.revision)&&c.response.revision>0).map(c=>[c.id,c.response.revision]));
+  if(data?.role!=="trainer"||data.state!=="open"||data.publication?.state==="published")return new Map();
+  return new Map((data.clients||[]).filter(c=>!c.excluded&&c.id&&Number.isInteger(c.response?.revision)&&c.response.revision>0).map(c=>[c.id,c.response.revision]));
+}
+function collectingRequests(){
+  return calendarData?.requestState==="open"&&calendarData?.publication?.state!=="published";
 }
 function renderDiaryRequestsBadge(){
   const uid=account?.id||null;
   if(seenRequestOwner!==uid){seenRequestOwner=uid;seenRequests.clear();diaryBadge=null;diaryBadgeGeneration++;}
   const key=requestBadgeKey(currentGroup?.id,calendarData?.week);
-  const count=activeView==="calendar"&&!offlineSnapshot&&currentGroup?.role==="trainer"&&diaryBadge?.key===key?
+  const count=collectingRequests()&&activeView==="calendar"&&!offlineSnapshot&&currentGroup?.role==="trainer"&&diaryBadge?.key===key?
     [...diaryBadge.revisions].filter(([id,revision])=>revision>(seenRequests.get(key)?.get(id)||0)).length:0;
   const badge=el("diary-requests-badge");
   badge.hidden=!count;badge.textContent=count?badgeValue(count):"";
@@ -2858,7 +2889,7 @@ function renderDiaryRequestsBadge(){
 }
 async function refreshDiaryRequestsBadge(){
   const uid=account?.id,id=currentGroup?.id,week=calendarData?.week,seq=++diaryBadgeGeneration;
-  if(!uid||!id||!week||currentGroup.role!=="trainer"||offlineSnapshot||activeView!=="calendar"||document.visibilityState==="hidden"){diaryBadge=null;renderDiaryRequestsBadge();return;}
+  if(!collectingRequests()||!uid||!id||!week||currentGroup.role!=="trainer"||offlineSnapshot||activeView!=="calendar"||document.visibilityState==="hidden"){diaryBadge=null;renderDiaryRequestsBadge();return;}
   if(diaryBadge?.key!==requestBadgeKey(id,week)){diaryBadge=null;renderDiaryRequestsBadge();}
   try{
     const data=await api("/groups/"+encodeURIComponent(id)+"/requests?week="+encodeURIComponent(week),undefined,false);

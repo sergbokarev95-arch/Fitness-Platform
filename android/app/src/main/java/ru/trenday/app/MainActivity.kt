@@ -170,19 +170,21 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var requestBadgeData by remember(group?.id,group?.role,token){mutableStateOf<JSONObject?>(null)}
     val badgeWeek=calendar?.optString("week").orEmpty()
     fun responseRevisions(data:JSONObject?):Map<String,Int> =
-        if(data?.optString("role")!="trainer")emptyMap()
+        if(data?.optString("role")!="trainer"||data.optString("state")!="open"||
+            data.optJSONObject("publication")?.optString("state")=="published")emptyMap()
         else data.optJSONArray("clients")?.objects().orEmpty().mapNotNull{client->
-            client.optJSONObject("response")?.let{client.optString("id") to it.optInt("revision")}
+            if(client.optBoolean("excluded"))null else client.optJSONObject("response")?.let{client.optString("id") to it.optInt("revision")}
         }.filter{it.first.isNotBlank()&&it.second>0}.toMap()
     val showRequestsButton=!settingsOpen&&selected==0&&group!=null
-    val newResponses=if(showRequestsButton&&!isOffline&&foreground&&group?.role=="trainer"&&
+    val collecting=calendar?.optString("requestState")=="open"&&calendar?.optJSONObject("publication")?.optString("state")!="published"
+    val newResponses=if(collecting&&showRequestsButton&&!isOffline&&foreground&&group?.role=="trainer"&&
         badgeWeek.isNotBlank()&&requestBadgeData?.optString("week")==badgeWeek){
         val seen=seenRequests["${group.id}/$badgeWeek"].orEmpty()
         responseRevisions(requestBadgeData).count{(id,revision)->revision>(seen[id]?:0)}
     }else 0
-    LaunchedEffect(group?.id,group?.role,badgeWeek,token,showRequestsButton,foreground,isOffline,dataRefresh){
+    LaunchedEffect(group?.id,group?.role,badgeWeek,token,showRequestsButton,collecting,foreground,isOffline,dataRefresh){
         requestBadgeData=null
-        if(!showRequestsButton||!foreground||isOffline||group?.role!="trainer"||badgeWeek.isBlank())return@LaunchedEffect
+        if(!collecting||!showRequestsButton||!foreground||isOffline||group?.role!="trainer"||badgeWeek.isBlank())return@LaunchedEffect
         while(true){
             try{
                 requestBadgeData=withContext(Dispatchers.IO){NativeApi.requests(token,group.id,LocalDate.parse(badgeWeek),cache=false)}
@@ -415,6 +417,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val density=LocalDensity.current
     val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headerHeight by remember{mutableStateOf(initialHeight)}
+    val gridEdge=if(showRequestsButton&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
     val pinDiary=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=500
     val diaryControls:@Composable (JSONObject)->Unit={cal->
         val days=cal.getJSONArray("days").objects()
@@ -513,7 +516,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                     } else Modifier),
-                    contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=headerHeight+14.dp,
+                    contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(gridEdge==0.dp)0.dp else 14.dp),
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
@@ -581,14 +584,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
                                 val pending=pendingOff?.takeIf{it.first==current?.optString("date")}?.second
-                                if(!pinDiary)item{Column(verticalArrangement=Arrangement.spacedBy(9.dp)){diaryControls(cal)}}
+                                if(!pinDiary)item{Column(Modifier.padding(horizontal=TrenDesignTokens.edge.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){diaryControls(cal)}}
                                 if(editDay==null&&editError!=null)item{Text(editError.orEmpty(),color=MaterialTheme.colorScheme.error)}
                                 val draft=cal.optJSONObject("draft")
                                 if(pending!=null){
                                     item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
                                 }else if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onCard={id->
+                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onPaymentClosed={dataRefresh++},onCard={id->
                                             val client=trainerDetail?.optJSONArray("members")?.objects()?.firstOrNull{it.optString("id")==id&&it.optString("role")=="client"}
                                             if(client!=null)memberEditor=client else dataError="Обнови дневник, чтобы открыть карточку клиента."
                                         },onPublicationChanged={result->
@@ -853,7 +856,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         memberEditor?.takeUnless{isOffline}?.let{member->
             if(group?.role=="trainer"){
                 key(group.id,member.getString("id")){NativeMemberDialog(backdrop,token,group.id,member,foreground,
-                    onDismiss={memberEditor=null},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
+                    onDismiss={memberEditor=null;if(selected==0)dataRefresh++},onChanged={memberEditor=null;dataRefresh++},onAuthFailure=onReload)}
             }
         }
         editDay?.takeUnless{isOffline}?.let{day->

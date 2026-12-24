@@ -18,6 +18,18 @@ def records(c,gid,week):
     charges=charged_for_week(c,gid,week)
     return {str(row["session_id"]):{"revision":row["revision"],"statuses":row["statuses"],"charges":charges.get(str(row["session_id"]),{})} for row in rows}
 
+def attach_personal_payments(c,gid,sessions,marks):
+    """Trainer only. Resolve receipts and reversals once for the completed personal slots."""
+    people={s["id"]:{m["id"] for m in s["members"]} for s in sessions
+            if s["trainingType"]=="personal" and s["id"] in marks}
+    if not people:return
+    rows=c.execute("""SELECT DISTINCT ON (session_id,account_id) session_id,account_id,kind
+        FROM td_auth.personal_payment_events WHERE group_id=%s AND session_id=ANY(%s::uuid[])
+        ORDER BY session_id,account_id,revision DESC""",(gid,list(people))).fetchall()
+    paid={(str(r["session_id"]),str(r["account_id"])) for r in rows if r["kind"]=="receipt"}
+    for sid,ids in people.items():
+        marks[sid]["personalPaid"]={aid:(sid,aid) in paid for aid in ids}
+
 def active_clients(c,gid):
     return {str(row["account_id"]) for row in c.execute(
         "SELECT account_id FROM td_auth.memberships WHERE group_id=%s AND role='client'",(gid,)).fetchall()}
@@ -72,10 +84,13 @@ def mark(group_id:UUID,request:Request,data:dict=Depends(json_body)):
             if status=="unmarked":new.pop(aid,None)
             else:new[aid]=status
         before,after=changes_for(c,group_id,week,sid,s,old,new,changes,explicit)
+        personal={}
+        if s["trainingType"]=="personal":
+            attach_personal_payments(c,group_id,[s],{sid:personal})
         if new==old and before==after and revision in (current,current-1):
-            return reply({"attendance":{"revision":current,"statuses":old,"charges":before,"editableMembers":sorted(allowed)}})
+            return reply({"attendance":{"revision":current,"statuses":old,"charges":before,"editableMembers":sorted(allowed),**personal}})
         if revision!=current:fail(409,"Отметки уже изменились. Обнови календарь.")
         c.execute("""INSERT INTO td_auth.attendance_revisions(group_id,week,session_id,revision,statuses,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s)""",(group_id,week,sid,current+1,Jsonb(new),account["id"]))
         append_changes(c,group_id,week,sid,current+1,before,after,account["id"])
-        return reply({"attendance":{"revision":current+1,"statuses":new,"charges":after,"editableMembers":sorted(allowed)}})
+        return reply({"attendance":{"revision":current+1,"statuses":new,"charges":after,"editableMembers":sorted(allowed),**personal}})

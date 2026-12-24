@@ -662,7 +662,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #calendar .week-day.is-today:not(.selected) strong{color:var(--accent-text)}
 #calendar .week-day.weekend:not(.selected):not(.is-today) strong{color:var(--muted)}
 #day-calendar{min-width:0;grid-template-columns:minmax(0,1fr)}
-#day-calendar .day-scale{grid-column:1;position:relative;overflow:clip;background:var(--surface);border-radius:14px;scrollbar-width:none;isolation:isolate}
+.signed-in .shell{max-width:none}
+#day-calendar .day-scale{grid-column:1;position:relative;overflow:clip;background:var(--surface);margin-inline:calc(-1 * var(--edge));border-radius:0;scrollbar-width:none;isolation:isolate}
 .day-axis{position:relative;pointer-events:none;user-select:none}
 .day-axis>span,.now-marker{display:flex;align-items:center;gap:6px;position:absolute;left:4px;right:0;transform:translateY(-50%);font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .day-axis>span{z-index:-1}
@@ -742,3 +743,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 }
 .notification-badge{right:0}
 .notification-badge[hidden]{display:none!important}
+
+#day-calendar .scale-outcomes{margin-block:auto;min-width:0}
+#day-calendar .scale-outcome{display:flex;align-items:center;gap:4px;font-size:12px;line-height:19px;white-space:nowrap}
+#day-calendar .scale-outcome strong{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;font-size:13px}
+#day-calendar .scale-outcome span{font-weight:500}

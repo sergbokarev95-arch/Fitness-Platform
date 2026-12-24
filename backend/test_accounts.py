@@ -130,6 +130,13 @@ class AccountTests(unittest.TestCase):
         _,one=self.call("POST",path,body,trainer)
         self.assertEqual((one["paidMinor"],one["purchasedUnits"],one["personal"]["paidMinor"]),(0,0,250000))
         self.assertTrue(one["personal"]["sessions"][0]["paid"])
+        diary=base+"/calendar?attendance=true&week="+week.isoformat()
+        _,trainer_day=self.call("GET",diary,cookie=trainer)
+        self.assertEqual(trainer_day["attendance"][sid]["personalPaid"],{ca["id"]:True})
+        self.assertNotIn("personalPaid",trainer_day["attendance"][regular])
+        self.assertNotIn(future,trainer_day["attendance"])
+        _,member_day=self.call("GET",diary,cookie=client)
+        self.assertNotIn("personalPaid",json.dumps(member_day))
         month_path=base+"/calendar/month?month="
         _,calendar=self.call("GET",month_path+initial["today"][:7],cookie=trainer)
         self.assertEqual(calendar["days"][initial["today"]][-1]["amountMinor"],250000)
@@ -157,6 +164,8 @@ class AccountTests(unittest.TestCase):
         reverse={**body,"action":"personal_reverse","operationId":str(uuid4()),"revision":1}
         _,two=self.call("POST",path,reverse,trainer)
         self.assertEqual(two["personal"]["paidMinor"],0);self.assertFalse(two["personal"]["sessions"][0]["paid"])
+        _,trainer_day=self.call("GET",diary,cookie=trainer)
+        self.assertEqual(trainer_day["attendance"][sid]["personalPaid"],{ca["id"]:False})
         _,after_reversal=self.call("GET",journal_path,cookie=trainer)
         self.assertNotIn("paidMinor",json.dumps(after_reversal))
         _,income=self.call("GET",month_path+initial["today"][:7]+"&journal=true",cookie=trainer)

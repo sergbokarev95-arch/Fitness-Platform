@@ -74,7 +74,13 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
     }
     val screen=LocalConfiguration.current.screenHeightDp
     val shortest=inside.filter{it.index>=0}.minOfOrNull{clockMinute(it.value.getString("end"))-clockMinute(it.value.getString("start"))}
-    val scale=maxOf(hour/60f,28f/step,46f/(shortest?:cal.optInt("duration",60)).coerceAtLeast(15),
+    val textScale=LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val markedScale=inside.maxOfOrNull{(index,s)->
+        val count=if(index>=0)diaryOutcomes(cal,s).size else 0
+        if(count==0)0f else (31f+count*19f)*textScale/
+            (clockMinute(s.getString("end"))-clockMinute(s.getString("start"))).coerceAtLeast(1)
+    }?:0f
+    val scale=maxOf(markedScale,hour/60f,28f/step,46f/(shortest?:cal.optInt("duration",60)).coerceAtLeast(15),
         (screen-260f)/span.coerceAtLeast(1))
     val focus=remember(date){BringIntoViewRequester()}
     val density=LocalDensity.current
@@ -85,7 +91,7 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
             focus.bringIntoView(Rect(0f,(y-margin).coerceAtLeast(0f),1f,y+margin))
         }
     }
-    if(span>0)Box(Modifier.fillMaxWidth().bringIntoViewRequester(focus).clip(RoundedCornerShape(14.dp)).background(scheme.surface)){
+    if(span>0)Box(Modifier.fillMaxWidth().bringIntoViewRequester(focus).background(scheme.surface)){
         Box(Modifier.fillMaxWidth().height((span*scale+24).dp).padding(vertical=12.dp)){
             for(t in workTicks(start,end,kotlin.math.ceil(19f/scale).toInt())){
                 Row(Modifier.fillMaxWidth().offset(y=((t-start)*scale-10).dp).height(20.dp),verticalAlignment=Alignment.CenterVertically){
@@ -117,7 +123,7 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
     val exceptions=outside.filter{it.index>=0}
     if(exceptions.isNotEmpty())Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Занятия вне текущего графика",color=scheme.onSurfaceVariant,fontSize=13.sp)
-        for(entry in exceptions)Box(Modifier.fillMaxWidth().height(64.dp)){content(entry)}
+        for(entry in exceptions)Box(Modifier.fillMaxWidth().height(maxOf(64f,(31f+19f*diaryOutcomes(cal,entry.value).size)*textScale).dp)){content(entry)}
     }
 }
 

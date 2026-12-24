@@ -34,11 +34,36 @@ import org.json.JSONObject
 import java.time.LocalDate
 private data class EditTarget(val calendar:JSONObject,val index:Int,val day:String,val time:String?=null)
 private fun titleFor(kind:String)=when(kind){"window"->"Личная тренировка тренера";"personal"->"Персональная";else->"Обычная"}
+// A regular receipt funds the balance. Only an explicit debit belongs to a particular slot.
+internal fun diaryOutcomes(cal:JSONObject,s:JSONObject):List<Pair<String,String>>{
+    if(cal.optString("role")!="trainer"||cal.optJSONObject("publication")?.optString("state")!="published")return emptyList()
+    val marks=cal.optJSONObject("attendance")?.optJSONObject(s.optString("id"))?:return emptyList()
+    val rows=s.optJSONArray("members")?.objects().orEmpty().map{person->
+        val id=person.getString("id")
+        val visit=when(marks.optJSONObject("statuses")?.optString(id)){
+            "present"->"Пришёл"
+            "absent"->"Пропуск"
+            else->""
+        }
+        val paid=marks.optJSONObject("personalPaid")
+        val billing=when{
+            s.optString("trainingType")=="personal"->if(paid?.has(id)==true){
+                if(paid.optBoolean(id))"Оплачено" else "Не оплачено"
+            }else ""
+            visit.isEmpty()->""
+            marks.optJSONObject("charges")?.optBoolean(id)==true->"Списано"
+            else->"Без списания"
+        }
+        person.getString("name") to listOf(visit,billing).filter{it.isNotEmpty()}.joinToString(" · ")
+    }
+    return if(rows.any{it.second.isNotEmpty()})rows else emptyList()
+}
+
 private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinToString(" - "){it.getString("name")}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
-    onAuthFailure:()->Unit,drag:MemberDrag,reviewPrompt:Boolean,consumePrompt:()->Unit,onBreak:(JSONObject?)->Unit,foreground:Boolean,onCard:(String)->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
+    onAuthFailure:()->Unit,drag:MemberDrag,reviewPrompt:Boolean,consumePrompt:()->Unit,onBreak:(JSONObject?)->Unit,foreground:Boolean,onPaymentClosed:()->Unit,onCard:(String)->Unit,onPublicationChanged:(JSONObject)->Unit,onAttendanceChanged:(String,JSONObject)->Unit,onChanged:(JSONObject)->Unit){
     val draft=calendar.getJSONObject("draft")
     val publication=calendar.optJSONObject("publication")
     val published=publication?.optString("state")=="published"
@@ -147,7 +172,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         var receipt by remember(groupId,week,date,offline){mutableStateOf<Pair<JSONObject,CardPage>?>(null)}
         receipt?.let{(person,page)->
             NativePaymentsDialog(token,groupId,person.getString("id"),person.getString("name"),foreground,
-                onDismiss={receipt=null},onAuthFailure=onAuthFailure,entry=page)
+                onDismiss={receipt=null;onPaymentClosed()},onAuthFailure=onAuthFailure,entry=page)
         }
         payment?.let{person->
             var result by remember(person){mutableStateOf<JSONObject?>(null)}
@@ -374,12 +399,23 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             EventBlock(if(done)"done" else kind,base.then(whole).clickable(enabled=active,onClickLabel="Тренировка"){
                 error=null;personMenu=null;slotMenu=entry
             }){ink->
-                if(people.isNotEmpty())Text(sessionNames(s),Modifier.fillMaxWidth().weight(1f).wrapContentHeight(),
+                val outcomes=diaryOutcomes(calendar,s)
+                if(outcomes.isNotEmpty()){
+                    Column(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.Center){
+                        outcomes.forEach{(name,status)->
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Text(name,Modifier.weight(1f).padding(end=4.dp),color=ink,fontWeight=FontWeight.Bold,
+                                    fontSize=13.sp,lineHeight=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(status.ifEmpty{"Не отмечено"},color=ink,fontSize=12.sp,lineHeight=18.sp,maxLines=1)
+                            }
+                        }
+                    }
+                }else if(people.isNotEmpty())Text(sessionNames(s),Modifier.fillMaxWidth().weight(1f).wrapContentHeight(),
                     color=ink,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=16.sp,maxLines=2,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
                     if(people.isNotEmpty())Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_lesson_clock),null,Modifier.size(13.dp),tint=ink)
-                    Text(range+when{kind=="window"->" · Моя тренировка";done->" · Проведено";kind=="personal"->" · Персональная";else->""},
+                    Text(range+when{kind=="window"->" · Моя тренировка";kind=="personal"->" · Персональная";else->""},
                         color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1)
                 }
             }
