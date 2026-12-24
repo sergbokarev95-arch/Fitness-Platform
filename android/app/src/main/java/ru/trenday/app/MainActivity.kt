@@ -155,10 +155,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var dataError by remember(group?.id,requestedWeek){mutableStateOf<String?>(null)}
     var diaryReset by remember{mutableIntStateOf(0)}
     var dataRefresh by remember{mutableIntStateOf(0)}
-    var showFree by remember(group?.id,calendar?.optString("week"),calendar?.optJSONObject("publication")?.optString("state")){mutableStateOf(false)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable("dock-five-v1") { mutableIntStateOf(0) }
+    var opened by remember(group?.id,selected,settingsOpen,diaryReset){mutableStateOf(false)}
     var reviewPrompt by remember(group?.id,selected,requestedWeek,isOffline){mutableStateOf(false)}
     var reviewing by remember{mutableStateOf(false)}
     var dockReset by remember { mutableIntStateOf(0) }
@@ -287,7 +287,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 val fresh=withContext(Dispatchers.IO){NativeApi.calendar(token,id,LocalDate.parse(week))}
                 if(group?.id==id&&calendar?.optString("week")==week){
                     calendar=fresh
-                    if(body.optBoolean("reopen"))showFree=true
+
                 }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
@@ -433,12 +433,21 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                     }
                 }else LazyColumn(state=listState,
-                    modifier=Modifier.fillMaxSize(),
+                    modifier=Modifier.fillMaxSize().then(if(showRequestsButton)Modifier.pageDays(calendar?.optString("week").orEmpty()+dayIndex+isOffline){step->
+                        if(memberDrag.name.isEmpty()&&!editBusy&&dayIndex>=0){
+                            val next=dayIndex+step
+                            if(next in 0..6)dayIndex=next
+                            else if(!isOffline)calendar?.let{
+                                requestedWeek=LocalDate.parse(it.getString("week")).plusWeeks(step.toLong())
+                                dayIndex=if(step>0)0 else 6
+                            }
+                        }
+                    } else Modifier),
                     contentPadding=PaddingValues(start=TrenDesignTokens.edge.dp,end=TrenDesignTokens.edge.dp,top=headerHeight+14.dp,
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
-                    if(settingsOpen||selected!=2||group==null)item{
+                    if(settingsOpen||selected !in listOf(0,2)||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
                             Text(if(settingsOpen)"Настройки" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
@@ -504,12 +513,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val totals=days.map{diaryTotal(cal,it)}
                                 item{
                                     val first=LocalDate.parse(cal.getString("week"))
-                                    val last=first.plusDays(6)
-                                    val fmt=DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))
-                                    val range=(if(first.month==last.month)first.dayOfMonth.toString() else first.format(fmt))+" – "+last.format(fmt)
+                                    val focus=first.plusDays(dayIndex.coerceIn(0,6).toLong())
+                                    val range=focus.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()}
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                                         TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{dayIndex=-1;requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
-                                        Text(range,Modifier.weight(1f).datePill(),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                                        TrenTextButton({opened=true},Modifier.weight(1f),enabled=!isOffline){
+                                            Text(range,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                                            Icon(painterResource(R.drawable.ic_chevron_right),"Открыть месяц",Modifier.size(16.dp))
+                                        }
                                         TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{dayIndex=-1;requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
                                     }
                                 }
@@ -524,7 +535,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                                 dev.appleuikit.glass.GlassSegments(dates.map{TrenCalendarText.day(it)},dayIndex.coerceIn(0,6),theme,controlBackdrop,
                                                     circularItem={i,lens->
                                                         val date=dates[i]
-                                                        val tint=if(lens)Color.White else if(i>=5)MaterialTheme.colorScheme.error else ink
+                                                        val tint=if(lens)Color.White else if(date.toString()==cal.optString("today"))brand else if(i>=5)muted else ink
                                                         Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
                                                             .aspectRatio(1f)
                                                             .semantics{contentDescription=TrenCalendarText.day(date)+", "+totals[i].text},
@@ -570,12 +581,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
                                 }else if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
-                                        val canShowFree=current.optBoolean("working")&&current.getString("date")>=cal.getString("today")
-                                        if(canShowFree)Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),verticalAlignment=Alignment.CenterVertically){
-                                            Text("Свободное время",Modifier.weight(1f),fontSize=15.sp)
-                                            TrenSwitch(showFree,dark,{showFree=it},label="Свободное время")
-                                        }
-                                        NativeDraftDay(cal,current,showFree&&canShowFree,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onCard={id->
+                                        NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onCard={id->
                                             val client=trainerDetail?.optJSONArray("members")?.objects()?.firstOrNull{it.optString("id")==id&&it.optString("role")=="client"}
                                             if(client!=null)memberEditor=client else dataError="Обнови дневник, чтобы открыть карточку клиента."
                                         },onPublicationChanged={result->
@@ -610,13 +616,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }else if(current==null||!current.optBoolean("working")){
                                     item{InfoCard(ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
                                 }else{
-                                    val closed=cal.optString("requestState")=="closed"
-                                    val slots=current.optJSONArray("slots")?.objects().orEmpty().filter{!closed||(it.optJSONArray("requests")?.length()?:0)>0}
-                                    items(current.optJSONArray("breaks")?.objects().orEmpty()){interval->
-                                        BreakRow(interval,!editBusy&&!isOffline&&cal.optString("requestState")!="open"){openBreak(current,interval)}
-                                    }
-                                    if(slots.isNotEmpty())item{DiaryGroup(slots){CalendarSlotCard(it,!closed&&!isOffline&&cal.optString("requestState")!="open"){openBreak(current,it)}}}
-                                    if(slots.isEmpty())item{Text(if(closed)"Нет заявок на этот день" else "Нет доступных начал.",color=muted)}
+                                    val options=current.optJSONArray("slots")?.objects().orEmpty().map{IndexedValue(-3,it)}+
+                                        current.optJSONArray("breaks")?.objects().orEmpty().map{IndexedValue(-2,it)}
+                                    item{DayScale(cal,current,options){(index,slot)->
+                                        val names=slot.optJSONArray("requests")?.objects().orEmpty()
+                                        val editable=!editBusy&&!isOffline&&cal.optString("requestState")!="open"
+                                        val action=Modifier.fillMaxSize().clickable(enabled=editable){openBreak(current,slot)}
+                                        if(index==-2)EventBlock("break",action){Text("Перерыв · "+slot.getString("start")+" – "+slot.getString("end"),color=it,fontSize=13.sp)}
+                                        else if(names.isNotEmpty())EventBlock("regular",action){Text(slot.getString("start")+" · Заявок: "+names.size+" · "+names.joinToString(", "){p->p.optString("name")},color=it,fontSize=13.sp,lineHeight=16.sp)}
+                                        else Box(action)
+                                    }}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
                                 if(pending==null&&current?.optBoolean("working")==true&&conflicts.isNotEmpty()&&draft==null){
@@ -751,14 +760,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         if(showRequestsButton){
             if(group!=null&&foreground&&!isOffline)calendar?.let{data->
-                var opened by remember(group.id,token){mutableStateOf(false)}
-                Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
-                    CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                        TrenGlassIconButton(onClick={opened=true},modifier=Modifier.size(52.dp).semantics{contentDescription="Календарь"}){
-                            TrenDockGlyph("month",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
-                        }
-                    }
-                }
                 val selectedDate=data.optJSONArray("days")?.optJSONObject(dayIndex)?.optString("date").orEmpty()
                 if(data.reviewHas("required",selectedDate)&&!data.reviewHas("saved",selectedDate)){
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+14.dp).width(146.dp)){
@@ -788,7 +789,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                 }
                 if(opened)DiaryMonth(token,group.id,LocalDate.parse(data.getString("week")).plusDays(dayIndex.coerceIn(0,6).toLong()),
-                    group.role=="trainer",onReload,{opened=false}){chosen->
+                    group.role=="trainer",data.getString("today"),onReload,{opened=false}){chosen->
                     opened=false;requestedWeek=chosen.minusDays(chosen.dayOfWeek.value-1L)
                     dayIndex=chosen.dayOfWeek.value-1;dataRefresh++;diaryReset++
                 }

@@ -220,3 +220,34 @@ class PublishedAmendmentTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             change("cancel",now=480)
 
+
+class DiaryCalendarTests(unittest.TestCase):
+    def test_swap_atomic_preserves_people_ids_and_other_intervals(self):
+        from backend.schedules import swap_lessons
+        from fastapi import HTTPException
+        a,b=slot("09:00","10:00"),slot("13:00","14:00")
+        left={**a,"id":"a","members":[{"id":"u"}],"trainingType":"regular"}
+        right={**b,"id":"b","members":[{"id":"v"}],"trainingType":"personal"}
+        pub={"sessions":[left,right]}
+        def swap(now=0,busy=(),available=(a,b)):
+            return swap_lessons(pub,left,right,available,busy,"trainer",now,{"u","v"})
+        result=swap()
+        self.assertEqual([(v["id"],v["start"],v["members"][0]["id"]) for v in result],[("b","09:00","v"),("a","13:00","u")])
+        self.assertEqual(left["start"],"09:00")
+        self.assertEqual(result[0]["changes"][0]["start"],"13:00")
+        for args in ({"now":a["a"]},{"available":[a]},{"busy":[{**b,"people":{"u"}}]}):
+            with self.assertRaises(HTTPException):swap(**args)
+
+    def test_manual_length_respects_break_and_hours(self):
+        from backend.schedules import lesson_length,lesson_resolver
+        from fastapi import HTTPException
+        from unittest.mock import Mock
+        db=Mock()
+        db.execute.return_value.fetchone.return_value=None
+        settings={"timezone":"UTC","step":30,"duration":60,"days":[{"enabled":True,"start":"08:00","end":"17:00","breaks":[{"start":"12:00","end":"13:00"}]}]*7}
+        resolve=lesson_resolver(db,"g",settings)
+        length=lesson_length({"lessonMinutes":90},"addPersonal")
+        self.assertEqual(resolve(slot("09:00","10:00"),length)["end"],"10:30")
+        for at in ("11:00","16:00"):
+            with self.assertRaises(HTTPException):resolve(slot(at,"17:00"),length)
+        with self.assertRaises(HTTPException):lesson_length({"lessonMinutes":True},"addRegular")

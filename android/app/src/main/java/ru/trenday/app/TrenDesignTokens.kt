@@ -15,6 +15,10 @@ internal object TrenDesignTokens {
     const val daySwitchOff = 0xFFD1D1D6
     const val dayOccupied = 0xFF087737
     const val dayDanger = 0xFF8F1727
+    const val dayLessonRegular = 0xFF946600
+    const val dayLessonPersonal = 0xFF982FB4
+    const val dayLessonWindow = 0xFF106CB1
+    const val dayLessonBreak = 0xFFB1500A
     const val nightBg = 0xFF000000
     const val nightSurface = 0xFF202020
     const val nightSurfaceHover = 0xFF303030
@@ -28,6 +32,10 @@ internal object TrenDesignTokens {
     const val nightSwitchOff = 0xFF48484A
     const val nightOccupied = 0xFF61DE78
     const val nightDanger = 0xFFFFB0B5
+    const val nightLessonRegular = 0xFFFFD454
+    const val nightLessonPersonal = 0xFFE398FE
+    const val nightLessonWindow = 0xFF70C7FF
+    const val nightLessonBreak = 0xFFFFAB59
     const val edge = 16
     const val panelRadius = 24
     const val buttonRadius = 14
@@ -52,4 +60,5 @@ internal object TrenDesignTokens {
     const val glassSwitchThumbHeight = 24
     const val glassPopupRadius = 26
     const val glassSegmentHeight = 44
+    const val diaryHour = 60
 }

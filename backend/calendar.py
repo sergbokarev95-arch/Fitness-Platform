@@ -225,7 +225,12 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
                         if len(active["members"])==1:
                             availability={**pub,"sessions":[s for s in pub["sessions"] if s is not active]}
                     extra=[old["start"]] if old else []
-                    for slot in day_availability(when,settings,overrides.get(when),extra)["slots"]:
+                    options=day_availability(when,settings,overrides.get(when),extra)["slots"]
+                    duration=(active or old or {}).get("lessonMinutes")
+                    if duration:
+                        starts={v["start"] for v in options}
+                        options=[v for v in day_availability(when,{**settings,"duration":duration},overrides.get(when),extra)["slots"] if v["start"] in starts]
+                    for slot in options:
                         timed=stamp(when,slot,ZoneInfo(tz))
                         if timed["a"]<=minute or slot["start"]==item.get("current"):continue
                         join=booking_target(availability,timed,item["trainingType"],draft["capacity"],occupied,str(account["id"]),item["id"])

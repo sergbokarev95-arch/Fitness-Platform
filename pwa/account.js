@@ -52,9 +52,8 @@ function updateShell(){
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
   const showRequests=Boolean(signed&&activeView==="calendar"&&currentGroup);
-  el("month-open").hidden=!showRequests||!calendarData||Boolean(offlineSnapshot);
-  el("month-open").disabled=busy;
-  if(el("month-open").hidden){closeMonth();if(el("exception-dialog").open)el("exception-dialog").close();}
+  el("week-label").disabled=busy||!calendarData||Boolean(offlineSnapshot);
+  if(!showRequests||!calendarData||offlineSnapshot){closeMonth();if(el("exception-dialog").open)el("exception-dialog").close();}
   updateReviewButton(showRequests);
   el("diary-requests-open").hidden=!showRequests;
   el("diary-requests-open").disabled=busy;
@@ -1482,25 +1481,63 @@ function renderJournalDay(detail,rows){
     }
   }
 }
-function renderMonth(p){
-  const grid=el("month-grid"),first=p.date.slice(0,7)+"-01",detail=el("month-detail");
-  el("month-title").textContent=displayDate(first,{month:"long",year:"numeric"});
-  el("month-prev").disabled=first==="2000-01-01";el("month-next").disabled=first==="2099-12-01";
-  grid.replaceChildren(...shortDays.map(d=>label("small",d)));
+function monthShift(date,n){
+  const d=new Date(date.slice(0,7)+"-01T12:00Z");
+  d.setUTCMonth(d.getUTCMonth()+n);
+  return d.toISOString().slice(0,10);
+}
+function monthPanel(p,first,mini=false){
+  const panel=label(mini?"button":"section","",mini?"mini-month":"month-panel");
+  panel.dataset.first=first;
+  panel.append(label("strong",displayDate(first,{month:"long"})));
+  const grid=label("div","","month-cells");
+  panel.append(grid);
+  if(mini)panel.addEventListener("click",()=>run(()=>openMonth(first)));
+  else grid.append(...shortDays.map(d=>label("small",d)));
   for(let d=mondayOf(first);d<first;d=shiftDay(d,1))grid.append(label("span",""));
-  for(let d=first;d.slice(0,7)===first.slice(0,7);d=shiftDay(d,1)){
-    const date=d,b=label("button",String(Number(d.slice(-2))),p.days[d]?"marked":"");
-    b.type="button";b.setAttribute("aria-pressed",String(d===p.date));
-    if(p.trainer){
-      const entries=p.days[d]||[],training=entries.some(e=>!("amountMinor" in e)),paid=entries.some(e=>"amountMinor" in e);
-      const dots=label("span","","journal-dots");
-      if(training)dots.append(label("span","","journal-booking"));
-      if(paid)dots.append(label("span","","journal-payment"));
-      b.append(dots);
-      b.setAttribute("aria-label",displayDate(d,{weekday:"long",day:"numeric",month:"long"})+(training?", есть записи":"")+(paid?", есть оплаты":""));
+  for(let d=first;d<monthShift(first,1);d=shiftDay(d,1)){
+    const cell=label(mini?"span":"button","","month-cell");
+    cell.append(label("b",String(+d.slice(-2))));
+    if(d===calendarData.today)cell.classList.add("current");
+    if(!mini){
+      cell.setAttribute("aria-pressed",String(d===selectedDate));
+      cell.setAttribute("aria-label",displayDate(d,{weekday:"long",day:"numeric",month:"long"}));
+      cell.addEventListener("click",()=>{if(!busy){closeMonth();run(()=>loadCalendar(mondayOf(d),d));}});
+      const dots=label("span","","event-dots");
+      const types=new Set((p.days[d]||[]).map(e=>e.amountMinor?"done":e.state==="cancelled"?"cancelled":e.trainingType||"regular"));
+      for(const type of types)dots.append(label("i","","event-"+type));
+      cell.append(dots);
     }
-    b.addEventListener("click",()=>{p.date=date;renderMonth(p);});grid.append(b);
+    grid.append(cell);
   }
+  return panel;
+}
+function renderYear(p){
+  const grid=el("month-grid");
+  p.year=true;
+  el("month-title").textContent=displayDate(p.date,{month:"long"});
+  grid.replaceChildren();
+  const year=+p.date.slice(0,4);
+  for(let y=year;y<=Math.min(year+1,2099);y++){
+    const block=label("section","","year-panel");
+    block.append(label("h2",String(y)));
+    for(let i=0;i<12;i++)block.append(monthPanel(p,monthShift(y+"-01-01",i),true));
+    grid.append(block);
+  }
+  grid.scrollTop=0;
+  el("month-prev").disabled=year===2000;el("month-next").disabled=year===2099;
+  el("journal-wrap").hidden=true;
+}
+function renderMonth(p){
+  const grid=el("month-grid"),first=monthShift(p.date,0),detail=el("month-detail");
+  p.year=false;
+  el("month-title").textContent=first.slice(0,4);
+  el("month-prev").disabled=first==="2000-01-01";el("month-next").disabled=first==="2099-12-01";
+  grid.replaceChildren(monthPanel(p,first));grid.scrollTop=0;
+  el("journal-wrap").hidden=false;
+  el("journal-heading").textContent="Журнал · "+displayDate(p.date,{day:"numeric",month:"long"});
+  p.first=p.last=first;
+  void extendMonth(p,1);
   detail.replaceChildren(label("strong",displayDate(p.date,{weekday:"long",day:"numeric",month:"long"})));
   const rows=p.days[p.date]||[];
   if(!rows.length)detail.append(label("p","Нет записей","hint"));
@@ -1513,9 +1550,44 @@ function renderMonth(p){
     }
   }
 }
+async function extendMonth(p,step){
+  if(monthState!==p||p.loading||p.year||!p.first)return;
+  const first=monthShift(step>0?p.last:p.first,step);
+  if(first<"2000-01-01"||first>"2099-12-01")return;
+  p.loading=true;
+  const grid=el("month-grid");
+  try{
+    const result=await api("/groups/"+encodeURIComponent(p.gid)+"/calendar/month?month="+first.slice(0,7)+"&journal=true");
+    if(monthState!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot||p.year)return;
+    Object.assign(p.days,result.days);
+    const panel=monthPanel(p,first);
+    if(step>0){
+      grid.append(panel);p.last=first;
+      if(p.first===monthShift(p.date,0))window.requestAnimationFrame?.(()=>{if(monthState===p&&!p.year&&p.first===monthShift(p.date,0))void extendMonth(p,-1);});
+    }
+    else{
+      const height=grid.scrollHeight;
+      grid.prepend(panel);grid.scrollTop+=grid.scrollHeight-height;p.first=first;
+    }
+  }catch{if(monthState===p)el("month-detail").textContent="Не удалось загрузить месяц. Повтори попытку.";}
+  finally{p.loading=false;}
+}
+el("month-grid").addEventListener("scroll",()=>{
+  const p=monthState,grid=el("month-grid");
+  if(!p||p.year||!p.first)return;
+  const active=Array.from(grid.children).find(c=>c.offsetTop+c.offsetHeight>grid.scrollTop+40);
+  if(active){p.visible=active.dataset.first;el("month-title").textContent=p.visible.slice(0,4);}
+  if(grid.scrollTop<30)void extendMonth(p,-1);
+  else if(grid.scrollTop+grid.clientHeight>=grid.scrollHeight-160)void extendMonth(p,1);
+});
+el("month-title").addEventListener("click",()=>{
+  const p=monthState;if(!p||busy||!p.days)return;
+  if(p.year)run(()=>openMonth(p.date));
+  else{if(p.visible&&p.visible.slice(0,7)!==p.date.slice(0,7))p.date=p.visible;renderYear(p);}
+});
 async function openMonth(date){
   if(!currentGroup||!account||offlineSnapshot||activeView!=="calendar")return;
-  const p={date,gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer"};monthState=p;
+  const p={date,gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer"};monthState=p;el("journal-wrap").open=false;
   el("month-legend").hidden=!p.trainer;
   el("calendar-history-open").textContent=p.trainer?"Изменения за неделю":"История расписания";
   el("calendar-archive-open").hidden=p.trainer;
@@ -1525,13 +1597,14 @@ async function openMonth(date){
   if(monthState!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
   p.days=result.days;renderMonth(p);
 }
-el("month-open").addEventListener("click",()=>run(()=>openMonth(selectedDate)));
+el("week-label").addEventListener("click",()=>run(()=>openMonth(selectedDate)));
 el("month-close").addEventListener("click",closeMonth);
 el("month-dialog").addEventListener("cancel",closeMonth);
 for(const [id,delta] of [["month-prev",-1],["month-next",1]])el(id).addEventListener("click",()=>{
   if(!monthState||busy)return;
-  const d=new Date(monthState.date.slice(0,7)+"-01T12:00Z");
-  d.setUTCMonth(d.getUTCMonth()+delta);run(()=>openMonth(d.toISOString().slice(0,10)));
+  if(monthState.year){monthState.date=monthShift(monthState.date,12*delta);renderYear(monthState);return;}
+  const next=monthShift(monthState.visible||monthState.date,delta);
+  if(next>="2000-01-01"&&next<="2099-12-01")run(()=>openMonth(next));
 });
 el("month-choose").addEventListener("click",()=>{
   if(!monthState||busy)return;
@@ -1545,7 +1618,7 @@ async function loadCalendar(week="",selected=""){
   closeWeekArchive();closePublicationHistory();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
-  if(!data){calendarData=null;selectedDate="";el("free-row").hidden=true;el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
+  if(!data){calendarData=null;selectedDate="";el("week-label").textContent="";el("week-days").replaceChildren();el("day-label").textContent="";el("exception-open").hidden=true;el("day-calendar").replaceChildren(label("p","Нет сохранённого календаря.","calendar-empty"));el("calendar-note").textContent="";el("calendar-history-open").hidden=true;show("calendar");return;}
   if(local&&week&&week!==data.week){message("Эта неделя не сохранена.",true);return;}
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
   renderCalendar();
@@ -1599,7 +1672,7 @@ function closePublicationHistory(){
   if(el("publication-history-dialog").open)el("publication-history-dialog").close();
 }
 function historyEventText(e){
-  return ({published:"Расписание утверждено",withdrawn:"Неделя возвращена в черновик",move:"Тренировка перенесена",cancel:"Тренировка отменена",book:"Клиент записан",addRegular:"Назначена обычная тренировка",addPersonal:"Назначена персональная тренировка",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
+  return ({published:"Расписание утверждено",withdrawn:"Неделя возвращена в черновик",move:"Тренировка перенесена",cancel:"Тренировка отменена",book:"Клиент записан",addRegular:"Назначена обычная тренировка",addPersonal:"Назначена персональная тренировка",swap:"Тренировки поменяли местами",replaceMember:"Состав тренировки изменён"})[e.operation]||"Изменение расписания";
 }
 function historyEventTime(e){
   return new Date(e.at).toLocaleString("ru-RU",{timeZone:e.timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+e.timezone;
@@ -1662,6 +1735,7 @@ function bookingCard(cal,visit){
   const subtitle=current?"Уже есть запись на "+current:previous?"Отменено · "+previous:"Без записи";
   const choices=visit.choices;
   const card=label("button","","waiting-card");
+  if(previous&&!current)card.dataset.cancelled="true";
   card.type="button";card.disabled=Boolean(offlineSnapshot)||!choices.length;
   card.append(label("strong",visit.name),label("span",subtitle));
   if(!card.disabled)card.append(label("b",action));
@@ -1761,79 +1835,148 @@ function endMemberMove(){
   el("member-ghost").hidden=true;el("member-ghost").textContent="";
   document.querySelectorAll("[data-drop-time]").forEach(b=>b.classList.toggle("drop-hover",false));
 }
-function memberChip(cal,index,m,canMove){
-  const lesson=cal.publishedSessions?.[index], marks=cal.attendance?.[lesson?.id], status=marks?.statuses?.[m.id];
-  const note=status?" · "+attendanceText(status)+(lesson.trainingType==="regular"?(marks.charges?.[m.id]?" · списано 1":" · без списания"):""):"";
-  const pill=label("span",m.name+note,"member-pill");
-  if(!canMove){
-    if(!offlineSnapshot){
-      pill.tabIndex=0;pill.setAttribute("role","button");
-      pill.addEventListener("pointerdown",e=>e.stopPropagation());
-      pill.addEventListener("click",e=>{e.stopPropagation();openSlot(cal,index,null,m);});
-      pill.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openSlot(cal,index,null,m);}});
-    }
-    return pill;
+const minuteOf=t=>Number(t?.slice(0,2)||0)*60+Number(t?.slice(-2)||0);
+const spanOf=s=>minuteOf(s.end)-minuteOf(s.start);
+function makeScale(list,cal,day,focus){
+  const grid=label("div","","day-scale");
+  list.append(grid);
+  const step=cal.step||30,scale=Math.max((parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--td-diary-hour"))||60)/60,28/step,46/(cal.duration||60));
+  const axis=label("div","","day-axis");
+  axis.style.height=1440*scale+24+"px";
+  for(let h=0;h<=24;h++){
+    const tick=label("span",String(h).padStart(2,"0")+":00");
+    tick.style.top=12+60*h*scale+"px";axis.append(tick);
   }
-  pill.classList.add("movable-member");
-  pill.tabIndex=0;pill.setAttribute("role","button");pill.setAttribute("aria-label","Тренировка · "+m.name);
-  const times=memberTimes(cal,index,m.id),panel=el("member-times"),ghost=el("member-ghost");
-  const valid=()=>!busy&&!offlineSnapshot&&calendarData===cal&&activeView==="calendar"&&selectedDate===cal.draft.sessions[index].date;
-  let suppress=false;
-  const apply=start=>{
-    endMemberMove();
-    if(!valid()||!times.includes(start))return;
-    if(cal.publication?.state==="published"){
-      const source=cal.publishedSessions[index];
-      if(!window.confirm("Перенести "+m.name+" на "+start+"?"))return;
-      draftEditor={cal,index,date:source.date,published:true};
-      submitDraftEditor({operation:"move",manualTime:true,sessionId:source.id,memberId:m.id,date:source.date,start});
-    }else run(()=>saveDraftEdit(cal,{operation:"moveMember",manualTime:true,index,start,members:[m.id]}));
+  if(day.working&&day.start&&day.end){
+    const work=label("i","","work-hours");work.style.top=12+minuteOf(day.start)*scale+"px";
+    work.style.height=spanOf(day)*scale+"px";axis.append(work);
+  }
+  const now=label("div","","now-marker");
+  function tick(){
+    const t=new Intl.DateTimeFormat("ru-RU",{timeZone:cal.timezone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
+    now.textContent=t;now.style.top=12+minuteOf(t)*scale+"px";
+    return minuteOf(t);
+  }
+  const today=day.date===cal.today;
+  if(today)axis.append(now);
+  const current=today?tick():-1;
+  const target=today&&current>=minuteOf(day.start)&&current<=minuteOf(day.end)?current-90:minuteOf(focus||day.start||"08:00")-30;
+  const previous=list.dataset.positionDate===day.date?list.dataset.position:null;
+  list.dataset.positionDate=day.date;
+  grid.addEventListener("scroll",()=>{list.dataset.position=grid.scrollTop;},{passive:true});
+  grid.addEventListener("touchmove",e=>{if(movingMember&&e.cancelable)e.preventDefault();},{passive:false});
+  let swipe;
+  grid.addEventListener("touchstart",e=>{swipe=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  grid.addEventListener("touchend",e=>{
+    if(!swipe||busy||draftEditor||movingMember||calendarData!==cal)return;
+    const dx=e.changedTouches[0].clientX-swipe.clientX,dy=e.changedTouches[0].clientY-swipe.clientY;
+    if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6)return;
+    const date=shiftDay(day.date,dx<0?1:-1),i=cal.days.findIndex(d=>d.date===date);
+    if(i>=0)selectDay(i);else if(!offlineSnapshot)run(()=>loadCalendar(mondayOf(date),date));
+  });
+  return {
+    add(row,s,kind,short=false){
+      row.classList.add("scale-entry","event-"+kind);
+      row.style.top=12+minuteOf(s.start)*scale+"px";
+      row.style.height=Math.max(16,(short?Math.min(step,spanOf(s)):spanOf(s))*scale-2)+"px";
+      grid.append(row);
+    },
+    finish(){
+      grid.append(axis);
+      const initial=previous!=null?Number(previous):Math.max(0,target*scale);
+      grid.scrollTop=initial;
+      list.dataset.position=initial;
+      window.requestAnimationFrame?.(()=>{if(grid.isConnected)grid.scrollTop=initial;});
+      if(today&&typeof window.setTimeout==="function"){
+        const update=()=>{if(grid.isConnected){tick();window.setTimeout(update,60000);}};
+        window.setTimeout(update,60000-new Date().getSeconds()*1000);
+      }
+    }
   };
-  function open(pointer,y){
-    endMemberMove();
-    movingMember={pointer,pill};
-    if(el("free-time").checked)return;
-    panel.dataset.side=y>window.innerHeight/2?"top":"bottom";
-    panel.append(label("strong",times.length?m.name+" · перенести на":"Нет другого подходящего времени"));
-    for(const t of times){
-      const b=label("button",t,"secondary");b.type="button";b.dataset.dropTime=t;b.addEventListener("click",()=>apply(t));panel.append(b);
-    }
-    const close=label("button","Отмена","text-button");close.type="button";close.addEventListener("click",endMemberMove);panel.append(close);
-    panel.hidden=false;
-  }
-  function hover(e){
-    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop-time]");
-    const t=target?.dataset.dropTime;
-    document.querySelectorAll("[data-drop-time]").forEach(b=>b.classList.toggle("drop-hover",b===target&&times.includes(t)));
-    ghost.style.left=Math.max(8,Math.min(window.innerWidth-ghost.offsetWidth-8,e.clientX-ghost.offsetWidth/2))+"px";
-    ghost.style.top=Math.max(0,e.clientY-58)+"px";
-    return t;
-  }
-  pill.addEventListener("pointerdown",e=>{
-    e.stopPropagation();suppress=false;
-    if(e.button!==0||e.isPrimary===false||!valid())return;
-
-    endMemberMove();pill.setPointerCapture(e.pointerId);
-    movingMember={pointer:e.pointerId,pill,x:e.clientX,y:e.clientY};
-  });
-  pill.addEventListener("pointermove",e=>{
-    if(movingMember?.pill!==pill||movingMember.pointer!==e.pointerId)return;
-    if(!suppress){
-      if(Math.hypot(e.clientX-movingMember.x,e.clientY-movingMember.y)<5)return;
-      suppress=true;open(e.pointerId,movingMember.y);ghost.textContent=m.name;ghost.hidden=false;
-    }
-    hover(e);
-  });
-  pill.addEventListener("pointerup",e=>{
-    if(movingMember?.pill!==pill||movingMember.pointer!==e.pointerId)return;
-    if(suppress)apply(hover(e));else endMemberMove();
-  });
-  for(const name of ["pointercancel","lostpointercapture"])pill.addEventListener(name,()=>{
-    if(movingMember?.pill===pill&&movingMember.pointer!=null)endMemberMove();
-  });
-  pill.addEventListener("click",e=>{e.stopPropagation();if(!suppress&&valid())openSlot(cal,index,null,m);suppress=false;});
-  pill.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();if(valid())openSlot(cal,index,null,m);}});
+}
+function memberChip(cal,index,m,canMove){
+  const lesson=cal.publishedSessions?.[index],status=cal.attendance?.[lesson?.id]?.statuses?.[m.id];
+  const pill=label("button",m.name,"scale-name");
+  pill.type="button";pill.disabled=Boolean(offlineSnapshot);
+  pill.setAttribute("aria-label",m.name+(status?" · "+attendanceText(status):""));
+  pill.addEventListener("click",e=>{e.stopPropagation();openSlot(cal,index,null,m);});
+  const s=(cal.publishedSessions||cal.draft.sessions)[index];
+  if(canMove)bindScheduleCard(pill,cal,index,s.date,s.members.length===1?null:m,true);
   return pill;
+}
+function dropLesson(cal,index,start,member){
+  const published=cal.publication?.state==="published",sessions=published?cal.publishedSessions:cal.draft.sessions;
+  const src=sessions[index],date=src.date;
+  const targetIndex=sessions.findIndex(s=>s.date===date&&s.start===start),dst=sessions[targetIndex];
+  if(src===dst||!start)return;
+  if(member&&!memberTimes(cal,index,member.id).includes(start))return;
+  const body=el("draft-dialog-body");
+  body.replaceChildren(label("p",member?.name||src.members.map(m=>m.name).join(", ")||"Моя тренировка"),label("p",src.start+" → "+start));
+  if(dst)body.append(label("p",dst.members.map(m=>m.name).join(", ")));
+  draftEditor={cal,index,date,published};
+  el("draft-dialog-title").textContent=dst?"Две тренировки":"Перенос тренировки";
+  el("draft-dialog-note").textContent="";
+  let choices=0;
+  function action(title,payload){
+    choices++;
+    const b=label("button",title,choices===1?"primary":"secondary");
+    b.addEventListener("click",()=>submitDraftEditor({...payload,manualTime:true}));body.append(b);
+  }
+  const join=dst&&src.trainingType==="regular"&&dst.trainingType==="regular"&&spanOf(dst)===spanOf(src)&&
+    (member?1:src.members.length)+dst.members.length<=cal.draft.capacity&&
+    !(member?[member]:src.members).some(m=>dst.members.some(t=>t.id===m.id));
+  if(!dst||join)action(join?"Объединить в "+start:"Подтвердить перенос",
+    published?{operation:"move",sessionId:src.id,date,start,...(member?{memberId:member.id}:{})}:
+    member?{operation:"moveMember",index,date,start,members:[member.id]}:
+    dst?{operation:"merge",index,targetIndex}:{operation:"replace",index,date,start,trainingType:src.trainingType,members:src.members.map(m=>m.id)});
+  if(dst&&!member&&src.trainingType!=="window"&&dst.trainingType!=="window"&&spanOf(dst)===spanOf(src))
+    action("Поменять местами",published?{operation:"swap",sessionId:src.id,targetId:dst.id}:{operation:"swap",index,targetIndex});
+  if(!choices)body.append(label("p","Выбери другое время. Эти занятия нельзя объединить или поменять местами."));
+  el("draft-dialog").showModal();
+}
+function bindScheduleCard(row,cal,index,date,member=null,chip=false){
+  let timer,down,suppress=false;
+  const stop=()=>{clearTimeout(timer);down=null;};
+  row.addEventListener("pointerdown",e=>{
+    if(chip)e.stopPropagation();
+    stop();suppress=false;
+    if(row.disabled||busy||offlineSnapshot||e.button!==0||e.isPrimary===false)return;
+    down={x:e.clientX,y:e.clientY,id:e.pointerId};
+    timer=setTimeout(()=>{
+      if(!down||row.isConnected===false||calendarData!==cal||selectedDate!==date||busy||offlineSnapshot||draftEditor)return;
+      suppress=true;hapticTick();
+      row.setPointerCapture?.(down.id);
+      movingMember={pill:row};
+      const ghost=el("member-ghost");
+      ghost.textContent=member?.name||"Перенос тренировки";ghost.hidden=false;
+      ghost.style.left="12px";ghost.style.top=Math.max(0,down.y-58)+"px";
+    },420);
+  });
+  row.addEventListener("pointermove",e=>{
+    if(!down||e.pointerId!==down.id)return;
+    if(movingMember?.pill!==row){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)stop();return;}
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop-time]");
+    movingMember.start=target?.dataset.dropTime;
+    document.querySelectorAll("[data-drop-time]").forEach(b=>b.classList.toggle("drop-hover",b===target));
+    const ghost=el("member-ghost");
+    ghost.style.top=Math.max(0,e.clientY-58)+"px";ghost.textContent=(member?.name||"Перенос")+" · "+(movingMember.start||"Выбери время");
+  });
+  row.addEventListener("pointerup",e=>{
+    stop();if(movingMember?.pill!==row)return;
+    const start=movingMember.start;endMemberMove();
+    if(calendarData!==cal||selectedDate!==date||busy||offlineSnapshot)return;
+    if(start)dropLesson(cal,index,start,member);
+    else if(member)openSlot(cal,index,null,member);
+    else openDraftEditor(cal,index,date,true);
+  });
+  for(const name of ["pointercancel","lostpointercapture"])row.addEventListener(name,()=>{
+    stop();if(movingMember?.pill===row)endMemberMove();
+  });
+  row.addEventListener("contextmenu",e=>e.preventDefault());
+  row.addEventListener("click",e=>{
+    if(suppress){e.stopImmediatePropagation();suppress=false;return;}
+    if(!chip&&!row.disabled&&(e.target===row||!e.target.closest?.(".scale-name")))openSlot(cal,index);
+  },true);
 }
 function requestCount(day){
   const ids=new Set();
@@ -1851,16 +1994,6 @@ function diaryTotal(data,day){
     for(const member of session.members||[])if(member.id)ids.add(member.id);
   return {label:published?"Записано":"В плане",count:ids.size};
 }
-function slotHeading(slot,n,requests=false){
-  const head=label("div","","slot-heading");
-  const text=slot.trainingType==="window"?"Личное окно":!n?"Свободно":(requests?"Заявок: ":"Занято: ")+n;
-  if(requests&&!n)head.classList.add("free");
-  head.append(label("strong",slot.start+"  –  "+slot.end),label("span",text,n?"occupied":""));
-  return head;
-}
-
-let freeKey="";
-el("free-time").addEventListener("change",()=>renderCalendar(false));
 function breakRow(interval,editable){
   const row=label("button",interval.start+" — "+interval.end+" · Перерыв"+(editable?"  ›":""),"calendar-break");
   row.type="button";row.disabled=!editable||Boolean(offlineSnapshot);
@@ -1871,51 +2004,48 @@ function renderDraftDay(list,cal,day){
   const draft=cal.draft,published=cal.publication?.state==="published";
   list.append(label("strong",published?"Расписание утверждено":"Черновик недели","draft-heading"),label("small","Распределено "+draft.assigned+" из "+draft.requested));
   const rows=(published?(cal.publishedSessions||draft.sessions):draft.sessions).map((session,index)=>({session,index})).filter(x=>x.session.date===day.date);
-  if(day.date>=cal.today&&el("free-time").checked){
+  if(day.working&&day.date>=cal.today){
     const free=(day.slots||[]).filter(slot=>!rows.some(({session:s})=>slot.start<s.end&&s.start<slot.end));
     rows.push(...free.map(session=>({session,index:-1})));
     rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
   }
   for(const session of day.breaks||[])rows.push({session,index:-2});
   rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
-  if(!rows.length)list.append(label("p",day.working?"Нет назначенных тренировок.":"Выходной","calendar-empty"));
-  const group=label("div","","diary-group");if(rows.length)list.append(group);
+  if(!day.working&&!rows.length)list.append(label("p","Выходной","calendar-empty"));
+  const grid=day.working||rows.length?makeScale(list,cal,day,rows.find(r=>r.index>=0)?.session.start):null;
   for(const {session:s,index} of rows){
-    if(index===-2){
-      group.append(breakRow(s,cal.requestState!=="open"));
-      continue;
-    }
+    if(index===-2){grid.add(breakRow(s,cal.requestState!=="open"),s,"break");continue;}
     if(index<0){
-      const free=label("div","","calendar-slot diary-slot");
-      free.dataset.dropTime=s.start;free.append(slotHeading(s,0,true));free.tabIndex=0;free.setAttribute("role","button");
-      free.addEventListener("click",()=>openSlot(cal,-1,s));
-      free.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();free.click();}});
-      group.append(free);continue;
+      const free=label("button","","free-start");
+      free.dataset.dropTime=s.start;free.disabled=Boolean(offlineSnapshot);
+      free.setAttribute("aria-label","Свободно · "+s.start);
+      let timer,long=false;
+      free.addEventListener("pointerdown",()=>{long=false;timer=setTimeout(()=>{
+        if(free.isConnected&&selectedDate===day.date){long=true;hapticTick();openSlot(cal,-1,s,null,true);}
+      },450);});
+      for(const name of ["pointerup","pointercancel","pointerleave"])free.addEventListener(name,()=>clearTimeout(timer));
+      free.addEventListener("click",()=>{if(!long)openSlot(cal,-1,s);long=false;});
+      grid.add(free,s,"free",true);continue;
     }
     const marks=published?cal.attendance?.[s.id]:null;
-    const markable=Boolean(marks?.editableMembers?.length);
-    const row=label("div","","calendar-slot draft-slot diary-slot");
-    row.dataset.dropTime=s.start;
-    row.disabled=Boolean(offlineSnapshot)||(published&&!markable&&(!s.id||!(s.a>Date.now()/60000)));
+    const done=s.members.some(m=>marks?.statuses?.[m.id]==="present")&&s.members.every(m=>["present","absent"].includes(marks?.statuses?.[m.id]));
+    const row=label("div","","scale-lesson");
+    const movable=!offlineSnapshot&&(!published||s.id&&s.a>Date.now()/60000);
+    if(movable)row.dataset.dropTime=s.start;
+    row.disabled=Boolean(offlineSnapshot);
     row.setAttribute("role","button");row.tabIndex=row.disabled?-1:0;
     row.addEventListener("keydown",e=>{if(e.target===row&&(e.key==="Enter"||e.key===" ")){e.preventDefault();row.click();}});
-    const time=slotHeading(s,s.members.length);
-    const info=label("div","","draft-slot-info");
-    if(s.trainingType==="personal")info.append(label("small","Персональная"));
-    for(const m of s.members)info.append(memberChip(cal,index,m,!offlineSnapshot&&(!published||s.a>Date.now()/60000)));
-    if(s.changes?.length){const old=s.changes[s.changes.length-1];info.append(label("small","Перенесено: "+old.date+" · "+old.start));}
-    row.append(time,info);
-    if(marks){
-      const statuses=Object.values(marks.statuses||{}),total=s.members.length;
-      info.append(label("small","Посещаемость: "+statuses.length+"/"+total+" · посетили "+statuses.filter(x=>x==="present").length));
-      row.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&markable)openSlot(cal,index);});
-    }else bindScheduleCard(row,cal,index,day.date);
-    group.append(row);
+    const info=label("div","","scale-people");
+    for(const m of s.members)info.append(memberChip(cal,index,m,movable));
+    row.append(info,label("small",s.start+" – "+s.end+(done?" · Проведено":s.trainingType==="personal"?" · Персональная":s.trainingType==="window"?" · Моя тренировка":"")));
+    if(movable)bindScheduleCard(row,cal,index,day.date);
+    else row.addEventListener("click",()=>openSlot(cal,index));
+    grid.add(row,s,done?"done":s.trainingType);
   }
+  grid?.finish();
   if(published&&cal.bookingRevision===cal.publication.revision){
     for(const v of day.bookings||[])list.append(bookingCard(cal,v));
   }
-  if(!offlineSnapshot&&rows.some(({session:s,index})=>index>=0&&(!published||s.id&&s.a>Date.now()/60000)))list.append(label("small","Удерживай имя для переноса клиента.","hint"));
   const missing=published?[]:draft.unassigned.filter(v=>v.date===day.date);
   if(missing.length){
     list.append(label("strong",published||day.date<cal.today?"Без записи":"Ожидают назначения"));
@@ -2060,7 +2190,8 @@ function trainingFields(body,cal,date,start,change){
     });
   }
 }
-function openSlot(cal,index,free=null,person=null){
+function openSlot(cal,index,free=null,person=null,quick=false){
+  let length=cal.duration;
   if(offlineSnapshot||busy||calendarData!==cal||draftEditor||attendanceEditor)return;
   const published=cal.publication?.state==="published",sessions=published?cal.publishedSessions:cal.draft.sessions;
   const s=free||sessions[index],date=selectedDate;
@@ -2071,6 +2202,7 @@ function openSlot(cal,index,free=null,person=null){
   }
   function submit(operation,id,d=date,time=s.start){
     const fields={date:d,start:time,manualTime:operation==="move"};
+    if(free&&length!==cal.duration)fields.lessonMinutes=length;
     if(published)Object.assign(fields,{operation,memberId:id,...(free?{}:{sessionId:s.id})});
     else Object.assign(fields,{operation:operation==="move"?"moveMember":operation==="cancel"?"removeMember":operation,index,members:[id],trainingType:operation==="addRegular"?"regular":"personal"});
     submitDraftEditor(fields);
@@ -2107,8 +2239,14 @@ function openSlot(cal,index,free=null,person=null){
       }
       button("Назначить обычную тренировку",()=>assignExtra(true),"primary");
       button("Назначить персональную тренировку",()=>assignExtra(false));
+      if(quick){quick=false;assignExtra(true);return;}
       function assignExtra(regular){
-        body.replaceChildren();
+        const durations=label("select","");durations.setAttribute("aria-label","Длительность тренировки");
+        for(const n of [...new Set([30,45,60,90,120,cal.duration])].sort((a,b)=>a-b)){
+          const option=label("option",n+" мин");option.value=n;durations.append(option);
+        }
+        durations.value=length;durations.addEventListener("change",()=>{length=Number(durations.value);});
+        body.replaceChildren(label("strong",s.start+" · "+(regular?"Обычная":"Персональная")),label("small","Длительность"),durations);
         const clients=cal.personalClients||[];
         if(!clients.length)body.append(label("p","В группе нет доступных клиентов."));
         else{
@@ -2177,7 +2315,7 @@ function openSlot(cal,index,free=null,person=null){
       if(cal.attendance?.[s.id]?.editableMembers?.length)button("Посещаемость",()=>{closeDraftEditor();openAttendance(cal,s);});
       if(!published||s.a>Date.now()/60000)button("Изменить всё занятие",()=>{closeDraftEditor();openDraftEditor(cal,index,date);});
     }
-    if(free&&!member)button("+ Перерыв",()=>{closeDraftEditor();openException();addBreak(el("exception-breaks"),s);});
+    if(free&&!member)button("Добавить перерыв",()=>{closeDraftEditor();openException();addBreak(el("exception-breaks"),s);});
   }
   menu(person);el("draft-dialog").showModal();
 }
@@ -2205,24 +2343,6 @@ function scheduleMoveSlots(cal,index,date){
     !(date===original.date&&s.start===original.start)&&
     (kind==="window"||[...ids].every(id=>s.requests?.some(p=>p.id===id&&p.trainingType===kind)))&&
     !others.some(o=>s.start<o.end&&o.start<s.end));
-}
-function bindScheduleCard(row,cal,index,date){
-  let timer=null,down=null,suppress=false;
-  const stop=()=>{if(timer!==null)clearTimeout(timer);timer=null;down=null;};
-  row.addEventListener("pointerdown",e=>{
-    stop();suppress=false;
-    if(row.disabled||busy||offlineSnapshot||e.button!==0||e.isPrimary===false)return;
-    down={x:e.clientX,y:e.clientY,id:e.pointerId};
-    timer=setTimeout(()=>{
-      timer=null;
-      if(!down||row.isConnected===false||calendarData!==cal||selectedDate!==date||busy||offlineSnapshot||draftEditor)return;
-      suppress=true;openDraftEditor(cal,index,date,true);
-    },450);
-  });
-  row.addEventListener("pointermove",e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)stop();});
-  for(const name of ["pointerup","pointercancel","pointerleave"])row.addEventListener(name,stop);
-  row.addEventListener("contextmenu",e=>{if(!row.disabled)e.preventDefault();});
-  row.addEventListener("click",()=>{if(suppress){suppress=false;return;}if(!busy&&!offlineSnapshot&&!row.disabled)openSlot(cal,index);});
 }
 function renderScheduleMove(){
   const e=draftEditor;
@@ -2513,12 +2633,12 @@ el("day-off").addEventListener("change",()=>{
   const occupied=closed&&cal.draft?.sessions.find(t=>t.date===date);
   if(occupied){control.checked=false;message("Сначала перенеси или убери тренировку в "+occupied.start+".",true);return;}
   control.disabled=true;
-  el("free-row").hidden=true;
+
   el("day-calendar").replaceChildren(label("p",closed?"Выходной":"Открываю день…","calendar-empty"));
   run(async()=>{
     try{
       await api("/groups/"+currentGroup.id+"/calendar/exception",{date,...(closed?{closed:true}:{reopen:true})});
-      if(calendarData===cal){if(!closed)el("free-time").checked=true;await loadCalendar(cal.week,date);}
+      if(calendarData===cal){await loadCalendar(cal.week,date);}
     }finally{if(calendarData===cal)renderCalendar(false);}
   });
 });
@@ -2526,8 +2646,7 @@ function renderCalendar(navigate=true){
   endMemberMove();
   const data=calendarData,day=data.days.find(d=>d.date===selectedDate);
   el("calendar-history-open").hidden=false;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
-  const last=data.days[6].date;
-  el("week-label").textContent=(data.week.slice(0,7)===last.slice(0,7)?Number(data.week.slice(-2)):displayDate(data.week,{day:"numeric",month:"long"}))+" – "+displayDate(last,{day:"numeric",month:"long"});
+  el("week-label").textContent=displayDate(selectedDate,{month:"long",year:"numeric"});
   el("week-days").replaceChildren();
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
@@ -2552,9 +2671,6 @@ function renderCalendar(navigate=true){
   el("exception-open").hidden=true;
   el("exception-open").disabled=Boolean(offlineSnapshot);
   const draft=data.role==="trainer"?data.draft:null;
-  const key=[currentGroup?.id,data.week,data.publication?.state].join("/");
-  if(key!==freeKey){freeKey=key;el("free-time").checked=false;}
-  el("free-row").hidden=!draft||!day.working||day.date<data.today;
   if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Клиенты увидят расписание после утверждения.";
   }else if(data.role==="client"){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
@@ -2580,18 +2696,18 @@ function renderCalendar(navigate=true){
     el("calendar-note").textContent=data.requestState==="closed"?"Сбор закрыт. Показаны варианты из заявок.":"Заявки — альтернативы, не утверждённые тренировки. "+data.duration+" мин · шаг "+data.step+" мин.";
     if(!day.working)list.append(label("p",day.exception?.closed?"Выходной на эту дату":"Выходной","calendar-empty"));
     else{
-      const closed=data.requestState==="closed",slots=day.slots.filter(s=>!closed||s.requests?.length);
-
-      for(const b of day.breaks||[])list.append(breakRow(b,editable));
-      if(!slots.length)list.append(label("p",closed?"Нет заявок на этот день":"Нет доступных начал.","calendar-empty"));
-      const group=label("div","","diary-group");if(slots.length)list.append(group);
-      for(const slot of slots){
-        const row=label("div","","calendar-slot diary-slot");
-        row.append(slotHeading(slot,(slot.requests||[]).length,true));
-        if(editable&&!offlineSnapshot&&!draft)row.addEventListener("click",()=>{if(!busy){openException();addBreak(el("exception-breaks"),slot);}});
-        for(const person of slot.requests||[])row.append(label("span",person.name+(person.trainingType==="personal"?" · Персональная":""),"member-pill"));
-        group.append(row);
+      const grid=makeScale(list,data,day);
+      for(const b of day.breaks||[])grid.add(breakRow(b,editable),b,"break");
+      for(const slot of day.slots){
+        if(!slot.start||!slot.end)continue;
+        const names=(slot.requests||[]).map(p=>p.name);
+        const row=label("button",names.length?slot.start+" · Заявок: "+names.length+" · "+names.join(", "):"","request-entry");
+        row.setAttribute("aria-label",row.textContent||"Перерыв в "+slot.start);
+        row.disabled=!editable||Boolean(offlineSnapshot);
+        row.addEventListener("click",()=>{if(!busy&&!row.disabled){openException();addBreak(el("exception-breaks"),slot);}});
+        grid.add(row,slot,names.length?"regular":"free",true);
       }
+      grid.finish();
     }
   }
   if(data.role==="trainer"&&!draft&&day.unavailableRequests?.length){

@@ -1,5 +1,11 @@
 package ru.trenday.app
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -105,82 +111,133 @@ private fun JournalDay(events:List<JSONObject>){
     }
 }
 
-@Composable internal fun DiaryMonth(token:String,gid:String,initial:LocalDate,trainer:Boolean,
-    reload:()->Unit,dismiss:()->Unit,choose:(LocalDate)->Unit){
-    var date by remember{mutableStateOf(initial)}
-    val month=YearMonth.from(date)
-    val color=MaterialTheme.colorScheme
-    var rows by remember(month){mutableStateOf<JSONObject?>(null)}
-    var failed by remember(month){mutableStateOf(false)}
-    var retry by remember(month){mutableIntStateOf(0)}
-    val theme=LocalTrenGlassTheme.current
-    val green=Color(if(theme.dark)TrenDesignTokens.nightOccupied else TrenDesignTokens.dayOccupied)
-    LaunchedEffect(month,retry){
-        failed=false
-        try{rows=withContext(Dispatchers.IO){NativeApi.month(token,gid,month.toString()).getJSONObject("days")}}
-        catch(e:CancellationException){throw e}
-        catch(e:Exception){failed=true;if((e as? NativeFailure)?.status in listOf(401,403,404)){dismiss();reload()}}
-    }
-    val start=month.atDay(1).dayOfWeek.value-1
-    val week=date.minusDays(date.dayOfWeek.value-1L)
-    CalendarPopup(dismiss){
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
-            TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{date=date.minusMonths(1)},month>YearMonth.of(2000,1))
-            Text(date.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},
-                Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=17.sp,fontWeight=FontWeight.Bold)
-            TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{date=date.plusMonths(1)},month<YearMonth.of(2099,12))
+private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLLL",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun MonthGrid(month:YearMonth,today:String,date:LocalDate,days:JSONObject?,mini:Boolean,
+    choose:(LocalDate)->Unit,inspect:(LocalDate)->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val dark=LocalTrenGlassTheme.current.dark
+    val offset=month.atDay(1).dayOfWeek.value-1
+    val accent=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
+    Text(month.caption(),fontSize=if(mini)12.sp else 26.sp,fontWeight=FontWeight.Bold,
+        color=if(mini&&today.startsWith(month.toString()))scheme.primary else scheme.onSurface)
+    repeat(if(mini)6 else (offset+month.lengthOfMonth()+6)/7){r->
+        if(!mini)GlassDivider(LocalTrenGlassTheme.current)
+        Row(Modifier.fillMaxWidth()){
+            repeat(7){i->
+                val n=r*7+i-offset+1
+                val d=if(n in 1..month.lengthOfMonth())month.atDay(n) else null
+                val action=if(d==null||mini)Modifier else Modifier.semantics{contentDescription=TrenCalendarText.day(d)}
+                    .combinedClickable(onClick={choose(d)},onLongClickLabel="Журнал дня",onLongClick={inspect(d)})
+                Box(Modifier.weight(1f).height(if(mini)16.dp else 60.dp).then(action),contentAlignment=Alignment.Center){
+                    if(d!=null){
+                        val current=d.toString()==today
+                        val selected=!mini&&d==date
+                        Column(horizontalAlignment=Alignment.CenterHorizontally){
+                            Box(Modifier.size(if(mini)15.dp else 33.dp).background(when{
+                                current->accent;selected->scheme.onSurface;else->Color.Transparent
+                            },CircleShape),contentAlignment=Alignment.Center){
+                                Text(n.toString(),fontSize=if(mini)9.sp else 17.sp,lineHeight=if(mini)11.sp else 20.sp,
+                                    color=when{current->Color.White;selected->scheme.surface;i>=5->scheme.onSurfaceVariant;else->scheme.onSurface})
+                            }
+                            if(!mini)Row(Modifier.height(9.dp),verticalAlignment=Alignment.CenterVertically){
+                                val types=days?.optJSONArray(d.toString())?.objects().orEmpty().map{e->
+                                    when{e.has("amountMinor")->"done";e.optString("state")=="cancelled"->"cancelled";else->e.optString("trainingType")}
+                                }.distinct()
+                                types.take(5).forEach{kind->Box(Modifier.padding(horizontal=0.5.dp).size(7.dp,5.dp).background(eventColor(kind,dark),CircleShape))}
+                            }
+                        }
+                    }
+                }
+            }
         }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row{repeat(7){i->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                Text(TrenCalendarText.shortDay(week.plusDays(i.toLong())),fontSize=12.sp,color=if(i>=5)color.error else color.onSurfaceVariant)
-            }}}
-            repeat((start+month.lengthOfMonth()+6)/7){r->
-                Row{repeat(7){i->
-                    val n=r*7+i-start+1
-                    Box(Modifier.weight(1f)){
-                        if(n in 1..month.lengthOfMonth()){
-                            val d=month.atDay(n)
-                            val chosen=d==date
-                            val records=rows?.optJSONArray(d.toString())?.objects().orEmpty()
-                            val marked=records.isNotEmpty()
-                            val training=records.any{!it.has("amountMinor")}
-                            val paid=records.any{it.has("amountMinor")}
-                            val caption=TrenCalendarText.day(d)+(if(training)", есть записи" else "")+(if(paid)", есть оплаты" else "")
-                            Surface(onClick={date=d},modifier=Modifier.semantics{contentDescription=caption},shape=CircleShape,
-                                color=if(chosen)color.primary else if(marked)color.primary.copy(alpha=.12f) else androidx.compose.ui.graphics.Color.Transparent){
-                                Column(Modifier.fillMaxWidth().heightIn(min=36.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                    Text("$n",fontWeight=if(marked)FontWeight.Bold else FontWeight.Normal,
-                                        color=if(chosen)color.onPrimary else if(i>=5)color.error else color.onSurface,fontSize=14.sp,lineHeight=18.sp)
-                                    if(trainer)Row(Modifier.height(5.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                                        if(training)Box(Modifier.size(4.dp).background(if(chosen)color.onPrimary else color.primary,CircleShape))
-                                        if(paid)Box(Modifier.size(4.dp).background(if(chosen)Color(0xFFAAFFCB) else green,CircleShape))
+    }
+}
+
+@Composable internal fun DiaryMonth(token:String,gid:String,initial:LocalDate,trainer:Boolean,today:String,
+    reload:()->Unit,dismiss:()->Unit,choose:(LocalDate)->Unit){
+    val first=YearMonth.of(2000,1)
+    val state=rememberLazyListState((initial.year-2000)*12+initial.monthValue-1)
+    val month by remember{derivedStateOf{first.plusMonths(state.firstVisibleItemIndex.toLong())}}
+    val scope=rememberCoroutineScope()
+    var year by remember{mutableStateOf(false)}
+    var journal by remember{mutableStateOf<LocalDate?>(null)}
+    val cache=remember{mutableStateMapOf<YearMonth,JSONObject>()}
+    val scheme=MaterialTheme.colorScheme
+    fun back(){if(year)year=false else dismiss()}
+    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Column(Modifier.fillMaxSize().background(scheme.background).systemBarsPadding().padding(horizontal=16.dp)){
+            Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                TrenTextButton({if(year)year=false else year=true}){
+                    Icon(painterResource(R.drawable.ic_chevron_left),null,Modifier.size(16.dp))
+                    Text(if(year)month.caption() else month.year.toString())
+                }
+                Spacer(Modifier.weight(1f))
+                if(!year)TrenTextButton({journal=initial}){Text("Журнал · "+journalDate(initial.toString()))}
+                TrenTextButton(dismiss){Text("Готово")}
+            }
+            androidx.compose.animation.Crossfade(targetState=year,label="calendar"){mini->
+                if(mini){
+                    LazyColumn(state=rememberLazyListState(month.year-2000)){
+                        items(100){offset->
+                            val y=2000+offset
+                            Text(y.toString(),Modifier.fillMaxWidth().padding(vertical=14.dp),textAlign=TextAlign.Center,
+                                color=if(today.startsWith(y.toString()))scheme.primary else scheme.onSurface,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                            repeat(4){r->
+                                Row(Modifier.padding(bottom=18.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                                    repeat(3){c->
+                                        val m=YearMonth.of(y,r*3+c+1)
+                                        Column(Modifier.weight(1f).clickable{
+                                            scope.launch{state.scrollToItem(offset*12+m.monthValue-1)}
+                                            year=false
+                                        }){MonthGrid(m,today,initial,null,true,choose,{})}
                                     }
                                 }
                             }
                         }
                     }
-                }}
+                }else Column{
+                    Row{repeat(7){i->Text(TrenCalendarText.shortDay(LocalDate.of(2024,1,1).plusDays(i.toLong())),
+                        Modifier.weight(1f),fontSize=12.sp,textAlign=TextAlign.Center,color=scheme.onSurfaceVariant)}}
+                    LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(14.dp)){
+                        items(1200){offset->
+                            val m=first.plusMonths(offset.toLong())
+                            var retry by remember{mutableIntStateOf(0)}
+                            var failed by remember{mutableStateOf(false)}
+                            LaunchedEffect(m,retry){
+                                if(cache.containsKey(m))return@LaunchedEffect
+                                failed=false
+                                try{
+                                    delay(110)
+                                    cache[m]=withContext(Dispatchers.IO){NativeApi.month(token,gid,m.toString()).getJSONObject("days")}
+                                }catch(e:CancellationException){throw e}
+                                catch(e:Exception){failed=true;if((e as? NativeFailure)?.status in listOf(401,403,404)){dismiss();reload()}}
+                            }
+                            Column{
+                                MonthGrid(m,today,initial,cache[m],false,choose,{journal=it})
+                                if(failed)ShellButton("Повторить загрузку",{retry++})
+                            }
+                        }
+                    }
+                }
             }
-            if(trainer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.size(6.dp).background(color.primary,CircleShape))
-                Text(" Записи    ",fontSize=12.sp,color=color.onSurfaceVariant)
-                Box(Modifier.size(6.dp).background(green,CircleShape))
-                Text(" Оплаты",fontSize=12.sp,color=color.onSurfaceVariant)
-            }
-            GlassDivider(theme,Modifier.padding(vertical=6.dp))
-            Text(TrenCalendarText.day(date).replaceFirstChar{it.uppercase()},fontWeight=FontWeight.Bold,fontSize=17.sp)
-            val events=rows?.optJSONArray(date.toString())?.objects().orEmpty()
-            if(events.isEmpty())Text(if(failed)"Не удалось загрузить месяц" else if(rows==null)"Загрузка…" else "Нет записей",color=color.onSurfaceVariant)
-            if(failed)ShellButton("Повторить",{retry++})
-            if(trainer)JournalDay(events) else for(e in events){
-                Text(e.getString("start")+" — "+e.getString("end"),fontWeight=FontWeight.SemiBold)
-                for(p in e.getJSONArray("people").objects())Text(p.getString("name")+if(p.has("status"))" · "+attendanceLabel(p.optString("status")) else "")
-            }
-            Column(Modifier.fillMaxWidth().padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                ShellButton("Открыть день",{choose(date)},primary=true)
-                NativePublicationHistoryButton(token,gid,week,trainer,true,false,reload)
-                if(!trainer)NativeWeekArchiveButton(token,gid,"calendar",week,true,true,reload,choose)
-                ShellButton("Закрыть",dismiss,danger=true)
+            journal?.let{date->
+                val week=date.minusDays(date.dayOfWeek.value-1L)
+                CalendarPopup({journal=null}){
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text(TrenCalendarText.day(date),fontWeight=FontWeight.Bold)
+                        val days=cache[YearMonth.from(date)]
+                        val events=days?.optJSONArray(date.toString())?.objects().orEmpty()
+                        if(days==null)Text("Открой месяц для загрузки записей")
+                        else if(events.isEmpty())Text("Нет записей")
+                        else if(trainer)JournalDay(events) else for(e in events)Text(e.getString("start")+" – "+e.getString("end"))
+                        ShellButton("Открыть день",{choose(date)},primary=true)
+                        NativePublicationHistoryButton(token,gid,week,trainer,true,false,reload)
+                        if(!trainer)NativeWeekArchiveButton(token,gid,"calendar",week,true,true,reload,choose)
+                        ShellButton("Готово",{journal=null})
+                    }
+                }
             }
         }
     }

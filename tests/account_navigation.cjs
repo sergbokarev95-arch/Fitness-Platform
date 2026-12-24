@@ -262,7 +262,7 @@ function check(view,tab){
   }
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(elements["diary-requests-open"].hidden,false);
-  elements["month-open"].click();await settled();
+  elements["week-label"].click();await settled();
   assert.equal(elements["month-dialog"].open,true);
   const entries=elements["month-detail"].children;
   assert.equal(entries[1].textContent,"Посетили 2 · Пропустили 1 · Списано 1");
@@ -274,6 +274,9 @@ function check(view,tab){
   assert.equal(elements["month-legend"].hidden,false);
   assert.equal(saved?.entries.g1["calendar/month"],undefined);
   assert.equal(vm.runInContext('mondayOf("2027-01-03")',context),"2026-12-28");
+  elements["month-title"].click();
+  assert.equal(elements["month-grid"].children[0].children.length,13);
+  assert.equal(elements["month-grid"].children[0].children[2].children[1].children.length,34);
   elements["month-close"].click();
   assert.equal(elements["month-detail"].children.length,0);
   assert.equal(elements["week-days"].children[0].children[1].textContent,"14");
@@ -515,11 +518,10 @@ function check(view,tab){
   vm.runInContext('selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
   off.checked=true;off.handlers.change[0]();
   assert.equal(off.checked,true);assert.equal(off.disabled,true);
-  await settled();assert.equal(elements["free-row"].hidden,true);
+  await settled();assert.equal(elements["free-row"],undefined);
   assert.equal(off.checked,true);assert.equal(off.disabled,false);
   off.checked=false;off.handlers.change[0]();await settled();
-  assert.equal(elements["free-row"].hidden,false);
-  const reveal=elements["free-time"];reveal.checked=true;reveal.handlers.change[0]();
+  assert.equal(elements["free-time"],undefined);
   assert.ok(!elements["day-calendar"].children.some(c=>["Добавить тренировку","Очистить черновик недели","Пересчитать расписание"].includes(c.textContent)));
   elements["day-calendar"].children[2].children[0].click();
   const chooser=elements["draft-dialog-body"];
@@ -532,7 +534,6 @@ function check(view,tab){
   accept.click();
   assert.deepEqual({...context.addPayload,members:[...context.addPayload.members]},{operation:"add",date:calendar.days[1].date,start:"08:00",trainingType:"regular",members:["u4"]});
   vm.runInContext("submitDraftEditor=realSubmit;closeDraftEditor();selectedDate=calendarData.week",context);
-  reveal.checked=false;reveal.handlers.change[0]();
   vm.runInContext(`
     const savedCal=calendarData, originalSubmitWaiting=submitDraftEditor;
     calendarData=JSON.parse(JSON.stringify(savedCal));
@@ -644,6 +645,7 @@ function check(view,tab){
   const sourceCard=elements["day-calendar"].children[2].children[0];
   sourceCard.handlers.pointerdown[0]({button:0,pointerId:7,clientX:10,clientY:10});
   await new Promise(resolve=>setTimeout(resolve,480));
+  sourceCard.handlers.pointerup[0]({pointerId:7});
   assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.moveOnly",context),true);
   const panel=elements["draft-dialog-body"],handle=panel.children[2],slot=panel.children[3].children[0];
@@ -676,17 +678,12 @@ function check(view,tab){
   elements["week-confirm-cancel"].click();
   assert.equal(callCount,beforeWithdraw);
   assert.equal(elements["day-calendar"].children[0].textContent,"Расписание утверждено");
-  const free=elements["free-time"];
-  assert.equal(free.checked,false);
-  assert.equal(elements["day-calendar"].children[2].children.length,1);
-  vm.runInContext('calendarData.days[0].slots.push({start:"08:30",end:"09:30"})',context);
-  free.checked=true;free.handlers.change[0]();
-  assert.equal(elements["day-calendar"].children[2].children.length,3,"skip exact and partially overlapping alternatives");
-  vm.runInContext('selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
-  assert.equal(free.checked,true);
-  vm.runInContext('selectedDate=calendarData.week;renderCalendar(false)',context);
-  free.checked=false;free.handlers.change[0]();
-  assert.equal(elements["day-calendar"].children[2].children.length,1);
+  const scale=elements["day-calendar"].children[2];
+  assert.equal(scale.className,"day-scale");
+  assert.equal(scale.children[0].style.top,"492px");
+  assert.equal(scale.children[0].style.height,"58px");
+  vm.runInContext('calendarData.days[0].slots.push({start:"08:30",end:"09:30"});renderCalendar(false)',context);
+  assert.equal(elements["day-calendar"].children[2].children.filter(x=>x.dataset.dropTime).length,3,"skip exact and partially overlapping alternatives");
   assert.equal(elements["day-calendar"].children[2].children[0].disabled,false);
   elements["day-calendar"].children[2].children[0].click();assert.equal(elements["draft-dialog"].open,true);
   assert.equal(vm.runInContext("draftEditor.published",context),true);
