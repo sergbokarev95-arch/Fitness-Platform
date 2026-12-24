@@ -2,15 +2,12 @@ package ru.trenday.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -18,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.appleuikit.glass.GlassCard
 import org.json.JSONObject
-import kotlin.math.abs
 
 internal enum class CardPage(val title:String,val icon:Int=0){
     HOME("Карточка клиента"),PROFILE("Анкета клиента",R.drawable.ic_card_profile),
@@ -28,28 +24,6 @@ internal enum class CardPage(val title:String,val icon:Int=0){
     PROGRESS("Прогресс и замеры",R.drawable.ic_card_progress),BALANCE("Оплаты и баланс",R.drawable.ic_card_balance),
     RECEIPTS("История оплат",R.drawable.ic_card_receipts),CHARGES("История списаний",R.drawable.ic_card_charges),
     PERSONAL("Персональные тренировки",R.drawable.ic_card_personal),PAY("Зарегистрировать оплату")
-}
-
-@Composable
-internal fun Modifier.cardBack(enabled:Boolean,onBack:()->Unit):Modifier {
-    val back by rememberUpdatedState(onBack)
-    if(!enabled)return this
-    return pointerInput(Unit){
-        awaitEachGesture{
-            val down=awaitFirstDown(requireUnconsumed=false)
-            if(down.position.x>28.dp.toPx())return@awaitEachGesture
-            while(true){
-                val event=awaitPointerEvent()
-                val change=event.changes.singleOrNull()?:break
-                val delta=change.position-down.position
-                if(change.isConsumed||abs(delta.y)>32.dp.toPx()||delta.x< -8.dp.toPx())break
-                if(!change.pressed){
-                    if(delta.x>72.dp.toPx()){change.consume();back()}
-                    break
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -13,10 +13,14 @@
     "switch-off": "#D1D1D6",
     "occupied": "#087737",
     "danger": "#8F1727",
-    "lesson-regular": "#946600",
-    "lesson-personal": "#982FB4",
+    "lesson-regular": "#805D00",
+    "lesson-personal": "#931199",
     "lesson-window": "#106CB1",
-    "lesson-break": "#B1500A"
+    "lesson-break": "#B1500A",
+    "regular-fill": "#FFF7C6",
+    "regular-stripe": "#FFCA00",
+    "personal-fill": "#FCE0FF",
+    "personal-stripe": "#D600DA"
   },
   "night": {
     "bg": "#000000",
@@ -32,10 +36,14 @@
     "switch-off": "#48484A",
     "occupied": "#61DE78",
     "danger": "#FFB0B5",
-    "lesson-regular": "#FFD454",
-    "lesson-personal": "#E398FE",
+    "lesson-regular": "#FFDA39",
+    "lesson-personal": "#FF83FF",
     "lesson-window": "#70C7FF",
-    "lesson-break": "#FFAB59"
+    "lesson-break": "#FFAB59",
+    "regular-fill": "#493900",
+    "regular-stripe": "#FFD500",
+    "personal-fill": "#450C49",
+    "personal-stripe": "#F42AFF"
   },
   "sizes": {
     "edge": 16,

@@ -62,11 +62,10 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
         busy=true;error=null
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgress(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     }
-    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().cardBack(!busy,{close()}).statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад в карточку",{close()},!busy);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))}
+    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        ClientSheet(!busy,::close){
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_card_close,"Закрыть раздел",{close()},!busy);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){

@@ -104,10 +104,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
             TrenDockGlyph("bell",if(offline)scheme.onSurfaceVariant.copy(alpha=.45f) else scheme.onSurface,Modifier.size(24.dp))
         }
         if(count>0&&foreground&&!offline){
-            Surface(color=scheme.primary,shape=RoundedCornerShape(12.dp),modifier=Modifier.align(Alignment.TopEnd).padding(top=2.dp).heightIn(min=16.dp)){
-                Text(if(count>99)"99+" else count.toString(),color=scheme.onPrimary,fontSize=10.sp,fontWeight=FontWeight.Bold,
-                    modifier=Modifier.padding(horizontal=4.dp,vertical=1.dp))
-            }
+            TrenUnreadBadge(count,Modifier.align(Alignment.TopEnd),"$count непрочитанных уведомлений")
         }
     }
     if(!open||!foreground||offline)return

@@ -514,6 +514,7 @@ function check(view,tab){
   vm.runInContext('calendarData.draft.sessions[0].members.push({id:"u3",name:"Partner"});renderCalendar(false)',context);
   const sharedCard=elements["day-calendar"].children[2].children[0];
   assert.equal(sharedCard.children[0].textContent,"Synthetic Client - Partner");
+  assert.equal(sharedCard.children[1].className,"lesson-time");
   sharedCard.handlers.click[0]({target:sharedCard.children[0]});
   assert.equal(elements["draft-dialog-title"].textContent,"Тренировка");
   elements["draft-dialog-body"].children.find(b=>b.textContent==="Partner").click();

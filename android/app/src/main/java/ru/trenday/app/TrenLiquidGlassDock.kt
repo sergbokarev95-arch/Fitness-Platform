@@ -2,12 +2,8 @@ package ru.trenday.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +15,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.appleuikit.glass.GlassDock
 
@@ -42,7 +37,7 @@ fun TrenLiquidGlassBottomBar(
             Box(Modifier.size(28.dp).semantics { this.selected = index == selected }) {
                 TrenDockGlyph(item.glyph, LocalContentColor.current, Modifier.size(28.dp))
                 if (item.glyph == "chat" && chatUnread > 0) {
-                    TrenUnreadBadge(chatUnread, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-3).dp))
+                    TrenUnreadBadge(chatUnread, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-1).dp))
                 }
             }
         }
@@ -63,9 +58,12 @@ fun TrenLiquidGlassBottomBar(
 @Composable
 internal fun TrenUnreadBadge(count:Int,modifier:Modifier=Modifier,description:String="$count непрочитанных сообщений"){
     if(count<=0)return
-    Box(modifier.height(16.dp).widthIn(min=16.dp).background(Color(TrenDesignTokens.dayAccent),RoundedCornerShape(12.dp))
+    val diameter=when{count>99->24.dp;count>9->20.dp;else->18.dp}
+    val font=with(androidx.compose.ui.platform.LocalDensity.current){10.dp.toSp()}
+    Box(modifier.size(diameter).background(Color(TrenDesignTokens.dayAccent),androidx.compose.foundation.shape.CircleShape)
         .semantics{contentDescription=description},contentAlignment=Alignment.Center){
         Text(if(count>99)"99+" else count.toString(),color=Color(TrenDesignTokens.dayOnAccent),
-            fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1,modifier=Modifier.padding(horizontal=3.dp))
+            fontSize=font,lineHeight=font,fontWeight=FontWeight.Bold,maxLines=1,softWrap=false,
+            style=androidx.compose.ui.text.TextStyle(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)))
     }
 }

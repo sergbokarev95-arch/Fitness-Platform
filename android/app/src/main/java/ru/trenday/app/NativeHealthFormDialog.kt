@@ -53,11 +53,14 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
             finally{busy=false}
         }
     }
-    Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-        TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().cardBack(!busy,onDismiss).statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад в карточку",onDismiss,!busy);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))}
+    var dirty by remember{mutableStateOf(false)}
+    var discard by remember{mutableStateOf(false)}
+    LaunchedEffect(data){dirty=false}
+    fun close(){if(!busy){if(dirty)discard=true else onDismiss()}}
+    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
+        ClientSheet(!busy,::close){
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_card_close,"Закрыть раздел",{close()},!busy);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->
@@ -73,8 +76,8 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
                         }else{
                             val fields=remember(revision){mutableStateMapOf<String,String>().apply{healthFields.keys.forEach{put(it,d.optJSONObject("fields")?.optString(it).orEmpty())}}}
                             var consent by remember(revision){mutableStateOf(false)}
-                            healthFields.forEach{(key,title)->OutlinedTextField(fields[key].orEmpty(),{if(it.length<=200)fields[key]=it},label={Text(title+" (необязательно)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())}
-                            if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it},enabled=!busy);Text(consentText,fontSize=13.sp)}
+                            healthFields.forEach{(key,title)->OutlinedTextField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())}
+                            if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it;dirty=true},enabled=!busy);Text(consentText,fontSize=13.sp)}
                             ShellButton(if(trainer)"Сохранить изменения" else "Сохранить анкету и согласие",{
                                 val body=JSONObject().put("action",if(trainer)"update" else "submit").put("revision",revision).put("fields",JSONObject(fields.mapValues{it.value.trim()}))
                                 if(trainer){body.put("clientId",clientId);send(body)}
@@ -86,6 +89,9 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
             }
         }
     }
+    if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},
+        confirmButton={TrenTextButton(onClick=onDismiss){Text("Выйти")}},
+        dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
     confirmation?.let{body->
         val revoke=body.optString("action")=="revoke"
         TrenPopupDialog(onDismissRequest={confirmation=null},properties=DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),title={Text(if(revoke)"Отозвать согласие?" else "Сохранить анкету?")},

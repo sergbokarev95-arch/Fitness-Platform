@@ -1,0 +1,76 @@
+package ru.trenday.app
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+
+/** The dialog owns its security policy and decides whether leaving needs confirmation. */
+@Composable
+internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifier,content:@Composable ()->Unit){
+    TrenPopupWindowEffects()
+    val threshold=with(LocalDensity.current){88.dp.toPx()}
+    val active by rememberUpdatedState(enabled)
+    val leave by rememberUpdatedState(close)
+    var entered by remember{mutableStateOf(false)}
+    var pull by remember{mutableFloatStateOf(0f)}
+    LaunchedEffect(Unit){entered=true}
+    LaunchedEffect(enabled){if(!enabled)pull=0f}
+    val entry by animateFloatAsState(if(entered)0f else 1f,tween(270),label="sheet entry")
+    val position by animateFloatAsState(pull,if(pull>0f)tween(0) else tween(175),label="sheet return")
+    fun finish(speed:Float){
+        val dismiss=pull>=threshold || (pull>threshold*.25f && speed>threshold*9)
+        pull=0f
+        if(active&&dismiss)leave()
+    }
+    // Consume only the downward distance left over after the form has scrolled to its top.
+    val scroll=remember(threshold){
+        object:NestedScrollConnection{
+            override fun onPreScroll(available:Offset,source:NestedScrollSource):Offset{
+                if(!active||pull<=0f||available.y>=0f)return Offset.Zero
+                val consumed=maxOf(-pull,available.y)
+                pull+=consumed
+                return Offset(0f,consumed)
+            }
+            override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset{
+                if(!active||source!=NestedScrollSource.UserInput||available.y<=0f)return Offset.Zero
+                pull+=available.y
+                return Offset(0f,available.y)
+            }
+            override suspend fun onPreFling(available:Velocity):Velocity{
+                if(pull<=0f)return Velocity.Zero
+                finish(available.y)
+                return Velocity(0f,available.y)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top=10.dp)){
+        Surface(modifier=Modifier.fillMaxSize().graphicsLayer{translationY=size.height*entry+position}
+            .then(modifier).nestedScroll(scroll)
+            .draggable(rememberDraggableState{pull=(pull+it).coerceAtLeast(0f)},Orientation.Vertical,
+                enabled=enabled,onDragStopped={finish(it)}),
+            shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
+            Column{
+                Box(Modifier.fillMaxWidth().height(20.dp),contentAlignment=Alignment.Center){
+                    Box(Modifier.size(42.dp,4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.32f),RoundedCornerShape(50)))
+                }
+                content()
+            }
+        }
+    }
+}

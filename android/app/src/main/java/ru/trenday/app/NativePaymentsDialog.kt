@@ -215,18 +215,17 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(entry!=CardPage.HOME){onDismiss();return}
         screen=CardPage.HOME;profileMessage=null;error=null
     }
-    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        TrenPopupWindowEffects(blur=false)
+    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         val layer=rememberLayerBackdrop()
         Box(Modifier.fillMaxSize()){
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()
+        ClientSheet(!busy&&!menu,::back,Modifier
             .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
             .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier)){
-            Column(Modifier.fillMaxSize().cardBack(!home&&!busy&&!menu,::back).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TrenIconButton(R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else if(entry!=CardPage.HOME)"Назад в дневник" else "Назад в карточку",::back,!busy)
-                    Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy)
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
+                Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    TrenIconButton(R.drawable.ic_card_close,if(home)"Закрыть карточку" else if(entry!=CardPage.HOME)"Закрыть" else "Закрыть раздел",::back,!busy)
+                    Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
+                    if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy) else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
                 val scroll=if(home)homeScroll else key(screen,editing){rememberScrollState()}
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){

@@ -41,6 +41,8 @@ ASSETS = {
     "icon-card-receipts.svg": "image/svg+xml",
     "icon-card-training.svg": "image/svg+xml",
     "icon-chevron-left.svg": "image/svg+xml",
+    "icon-lesson-clock.svg": "image/svg+xml",
+    "icon-card-close.svg": "image/svg+xml",
     "icon-chevron-right.svg": "image/svg+xml",
     "design.js": "text/javascript",
     "app.css": "text/css",

@@ -89,7 +89,7 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
         Box(Modifier.fillMaxWidth().height((span*scale+24).dp).padding(vertical=12.dp)){
             for(t in workTicks(start,end,kotlin.math.ceil(19f/scale).toInt())){
                 Row(Modifier.fillMaxWidth().offset(y=((t-start)*scale-10).dp).height(20.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(clockLabel(t),Modifier.width(48.dp).padding(start=5.dp),fontSize=11.sp,lineHeight=14.sp,color=scheme.onSurfaceVariant)
+                    Text(clockLabel(t),Modifier.width(48.dp).padding(start=5.dp),fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,color=scheme.onSurface.copy(alpha=.69f))
                     Box(Modifier.weight(1f).height(1.dp).background(scheme.onSurface.copy(alpha=.11f)))
                 }
             }
@@ -124,8 +124,15 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
 @Composable internal fun EventBlock(kind:String,modifier:Modifier,content:@Composable ColumnScope.(Color)->Unit){
     val dark=LocalTrenGlassTheme.current.dark
     val ink=eventColor(kind,dark)
-    Row(modifier.fillMaxSize().background(ink.copy(alpha=if(dark).2f else .13f)).padding(3.dp),verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.width(3.dp).fillMaxHeight().background(ink,RoundedCornerShape(50)))
+    val (fill,stripe)=with(TrenDesignTokens){
+        when(kind){
+            "regular" -> if(dark)Color(nightRegularFill) to Color(nightRegularStripe) else Color(dayRegularFill) to Color(dayRegularStripe)
+            "personal" -> if(dark)Color(nightPersonalFill) to Color(nightPersonalStripe) else Color(dayPersonalFill) to Color(dayPersonalStripe)
+            else -> ink.copy(alpha=if(dark).2f else .13f) to ink
+        }
+    }
+    Row(modifier.fillMaxSize().background(fill).padding(3.dp),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.width(3.dp).fillMaxHeight().background(stripe,RoundedCornerShape(50)))
         Column(Modifier.weight(1f).padding(horizontal=6.dp)){content(ink)}
     }
 }

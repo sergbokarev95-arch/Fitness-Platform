@@ -377,8 +377,11 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 if(people.isNotEmpty())Text(sessionNames(s),Modifier.fillMaxWidth().weight(1f).wrapContentHeight(),
                     color=ink,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=16.sp,maxLines=2,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(range+when{kind=="window"->" · Моя тренировка";done->" · Проведено";kind=="personal"->" · Персональная";else->""},
-                    color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    if(people.isNotEmpty())Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_lesson_clock),null,Modifier.size(13.dp),tint=ink)
+                    Text(range+when{kind=="window"->" · Моя тренировка";done->" · Проведено";kind=="personal"->" · Персональная";else->""},
+                        color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1)
+                }
             }
         }
         if(published&&calendar.optInt("bookingRevision",-1)==publication?.optInt("revision")){
