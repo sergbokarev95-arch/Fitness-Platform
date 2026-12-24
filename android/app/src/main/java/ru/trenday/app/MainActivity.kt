@@ -402,7 +402,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
     }
-    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null){androidx.compose.foundation.lazy.rememberLazyListState()}
+    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null,if(showRequestsButton)dayIndex else -1){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
     val chatIme=if(selected==2&&!settingsOpen)WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
@@ -412,14 +412,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val safeSides=WindowInsets.safeDrawing.asPaddingValues()
     val direction=LocalLayoutDirection.current
     val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
+    val density=LocalDensity.current
+    val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var headerHeight by remember{mutableStateOf(initialHeight)}
     Box(Modifier.fillMaxSize().background(bg)){
         Box(Modifier.fillMaxSize().then(if((editDay!=null||groupAction!=null||memberEditor!=null)&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
         // The controls sample a static sibling layer; the dock and header sample scrolling content.
         Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
         CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
-        val density=LocalDensity.current
-        val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        var headerHeight by remember{mutableStateOf(initialHeight)}
         Column(Modifier.fillMaxSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(backdrop) else Modifier).background(bg)){
             key(selected,settingsOpen,diaryReset){
                 if(selected==2&&!settingsOpen&&group!=null){
@@ -832,7 +832,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
             )
         }
-        MemberTargets(memberDrag)
+        MemberTargets(memberDrag,listState,headerHeight,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)
         }
         groupAction?.takeUnless{isOffline}?.let{action->
             if(action=="invite"){
@@ -882,14 +882,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             if(i>0)GlassDivider(theme,Modifier.padding(start=16.dp))
             row(value)
         }
-    }
-}
-
-@Composable private fun CalendarSlotCard(slot:JSONObject,editable:Boolean,onClick:()->Unit){
-    val people=slot.optJSONArray("requests")?.objects().orEmpty()
-    Column(Modifier.fillMaxWidth().clickable(enabled=editable,onClickLabel="Добавить перерыв",onClick=onClick).heightIn(min=48.dp).padding(horizontal=TrenDesignTokens.edge.dp,vertical=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-        SlotHeading(slot,people.size,requests=true)
-        for(person in people)MemberPill(person.getString("name")+if(person.optString("trainingType")=="personal")" · Персональная" else "")
     }
 }
 

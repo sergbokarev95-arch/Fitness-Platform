@@ -2,37 +2,24 @@ package ru.trenday.app
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
-
-@Composable internal fun SlotHeading(slot:JSONObject,n:Int,requests:Boolean=false){
-    val green=Color(if(LocalTrenGlassTheme.current.dark)TrenDesignTokens.nightOccupied else TrenDesignTokens.dayOccupied)
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Text(slot.getString("start")+"  –  "+slot.getString("end"),Modifier.weight(1f),color=if(requests&&n==0)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,fontSize=16.sp,fontWeight=FontWeight.Medium)
-        Text(when{
-            slot.optString("trainingType")=="window"->"Личное окно"
-            n==0->"Свободно"
-            requests->"Заявок: $n"
-            else->"Занято: $n"
-        },color=if(n>0)green else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=14.sp,fontWeight=FontWeight.Medium)
-    }
-}
 
 internal fun memberTimes(day:JSONObject,draft:JSONObject,source:JSONObject,id:String):List<String>{
     val kind=source.getString("trainingType")
@@ -50,33 +37,21 @@ internal fun memberTimes(day:JSONObject,draft:JSONObject,source:JSONObject,id:St
 }
 
 internal class MemberDrag {
-    var expanded=false
     var name by mutableStateOf("")
-    var times by mutableStateOf(emptyList<String>())
+    var times:List<String> = emptyList()
     var point by mutableStateOf(Offset.Zero)
-    var top by mutableStateOf(false)
-    var height=0
     var width=0
+    var height=0
     var hover by mutableStateOf<String?>(null)
     val cards=mutableMapOf<String,Rect>()
-    val buttons=mutableMapOf<String,Rect>()
-    var panel:Rect?=null
     fun move(p:Offset){
         point=p
-        val targets=if(panel?.contains(p)==true)buttons else cards
-        hover=targets.entries.firstOrNull{it.key in times&&it.value.contains(p)}?.key
+        // The finger can drift into the time gutter. A break remains a dead zone.
+        hover=if(p.x !in 0f..width.toFloat()||p.y !in 0f..height.toFloat())null else
+            times.firstOrNull{time->cards[time]?.let{!it.isEmpty&&p.y>=it.top&&p.y<it.bottom+gap}==true}
     }
-    fun reset(){name="";times=emptyList();hover=null;buttons.clear();panel=null}
-}
-
-@Composable internal fun MemberPill(name:String,drag:MemberDrag?=null,times:List<String> = emptyList(),onOpen:(()->Unit)?=null,onMove:(String)->Unit={}){
-    val color=MaterialTheme.colorScheme
-    val action=if(onOpen!=null)Modifier.clickable(onClickLabel="Открыть тренировку",onClick=onOpen) else Modifier
-    val gesture=if(drag==null)Modifier else dragGesture(drag,times,name,onMove)
-    Row(Modifier.fillMaxWidth().background(color.surfaceVariant,RoundedCornerShape(13.dp)).then(gesture).then(action)
-        .heightIn(min=44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(name,Modifier.weight(1f).padding(vertical=7.dp),fontSize=14.sp,color=color.onSurface)
-    }
+    var gap=0f
+    fun reset(){name="";times=emptyList();hover=null}
 }
 
 @Composable internal fun dragGesture(drag:MemberDrag,times:List<String>,name:String,onMove:(String)->Unit):Modifier{
@@ -88,7 +63,7 @@ internal class MemberDrag {
                 try{
                     detectDragGesturesAfterLongPress(onDragStart={p->
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        drag.reset();drag.top=origin.y>drag.height/2;drag.name=name;drag.times=times;drag.move(origin+p)
+                        drag.reset();drag.gap=2.dp.toPx();drag.name=name;drag.times=times;drag.move(origin+p)
                     },onDragCancel={drag.reset()},onDragEnd={
                         val dest=drag.hover;drag.reset()
                         if(dest!=null)commit(dest)
@@ -97,27 +72,28 @@ internal class MemberDrag {
             }
 }
 
-@Composable internal fun BoxScope.MemberTargets(drag:MemberDrag){
+@Composable internal fun BoxScope.MemberTargets(drag:MemberDrag,list:LazyListState,header:Dp,dock:Dp){
     Box(Modifier.matchParentSize().onGloballyPositioned{drag.height=it.size.height;drag.width=it.size.width})
     if(drag.name.isEmpty())return
     val scheme=MaterialTheme.colorScheme
-    if(!drag.expanded)Surface(Modifier.align(if(drag.top)Alignment.TopCenter else Alignment.BottomCenter).systemBarsPadding().padding(12.dp)
-        .onGloballyPositioned{drag.panel=it.boundsInRoot()},shape=RoundedCornerShape(24.dp),color=scheme.surface,shadowElevation=0.dp){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text(if(drag.times.isEmpty())"Нет другого подходящего времени" else "Перенести на",fontWeight=FontWeight.Bold)
-            drag.times.chunked(5).forEach{row->
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    for(t in row)Box(Modifier.weight(1f).height(40.dp).onGloballyPositioned{drag.buttons[t]=it.boundsInRoot()}
-                        .background(if(t==drag.hover)scheme.primaryContainer else scheme.surfaceVariant,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                        Text(t,color=if(t==drag.hover)scheme.onPrimaryContainer else scheme.onSurface,fontSize=13.sp)
-                    }
-                    if(row.size<5)Spacer(Modifier.weight((5-row.size).toFloat()))
-                }
-            }
+    val density=LocalDensity.current
+    LaunchedEffect(drag,list,header,dock){
+        val edge=with(density){56.dp.toPx()}
+        val top=with(density){header.toPx()}+edge
+        val bottom=drag.height-with(density){dock.toPx()}-edge
+        var last=withFrameNanos{it}
+        while(drag.name.isNotEmpty()){
+            val frame=withFrameNanos{it}
+            val dt=((frame-last)/1_000_000_000f).coerceAtMost(.05f)
+            last=frame
+            val y=drag.point.y
+            val speed=when{y<top->y-top;y>bottom->y-bottom;else->0f}
+            if(speed!=0f)list.scrollBy(speed.coerceIn(-edge,edge)*dt*9f)
+            drag.move(drag.point)
         }
     }
     var ghostWidth by remember{mutableIntStateOf(0)}
-    Text(drag.name,Modifier.onGloballyPositioned{ghostWidth=it.size.width}.offset{
+    Text((drag.hover?:"—")+"  "+drag.name,Modifier.widthIn(max=300.dp).onGloballyPositioned{ghostWidth=it.size.width}.offset{
         IntOffset((drag.point.x.toInt()-ghostWidth/2).coerceIn(0,(drag.width-ghostWidth).coerceAtLeast(0)),
             (drag.point.y.toInt()-60.dp.roundToPx()).coerceAtLeast(0))
     }

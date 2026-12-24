@@ -34,7 +34,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 private data class EditTarget(val calendar:JSONObject,val index:Int,val day:String,val time:String?=null)
 private fun titleFor(kind:String)=when(kind){"window"->"Личная тренировка тренера";"personal"->"Персональная";else->"Обычная"}
-private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinToString(", "){it.getString("name")}
+private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinToString(" - "){it.getString("name")}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,groupId:String,offline:Boolean,scope:CoroutineScope,
@@ -59,7 +59,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         }
     }
     var slotMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<IndexedValue<JSONObject>?>(null)}
-    var dropped by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<String?>(null)}
     var personMenu by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<JSONObject?>(null)}
     var payment by remember(groupId,week,date,offline){mutableStateOf<JSONObject?>(null)}
     var waitingId by remember(groupId,week,date,published,draft.getInt("revision"),offline){mutableStateOf<String?>(null)}
@@ -205,10 +204,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }
             val available=if(index<0&&!published)availableApplicants(s,rows.map{it.value}) else emptyList()
             var selectedIds by remember(entry){mutableStateOf(emptySet<String>())}
-            var mode by remember(entry,member){mutableStateOf(if(dropped!=null)"move" else if(index==-4)"extra" else "")}
+            var mode by remember(entry,member){mutableStateOf(if(index==-4)"extra" else "")}
             var chosen by remember(entry,member){mutableStateOf<JSONObject?>(null)}
-            var destination by remember(entry,member){mutableStateOf<Pair<String,String>?>(dropped?.let{date to it})}
-            LaunchedEffect(entry,member){dropped=null}
+            var destination by remember(entry,member){mutableStateOf<Pair<String,String>?>(null)}
             fun dismiss(){if(!busy){slotMenu=null;personMenu=null;error=null}}
             DiaryDialog(onDismissRequest={dismiss()},title={Text(member?.optString("name")?:if(index<0)"Свободное время" else "Тренировка")},
                 text={Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -316,7 +314,6 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                     error?.let{Text(it,color=scheme.error)}
                 }},confirmButton={ShellButton("Закрыть",{dismiss()},enabled=!busy)})
         }
-        SideEffect{drag.expanded=true}
         val timeline=diaryTimeline(day,rows,day.optBoolean("working")&&date>=calendar.getString("today"))
         var pair by remember(week,date,draft.getInt("revision"),offline){mutableStateOf<Pair<Int,Int>?>(null)}
         pair?.let{(a,b)->
@@ -374,19 +371,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 if(other.index>=0)pair=index to other.index else moveTarget=EditTarget(calendar,index,date,time)
             }
             val whole=if(movable)dragGesture(drag,targets.map{it.value.getString("start")},sessionNames(s).ifEmpty{"Моя тренировка"},::drop) else Modifier
-            EventBlock(if(done)"done" else kind,base.then(whole).clickable(enabled=active){error=null;slotMenu=entry}){ink->
-                if(people.isNotEmpty())Row(Modifier.fillMaxWidth().weight(1f),verticalAlignment=Alignment.CenterVertically){
-                    for(person in people){
-                        val id=person.getString("id")
-                        val gesture=if(movable&&people.size>1)dragGesture(drag,memberTimes(day,draft,s,id),person.getString("name")){time->
-                            error=null;dropped=time;slotMenu=entry;personMenu=person
-                        } else Modifier
-                        Text(person.getString("name"),gesture.weight(1f).clickable(enabled=active){
-                            error=null;slotMenu=entry;personMenu=person
-                        }.padding(vertical=2.dp),color=ink,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=16.sp,
-                            maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
-                }
+            EventBlock(if(done)"done" else kind,base.then(whole).clickable(enabled=active,onClickLabel="Тренировка"){
+                error=null;personMenu=null;slotMenu=entry
+            }){ink->
+                if(people.isNotEmpty())Text(sessionNames(s),Modifier.fillMaxWidth().weight(1f).wrapContentHeight(),
+                    color=ink,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=16.sp,maxLines=2,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(range+when{kind=="window"->" · Моя тренировка";done->" · Проведено";kind=="personal"->" · Персональная";else->""},
                     color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1)
             }
@@ -837,7 +827,7 @@ internal fun waitingLabel(option:JSONObject,draft:JSONObject):String{
     val info=when{
         option.has("reason")->option.getString("reason")
         option.has("index")->draft.getJSONArray("sessions").getJSONObject(option.getInt("index"))
-            .getJSONArray("members").objects().joinToString(", "){it.getString("name")}
+            .getJSONArray("members").objects().joinToString(" - "){it.getString("name")}
         option.getString("trainingType")=="personal"->"Персональная"
         else->"Свободно"
     }

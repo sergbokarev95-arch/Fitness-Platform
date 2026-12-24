@@ -3,6 +3,10 @@ package ru.trenday.app
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +41,17 @@ internal fun Modifier.pageDays(key:String,change:(Int)->Unit)=pointerInput(key){
     }){_,dx->distance+=dx}
 }
 
+internal fun workTicks(start:Int,end:Int,spacing:Int):List<Int>{
+    if(end<=start)return emptyList()
+    return buildList{
+        add(start)
+        for(t in ((start/60+1)*60) until end step 60)
+            if(t-start>=spacing&&end-t>=spacing)add(t)
+        add(end)
+    }
+}
+internal fun clockLabel(value:Int)=(value/60).toString().padStart(2,'0')+":"+(value%60).toString().padStart(2,'0')
+
 @Composable
 internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSONObject>>,
                      content:@Composable (IndexedValue<JSONObject>)->Unit){
@@ -49,43 +63,61 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
     val current=now.hour*60+now.minute
     val hour=TrenDesignTokens.diaryHour
     val step=cal.optInt("step",30).coerceIn(5,60)
-    val scale=maxOf(hour/60f,28f/step,46f/cal.optInt("duration",60).coerceAtLeast(15))
-    val dark=LocalTrenGlassTheme.current.dark
     val scheme=MaterialTheme.colorScheme
+    val dark=LocalTrenGlassTheme.current.dark
     val start=clockMinute(day.optString("start"))
     val end=clockMinute(day.optString("end"))
-    val focus=if(today&&current in start..end)current else events.firstOrNull{it.index>=0}?.value?.getString("start")?.let(::clockMinute)?:start
+    val span=end-start
+    // Historic bookings can remain after a change of working hours.
+    val (inside,outside)=events.partition{
+        span>0&&clockMinute(it.value.getString("start"))>=start&&clockMinute(it.value.getString("end"))<=end
+    }
+    val screen=LocalConfiguration.current.screenHeightDp
+    val shortest=inside.filter{it.index>=0}.minOfOrNull{clockMinute(it.value.getString("end"))-clockMinute(it.value.getString("start"))}
+    val scale=maxOf(hour/60f,28f/step,46f/(shortest?:cal.optInt("duration",60)).coerceAtLeast(15),
+        (screen-260f)/span.coerceAtLeast(1))
+    val focus=remember(date){BringIntoViewRequester()}
     val density=LocalDensity.current
-    val scroll=key(date){rememberScrollState(with(density){((focus.coerceAtLeast(if(today)0 else start)-if(today)90 else 30).coerceAtLeast(0)*scale).dp.roundToPx()})}
-    val height=(LocalConfiguration.current.screenHeightDp-360).coerceIn(288,720)
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp)).background(scheme.surface).verticalScroll(scroll)){
-        Box(Modifier.fillMaxWidth().height((1440*scale+24).dp).padding(vertical=12.dp)){
-            for(h in 0..24){
-                Row(Modifier.fillMaxWidth().offset(y=(h*60*scale-10).dp).height(20.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(h.toString().padStart(2,'0')+":00",Modifier.width(48.dp).padding(start=5.dp),fontSize=11.sp,lineHeight=14.sp,color=scheme.onSurfaceVariant)
+    LaunchedEffect(date,start,end){
+        if(today&&current in start..end&&span>0){
+            val y=with(density){((current-start)*scale+12).dp.toPx()}
+            val margin=with(density){130.dp.toPx()}
+            focus.bringIntoView(Rect(0f,(y-margin).coerceAtLeast(0f),1f,y+margin))
+        }
+    }
+    if(span>0)Box(Modifier.fillMaxWidth().bringIntoViewRequester(focus).clip(RoundedCornerShape(14.dp)).background(scheme.surface)){
+        Box(Modifier.fillMaxWidth().height((span*scale+24).dp).padding(vertical=12.dp)){
+            for(t in workTicks(start,end,kotlin.math.ceil(19f/scale).toInt())){
+                Row(Modifier.fillMaxWidth().offset(y=((t-start)*scale-10).dp).height(20.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(clockLabel(t),Modifier.width(48.dp).padding(start=5.dp),fontSize=11.sp,lineHeight=14.sp,color=scheme.onSurfaceVariant)
                     Box(Modifier.weight(1f).height(1.dp).background(scheme.onSurface.copy(alpha=.11f)))
                 }
             }
-            if(end>start)Box(Modifier.offset(x=48.dp,y=(start*scale).dp).width(2.dp).height(((end-start)*scale).dp).background(scheme.primary.copy(alpha=.4f)))
-            events.forEach{entry->
+            Box(Modifier.offset(x=48.dp).width(2.dp).height(((end-start)*scale).dp).background(scheme.primary.copy(alpha=.4f)))
+            inside.forEach{entry->
                 val s=entry.value
                 val minute=clockMinute(s.getString("start"))
                 val duration=clockMinute(s.getString("end"))-minute
                 val length=if(entry.index==-1||entry.index==-3)minOf(step,duration) else duration
                 key(entry.index,minute){
-                    Box(Modifier.padding(start=51.dp,end=3.dp).offset(y=(minute*scale).dp).fillMaxWidth()
+                    Box(Modifier.padding(start=51.dp,end=3.dp).offset(y=((minute-start)*scale).dp).fillMaxWidth()
                         .height((length*scale-2).coerceAtLeast(16f).dp).clip(RoundedCornerShape(7.dp))){
                         content(entry)
                     }
                 }
             }
-            if(today)Row(Modifier.fillMaxWidth().offset(y=(current*scale-9).dp),verticalAlignment=Alignment.CenterVertically){
+            if(today&&current in start..end)Row(Modifier.fillMaxWidth().offset(y=((current-start)*scale-9).dp),verticalAlignment=Alignment.CenterVertically){
                 val red=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
                 Text(now.toLocalTime().toString().take(5),Modifier.background(red,RoundedCornerShape(50)).padding(horizontal=5.dp),
                     fontWeight=FontWeight.Bold,color=Color.White,fontSize=11.sp,lineHeight=18.sp)
                 Box(Modifier.weight(1f).height(1.dp).background(red))
             }
         }
+    }
+    val exceptions=outside.filter{it.index>=0}
+    if(exceptions.isNotEmpty())Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Text("Занятия вне текущего графика",color=scheme.onSurfaceVariant,fontSize=13.sp)
+        for(entry in exceptions)Box(Modifier.fillMaxWidth().height(64.dp)){content(entry)}
     }
 }
 

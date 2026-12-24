@@ -1837,33 +1837,37 @@ function endMemberMove(){
 }
 const minuteOf=t=>Number(t?.slice(0,2)||0)*60+Number(t?.slice(-2)||0);
 const spanOf=s=>minuteOf(s.end)-minuteOf(s.start);
-function makeScale(list,cal,day,focus){
+function workTicks(start,end,spacing){
+  if(end<=start)return [];
+  const ticks=[start];
+  for(let t=(Math.floor(start/60)+1)*60;t<end;t+=60)
+    if(t-start>=spacing&&end-t>=spacing)ticks.push(t);
+  return [...ticks,end];
+}
+function makeScale(list,cal,day,lessons=[]){
   const grid=label("div","","day-scale");
-  list.append(grid);
-  const step=cal.step||30,scale=Math.max((parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--td-diary-hour"))||60)/60,28/step,46/(cal.duration||60));
-  const axis=label("div","","day-axis");
-  axis.style.height=1440*scale+24+"px";
-  for(let h=0;h<=24;h++){
-    const tick=label("span",String(h).padStart(2,"0")+":00");
-    tick.style.top=12+60*h*scale+"px";axis.append(tick);
+  const start=minuteOf(day.start),end=minuteOf(day.end),span=end-start;
+  if(span>0)list.append(grid);
+  const step=cal.step||30,shortest=lessons.length?Math.min(...lessons.map(spanOf)):cal.duration||60;
+  const scale=Math.max((parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--td-diary-hour"))||60)/60,
+    28/step,46/Math.max(15,shortest),((window.innerHeight||0)-260)/Math.max(span,1));
+  const axis=label("div","","day-axis"),outside=[];
+  axis.style.height=span*scale+24+"px";
+  for(const t of workTicks(start,end,Math.ceil(19/scale))){
+    const tick=label("span",String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0"));
+    tick.style.top=12+(t-start)*scale+"px";axis.append(tick);
   }
-  if(day.working&&day.start&&day.end){
-    const work=label("i","","work-hours");work.style.top=12+minuteOf(day.start)*scale+"px";
-    work.style.height=spanOf(day)*scale+"px";axis.append(work);
-  }
+  const work=label("i","","work-hours");work.style.top="12px";
+  work.style.height=span*scale+"px";axis.append(work);
   const now=label("div","","now-marker");
   function tick(){
     const t=new Intl.DateTimeFormat("ru-RU",{timeZone:cal.timezone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
-    now.textContent=t;now.style.top=12+minuteOf(t)*scale+"px";
-    return minuteOf(t);
+    const minute=minuteOf(t);
+    now.hidden=minute<start||minute>end;
+    now.textContent=t;now.style.top=12+(minute-start)*scale+"px";
   }
   const today=day.date===cal.today;
-  if(today)axis.append(now);
-  const current=today?tick():-1;
-  const target=today&&current>=minuteOf(day.start)&&current<=minuteOf(day.end)?current-90:minuteOf(focus||day.start||"08:00")-30;
-  const previous=list.dataset.positionDate===day.date?list.dataset.position:null;
-  list.dataset.positionDate=day.date;
-  grid.addEventListener("scroll",()=>{list.dataset.position=grid.scrollTop;},{passive:true});
+  if(today){axis.append(now);tick();}
   grid.addEventListener("touchmove",e=>{if(movingMember&&e.cancelable)e.preventDefault();},{passive:false});
   let swipe;
   grid.addEventListener("touchstart",e=>{swipe=e.touches.length===1?e.touches[0]:null;},{passive:true});
@@ -1877,16 +1881,24 @@ function makeScale(list,cal,day,focus){
   return {
     add(row,s,kind,short=false){
       row.classList.add("scale-entry","event-"+kind);
-      row.style.top=12+minuteOf(s.start)*scale+"px";
+      if(span<=0||minuteOf(s.start)<start||minuteOf(s.end)>end){
+        if(!short&&kind!=="break")outside.push(row);
+        return;
+      }
+      row.style.top=12+(minuteOf(s.start)-start)*scale+"px";
       row.style.height=Math.max(16,(short?Math.min(step,spanOf(s)):spanOf(s))*scale-2)+"px";
       grid.append(row);
     },
     finish(){
       grid.append(axis);
-      const initial=previous!=null?Number(previous):Math.max(0,target*scale);
-      grid.scrollTop=initial;
-      list.dataset.position=initial;
-      window.requestAnimationFrame?.(()=>{if(grid.isConnected)grid.scrollTop=initial;});
+      if(outside.length)list.append(label("small","Занятия вне текущего графика","hint"),...outside);
+      if(today&&list.dataset.lastDay!==day.date)window.requestAnimationFrame?.(()=>{
+        if(!grid.isConnected||now.hidden||activeView!=="calendar")return;
+        const y=now.getBoundingClientRect().top;
+        const limit=el("app-dock").getBoundingClientRect().top-50;
+        if(y>limit)el("content-scroll").scrollTop+=y-limit+90;
+      });
+      list.dataset.lastDay=day.date;
       if(today&&typeof window.setTimeout==="function"){
         const update=()=>{if(grid.isConnected){tick();window.setTimeout(update,60000);}};
         window.setTimeout(update,60000-new Date().getSeconds()*1000);
@@ -1894,25 +1906,14 @@ function makeScale(list,cal,day,focus){
     }
   };
 }
-function memberChip(cal,index,m,canMove){
-  const lesson=cal.publishedSessions?.[index],status=cal.attendance?.[lesson?.id]?.statuses?.[m.id];
-  const pill=label("button",m.name,"scale-name");
-  pill.type="button";pill.disabled=Boolean(offlineSnapshot);
-  pill.setAttribute("aria-label",m.name+(status?" · "+attendanceText(status):""));
-  pill.addEventListener("click",e=>{e.stopPropagation();openSlot(cal,index,null,m);});
-  const s=(cal.publishedSessions||cal.draft.sessions)[index];
-  if(canMove)bindScheduleCard(pill,cal,index,s.date,s.members.length===1?null:m,true);
-  return pill;
-}
-function dropLesson(cal,index,start,member){
+function dropLesson(cal,index,start){
   const published=cal.publication?.state==="published",sessions=published?cal.publishedSessions:cal.draft.sessions;
   const src=sessions[index],date=src.date;
   const targetIndex=sessions.findIndex(s=>s.date===date&&s.start===start),dst=sessions[targetIndex];
   if(src===dst||!start)return;
-  if(member&&!memberTimes(cal,index,member.id).includes(start))return;
   const body=el("draft-dialog-body");
-  body.replaceChildren(label("p",member?.name||src.members.map(m=>m.name).join(", ")||"Моя тренировка"),label("p",src.start+" → "+start));
-  if(dst)body.append(label("p",dst.members.map(m=>m.name).join(", ")));
+  body.replaceChildren(label("p",src.members.map(m=>m.name).join(" - ")||"Моя тренировка"),label("p",src.start+" → "+start));
+  if(dst)body.append(label("p",dst.members.map(m=>m.name).join(" - ")));
   draftEditor={cal,index,date,published};
   el("draft-dialog-title").textContent=dst?"Две тренировки":"Перенос тренировки";
   el("draft-dialog-note").textContent="";
@@ -1923,51 +1924,78 @@ function dropLesson(cal,index,start,member){
     b.addEventListener("click",()=>submitDraftEditor({...payload,manualTime:true}));body.append(b);
   }
   const join=dst&&src.trainingType==="regular"&&dst.trainingType==="regular"&&spanOf(dst)===spanOf(src)&&
-    (member?1:src.members.length)+dst.members.length<=cal.draft.capacity&&
-    !(member?[member]:src.members).some(m=>dst.members.some(t=>t.id===m.id));
+    src.members.length+dst.members.length<=cal.draft.capacity&&
+    !src.members.some(m=>dst.members.some(t=>t.id===m.id));
   if(!dst||join)action(join?"Объединить в "+start:"Подтвердить перенос",
-    published?{operation:"move",sessionId:src.id,date,start,...(member?{memberId:member.id}:{})}:
-    member?{operation:"moveMember",index,date,start,members:[member.id]}:
+    published?{operation:"move",sessionId:src.id,date,start}:
     dst?{operation:"merge",index,targetIndex}:{operation:"replace",index,date,start,trainingType:src.trainingType,members:src.members.map(m=>m.id)});
-  if(dst&&!member&&src.trainingType!=="window"&&dst.trainingType!=="window"&&spanOf(dst)===spanOf(src))
+  if(dst&&src.trainingType!=="window"&&dst.trainingType!=="window"&&spanOf(dst)===spanOf(src))
     action("Поменять местами",published?{operation:"swap",sessionId:src.id,targetId:dst.id}:{operation:"swap",index,targetIndex});
   if(!choices)body.append(label("p","Выбери другое время. Эти занятия нельзя объединить или поменять местами."));
   el("draft-dialog").showModal();
 }
-function bindScheduleCard(row,cal,index,date,member=null,chip=false){
+function bindScheduleCard(row,cal,index,date){
   let timer,down,suppress=false;
   const stop=()=>{clearTimeout(timer);down=null;};
+  const valid=()=>row.isConnected!==false&&calendarData===cal&&selectedDate===date&&!busy&&!offlineSnapshot&&!draftEditor;
+  function highlight(drag){
+    const target=drag.targets.find(node=>{
+      const rect=node.getBoundingClientRect();
+      return drag.y>=rect.top&&drag.y<rect.bottom+2;
+    });
+    if(target===drag.target)return;
+    drag.target?.classList.toggle("drop-hover",false);
+    drag.target=target;
+    drag.start=target?.dataset.dropTime;
+    target?.classList.toggle("drop-hover",true);
+    el("member-ghost").textContent=drag.start?"Перенос · "+drag.start:"Выбери время";
+  }
+  function follow(drag,frame){
+    if(movingMember!==drag)return;
+    if(!valid()){endMemberMove();return;}
+    const scroller=el("content-scroll");
+    const top=document.querySelector(".frosted-header").getBoundingClientRect().bottom+56;
+    const bottom=el("app-dock").getBoundingClientRect().top-56;
+    const dy=drag.y<top?drag.y-top:drag.y>bottom?drag.y-bottom:0;
+    const elapsed=Math.min(50,frame-(drag.last||frame));
+    drag.last=frame;
+    if(dy){
+      scroller.scrollTop+=Math.max(-56,Math.min(56,dy))*elapsed*.009;
+      highlight(drag);
+    }
+    window.requestAnimationFrame(t=>follow(drag,t));
+  }
   row.addEventListener("pointerdown",e=>{
-    if(chip)e.stopPropagation();
     stop();suppress=false;
-    if(row.disabled||busy||offlineSnapshot||e.button!==0||e.isPrimary===false)return;
+    if(row.disabled||!valid()||e.button!==0||e.isPrimary===false)return;
     down={x:e.clientX,y:e.clientY,id:e.pointerId};
     timer=setTimeout(()=>{
-      if(!down||row.isConnected===false||calendarData!==cal||selectedDate!==date||busy||offlineSnapshot||draftEditor)return;
+      if(!down||!valid())return;
       suppress=true;hapticTick();
       row.setPointerCapture?.(down.id);
-      movingMember={pill:row};
+      const drag={pill:row,y:down.y,targets:[...document.querySelectorAll("#day-calendar [data-drop-time]")].filter(n=>n!==row)};
+      movingMember=drag;
       const ghost=el("member-ghost");
-      ghost.textContent=member?.name||"Перенос тренировки";ghost.hidden=false;
+      ghost.textContent="Выбери время";ghost.hidden=false;
       ghost.style.left="12px";ghost.style.top=Math.max(0,down.y-58)+"px";
+      window.requestAnimationFrame?.(t=>follow(drag,t));
     },420);
   });
   row.addEventListener("pointermove",e=>{
     if(!down||e.pointerId!==down.id)return;
-    if(movingMember?.pill!==row){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)stop();return;}
-    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop-time]");
-    movingMember.start=target?.dataset.dropTime;
-    document.querySelectorAll("[data-drop-time]").forEach(b=>b.classList.toggle("drop-hover",b===target));
-    const ghost=el("member-ghost");
-    ghost.style.top=Math.max(0,e.clientY-58)+"px";ghost.textContent=(member?.name||"Перенос")+" · "+(movingMember.start||"Выбери время");
+    if(movingMember?.pill!==row){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)stop();return;}
+    movingMember.y=e.clientY;
+    movingMember.moved=true;
+    highlight(movingMember);
+    el("member-ghost").style.top=Math.max(0,e.clientY-58)+"px";
   });
   row.addEventListener("pointerup",e=>{
+    if(!down||down.id!==e.pointerId)return;
     stop();if(movingMember?.pill!==row)return;
-    const start=movingMember.start;endMemberMove();
-    if(calendarData!==cal||selectedDate!==date||busy||offlineSnapshot)return;
-    if(start)dropLesson(cal,index,start,member);
-    else if(member)openSlot(cal,index,null,member);
-    else openDraftEditor(cal,index,date,true);
+    const {start,moved}=movingMember;endMemberMove();
+    if(!valid())return;
+    if(start)dropLesson(cal,index,start);
+    else if(!moved)openDraftEditor(cal,index,date,true);
   });
   for(const name of ["pointercancel","lostpointercapture"])row.addEventListener(name,()=>{
     stop();if(movingMember?.pill===row)endMemberMove();
@@ -1975,8 +2003,8 @@ function bindScheduleCard(row,cal,index,date,member=null,chip=false){
   row.addEventListener("contextmenu",e=>e.preventDefault());
   row.addEventListener("click",e=>{
     if(suppress){e.stopImmediatePropagation();suppress=false;return;}
-    if(!chip&&!row.disabled&&(e.target===row||!e.target.closest?.(".scale-name")))openSlot(cal,index);
-  },true);
+    if(!row.disabled)openSlot(cal,index);
+  });
 }
 function requestCount(day){
   const ids=new Set();
@@ -2012,7 +2040,7 @@ function renderDraftDay(list,cal,day){
   for(const session of day.breaks||[])rows.push({session,index:-2});
   rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
   if(!day.working&&!rows.length)list.append(label("p","Выходной","calendar-empty"));
-  const grid=day.working||rows.length?makeScale(list,cal,day,rows.find(r=>r.index>=0)?.session.start):null;
+  const grid=day.working||rows.length?makeScale(list,cal,day,rows.filter(r=>r.index>=0).map(r=>r.session)):null;
   for(const {session:s,index} of rows){
     if(index===-2){grid.add(breakRow(s,cal.requestState!=="open"),s,"break");continue;}
     if(index<0){
@@ -2035,8 +2063,7 @@ function renderDraftDay(list,cal,day){
     row.disabled=Boolean(offlineSnapshot);
     row.setAttribute("role","button");row.tabIndex=row.disabled?-1:0;
     row.addEventListener("keydown",e=>{if(e.target===row&&(e.key==="Enter"||e.key===" ")){e.preventDefault();row.click();}});
-    const info=label("div","","scale-people");
-    for(const m of s.members)info.append(memberChip(cal,index,m,movable));
+    const info=label("div",s.members.map(m=>m.name).join(" - "),"scale-people");
     row.append(info,label("small",s.start+" – "+s.end+(done?" · Проведено":s.trainingType==="personal"?" · Персональная":s.trainingType==="window"?" · Моя тренировка":"")));
     if(movable)bindScheduleCard(row,cal,index,day.date);
     else row.addEventListener("click",()=>openSlot(cal,index));

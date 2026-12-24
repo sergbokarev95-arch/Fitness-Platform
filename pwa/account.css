@@ -661,7 +661,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #calendar .week-day.is-today:not(.selected) strong{color:var(--accent-text)}
 #calendar .week-day.weekend:not(.selected):not(.is-today) strong{color:var(--muted)}
 #day-calendar{min-width:0;grid-template-columns:minmax(0,1fr)}
-#day-calendar .day-scale{grid-column:1;position:relative;overflow-y:auto;overflow-x:hidden;height:clamp(290px,calc(100dvh - 395px),740px);background:var(--surface);border-radius:14px;scrollbar-width:none;isolation:isolate}
+#day-calendar .day-scale{grid-column:1;position:relative;overflow:clip;background:var(--surface);border-radius:14px;scrollbar-width:none;isolation:isolate}
 .day-axis{position:relative;pointer-events:none;user-select:none}
 .day-axis>span,.now-marker{display:flex;align-items:center;gap:6px;position:absolute;left:4px;right:0;transform:translateY(-50%);font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .day-axis>span{z-index:-1}
@@ -679,8 +679,13 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #day-calendar .day-scale .scale-entry:not(.event-free):before{content:"";position:absolute;left:3px;top:3px;bottom:3px;width:3px;border-radius:4px;background:var(--event)}
 #day-calendar .day-scale .event-free{background:transparent}
 #day-calendar .day-scale .event-free:active{background:var(--surface-hover)}
-.scale-people{display:flex;gap:3px;align-items:stretch;min-height:0;flex:1}
-#day-calendar .scale-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0;flex:1;padding:0 2px;min-height:0;margin:0;overflow:hidden;text-overflow:ellipsis;border:none;border-radius:5px;background:none;box-shadow:none;color:inherit;text-align:left;font-size:14px;font-weight:650;line-height:16px;cursor:grab}
+#day-calendar .scale-people{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:0;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:650;line-height:16px;margin-block:auto}
+#day-calendar .scale-lesson{cursor:pointer}
+#day-calendar .scale-lesson[data-drop-time]{cursor:grab}
+#day-calendar .scale-lesson>*{pointer-events:none}
+#day-calendar .now-marker[hidden]{display:none}
+#day-calendar>.scale-lesson{padding:10px;border-inline-start:3px solid var(--event);border-radius:8px;color:var(--event);background:var(--surface)}
+#day-calendar .day-scale .drop-hover{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
 #day-calendar .scale-lesson small{font-size:12px;color:inherit;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-block:2px}
 #day-calendar:has(.day-scale) .draft-heading,#day-calendar .draft-heading+small{display:none}
 #month-dialog[open]{width:min(100vw,720px);max-width:100vw;max-height:100dvh;height:100dvh;box-sizing:border-box;margin:auto;padding:max(12px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;background:var(--bg);border:none;border-radius:0;color:var(--text);box-shadow:none}
