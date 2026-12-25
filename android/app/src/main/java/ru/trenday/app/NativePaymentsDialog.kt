@@ -208,13 +208,19 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             .put("paidOn",paidOn).put("periodStart",if(monthly)periodStart else JSONObject.NULL).put("periodEnd",if(monthly)periodEnd else JSONObject.NULL)
     }
     val home=screen==CardPage.HOME
-    fun back(){
-        if(busy||menu)return
-        if(editing){discard=true;return}
-        if(home){onDismiss();return}
-        if(pending!=null){error="Сначала проверь результат операции.";return}
-        if(entry!=CardPage.HOME){onDismiss();return}
-        screen=CardPage.HOME;profileMessage=null;error=null
+    val childOpen=showHealth||showProgress||showPrograms
+    val rootActive=home&&!busy&&!menu&&!childOpen
+    fun closeRoot(){
+        if(rootActive&&screen==CardPage.HOME)onDismiss()
+    }
+    fun leaveSection(from:CardPage){
+        when(cardBackAction(entry,screen,from,busy||menu||childOpen,editing,pending!=null)){
+            CardBack.IGNORE->return
+            CardBack.DISCARD->discard=true
+            CardBack.CHECK->error="Сначала проверь результат операции."
+            CardBack.DIRECT_EXIT->onDismiss()
+            CardBack.OVERVIEW->{screen=CardPage.HOME;profileMessage=null;error=null}
+        }
     }
     @Composable fun overview(active:Boolean){
         if(current!=null){
@@ -228,46 +234,50 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     else->screen=target
                 }
             }
-            ShellButton("Готово",::back,enabled=active&&!busy)
+            ShellButton("Готово",::closeRoot,enabled=active&&!busy)
         }
     }
-    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+    // Keep the real overview mounted. Section gestures only own the foreground layer.
+    val page=screen
+    Dialog(onDismissRequest={if(page==CardPage.HOME)closeRoot() else leaveSection(page)},
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,
+            dismissOnBackPress=!busy&&!menu&&!childOpen,dismissOnClickOutside=false)){
         val layer=rememberLayerBackdrop()
         Box(Modifier.fillMaxSize()){
-        // The parent stays visible behind the section during a horizontal return.
-        if(!home&&entry==CardPage.HOME){
-            Surface(Modifier.fillMaxSize().statusBarsPadding().padding(top=10.dp).clearAndSetSemantics{},
-                shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
+        if(entry==CardPage.HOME){
+            ClientSheet(rootActive,::closeRoot,Modifier
+                .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
+                .then(if(!home||menu||childOpen)Modifier.clearAndSetSemantics{} else Modifier)){close->
                 Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
-                    Spacer(Modifier.height(20.dp))
-                    Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-                        TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",{},false)
+                    Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",close,rootActive)
                         Text(if(clientId==null)title else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
+                        if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive)
+                        else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }
-                    Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=false).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        overview(false)
+                    Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=rootActive).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        if(home){
+                            ClientLoading(busy)
+                            error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+                            if(current==null&&!busy&&error!=null)ShellButton("Повторить загрузку",::reload)
+                        }
+                        overview(rootActive)
                     }
                 }
             }
         }
-        ClientSheet(!busy&&!menu,::back,Modifier
-            .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
-            .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier),nested=!home,guarded=editing||pending!=null){navigate->
+        if(!home)ClientSheet(!busy&&!menu,{leaveSection(page)},nested=true,guarded=editing||pending!=null){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TrenIconButton(if(home)R.drawable.ic_card_close else R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else "Назад",navigate,!busy)
-                    Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
-                    if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy) else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
+                    TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy)
+                    Text(page.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
+                    Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
-                val scroll=if(home)homeScroll else key(screen,editing){rememberScrollState()}
+                val scroll=key(page,editing){rememberScrollState()}
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    ClientLoading(busy)
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                     if(current!=null){
-                        if(home){
-                            overview(true)
-                        }
                         if(screen in listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.FORMAT,CardPage.TRAINING))
                         current.optJSONObject("card")?.let{card->
                             NativeClientCardSection(screen,editing,{editing=true;profileMessage=null},card,clientId!=null,!busy&&pending==null,
@@ -372,7 +382,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         }
                     }
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
-                    if(current==null||pending!=null||screen in listOf(CardPage.TRAINING,CardPage.RECEIPTS,CardPage.CHARGES,CardPage.PERSONAL))
+                    if((current==null&&!busy&&error!=null)||pending!=null||screen in listOf(CardPage.TRAINING,CardPage.RECEIPTS,CardPage.CHARGES,CardPage.PERSONAL))
                         ShellButton("Обновить историю",::reload,enabled=!busy)
                     profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                 }

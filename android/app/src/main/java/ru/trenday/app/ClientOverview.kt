@@ -26,6 +26,17 @@ internal enum class CardPage(val title:String,val icon:Int=0){
     PERSONAL("Персональные тренировки",R.drawable.ic_card_personal),PAY("Зарегистрировать оплату")
 }
 
+internal enum class CardBack { IGNORE, DISCARD, CHECK, DIRECT_EXIT, OVERVIEW }
+
+// A late completion of a section animation must never become a root dismissal.
+internal fun cardBackAction(entry:CardPage,current:CardPage,from:CardPage,blocked:Boolean,editing:Boolean,pending:Boolean)=when{
+    blocked||from==CardPage.HOME||current!=from->CardBack.IGNORE
+    editing->CardBack.DISCARD
+    pending->CardBack.CHECK
+    entry==CardPage.PAY||entry==CardPage.PERSONAL->CardBack.DIRECT_EXIT
+    else->CardBack.OVERVIEW
+}
+
 @Composable
 internal fun ClientOverview(data:JSONObject,enabled:Boolean,count:String,paid:String,go:(CardPage)->Unit){
     val card=data.optJSONObject("card")

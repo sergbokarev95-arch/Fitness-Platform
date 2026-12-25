@@ -20,6 +20,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 
+/** Quick responses never flash a progress bar over the opening animation. */
+@Composable
+internal fun ClientLoading(busy:Boolean){
+    if(!busy)return
+    var visible by remember{mutableStateOf(false)}
+    LaunchedEffect(Unit){kotlinx.coroutines.delay(400);visible=true}
+    if(visible)Box(Modifier.fillMaxWidth().padding(12.dp),contentAlignment=Alignment.Center){
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier=Modifier.size(22.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,strokeWidth=2.dp)
+    }
+}
+
 /** The dialog owns its security policy and decides whether leaving needs confirmation. */
 @Composable
 internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifier,nested:Boolean=false,guarded:Boolean=false,content:@Composable (()->Unit)->Unit){
@@ -36,7 +48,7 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
             if(nested&&!guarded)exiting=true else {pull=0f;leave()}
         }
     }
-    androidx.activity.compose.BackHandler(enabled=nested&&enabled,onBack=navigate)
+    androidx.activity.compose.BackHandler(enabled=enabled,onBack=navigate)
     LaunchedEffect(nested,exiting){
         if(exiting){
             slide.animateTo(1f,tween(185))
@@ -45,7 +57,7 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
         }else slide.animateTo(0f,tween(220))
     }
     LaunchedEffect(Unit){entered=true}
-    LaunchedEffect(enabled){if(!enabled)pull=0f}
+    LaunchedEffect(enabled){if(!enabled){pull=0f;exiting=false}}
     val entry by animateFloatAsState(if(entered)0f else 1f,tween(270),label="sheet entry")
     val position by key(nested){animateFloatAsState(pull,if(pull>0f)tween(0) else tween(175),label="sheet return")}
     fun finish(speed:Float){

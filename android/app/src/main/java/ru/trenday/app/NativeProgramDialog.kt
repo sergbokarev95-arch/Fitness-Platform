@@ -72,7 +72,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
         ClientSheet(!busy,::close,nested=true,guarded=mode!="view"){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if(d!=null)PaymentDateWheel(date,"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){date=it}
