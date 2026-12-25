@@ -38,21 +38,21 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
     TrenPopupWindowEffects()
     val threshold=with(LocalDensity.current){88.dp.toPx()}
     val active by rememberUpdatedState(enabled)
-    val leave by rememberUpdatedState(close)
+    val leave=rememberUpdatedState(close)
     var entered by remember{mutableStateOf(false)}
     var pull by remember(nested){mutableFloatStateOf(0f)}
     var exiting by remember(nested){mutableStateOf(false)}
     val slide=remember(nested){androidx.compose.animation.core.Animatable(if(nested)1f else 0f)}
     val navigate:()->Unit={
-        if(enabled&&!exiting){
-            if(nested&&!guarded)exiting=true else {pull=0f;leave()}
+        if(active&&!exiting){
+            if(nested&&!guarded)exiting=true else {pull=0f;close()}
         }
     }
     androidx.activity.compose.BackHandler(enabled=enabled,onBack=navigate)
     LaunchedEffect(nested,exiting){
         if(exiting){
             slide.animateTo(1f,tween(185))
-            if(active)leave()
+            if(active)leave.value()
             exiting=false
         }else slide.animateTo(0f,tween(220))
     }
@@ -60,9 +60,10 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
     LaunchedEffect(enabled){if(!enabled){pull=0f;exiting=false}}
     val entry by animateFloatAsState(if(entered)0f else 1f,tween(270),label="sheet entry")
     val position by key(nested){animateFloatAsState(pull,if(pull>0f)tween(0) else tween(175),label="sheet return")}
+    val latestNavigation by rememberUpdatedState(navigate)
     fun finish(speed:Float){
         val dismiss=pull>=threshold || (pull>threshold*.25f && speed>threshold*9)
-        if(active&&dismiss)navigate() else pull=0f
+        if(active&&dismiss)latestNavigation() else pull=0f
     }
     // Consume only the downward distance left over after the form has scrolled to its top.
     val scroll=remember(threshold,nested,enabled){

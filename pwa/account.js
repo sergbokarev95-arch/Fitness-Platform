@@ -719,6 +719,7 @@ el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
 el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
 let paymentPage=null,healthPage=null;
 function closePayments(){
+  el("payments-dialog").dataset.returning="false";
   if(paymentPage?.refreshDiary&&activeView==="calendar")window.setTimeout(()=>void autoSync(),0);
   if(el("payment-picker").open)el("payment-picker").close();
   if(paymentPage&&el("member-dialog").open)el("member-dialog").close();
@@ -799,7 +800,16 @@ function cardBack(){
   if(sheet.dataset.returning==="true")return;
   sheet.dataset.returning="true";
   const motion=body.animate([{transform:body.style.transform||"translateX(0)"},{transform:"translateX(100%)"}],{duration:185,easing:"ease-out"});
-  motion.onfinish=motion.oncancel=()=>{sheet.dataset.returning="false";finish();};
+  let settled=false;
+  function complete(){
+    if(settled)return;
+    settled=true;
+    if(paymentPage!==p)return;
+    sheet.dataset.returning="false";
+    finish();
+  }
+  motion.onfinish=motion.oncancel=complete;
+  window.setTimeout(complete,300);
 }
 function renderCardHome(p,body){
   const d=p.data,c=d.card,personal=c.trainingType==="personal";
@@ -976,12 +986,22 @@ function renderClientCard(p,body){
     },"primary"));
   }
   if(screen!=="training")return;
-  const history=body;
-  if(!c.history.length)history.append(label("p","Нет завершённых или отменённых занятий.","hint"));
+  if(!c.history.length){body.append(label("p","Пока нет завершённых или отменённых тренировок.","hint"));return;}
+  const history=label("div","","training-log");
+  body.append(history);
+  let month="";
   function trainingRow(s){
-    const row=label("div","","form-card");
-    row.append(label("strong",numericDate(s.date)+" · "+s.start+"–"+s.end),label("p",trainingLabel(s.trainingType)+" · "+(s.cancelled?"Отменено":attendanceText(s.attendanceStatus))+sessionChargeText(s),"hint"));
-    return row;
+    const row=label("div","","training-row"),info=label("div","");
+    const status=s.cancelled?"Отменена":s.attendanceStatus==="present"?"Посещение":s.attendanceStatus==="absent"?"Пропуск":"Без отметки";
+    const note=!s.cancelled&&s.trainingType==="personal"?" · Отдельная оплата":sessionChargeText(s);
+    info.append(label("strong",numericDate(s.date)+" · "+s.start+"–"+s.end),label("small",trainingLabel(s.trainingType)+note));
+    row.append(info,label("span",status));
+    row.dataset.status=s.cancelled?"cancelled":s.attendanceStatus;
+    if(month===s.date.slice(0,7))return row;
+    month=s.date.slice(0,7);
+    const section=document.createDocumentFragment();
+    section.append(label("h3",displayDate(s.date,{month:"long",year:"numeric"}),"card-heading"),row);
+    return section;
   }
   for(const s of c.history)history.append(trainingRow(s));
   olderOperations(history,p,"training",c,c.history,trainingRow);
@@ -3941,6 +3961,13 @@ function appBack(){
 el("header-back").addEventListener("click",appBack);
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
+  if(paymentPage&&el("payments-dialog").open){
+    if(activeRoute)history.pushState(activeRoute,"");
+    if(el("payment-picker").open)el("payment-picker").close();
+    else if(el("member-dialog").open)el("member-dialog").close();
+    else cardBack();
+    return;
+  }
   if(busy||!mayLeaveRequests()){
     if(activeRoute)history.pushState(activeRoute,"");
     return;

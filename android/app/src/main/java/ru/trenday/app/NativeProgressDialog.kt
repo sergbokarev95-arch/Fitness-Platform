@@ -48,7 +48,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
         try{LocalDate.parse(date);require(date<=data?.optString("today").orEmpty())}catch(_:Exception){error="Укажи дату не позднее сегодняшней.";return}
         busy=true;error=null;scope.launch{load(date)}
     }
-    fun close(){if(!busy){if(editing)discard=true else onDismiss()}}
+    fun close(){if(!busy||data==null){if(editing)discard=true else onDismiss()}}
     val d=data
     fun save(){
         if(busy||d==null||clientId==null)return
@@ -61,10 +61,10 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
         busy=true;error=null
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgress(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     }
-    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        ClientSheet(!busy,::close,nested=true,guarded=editing){navigate->
+    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false)){
+        ClientSheet(!busy||data==null,{close()},nested=true,guarded=editing){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){

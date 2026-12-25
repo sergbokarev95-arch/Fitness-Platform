@@ -788,3 +788,15 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .ledger-item[open] .td-icon{transform:rotate(90deg)}
 #payments-body .ledger-item>p{margin:0;padding:0 14px 14px}
 #payments-body .ledger-item>button{margin:0 14px 14px;width:calc(100% - 28px)}
+.training-log .card-heading{margin:16px 6px 9px;text-transform:capitalize}
+.training-log .card-heading:first-child{margin-top:4px}
+.training-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;background:var(--surface);font-size:14px}
+.training-row small{display:block;color:var(--muted);font-size:13px;margin-top:5px}
+.training-row span{color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}
+.training-row[data-status=present] span{color:#18734a}
+:root[data-theme=dark] .training-row[data-status=present] span{color:#78dda2}
+.training-row[data-status=absent] span{color:var(--danger)}
+.card-heading+.training-row{border-radius:22px 22px 0 0}
+.training-row+.training-row{border-top:1px solid var(--line)}
+.training-row:not(:has(+.training-row)){border-bottom-left-radius:22px;border-bottom-right-radius:22px}
+.training-log>button{margin-top:12px}

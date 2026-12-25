@@ -56,11 +56,11 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     var dirty by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
     LaunchedEffect(data){dirty=false}
-    fun close(){if(!busy){if(dirty)discard=true else onDismiss()}}
-    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-        ClientSheet(!busy,::close,nested=true,guarded=dirty){navigate->
+    fun close(){if(!busy||data==null){if(dirty)discard=true else onDismiss()}}
+    Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
+        ClientSheet(!busy||data==null,{close()},nested=true,guarded=dirty){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->

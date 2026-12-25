@@ -213,3 +213,50 @@ internal fun PersonalLedger(items:List<JSONObject>,history:Boolean,actions:@Comp
         }
     }
 }
+
+internal fun trainingStatus(session:JSONObject)=when {
+    session.optBoolean("cancelled")->"Отменена"
+    session.optString("attendanceStatus")=="present"->"Посещение"
+    session.optString("attendanceStatus")=="absent"->"Пропуск"
+    else->"Без отметки"
+}
+
+internal fun trainingDebit(session:JSONObject)=when {
+    session.optBoolean("cancelled")->""
+    session.optString("trainingType")=="personal"->"Отдельная оплата"
+    session.optBoolean("charged")->"Списано 1 занятие"
+    session.optBoolean("returned")->"Списание отменено"
+    session.optString("attendanceStatus") in listOf("present","absent")->"Без списания"
+    else->""
+}
+
+@Composable
+internal fun TrainingHistory(history:List<JSONObject>){
+    if(history.isEmpty()){Text("Пока нет завершённых или отменённых тренировок.");return}
+    val theme=LocalTrenGlassTheme.current
+    val format=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
+    for((month,sessions) in history.groupBy{it.getString("date").take(7)}){
+        LedgerHeading(YearMonth.parse(month).format(format).replaceFirstChar{it.uppercase()})
+        GlassCard(theme,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
+            sessions.forEachIndexed{i,s->
+                if(i>0)GlassDivider(theme,Modifier.padding(start=14.dp))
+                val scheme=MaterialTheme.colorScheme
+                val color=when{
+                    s.optBoolean("cancelled")->scheme.onSurfaceVariant
+                    s.optString("attendanceStatus")=="present"->if(!theme.dark)androidx.compose.ui.graphics.Color(0xFF18734A) else androidx.compose.ui.graphics.Color(0xFF78DDA2)
+                    s.optString("attendanceStatus")=="absent"->scheme.error
+                    else->scheme.onSurfaceVariant
+                }
+                val kind=if(s.optString("trainingType")=="personal")"Персональная" else "Обычная"
+                val time=TrenCalendarText.date(s.getString("date"))+" · "+s.getString("start")+"–"+s.getString("end")
+                Column(Modifier.fillMaxWidth().padding(14.dp,13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(time,Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                        Text(trainingStatus(s),fontSize=13.sp,color=color,fontWeight=FontWeight.Medium)
+                    }
+                    Text(listOf(kind,trainingDebit(s)).filter{it.isNotEmpty()}.joinToString(" · "),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

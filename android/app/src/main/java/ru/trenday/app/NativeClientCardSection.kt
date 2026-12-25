@@ -19,7 +19,7 @@ private val dayNames=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
 private fun format(kind:String)=if(kind=="personal")"Персональная" else "Обычная"
 
 @Composable
-internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit,card:JSONObject,trainer:Boolean,enabled:Boolean,history:List<JSONObject>,hasMore:Boolean,loadMore:()->Unit,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
+internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit,card:JSONObject,trainer:Boolean,enabled:Boolean,onSave:(JSONObject)->Unit,onFormat:(String)->Unit){
     val profile=card.optJSONObject("profile")?:return
     val revision=profile.optInt("revision")
     val kind=card.optString("trainingType")
@@ -105,21 +105,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
             if(trainer||initial)ShellButton(if(initial)"Заполнить анкету" else "Изменить",edit,enabled=enabled,primary=true)
         }
     }
-    val showHistory=page==CardPage.TRAINING
-    if(showHistory&&history.isEmpty())Text("Нет завершённых или отменённых занятий.",fontSize=13.sp)
-    if(showHistory)history.forEach{s->
-        Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(TrenCalendarText.date(s.optString("date"))+" · "+s.optString("start")+"–"+s.optString("end"),fontWeight=FontWeight.Medium)
-            Text(format(s.optString("trainingType"))+" · "+(if(s.optBoolean("cancelled"))"Отменено" else attendanceLabel(s.optString("attendanceStatus")))+when{
-                s.optBoolean("cancelled")||s.optString("trainingType")!="regular" -> ""
-                s.optBoolean("charged") -> " · Списано 1 занятие"
-                s.optBoolean("returned") -> " · Списание отменено"
-                s.optString("attendanceStatus")=="unmarked" -> ""
-                else -> " · Без списания"
-            },fontSize=13.sp)
-        }
-    }
-    if(showHistory&&hasMore)ShellButton("Показать более ранние тренировки",loadMore,enabled=enabled)
+
 }
 @Composable
 private fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){

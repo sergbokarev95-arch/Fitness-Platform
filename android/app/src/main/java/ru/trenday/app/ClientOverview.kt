@@ -26,6 +26,8 @@ internal enum class CardPage(val title:String,val icon:Int=0){
     PERSONAL("Персональные тренировки",R.drawable.ic_card_personal),PAY("Зарегистрировать оплату")
 }
 
+internal fun canDismissCard(page:CardPage,menu:Boolean,child:Boolean)=page==CardPage.HOME&&!menu&&!child
+
 internal enum class CardBack { IGNORE, DISCARD, CHECK, DIRECT_EXIT, OVERVIEW }
 
 // A late completion of a section animation must never become a root dismissal.

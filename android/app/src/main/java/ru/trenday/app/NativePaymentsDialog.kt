@@ -110,10 +110,12 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     val individual=remember(current){LedgerRows(current?.optJSONObject("personal"),"personal","events")}
     val training=remember(current){LedgerRows(current?.optJSONObject("card"),"training","history")}
     val completed=remember(current){LedgerRows(current?.optJSONObject("personal"),"completed","sessions")}
+    var loadingHistory by remember{mutableStateOf(false)}
     fun older(rows:LedgerRows){
         val before=rows.before
         if(busy||before.isEmpty()||pending!=null)return
-        busy=true;error=null
+        val sourcePage=screen
+        loadingHistory=true;busy=true;error=null
         scope.launch{
             try{
                 val page=withContext(Dispatchers.IO){NativeApi.olderOperations(token,groupId,clientId,rows.kind,before)}
@@ -125,8 +127,8 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 if(e is NativeFailure && e.status==401)onAuthFailure()
-                else error="Не удалось загрузить историю. Попробуй ещё раз."
-            }finally{busy=false}
+                else if(screen==sourcePage)error="Не удалось загрузить историю. Попробуй ещё раз."
+            }finally{loadingHistory=false;busy=false}
         }
     }
     val tariff=current?.optJSONObject("tariff")
@@ -158,12 +160,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     }
     val home=screen==CardPage.HOME
     val childOpen=showHealth||showProgress||showPrograms
-    val rootActive=home&&!busy&&!menu&&!childOpen
-    fun closeRoot(){
-        if(rootActive&&screen==CardPage.HOME)onDismiss()
+    // Loading the overview is read-only. Read the current page at gesture completion.
+    val rootActive=home&&!menu&&!childOpen
+    val closeRoot:()->Unit={
+        if(canDismissCard(screen,menu,showHealth||showPrograms||showProgress))onDismiss()
     }
+    val sectionActive=(!busy||loadingHistory)&&!menu&&!childOpen
     fun leaveSection(from:CardPage){
-        when(cardBackAction(entry,screen,from,busy||menu||childOpen,editing,pending!=null)){
+        when(cardBackAction(entry,screen,from,(busy&&!loadingHistory)||menu||childOpen,editing,pending!=null)){
             CardBack.IGNORE->return
             CardBack.DISCARD->discard=true
             CardBack.CHECK->error="Сначала проверь результат операции."
@@ -183,25 +187,25 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     else->screen=target
                 }
             }
-            ShellButton("Готово",::closeRoot,enabled=active&&!busy)
+            ShellButton("Готово",closeRoot,enabled=active)
         }
     }
     // Keep the real overview mounted. Section gestures only own the foreground layer.
     val page=screen
     Dialog(onDismissRequest={if(page==CardPage.HOME)closeRoot() else leaveSection(page)},
         properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,
-            dismissOnBackPress=!busy&&!menu&&!childOpen,dismissOnClickOutside=false)){
+            dismissOnBackPress=rootActive||(!home&&sectionActive),dismissOnClickOutside=false)){
         val layer=rememberLayerBackdrop()
         Box(Modifier.fillMaxSize()){
         if(entry==CardPage.HOME){
-            ClientSheet(rootActive,::closeRoot,Modifier
+            ClientSheet(rootActive,closeRoot,Modifier
                 .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
                 .then(if(!home||menu||childOpen)Modifier.clearAndSetSemantics{} else Modifier)){close->
                 Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
                     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",close,rootActive)
                         Text(if(clientId==null)title else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive)
+                        if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive&&!busy)
                         else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }
                     Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=rootActive).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -215,10 +219,10 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                 }
             }
         }
-        if(!home)ClientSheet(!busy&&!menu,{leaveSection(page)},nested=true,guarded=editing||pending!=null){navigate->
+        if(!home)ClientSheet(sectionActive,{leaveSection(page)},nested=true,guarded=editing||pending!=null){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy)
+                    TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,sectionActive)
                     Text(page.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
                     Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
@@ -227,10 +231,13 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     ClientLoading(busy)
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                     if(current!=null){
-                        if(screen in listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.FORMAT,CardPage.TRAINING))
+                        if(screen==CardPage.TRAINING){
+                            TrainingHistory(training.items)
+                            if(training.before.isNotEmpty())ShellButton("Показать более ранние тренировки",{older(training)},enabled=!busy)
+                        }
+                        if(screen in listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.FORMAT))
                         current.optJSONObject("card")?.let{card->
                             NativeClientCardSection(screen,editing,{editing=true;profileMessage=null},card,clientId!=null,!busy&&pending==null,
-                                history=training.items,hasMore=training.before.isNotEmpty(),loadMore={older(training)},
                                 onSave={fields->
                                     if(!busy&&pending==null&&(clientId!=null||!card.optJSONObject("profile")!!.optBoolean("clientSubmitted"))){
                                         busy=true;error=null;profileMessage=null
@@ -295,7 +302,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         }
                     }
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
-                    if(pending!=null||error!=null||screen==CardPage.TRAINING)
+                    if(pending!=null||error!=null)
                         ShellButton("Обновить историю",::reload,enabled=!busy)
                     profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                 }
