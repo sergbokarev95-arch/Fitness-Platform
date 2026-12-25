@@ -23,7 +23,7 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
     val scheme=MaterialTheme.colorScheme
     DiaryDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(session.getString("date")+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
+            Text(TrenCalendarText.date(session.getString("date"))+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
             for(person in session.getJSONArray("members").objects()){
                 val id=person.getString("id")
                 if(focusId!=null&&id!=focusId)continue

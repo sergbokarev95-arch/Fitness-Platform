@@ -5,9 +5,10 @@ import java.util.Locale
 
 internal object TrenCalendarText {
     private val ru=Locale.forLanguageTag("ru-RU")
-    private val short=DateTimeFormatter.ofPattern("d MMM",ru)
-    private val long=DateTimeFormatter.ofPattern("EEEE, d MMMM",ru)
-    fun week(start:LocalDate):String = start.format(short)+" — "+start.plusDays(6).format(short)+" "+start.plusDays(6).year+" г."
+    private val numeric=DateTimeFormatter.ofPattern("dd.MM.yyyy",ru)
+    private val long=DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy",ru)
+    fun date(iso:String):String=runCatching{LocalDate.parse(iso).format(numeric)}.getOrDefault("—")
+    fun week(start:LocalDate):String = start.format(numeric)+" — "+start.plusDays(6).format(numeric)
     fun day(date:LocalDate):String=date.format(long)
     fun shortDay(date:LocalDate):String=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")[date.dayOfWeek.value-1]
     fun validTime(value:String)=Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(value)

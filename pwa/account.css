@@ -475,17 +475,16 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #notifications-dialog>button,#draft-dialog-cancel,#draft-dialog-body>button{width:100%;min-height:48px;border-radius:32px}
 #notifications-dialog .chat-pages{display:grid;gap:10px}
 .training-field{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.training-field input{width:62%;min-height:46px;border-radius:18px}
+.training-field :is(input,select){width:62%;min-height:46px;border-radius:18px}
 .movable-member{touch-action:none;user-select:none;cursor:grab}
 
 #day-calendar .calendar-break{width:100%;background:rgba(210,133,20,.14);color:var(--text);border:0;box-shadow:none;text-align:left;padding:15px 16px;font-weight:600;min-height:48px}
 
 /* Group conversation. Only the transcript scrolls. */
 .signed-in .content-inner:has(#chat:not([hidden])){height:100%;flex:1 1 0;padding-block:6px 0}
-#chat{position:relative;--composer-height:54px;--chat-bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px))}
-.chat-typing .shell:has(#chat:not([hidden])){height:var(--chat-height,100dvh);position:fixed;top:var(--chat-top,0px);inset-inline:0}
-.chat-typing #chat{--chat-bottom:6px}
-.chat-typing:has(#chat:not([hidden])) #app-dock{display:none}
+#chat{position:relative;--composer-height:54px;--chat-bottom:max(calc(80px + max(8px,env(safe-area-inset-bottom) - 12px)),calc(var(--chat-inset,0px) + 6px))}
+.signed-in .shell:has(#chat:not([hidden])){height:var(--chat-height,100dvh);position:fixed;top:var(--chat-top,0px);inset-inline:0}
+.signed-in .shell:has(#chat:not([hidden])) #app-dock{bottom:calc(var(--dock-bottom) + var(--chat-top,0px))}
 #chat-refresh{border-radius:50%;flex:none}
 #chat-refresh:before{content:"";width:23px;height:23px;background:currentColor;mask:url(./icon-refresh.svg) center/contain no-repeat;-webkit-mask:url(./icon-refresh.svg) center/contain no-repeat}
 #chat-form{position:absolute;inset:auto 0 var(--chat-bottom);z-index:2}
@@ -646,7 +645,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .profile-block{margin:0;padding:3px 0;background:var(--surface);border-radius:22px;overflow:hidden}
 .profile-block div{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;gap:12px}
 .profile-block div+div::before{left:16px}
-.profile-block dd{margin:0;color:var(--muted);max-width:56%;text-align:right}
+.profile-block dd{margin:0;color:var(--muted);max-width:75%;text-align:right}
 .profile-block .long-value{display:grid;gap:5px}
 .profile-block .long-value dt{font-size:14px;color:var(--muted)}
 .profile-block .long-value dd{color:var(--text);max-width:none;text-align:left}
@@ -756,3 +755,13 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .scale-names{margin-block:auto;font-size:14px;line-height:16px}
 .scale-name{min-width:0;flex:0 1 auto}
 .scale-name strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+
+#payments-dialog[data-nested=true] .sheet-close{--glyph:url(./icon-chevron-left.svg)}
+#payments-dialog[data-nested=true] .card-top::before{display:none}
+#payments-dialog[data-nested=true]{overflow-x:hidden;touch-action:pan-y}
+#payments-dialog[data-returning=true]{pointer-events:none}
+#payments-dialog #payments-body{transition:transform .18s ease-out}
+#payment-picker button,#payments-body button{white-space:normal;height:auto;overflow-wrap:anywhere}
+#payment-picker[open]{max-height:88dvh;overflow-y:auto}
+#payments-note,.view>#message:not([data-error=true]){text-align:center;margin:10px 0}
+@media(prefers-reduced-motion:reduce){#payments-dialog #payments-body{transition:none}}

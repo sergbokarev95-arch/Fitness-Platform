@@ -63,13 +63,13 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgress(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     }
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        ClientSheet(!busy,::close){
+        ClientSheet(!busy,::close,nested=true,guarded=editing){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_card_close,"Закрыть раздел",{close()},!busy);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    OutlinedTextField(date,{date=it},label={Text("Дата замеров · ГГГГ-ММ-ДД")},singleLine=true,enabled=!busy&&!editing,modifier=Modifier.fillMaxWidth())
+                    if(d!=null)PaymentDateWheel(date,"Дата замеров",d.getString("today"),!busy&&!editing,false){date=it}
                     if(!editing)ShellButton("Открыть дату",{selectDay()},enabled=!busy&&d!=null)
                     if(d!=null){
                         val values=d.getJSONObject("values")
@@ -81,7 +81,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                             ShellButton("Сохранить замеры",{save()},enabled=!busy,primary=true)
                             ShellButton("Отмена",{editing=false;error=null},enabled=!busy)
                         }else{
-                            Text(d.getString("date"),fontWeight=FontWeight.Bold)
+                            Text(TrenCalendarText.date(d.getString("date")),fontWeight=FontWeight.Bold)
                             if(values.length()==0)Text("На эту дату замеров нет.")
                             measurementLabels.forEach{(key,title)->if(values.has(key))Text(title+": "+values.optString(key))}
                             if(clientId!=null)ShellButton("Внести / исправить замеры",{
@@ -138,7 +138,7 @@ private fun ProgressGraph(points:List<ProgressPoint>,unit:String){
         coords.zipWithNext().forEach{(a,b)->drawLine(color,a,b,strokeWidth=2.dp.toPx())}
         coords.forEach{drawCircle(color,3.dp.toPx(),it)}
     }
-    Text(points.first().date+" — "+points.last().date,fontSize=12.sp)
+    Text(TrenCalendarText.date(points.first().date)+" — "+TrenCalendarText.date(points.last().date),fontSize=12.sp)
     ShellButton(if(showValues)"Скрыть значения" else "Значения по датам",{showValues=!showValues})
-    if(showValues)points.asReversed().forEach{Text(it.date+" · "+it.value+" "+unit,fontSize=13.sp)}
+    if(showValues)points.asReversed().forEach{Text(TrenCalendarText.date(it.date)+" · "+it.value+" "+unit,fontSize=13.sp)}
 }

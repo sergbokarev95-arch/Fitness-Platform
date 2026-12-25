@@ -25,14 +25,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal object NotificationText {
-    private fun date(value:String,year:Boolean=false):String {
-        if(value.length!=10)return ""
-        return value.substring(8,10)+"."+value.substring(5,7)+(if(year)"."+value.substring(0,4) else "")
-    }
     fun display(n:JSONObject):Pair<String,String>{
-        val week=date(n.optString("week"),true)
+        val week=TrenCalendarText.date(n.optString("week"))
         val data=n.optJSONObject("data")?:JSONObject()
-        fun slot(d:String,t:String)=date(data.optString(d))+" "+data.optString(t)
+        fun slot(d:String,t:String)=TrenCalendarText.date(data.optString(d))+" "+data.optString(t)
         val zone=data.optString("timezone")
         return when(n.optString("kind")){
             "chat_message"->"Новое сообщение" to "Открой чат группы."
@@ -128,7 +124,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text(title,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                                 Text(body,fontSize=13.sp)
-                                val time=runCatching{OffsetDateTime.parse(n.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault("")
+                                val time=runCatching{OffsetDateTime.parse(n.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))}.getOrDefault("")
                                 Text(n.optString("groupName")+" · "+time,fontSize=11.sp,color=scheme.onSurfaceVariant)
                             }
                         }

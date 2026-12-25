@@ -80,7 +80,7 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
     val dates=calendar.getJSONArray("days").objects().map{it.getString("date")}
     val labels=dates.map{
         val d=LocalDate.parse(it)
-        TrenCalendarText.shortDay(d)+" "+d.dayOfMonth+" "+d.format(java.time.format.DateTimeFormatter.ofPattern("MMM",Locale.forLanguageTag("ru"))).trimEnd('.')
+        TrenCalendarText.shortDay(d)+" "+TrenCalendarText.date(it)
     }
     val h=start.substringBefore(':').toIntOrNull()?:0
     val m=start.substringAfter(':').toIntOrNull()?:0
@@ -100,7 +100,7 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
 internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boolean,allowFuture:Boolean,onChange:(String)->Unit){
     val limit=LocalDate.parse(today)
     val initial=if(value.isBlank())limit else LocalDate.parse(value)
-    val format=remember{java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))}
+    val format=remember{java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy",Locale.forLanguageTag("ru"))}
     var open by remember{mutableStateOf(false)}
     TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

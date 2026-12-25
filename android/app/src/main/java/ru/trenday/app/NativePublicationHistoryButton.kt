@@ -104,7 +104,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                             Text(kind+(if(s.optBoolean("cancelled"))" · Отменено" else ""),fontSize=13.sp)
                             val names=s.optJSONArray(if(trainer)"members" else "partners")
                             if(names!=null&&names.length()>0)Text((if(trainer)"" else "Вместе с: ")+(0 until names.length()).joinToString(", "){names.getString(it)},fontSize=13.sp)
-                            s.optJSONObject("previous")?.let{p->Text("Перенесено: "+p.optString("date")+" · "+p.optString("start"),fontSize=12.sp)}
+                            s.optJSONObject("previous")?.let{p->Text("Перенесено: "+TrenCalendarText.date(p.optString("date"))+" · "+p.optString("start"),fontSize=12.sp)}
                             if(!current.isNull("affectedSessionId")&&s.getString("id")==current.optString("affectedSessionId"))Text("Изменённая тренировка",color=color.primary,fontSize=12.sp)
                         }
                     }

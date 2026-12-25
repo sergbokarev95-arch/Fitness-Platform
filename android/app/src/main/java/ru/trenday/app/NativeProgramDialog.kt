@@ -54,7 +54,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     LaunchedEffect(token,groupId,clientId){load(null)}
     fun selectDay(day:String){
         if(busy)return
-        try{LocalDate.parse(day)}catch(_:Exception){error="Укажи дату ГГГГ-ММ-ДД.";return}
+        try{LocalDate.parse(day)}catch(_:Exception){error="Укажи дату ДД.ММ.ГГГГ.";return}
         busy=true;error=null;scope.launch{load(day)}
     }
     fun close(){if(!busy){if(mode=="view")onDismiss() else discard=true}}
@@ -69,13 +69,13 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgram(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     }
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        ClientSheet(!busy,::close){
+        ClientSheet(!busy,::close,nested=true,guarded=mode!="view"){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_card_close,"Закрыть раздел",{close()},!busy);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    OutlinedTextField(date,{date=it},label={Text("Дата · ГГГГ-ММ-ДД")},singleLine=true,enabled=!busy&&mode=="view",modifier=Modifier.fillMaxWidth())
+                    if(d!=null)PaymentDateWheel(date,"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){date=it}
                     if(mode=="view")ShellButton("Открыть дату",{selectDay(date)},enabled=!busy)
                     if(d!=null){
                         val plan=d.getJSONArray("plan").objects()
@@ -84,10 +84,10 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                         if(mode=="view"){
                             Box{
                                 ShellButton("История тренировок",{historyOpen=true},enabled=!busy)
-                                DropdownMenu(expanded=historyOpen,onDismissRequest={historyOpen=false}){dates.forEach{day->DropdownMenuItem(text={Text(day)},onClick={historyOpen=false;selectDay(day)})}}
+                                DropdownMenu(expanded=historyOpen,onDismissRequest={historyOpen=false}){dates.forEach{day->DropdownMenuItem(text={Text(TrenCalendarText.date(day))},onClick={historyOpen=false;selectDay(day)})}}
                             }
                             if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=12.sp)
-                            Text(d.getString("date"),fontWeight=FontWeight.Bold)
+                            Text(TrenCalendarText.date(d.getString("date")),fontWeight=FontWeight.Bold)
                             if(plan.isEmpty())Text("На эту дату программа не составлена.")
                             plan.forEachIndexed{i,x->
                                 Text(x.getString("name"),fontWeight=FontWeight.SemiBold)

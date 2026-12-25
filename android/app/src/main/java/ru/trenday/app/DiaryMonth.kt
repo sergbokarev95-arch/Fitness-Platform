@@ -41,7 +41,7 @@ private fun journalMoney(minor:Long):String {
     return format.format(BigDecimal.valueOf(minor,2))+" ₽"
 }
 
-private fun journalDate(date:String)=LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM",Locale.forLanguageTag("ru")))
+private fun journalDate(date:String)=LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd.MM.yyyy",Locale.forLanguageTag("ru")))
 
 internal fun journalStatus(event:JSONObject,person:JSONObject):String{
     when(event.optString("state")){

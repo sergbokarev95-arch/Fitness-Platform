@@ -850,7 +850,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
         text={Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(titleFor(kind)+(if(kind!="window")" · "+sessionNames(original) else ""))
             if(replacing){
-                Text(original.getString("date")+" · "+original.getString("start")+" — "+original.getString("end"))
+                Text(TrenCalendarText.date(original.getString("date"))+" · "+original.getString("start")+" — "+original.getString("end"))
                 ShellButton("Назад",{replacing=false},enabled=!busy,danger=true)
                 Text("Кого заменить",fontWeight=FontWeight.SemiBold)
                 for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,primary=removedMember==person.getString("id"))
@@ -898,7 +898,7 @@ internal fun NativePublishedSessionCard(session:JSONObject){
                 Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
                 if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=13.sp,color=scheme.onSurfaceVariant)
                 if(session.optBoolean("cancelled"))Text("Отменено",fontSize=13.sp,color=scheme.error)
-                else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+old.getString("date")+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
+                else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+TrenCalendarText.date(old.getString("date"))+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
                 session.optString("attendanceStatus").takeIf{it.isNotBlank()}?.let{Text(attendanceLabel(it),fontSize=12.sp,color=scheme.onSurfaceVariant)}
             }
         }

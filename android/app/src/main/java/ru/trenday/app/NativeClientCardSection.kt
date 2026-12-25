@@ -46,10 +46,10 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
     if(page==CardPage.FORMAT){
         Text("Формат: "+format(kind))
         if(trainer)ShellButton(if(kind=="personal")"Назначить обычный формат" else "Назначить персональный формат",{formatConfirm=true},enabled=enabled)
-        if(formatConfirm)TrenPopupDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
+        if(formatConfirm)DiaryDialog(onDismissRequest={formatConfirm=false},title={Text("Изменить формат?")},
             text={Text("Изменятся будущие заявки. Опубликованные занятия не изменятся.")},
-            confirmButton={TrenTextButton(onClick={formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")}){Text("Подтвердить")}},
-            dismissButton={TrenTextButton(onClick={formatConfirm=false}){Text("Отмена")}})
+            confirmButton={ShellButton("Подтвердить",{formatConfirm=false;onFormat(if(kind=="personal")"regular" else "personal")},primary=true)},
+            dismissButton={ShellButton("Отмена",{formatConfirm=false})})
     }else if(page==CardPage.PROFILE||page==CardPage.GOALS){
         val personal=page==CardPage.PROFILE
         if(editing&&(trainer||initial)){
@@ -109,7 +109,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
     if(showHistory&&history.isEmpty())Text("Нет завершённых или отменённых занятий.",fontSize=13.sp)
     if(showHistory)history.forEach{s->
         Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(s.optString("date")+" · "+s.optString("start")+"–"+s.optString("end"),fontWeight=FontWeight.Medium)
+            Text(TrenCalendarText.date(s.optString("date"))+" · "+s.optString("start")+"–"+s.optString("end"),fontWeight=FontWeight.Medium)
             Text(format(s.optString("trainingType"))+" · "+(if(s.optBoolean("cancelled"))"Отменено" else attendanceLabel(s.optString("attendanceStatus")))+when{
                 s.optBoolean("cancelled")||s.optString("trainingType")!="regular" -> ""
                 s.optBoolean("charged") -> " · Списано 1 занятие"
@@ -125,12 +125,13 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 private fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
     Text(title,fontWeight=FontWeight.Medium)
-    Box{
-        ShellButton(options[value]?:"Не указано",{expanded=true},enabled=enabled)
-        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-            options.forEach{(key,label)->DropdownMenuItem(text={Text(label)},onClick={expanded=false;onChange(key)})}
-        }
-    }
+    ShellButton(options[value]?:"Не указано",{expanded=true},enabled=enabled)
+    if(expanded)DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
+        text={options.forEach{(key,label)->
+            ShellButton((if(key==value)"✓ " else "")+label,{expanded=false;onChange(key)},primary=key==value)
+        }},
+        confirmButton={ShellButton("Отмена",{expanded=false})})
+
 }
 
 
@@ -142,13 +143,13 @@ private fun ProfileBlock(title:String,vararg rows:Pair<String,String?>){
         rows.forEachIndexed{index,(key,value)->
             if(index>0)dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(start=16.dp))
             val line=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=14.dp)
-            if(value!=null&&value.length>20){
+            if(value!=null&&value.length>24){
                 Column(line,verticalArrangement=Arrangement.spacedBy(5.dp)){
                     Text(key,fontSize=14.sp,color=scheme.onSurfaceVariant)
                     Text(value,fontSize=16.sp)
                 }
             }else Row(line,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(key,Modifier.weight(1f),fontSize=16.sp)
+                Text(key,fontSize=16.sp)
                 Text(value?.takeIf{it.isNotBlank()}?:"—",Modifier.weight(1f),textAlign=TextAlign.End,
                     color=scheme.onSurfaceVariant,fontSize=15.sp)
             }

@@ -205,6 +205,8 @@ function check(view,tab){
     vm.runInContext("paymentPage=null",context);
   }
   {
+    assert.equal(context.numericDate("2027-01-02"),"02.01.2027");
+    assert.equal(context.displayDate("2026-12-25",{day:"numeric",month:"long"}),"25.12.2026");
     const profile={revision:3,fullName:"",age:null,heightCm:null,goal:"strength",experience:"some",preferredDays:[1],monthlyGoal:"Synthetic technique goal",preferredStart:"09:00",preferredEnd:"11:30"};
     const card={name:"Synthetic Client",trainingType:"regular",profile,history:[]};
     const p={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{card,paidMinor:1000000,remainingUnits:10,presentCount:0,absentCount:0},screen:"goals",editing:true};

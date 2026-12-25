@@ -41,8 +41,7 @@ private fun minor(value:String):Long?=try{
 
 @Composable
 private fun ChargeRow(event:JSONObject){
-    val formatter=remember{DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))}
-    fun dateText(iso:String)=LocalDate.parse(iso).format(formatter)
+    fun dateText(iso:String)=TrenCalendarText.date(iso)
     val session=if(event.has("date"))dateText(event.getString("date"))+" · "+event.optString("start")+"–"+event.optString("end")
         else "Неделя с "+dateText(event.getString("week"))
     val mark=if(event.has("markAtEvent"))" · "+attendanceLabel(event.optString("markAtEvent")) else ""
@@ -156,9 +155,6 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             finally{busy=false}
         }
     }
-    if(showHealth&&foreground){NativeHealthFormDialog(token,groupId,clientId,onDismiss={showHealth=false},onAuthFailure=onAuthFailure);return}
-    if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure);return}
-    if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure);return}
     val current=data
     val charges=remember(current){LedgerRows(current,"charges","chargeEvents")}
     val receipts=remember(current){LedgerRows(current,"payments","events")}
@@ -207,7 +203,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         try{
             val date=LocalDate.parse(paidOn);require(date.toString()==paidOn&&date<=LocalDate.parse(current!!.getString("today")))
             if(monthly){val start=LocalDate.parse(periodStart);val end=LocalDate.parse(periodEnd);require(start.toString()==periodStart&&end.toString()==periodEnd&&end>=start)}
-        }catch(_:Exception){error="Укажи корректные даты (ГГГГ-ММ-ДД).";return}
+        }catch(_:Exception){error="Укажи корректные даты (ДД.ММ.ГГГГ).";return}
         confirmation=base("receipt").put("amountMinor",value).put("units",units).put("tariffRevision",tariff.getInt("revision"))
             .put("paidOn",paidOn).put("periodStart",if(monthly)periodStart else JSONObject.NULL).put("periodEnd",if(monthly)periodEnd else JSONObject.NULL)
     }
@@ -220,15 +216,47 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(entry!=CardPage.HOME){onDismiss();return}
         screen=CardPage.HOME;profileMessage=null;error=null
     }
+    @Composable fun overview(active:Boolean){
+        if(current!=null){
+            ClientOverview(current,active&&!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
+                rub(current.optLong("paidMinor"))){target->
+                error=null;profileMessage=null
+                when(target){
+                    CardPage.HEALTH->if(foreground)showHealth=true
+                    CardPage.PROGRAM->showPrograms=true
+                    CardPage.PROGRESS->showProgress=true
+                    else->screen=target
+                }
+            }
+            ShellButton("Готово",::back,enabled=active&&!busy)
+        }
+    }
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
         val layer=rememberLayerBackdrop()
         Box(Modifier.fillMaxSize()){
+        // The parent stays visible behind the section during a horizontal return.
+        if(!home&&entry==CardPage.HOME){
+            Surface(Modifier.fillMaxSize().statusBarsPadding().padding(top=10.dp).clearAndSetSemantics{},
+                shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
+                Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
+                    Spacer(Modifier.height(20.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+                        TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",{},false)
+                        Text(if(clientId==null)title else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=false).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        overview(false)
+                    }
+                }
+            }
+        }
         ClientSheet(!busy&&!menu,::back,Modifier
             .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
-            .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier)){
+            .then(if(menu)Modifier.clearAndSetSemantics{} else Modifier),nested=!home,guarded=editing||pending!=null){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TrenIconButton(R.drawable.ic_card_close,if(home)"Закрыть карточку" else if(entry!=CardPage.HOME)"Закрыть" else "Закрыть раздел",::back,!busy)
+                    TrenIconButton(if(home)R.drawable.ic_card_close else R.drawable.ic_chevron_left,if(home)"Закрыть карточку" else "Назад",navigate,!busy)
                     Text(if(home&&clientId==null)title else screen.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
                     if(home&&actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},!busy) else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
@@ -236,20 +264,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                    profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                     if(current!=null){
                         if(home){
-                            ClientOverview(current,!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
-                                rub(current.optLong("paidMinor"))){target->
-                                error=null;profileMessage=null
-                                when(target){
-                                    CardPage.HEALTH->if(foreground)showHealth=true
-                                    CardPage.PROGRAM->showPrograms=true
-                                    CardPage.PROGRESS->showProgress=true
-                                    else->screen=target
-                                }
-                            }
-                            ShellButton("Готово",::back,enabled=!busy)
+                            overview(true)
                         }
                         if(screen in listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.FORMAT,CardPage.TRAINING))
                         current.optJSONObject("card")?.let{card->
@@ -319,8 +336,8 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
                                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                                     Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor")),fontWeight=FontWeight.SemiBold)
-                                    Text(e.optString("paidOn")+" · "+e.optInt("units")+" занятий",fontSize=13.sp)
-                                    if(!e.isNull("periodStart"))Text(e.optString("periodStart")+" — "+e.optString("periodEnd"),fontSize=13.sp)
+                                    Text(TrenCalendarText.date(e.optString("paidOn"))+" · "+e.optInt("units")+" занятий",fontSize=13.sp)
+                                    if(!e.isNull("periodStart"))Text(TrenCalendarText.date(e.optString("periodStart"))+" — "+TrenCalendarText.date(e.optString("periodEnd")),fontSize=13.sp)
                                     if(clientId!=null&&e.optString("kind")=="receipt"&&e.optString("receiptId") !in reversed)
                                         ShellButton("Отменить запись об оплате",{confirmation=base("reverse").put("receiptId",e.getString("receiptId"))},enabled=!busy&&pending==null,danger=true)
                                 }
@@ -339,7 +356,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             sessions.forEach{s->
                                 Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        Text(s.optString("date")+" · "+s.optString("start"),fontWeight=FontWeight.SemiBold)
+                                        Text(TrenCalendarText.date(s.optString("date"))+" · "+s.optString("start"),fontWeight=FontWeight.SemiBold)
                                         Text(s.optString("timezone")+" · "+if(s.optBoolean("paid"))"Оплачено: "+rub(s.optLong("amountMinor")) else "Оплата не зарегистрирована",fontSize=13.sp)
                                         if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись об оплате",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
                                         if(clientId!=null&&!s.optBoolean("paid")&&personalPrice>0)ShellButton("Отметить оплату "+rub(personalPrice),{preparePersonal(s)},enabled=!busy&&pending==null,primary=true)
@@ -349,7 +366,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(completed.before.isNotEmpty())ShellButton("Показать более ранние тренировки",{older(completed)},enabled=!busy&&pending==null)
                             Text("История персональных оплат",fontWeight=FontWeight.Bold)
                             individual.items.forEach{e->
-                                Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+e.optString("date")+" "+e.optString("start")+" · "+e.optString("paidOn"),fontSize=13.sp)
+                                Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+TrenCalendarText.date(e.optString("date"))+" "+e.optString("start")+" · "+TrenCalendarText.date(e.optString("paidOn")),fontSize=13.sp)
                             }
                             if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
                         }
@@ -357,6 +374,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
                     if(current==null||pending!=null||screen in listOf(CardPage.TRAINING,CardPage.RECEIPTS,CardPage.CHARGES,CardPage.PERSONAL))
                         ShellButton("Обновить историю",::reload,enabled=!busy)
+                    profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                 }
             }
         }
@@ -377,6 +395,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                 dismissButton={ShellButton("Отмена",{confirmation=null},danger=true)})
         }
     }
+    if(showHealth&&foreground){NativeHealthFormDialog(token,groupId,clientId,onDismiss={showHealth=false},onAuthFailure=onAuthFailure)}
+    if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure)}
+    if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure)}
 }
 @Composable
 private fun PayField(value:String,onChange:(String)->Unit,label:String,enabled:Boolean,decimal:Boolean=false){

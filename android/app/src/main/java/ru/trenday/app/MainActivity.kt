@@ -498,8 +498,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(selected==2&&!settingsOpen&&group!=null){
                     key(group.id,token){
                         NativeChatPanel(token,group,foreground,isOffline,onReload,
-                            Modifier.fillMaxSize().padding(top=headerHeight,bottom=chatIme).padding(horizontal=TrenDesignTokens.edge.dp),
-                            if(chatIme>0.dp)6.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp,listState
+                            Modifier.fillMaxSize().padding(top=headerHeight).padding(horizontal=TrenDesignTokens.edge.dp),
+                            maxOf(chatIme+6.dp,navigationBottom+12.dp,dockBottom+APPLE_DOCK_HEIGHT_DP.dp+12.dp),listState
                         ){count,read->
                             chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
                             if(read)chatRefresh++
@@ -760,7 +760,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     Row(Modifier.padding(start=12.dp,end=4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
                             Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),fontSize=11.sp,color=muted)
+                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),fontSize=11.sp,color=muted)
                         }
                         TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
                     }
@@ -823,7 +823,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
             }
         }
-        if(!settingsOpen&&chatIme==0.dp)key(dockReset){
+        if(!settingsOpen)key(dockReset){
             TrenLiquidGlassBottomBar(
                 dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)

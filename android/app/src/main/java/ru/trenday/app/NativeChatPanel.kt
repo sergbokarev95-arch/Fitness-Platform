@@ -439,7 +439,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
     }
     val time=remember(m.optString("createdAt")){
         runCatching{OffsetDateTime.parse(m.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("dd.MM  HH:mm"))}.getOrDefault("")
+            .format(DateTimeFormatter.ofPattern("dd.MM.yyyy  HH:mm"))}.getOrDefault("")
     }
     Box(Modifier.fillMaxWidth(),contentAlignment=if(mine)Alignment.CenterEnd else Alignment.CenterStart){
         Box(Modifier.fillMaxWidth(.88f).wrapContentWidth(if(mine)Alignment.End else Alignment.Start)){
