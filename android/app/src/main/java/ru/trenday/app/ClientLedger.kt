@@ -1,0 +1,215 @@
+package ru.trenday.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.appleuikit.glass.GlassCard
+import dev.appleuikit.glass.GlassDivider
+import org.json.JSONObject
+import java.time.OffsetDateTime
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal fun rub(minor:Long):String {
+    val digits=(minor/100).toString().reversed().chunked(3).joinToString("\u00a0").reversed()
+    val cents=minor%100
+    return digits+(if(cents==0L)"" else ","+cents.toString().padStart(2,'0'))+" ₽"
+}
+
+internal fun lessons(n:Long):String {
+    val noun=when{n%100 in 11L..14L->"занятий"; n%10==1L->"занятие"; n%10 in 2L..4L->"занятия"; else->"занятий"}
+    return "$n $noun"
+}
+
+@Composable
+internal fun LedgerHeading(label:String){
+    Text(label,Modifier.padding(start=6.dp,top=6.dp),fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun Figures(vararg fields:Pair<String,String>){
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(vertical=14.dp,horizontal=6.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            fields.forEachIndexed{i,(label,value)->
+                if(i>0)VerticalDivider(Modifier.height(36.dp),color=LocalTrenGlassTheme.current.separator)
+                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                    Text(value,fontWeight=FontWeight.Bold,fontSize=23.sp,textAlign=TextAlign.Center)
+                    Text(label,fontSize=13.sp,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Values(rows:List<Pair<String,String>>){
+    val theme=LocalTrenGlassTheme.current
+    GlassCard(theme,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
+        rows.forEachIndexed{i,(label,value)->
+            if(i>0)GlassDivider(theme,Modifier.padding(start=16.dp))
+            Row(Modifier.fillMaxWidth().padding(16.dp,13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Text(label,Modifier.weight(1f),fontSize=15.sp)
+                Text(value,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AttendanceStats(data:JSONObject){
+    val months=data.optJSONArray("attendanceMonths")?.objects().orEmpty()
+    val format=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
+    val labels=listOf("За всё время")+months.map{YearMonth.parse(it.getString("month")).format(format).replaceFirstChar{c->c.uppercase()}}
+    var selected by remember(data){mutableIntStateOf(0)}
+    var choosing by remember{mutableStateOf(false)}
+    val row=months.getOrNull(selected-1)?:data
+    if(months.isNotEmpty()){
+        ShellButton(labels[selected],{choosing=true})
+        if(choosing)DiaryDialog(onDismissRequest={choosing=false},title={Text("Период посещаемости")},
+            text={labels.forEachIndexed{i,label->ShellButton(label,{selected=i;choosing=false},primary=i==selected)}},
+            confirmButton={ShellButton("Отмена",{choosing=false})})
+    }
+    fun count(key:String)=row.optLong(key)
+    Figures("Посещено" to count("presentCount").toString(),"Пропущено" to count("absentCount").toString())
+    if(count("presentCount")+count("absentCount")==0L){Text("За этот период нет отметок.");return}
+    if(!data.has("attendanceMonths"))return
+    if(count("chargedPresent")+count("unchargedPresent")+count("chargedAbsent")+count("unchargedAbsent")>0){
+        LedgerHeading("Обычные тренировки")
+        GlassCard(LocalTrenGlassTheme.current,spacing=10.dp){
+            listOf(" " to ("Посещено" to "Пропущено"),"Списано" to (count("chargedPresent").toString() to count("chargedAbsent").toString()),
+                "Без списания" to (count("unchargedPresent").toString() to count("unchargedAbsent").toString())).forEachIndexed{i,(title,values)->
+                if(i>0)GlassDivider(LocalTrenGlassTheme.current)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(title,Modifier.weight(1.15f),fontSize=14.sp)
+                    for(value in listOf(values.first,values.second))Text(value,Modifier.weight(1f),textAlign=TextAlign.Center,
+                        fontSize=if(i==0)12.sp else 16.sp,fontWeight=if(i==0)FontWeight.Normal else FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    if(count("personalPresent")+count("personalAbsent")>0){
+        LedgerHeading("Персональные тренировки")
+        Values(listOf("Посещено" to count("personalPresent").toString(),"Пропущено" to count("personalAbsent").toString()))
+    }
+}
+
+@Composable
+internal fun ClientBalance(data:JSONObject){
+    val review=data.optLong("unmatchedUnits")>0
+    fun value(key:String)=if(data.isNull(key))"—" else data.getLong(key).toString()
+    Figures("Остаток тренировок" to if(review)"—" else value("remainingUnits"))
+    if(review)Text("Проверьте списания вне оплаченных периодов. Остаток требует сверки.",color=MaterialTheme.colorScheme.error)
+    else if(data.isNull("remainingUnits"))Text("Остаток пока недоступен.")
+    LedgerHeading("Обычные тренировки")
+    Values(buildList{
+        add("Оплачено за всё время" to rub(data.optLong("paidMinor")))
+        add("Начислено" to value("purchasedUnits"))
+        add("Списано" to value("usedUnits"))
+        if(data.optLong("expiredUnits")>0)add("Сгорело" to value("expiredUnits"))
+        if(data.optLong("futureUnits")>0)add("Ещё не действует" to value("futureUnits"))
+    })
+    if(!review&&!data.isNull("prepaidUnits")&&data.optLong("remainingUnits")>0){
+        val prepaid=data.getLong("prepaidUnits")
+        val active=data.getLong("remainingUnits")-prepaid
+        LedgerHeading("Доступно сейчас")
+        Values(buildList{
+            if(prepaid>0)add("Без срока действия" to prepaid.toString())
+            if(active>0)add("По абонементу" to active.toString())
+        })
+        if(active>0)Text("Остаток абонемента сгорает после последнего дня действия.",fontSize=13.sp)
+    }
+    val personal=data.optJSONObject("personal")?.optLong("paidMinor")?:0L
+    if(personal>0){LedgerHeading("Персональные тренировки");Values(listOf("Оплачено отдельно" to rub(personal)))}
+}
+
+@Composable
+private fun LedgerItem(title:String,subtitle:String,value:String,details:@Composable ColumnScope.()->Unit){
+    var open by remember{mutableStateOf(false)}
+    Row(Modifier.fillMaxWidth().semantics{stateDescription=if(open)"Развёрнуто" else "Свёрнуто"}.clickable{open=!open}.padding(14.dp,14.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Column(Modifier.weight(1f)){
+            Text(title,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+            Text(subtitle,fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(14.dp).rotate(if(open)90f else 0f),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if(open)Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=details)
+}
+
+private fun deviceStamp(e:JSONObject)=runCatching{OffsetDateTime.parse(e.getString("createdAt")).atZoneSameInstant(java.time.ZoneId.systemDefault())
+    .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))+" (время устройства)"}.getOrDefault("")
+
+@Composable
+internal fun ClientHistory(data:JSONObject,items:List<JSONObject>,payments:Boolean,trainer:Boolean,enabled:Boolean,onReverse:(JSONObject)->Unit){
+    if(payments)Figures("Оплачено за всё время" to rub(data.optLong("paidMinor")))
+    else if(!data.isNull("usedUnits"))Figures("Списано за всё время" to lessons(data.getLong("usedUnits")))
+    // Newest revision first. A reversal carries the original receipt payload.
+    val rows=if(payments)items.distinctBy{it.getString("receiptId")} else items
+    if(rows.isEmpty()){Text(if(payments)"Пока нет оплат." else "Пока нет списаний.");return}
+    LedgerHeading(if(payments)"Оплаты и отмены" else "Списания и возвраты")
+    val theme=LocalTrenGlassTheme.current
+    GlassCard(theme,contentPadding=PaddingValues(vertical=2.dp),spacing=0.dp){
+        rows.forEachIndexed{i,e->
+            if(i>0)GlassDivider(theme,Modifier.padding(start=14.dp))
+            key(e){
+                if(payments){
+                    val reversed=e.optString("kind")=="reverse"
+                    val period=!e.isNull("periodStart")
+                    val units=lessons(e.getLong("units"))
+                    val type=if(period)"Абонемент" else "Разовая оплата"
+                    LedgerItem(TrenCalendarText.date(e.optString("paidOn")),if(reversed)"Оплата отменена · $units" else "$type · $units",rub(e.getLong("amountMinor"))){
+                        if(period)Text("Срок действия "+TrenCalendarText.date(e.getString("periodStart"))+" — "+TrenCalendarText.date(e.getString("periodEnd")))
+                        if(reversed)Text("Запись отменена "+deviceStamp(e)+". В итог не входит.")
+                        else if(trainer)ShellButton("Отменить запись об оплате",{onReverse(e)},enabled=enabled,danger=true)
+                        else if(!period)Text("Занятия без срока действия")
+                    }
+                }else{
+                    val debit=e.optInt("delta")==1
+                    val whenText=if(!e.isNull("date"))TrenCalendarText.date(e.getString("date"))+" · "+e.optString("start")+"–"+e.optString("end")
+                        else "Неделя с "+TrenCalendarText.date(e.optString("week"))
+                    val verb=if(debit)"Списано" else "Возвращено"
+                    val mark=when(e.optString("markAtEvent")){"present"->"Посещение";"absent"->"Пропуск";else->"Без отметки"}
+                    LedgerItem(whenText,"$mark · $verb",if(debit)"−1" else "+1"){
+                        val local=e.optString("operationLocal")
+                        val stamp=if(local.isNotBlank())TrenCalendarText.date(local.take(10))+" "+local.drop(11)+" · "+e.optString("timezone") else deviceStamp(e)
+                        Text("$verb 1 занятие · $stamp",fontSize=14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PersonalLedger(items:List<JSONObject>,history:Boolean,actions:@Composable (JSONObject)->Unit){
+    if(items.isEmpty()){Text(if(history)"Пока нет оплат." else "Нет завершённых персональных тренировок.");return}
+    val theme=LocalTrenGlassTheme.current
+    GlassCard(theme,contentPadding=PaddingValues(vertical=2.dp),spacing=0.dp){
+        items.forEachIndexed{i,e->
+            if(i>0)GlassDivider(theme,Modifier.padding(start=14.dp))
+            key(e){
+                val paid=if(history)e.optString("kind")=="receipt" else e.optBoolean("paid")
+                val status=if(paid)"Оплачено" else if(history)"Запись отменена" else "Без оплаты"
+                val time=TrenCalendarText.date(e.getString("date"))+" · "+e.getString("start")
+                LedgerItem(time,status,if(paid||history)rub(e.getLong("amountMinor")) else "—"){
+                    if(history)Text(if(paid)"Дата оплаты "+TrenCalendarText.date(e.getString("paidOn")) else "Отменено "+deviceStamp(e))
+                    else Text("Время группы · "+e.optString("timezone"),fontSize=13.sp)
+                    actions(e)
+                }
+            }
+        }
+    }
+}

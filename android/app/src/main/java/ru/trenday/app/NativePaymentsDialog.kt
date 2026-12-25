@@ -27,64 +27,13 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 
-private fun rub(minor:Long)=BigDecimal.valueOf(minor,2).toPlainString()+" ₽"
 private fun minor(value:String):Long?=try{
     val text=value.trim().replace(',','.')
     require(Regex("[0-9]{1,8}(\\.[0-9]{1,2})?").matches(text))
     text.toBigDecimal().movePointRight(2).longValueExact().takeIf{it in 1L..1000000000L}
 }catch(_:Exception){null}
-
-@Composable
-private fun ChargeRow(event:JSONObject){
-    fun dateText(iso:String)=TrenCalendarText.date(iso)
-    val session=if(event.has("date"))dateText(event.getString("date"))+" · "+event.optString("start")+"–"+event.optString("end")
-        else "Неделя с "+dateText(event.getString("week"))
-    val mark=if(event.has("markAtEvent"))" · "+attendanceLabel(event.optString("markAtEvent")) else ""
-    val local=event.optString("operationLocal")
-    val operation=if(local.isNotEmpty())dateText(local.take(10))+" "+local.drop(11)+" · "+event.optString("timezone") else event.optString("createdAt")
-    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-        Text(session,fontWeight=FontWeight.Medium)
-        Text((if(event.optInt("delta")==1)"Списано 1 занятие" else "Возвращено 1 занятие")+mark,fontSize=14.sp)
-        Text("Операция: "+operation,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun AttendanceStats(data:JSONObject){
-    val months=data.optJSONArray("attendanceMonths")?.objects().orEmpty()
-    val formatter=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
-    var selected by remember(data){mutableStateOf(-1)}
-    var expanded by remember(data){mutableStateOf(false)}
-    val row=months.getOrNull(selected)?:data
-    fun title(item:JSONObject)=YearMonth.parse(item.getString("month")).format(formatter)
-    if(months.isNotEmpty()){
-        Box{
-            ShellButton(if(selected<0)"За всё время" else title(row),{expanded=true})
-            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-                DropdownMenuItem(text={Text("За всё время")},onClick={selected=-1;expanded=false})
-                months.forEachIndexed{i,item->
-                    DropdownMenuItem(text={Text(title(item))},onClick={selected=i;expanded=false})
-                }
-            }
-        }
-    }
-    Text("Посещено: "+row.optLong("presentCount")+" · Пропущено: "+row.optLong("absentCount"),fontWeight=FontWeight.SemiBold)
-    if(!data.has("attendanceMonths"))return
-    if(row.optLong("presentCount")+row.optLong("absentCount")==0L){
-        Text("Пока нет отметок.",fontSize=13.sp)
-        return
-    }
-    Text("Обычные занятия",fontSize=13.sp)
-    Text("Посещено со списанием: "+row.optLong("chargedPresent")+" · без списания: "+row.optLong("unchargedPresent"),fontSize=14.sp)
-    Text("Пропущено со списанием: "+row.optLong("chargedAbsent")+" · без списания: "+row.optLong("unchargedAbsent"),fontSize=14.sp)
-    if(row.optLong("personalPresent")+row.optLong("personalAbsent")>0L)
-        Text("Персональные · посещено: "+row.optLong("personalPresent")+" · пропущено: "+row.optLong("personalAbsent"),fontSize=13.sp)
-}
 
 private class LedgerRows(source:JSONObject?,val kind:String,key:String){
     val items=source?.optJSONArray(key)?.objects().orEmpty().toMutableStateList()
@@ -306,24 +255,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 })
                         }
                         if(screen==CardPage.ATTENDANCE)AttendanceStats(current)
-                        if(screen==CardPage.BALANCE){
-                        Text("Оплачено: "+rub(current.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
-                        Text("Начислено занятий: "+current.optLong("purchasedUnits"),fontWeight=FontWeight.SemiBold)
-                        if(current.has("remainingUnits")){
-                            Text("Осталось: "+current.optLong("remainingUnits"),fontWeight=FontWeight.Bold,fontSize=20.sp)
-                            Text("Использовано: "+current.optLong("usedUnits")+" из "+current.optLong("purchasedUnits"))
-                            if(current.has("expiredUnits")){
-                                if(current.optLong("unmatchedUnits")>0L) Text("Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.",color=MaterialTheme.colorScheme.error)
-                                else Text("Из остатка бессрочно: "+current.optLong("prepaidUnits")+" · Сгорело: "+current.optLong("expiredUnits")+" · Ещё не действует: "+current.optLong("futureUnits"),fontSize=13.sp)
-                                Text("Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(screen==CardPage.BALANCE)ClientBalance(current)
+                        if(screen==CardPage.CHARGES||screen==CardPage.RECEIPTS){
+                            val payments=screen==CardPage.RECEIPTS
+                            val ledger=if(payments)receipts else charges
+                            ClientHistory(current,ledger.items,payments,clientId!=null,!busy&&pending==null){e->
+                                confirmation=base("reverse").put("receiptId",e.getString("receiptId"))
                             }
-                        }else Text("Остаток пока недоступен.")
-                        }
-                        if(screen==CardPage.CHARGES){
-                            val debits=charges.items
-                            if(debits.isEmpty())Text("Пока нет списаний.")
-                            debits.forEach{e->ChargeRow(e)}
-                            if(charges.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(charges)},enabled=!busy&&pending==null)
+                            if(ledger.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(ledger)},enabled=!busy&&pending==null)
                         }
                         if(screen==CardPage.PAY&&clientId!=null){
                             if(tariff!=null){
@@ -334,55 +273,29 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                                 PaymentDateWheel(periodStart,"Начало периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodStart=it}
                                 PaymentDateWheel(periodEnd,"Конец периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodEnd=it}
                             }
-                            Text(if(units in 1L..10000L)"Начислить занятий: "+units else "Сумма не соответствует тарифу.")
+                            Text(if(units in 1L..10000L)"Будет начислено "+lessons(units) else "Сумма не соответствует тарифу.")
                             ShellButton("Подтвердить оплату",::prepare,enabled=!busy&&pending==null&&units in 1L..10000L,primary=true)
                             }else Text("Сначала настрой тариф группы.")
                         }
-                        if(screen==CardPage.RECEIPTS){
-                        val events=receipts.items
-                        val reversed=events.filter{it.optString("kind")=="reverse"}.map{it.optString("receiptId")}.toSet()
-                        if(events.isEmpty())Text("Пока нет оплат.")
-                        events.forEach{e->
-                            Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
-                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                    Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor")),fontWeight=FontWeight.SemiBold)
-                                    Text(TrenCalendarText.date(e.optString("paidOn"))+" · "+e.optInt("units")+" занятий",fontSize=13.sp)
-                                    if(!e.isNull("periodStart"))Text(TrenCalendarText.date(e.optString("periodStart"))+" — "+TrenCalendarText.date(e.optString("periodEnd")),fontSize=13.sp)
-                                    if(clientId!=null&&e.optString("kind")=="receipt"&&e.optString("receiptId") !in reversed)
-                                        ShellButton("Отменить запись об оплате",{confirmation=base("reverse").put("receiptId",e.getString("receiptId"))},enabled=!busy&&pending==null,danger=true)
-                                }
-                            }
-                        }
-                        if(receipts.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(receipts)},enabled=!busy&&pending==null)
-                        }
                         if(screen==CardPage.PERSONAL)current.optJSONObject("personal")?.let{personal->
                             val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
-                            Text("Оплачено отдельно: "+rub(personal.optLong("paidMinor")),fontWeight=FontWeight.SemiBold)
+                            Figures("Оплачено отдельно" to rub(personal.optLong("paidMinor")))
                             Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
                             if(clientId!=null&&personalPrice>0)PaymentDateWheel(personalPaidOn,"Дата персональной оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){personalPaidOn=it}
                             if(clientId!=null&&personalPrice<=0)Text("Настрой персональный тариф группы.")
-                            val sessions=completed.items
-                            if(sessions.isEmpty())Text("Нет завершённых персональных тренировок.")
-                            sessions.forEach{s->
-                                Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
-                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        Text(TrenCalendarText.date(s.optString("date"))+" · "+s.optString("start"),fontWeight=FontWeight.SemiBold)
-                                        Text(s.optString("timezone")+" · "+if(s.optBoolean("paid"))"Оплачено: "+rub(s.optLong("amountMinor")) else "Оплата не зарегистрирована",fontSize=13.sp)
-                                        if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись об оплате",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
-                                        if(clientId!=null&&!s.optBoolean("paid")&&personalPrice>0)ShellButton("Отметить оплату "+rub(personalPrice),{preparePersonal(s)},enabled=!busy&&pending==null,primary=true)
-                                    }
-                                }
+                            LedgerHeading("Завершённые тренировки")
+                            PersonalLedger(completed.items,false){s->
+                                if(clientId!=null&&s.optBoolean("paid"))ShellButton("Отменить запись об оплате",{confirmation=personalBase("personal_reverse",s.getString("sessionId"))},enabled=!busy&&pending==null,danger=true)
+                                if(clientId!=null&&!s.optBoolean("paid")&&personalPrice>0)ShellButton("Отметить оплату "+rub(personalPrice),{preparePersonal(s)},enabled=!busy&&pending==null,primary=true)
                             }
                             if(completed.before.isNotEmpty())ShellButton("Показать более ранние тренировки",{older(completed)},enabled=!busy&&pending==null)
-                            Text("История персональных оплат",fontWeight=FontWeight.Bold)
-                            individual.items.forEach{e->
-                                Text((if(e.optString("kind")=="reverse")"Запись об оплате отменена · " else "Оплата: ")+rub(e.optLong("amountMinor"))+" · "+TrenCalendarText.date(e.optString("date"))+" "+e.optString("start")+" · "+TrenCalendarText.date(e.optString("paidOn")),fontSize=13.sp)
-                            }
+                            LedgerHeading("История персональных оплат")
+                            PersonalLedger(individual.items,true){}
                             if(individual.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(individual)},enabled=!busy&&pending==null)
                         }
                     }
                     if(pending!=null)ShellButton("Повторить ту же операцию",{pending?.let{send(it)}},enabled=!busy)
-                    if((current==null&&!busy&&error!=null)||pending!=null||screen in listOf(CardPage.TRAINING,CardPage.RECEIPTS,CardPage.CHARGES,CardPage.PERSONAL))
+                    if(pending!=null||error!=null||screen==CardPage.TRAINING)
                         ShellButton("Обновить историю",::reload,enabled=!busy)
                     profileMessage?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
                 }
@@ -397,9 +310,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         confirmation?.let{body->
             DiaryDialog(onDismissRequest={confirmation=null},title={Text("Подтверждение")},
                 text={Text(when(body.optString("action")){
-                    "reverse","personal_reverse"->"Отменить запись об оплате? Приложение пересчитает баланс. Деньги клиенту автоматически не вернутся."
+                    "reverse"->{
+                        val receipt=receipts.items.firstOrNull{it.optString("receiptId")==body.optString("receiptId")&&it.optString("kind")=="receipt"}
+                        val detail=receipt?.let{rub(it.getLong("amountMinor"))+" от "+TrenCalendarText.date(it.getString("paidOn"))}.orEmpty()
+                        "Отменить запись об оплате $detail? Баланс изменится. Деньги автоматически не вернутся."
+                    }
+                    "personal_reverse"->"Отменить запись об оплате? Приложение пересчитает баланс. Деньги клиенту автоматически не вернутся."
                     "personal_receipt"->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" за одну персональную тренировку?"
-                    else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+body.optLong("units")+" занятий?"
+                    else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+lessons(body.optLong("units"))+"?"
                 })},
                 confirmButton={ShellButton("Подтвердить",{confirmation=null;send(body)},primary=true)},
                 dismissButton={ShellButton("Отмена",{confirmation=null},danger=true)})

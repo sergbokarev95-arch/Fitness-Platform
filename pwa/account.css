@@ -765,3 +765,26 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #payment-picker[open]{max-height:88dvh;overflow-y:auto}
 #payments-note,.view>#message:not([data-error=true]){text-align:center;margin:10px 0}
 @media(prefers-reduced-motion:reduce){#payments-dialog #payments-body{transition:none}}
+
+/* Client card summaries and expandable history */
+.attendance-summary{display:grid;gap:12px;min-width:0}
+.ledger-figures,.attendance-table,.ledger-list{background:var(--surface);border-radius:22px;overflow:hidden}
+.ledger-figures{display:flex;padding:16px 4px;text-align:center}
+.ledger-figures>div{flex:1;min-width:0}
+.ledger-figures>div+div{border-left:1px solid var(--line)}
+.ledger-figures strong{font-size:23px}
+.ledger-figures small,.ledger-item small{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.attendance-table{border-spacing:0;width:100%;font-size:14px;table-layout:fixed;text-align:center}
+.attendance-table :is(td,th){padding:13px 3px}
+.attendance-table th{font-weight:400;font-size:clamp(11px,3.3vw,14px)}
+.attendance-table tr:first-child{color:var(--muted)}
+.attendance-table tr+tr>*{border-top:1px solid var(--line)}
+.attendance-table th:first-child{text-align:left;padding-left:12px}
+.attendance-table td{font-weight:600;font-variant-numeric:tabular-nums}
+.ledger-item+.ledger-item{border-top:1px solid var(--line)}
+.ledger-item summary{display:grid;grid-template-columns:minmax(0,1fr) auto 15px;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:15px 14px;font-size:15px}
+.ledger-item summary::-webkit-details-marker{display:none}
+.ledger-item .td-icon{width:15px;height:15px;color:var(--muted)}
+.ledger-item[open] .td-icon{transform:rotate(90deg)}
+#payments-body .ledger-item>p{margin:0;padding:0 14px 14px}
+#payments-body .ledger-item>button{margin:0 14px 14px;width:calc(100% - 28px)}

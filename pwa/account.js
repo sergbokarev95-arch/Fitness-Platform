@@ -742,7 +742,7 @@ async function openPayments(member=null,entry="home",fromAttendance=null){
   el("payments-note").textContent="";
   renderPayments();el("payments-dialog").showModal();
 }
-function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";}
+function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumFractionDigits:minor%100?2:0,maximumFractionDigits:2})+" ₽";}
 const cardGoals=[["","Не указана"],["strength","Сила"],["fitness","Общая физическая форма"],["endurance","Выносливость"],["mobility","Подвижность"],["other","Другая"]];
 const cardExperience=[["","Не указан"],["beginner","Начальный"],["some","Есть опыт"],["regular","Регулярные тренировки"]];
 const cardDays=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -1048,7 +1048,7 @@ function renderPrograms(){
   const p=e.p,d=e.data,body=el("payments-body");body.replaceChildren();
   el("payments-title").textContent="Программа тренировок";
   const day=paymentDateField("Дата тренировки",d.today,true,d.date);day.disabled=e.mode!=="view";body.append(day);
-  day.addEventListener("input",()=>{if(day.value)run(async()=>{const next=await api(programQuery(e,day.value));if(programPage!==e)return;e.data=next;renderPrograms();});});
+  day.addEventListener("input",()=>{if(day.value&&day.value!==d.date)run(async()=>{try{const next=await api(programQuery(e,day.value));if(programPage!==e)return;e.data=next;}finally{if(programPage===e)renderPrograms();}});});
   if(e.mode==="view"){
     const history=document.createElement("select"),none=label("option","Выбрать дату из истории");none.value="";history.append(none);
     for(const date of d.dates){const opt=label("option",numericDate(date));opt.value=date;history.append(opt);}
@@ -1123,7 +1123,7 @@ function renderProgress(){
   const e=progressPage;if(!e||paymentPage!==e.p)return;
   const p=e.p,d=e.data,body=el("payments-body");body.replaceChildren();el("payments-title").textContent="Прогресс";
   const day=paymentDateField("Дата замеров",d.today,false,d.date);day.disabled=e.editing;body.append(day);
-  day.addEventListener("input",()=>{if(day.value)run(async()=>{const next=await api(e.path+"?"+(p.trainer?"clientId="+encodeURIComponent(p.member.id)+"&":"")+"day="+encodeURIComponent(day.value));if(progressPage!==e)return;e.data=next;renderProgress();});});
+  day.addEventListener("input",()=>{if(day.value&&day.value!==d.date)run(async()=>{try{const next=await api(e.path+"?"+(p.trainer?"clientId="+encodeURIComponent(p.member.id)+"&":"")+"day="+encodeURIComponent(day.value));if(progressPage!==e)return;e.data=next;}finally{if(progressPage===e)renderProgress();}});});
   if(e.editing){
     const inputs={};
     for(const [key,title] of Object.entries(measurementLabels)){
@@ -1139,7 +1139,7 @@ function renderProgress(){
   }
   for(const [key,title] of Object.entries(measurementLabels))if(d.values[key]!=null)body.append(label("p",title+": "+d.values[key]));
   if(!Object.keys(d.values).length)body.append(label("p","На эту дату замеров нет.","hint"));
-  if(p.trainer)body.append(actionButton("Внести / исправить замеры",async()=>{e.editing=true;renderProgress();},"primary",true));
+  if(p.trainer)body.append(actionButton(Object.keys(d.values).length?"Изменить замеры":"Внести замеры",async()=>{e.editing=true;renderProgress();},"primary",true));
   body.append(label("h3","Динамика замеров"));
   const select=document.createElement("select");
   for(const [key,title] of Object.entries(measurementLabels)){const o=label("option",title);o.value=key;select.append(o);}select.value=e.metric;
@@ -1163,41 +1163,127 @@ function sessionChargeText(s){
   if(s.returned)return " · Списание отменено";
   return s.attendanceStatus==="unmarked"?"":" · Без списания";
 }
-function chargeRow(e){
-  const row=label("div","","form-card");
-  const dateText=date=>displayDate(date,{day:"numeric",month:"long",year:"numeric"});
-  const session=e.date?dateText(e.date)+" · "+e.start+"–"+e.end:"Неделя с "+dateText(e.week);
-  const mark=e.markAtEvent?" · "+attendanceText(e.markAtEvent):"";
-  const operation=e.operationLocal?dateText(e.operationLocal.slice(0,10))+" "+e.operationLocal.slice(11)+" · "+e.timezone:e.createdAt;
-  row.append(label("strong",session),label("p",(e.delta===1?"Списано 1 занятие":"Возвращено 1 занятие")+mark),
-    label("p","Операция: "+operation,"hint"));
+function lessons(n){
+  const one=n%10===1,few=n%10>=2&&n%10<=4;
+  return n+" "+(n%100>=11&&n%100<=14?"занятий":one?"занятие":few?"занятия":"занятий");
+}
+function figures(...fields){
+  const box=label("div","","ledger-figures");
+  for(const [name,value] of fields){
+    const col=label("div","");col.append(label("strong",String(value)),label("small",name));box.append(col);
+  }
+  return box;
+}
+function ledgerValues(body,title,rows){
+  const list=label("dl","","profile-block");
+  for(const [key,value] of rows){
+    const row=label("div","");row.append(label("dt",key),label("dd",String(value??"—")));list.append(row);
+  }
+  body.append(label("h3",title,"card-heading"),list);
+}
+function clientBalance(body,d){
+  body.append(figures(["Остаток тренировок",d.unmatchedUnits?"—":d.remainingUnits??"—"]));
+  if(d.unmatchedUnits)body.append(label("p","Проверьте списания вне оплаченных периодов. Остаток требует сверки.","draft-warning"));
+  else if(d.remainingUnits==null)body.append(label("p","Остаток пока недоступен.","hint"));
+  const rows=[["Оплачено за всё время",paymentMoney(d.paidMinor)],["Начислено",d.purchasedUnits],["Списано",d.usedUnits]];
+  if(d.expiredUnits)rows.push(["Сгорело",d.expiredUnits]);
+  if(d.futureUnits)rows.push(["Ещё не действует",d.futureUnits]);
+  ledgerValues(body,"Обычные тренировки",rows);
+  if(!d.unmatchedUnits&&d.remainingUnits>0&&Number.isInteger(d.prepaidUnits)){
+    const active=d.remainingUnits-d.prepaidUnits,available=[];
+    if(d.prepaidUnits)available.push(["Без срока действия",d.prepaidUnits]);
+    if(active>0)available.push(["По абонементу",active]);
+    ledgerValues(body,"Доступно сейчас",available);
+    if(active>0)body.append(label("p","Остаток абонемента сгорает после последнего дня действия.","hint"));
+  }
+  if(d.personal?.paidMinor)ledgerValues(body,"Персональные тренировки",[["Оплачено отдельно",paymentMoney(d.personal.paidMinor)]]);
+}
+function ledgerRow(title,subtitle,value){
+  const row=label("details","","ledger-item"),head=label("summary",""),info=label("span","");
+  info.append(label("strong",title),label("small",subtitle));
+  head.append(info,label("strong",value),label("span","","td-icon td-icon-chevron-right"));row.append(head);
   return row;
 }
+function localStamp(iso){
+  if(!iso)return "";
+  return new Date(iso).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" (время устройства)";
+}
+function chargeRow(e){
+  const session=e.date?numericDate(e.date)+" · "+e.start+"–"+e.end:"Неделя с "+numericDate(e.week);
+  const mark=e.markAtEvent==="present"?"Посещение":e.markAtEvent==="absent"?"Пропуск":"Без отметки";
+  const debit=e.delta===1,verb=debit?"Списано":"Возвращено";
+  const row=ledgerRow(session,mark+" · "+verb,debit?"−1":"+1");
+  const operation=e.operationLocal?numericDate(e.operationLocal.slice(0,10))+" "+e.operationLocal.slice(11)+" · "+e.timezone:localStamp(e.createdAt);
+  row.append(label("p",verb+" 1 занятие · "+operation,"hint"));return row;
+}
+function ledgerHistory(body,p,payments){
+  const d=p.data,items=(payments?d.events:d.chargeEvents)||[];
+  if(payments)body.append(figures(["Оплачено за всё время",paymentMoney(d.paidMinor)]));
+  else if(d.usedUnits!=null)body.append(figures(["Списано за всё время",lessons(d.usedUnits)]));
+  if(!items.length){body.append(label("p",payments?"Пока нет оплат.":"Пока нет списаний.","hint"));return;}
+  const list=label("div","","ledger-list");
+  body.append(label("h3",payments?"Оплаты и отмены":"Списания и возвраты","card-heading"),list);
+  const seen=new Set();
+  function receiptRow(e){
+    // Revisions arrive newest first, including across page boundaries.
+    if(seen.has(e.receiptId))return document.createDocumentFragment();
+    seen.add(e.receiptId);
+    const cancelled=e.kind==="reverse",date=numericDate(e.paidOn),money=paymentMoney(e.amountMinor);
+    const type=cancelled?"Оплата отменена":e.periodStart?"Абонемент":"Разовая оплата";
+    const row=ledgerRow(date,type+" · "+lessons(e.units),money);
+    if(e.periodStart)row.append(label("p","Срок действия "+numericDate(e.periodStart)+" — "+numericDate(e.periodEnd),"hint"));
+    if(cancelled)row.append(label("p","Запись отменена "+localStamp(e.createdAt)+". В итог не входит.","hint"));
+    else if(p.trainer)row.append(actionButton("Отменить запись об оплате",async()=>{
+      if(await financeConfirm("Отменить запись об оплате?",money+" от "+date+". Баланс изменится. Деньги автоматически не вернутся.")&&paymentPage===p)
+        await submitPayment({action:"reverse",receiptId:e.receiptId});
+    },"danger-button"));
+    else if(!e.periodStart)row.append(label("p","Занятия без срока действия","hint"));
+    return row;
+  }
+  const render=payments?receiptRow:chargeRow;
+  for(const e of items)list.append(render(e));
+  olderOperations(list,p,payments?"payments":"charges",d,items,render);
+}
+function financeConfirm(title,description){
+  const dialog=el("payment-picker"),yes=label("button","Подтвердить","primary"),no=label("button","Отмена","secondary");
+  let confirmed=false;
+  yes.onclick=()=>{confirmed=true;dialog.close();};no.onclick=()=>dialog.close();
+  dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title),label("p",description),yes,no);
+  return new Promise(resolve=>{dialog.addEventListener("close",()=>resolve(confirmed),{once:true});dialog.showModal();});
+}
 function renderAttendanceStats(body,data){
-  const months=data.attendanceMonths;
-  const summary=label("div","");
-  function show(row){
-    summary.replaceChildren(label("strong","Посещено: "+row.presentCount+" · Пропущено: "+row.absentCount));
-    if(!Array.isArray(months))return;
-    if(!row.presentCount&&!row.absentCount){
-      summary.append(label("p","Пока нет отметок.","hint"));
-      return;
+  const months=data.attendanceMonths||[],summary=label("div","","attendance-summary");
+  const names=["За всё время",...months.map(row=>displayDate(row.month+"-01",{month:"long",year:"numeric"}))];
+  const period=label("button",names[0],"secondary");
+  period.type="button";period.setAttribute("aria-label","Период посещаемости");
+  function show(i){
+    const row=months[i-1]||data;
+    period.textContent=names[i];
+    summary.replaceChildren(figures(["Посещено",row.presentCount],["Пропущено",row.absentCount]));
+    if(!row.presentCount&&!row.absentCount){summary.append(label("p","За этот период нет отметок.","hint"));return;}
+    if(row.chargedPresent||row.chargedAbsent||row.unchargedPresent||row.unchargedAbsent){
+      const table=label("table","","attendance-table");
+      for(const [name,visited,missed] of [["","Посещено","Пропущено"],["Списано",row.chargedPresent,row.chargedAbsent],["Без списания",row.unchargedPresent,row.unchargedAbsent]]){
+        const tr=label("tr",""),tag=name?"td":"th";
+        tr.append(label("th",name),label(tag,String(visited)),label(tag,String(missed)));table.append(tr);
+      }
+      summary.append(label("h3","Обычные тренировки","card-heading"),table);
     }
-    summary.append(label("p","Обычные занятия","hint"),
-      label("p","Посещено со списанием: "+row.chargedPresent+" · без списания: "+row.unchargedPresent),
-      label("p","Пропущено со списанием: "+row.chargedAbsent+" · без списания: "+row.unchargedAbsent));
-    if(row.personalPresent||row.personalAbsent)summary.append(label("p","Персональные · посещено: "+row.personalPresent+" · пропущено: "+row.personalAbsent,"hint"));
+    if(row.personalPresent||row.personalAbsent)ledgerValues(summary,"Персональные тренировки",[["Посещено",row.personalPresent],["Пропущено",row.personalAbsent]]);
   }
-  if(months?.length){
-    const select=label("select","");
-    select.setAttribute("aria-label","Период посещаемости");
-    select.append(label("option","За всё время"));
-    for(const row of months)select.append(label("option",displayDate(row.month+"-01",{month:"long",year:"numeric"})));
-    select.addEventListener("change",()=>show(months[select.selectedIndex-1]||data));
-    body.append(select);
+  if(months.length){
+    period.addEventListener("click",()=>{
+      const dialog=el("payment-picker");
+      dialog.setAttribute("aria-label","Период посещаемости");dialog.replaceChildren(label("strong","Период посещаемости"));
+      names.forEach((name,i)=>{
+        const option=label("button",name,period.textContent===name?"primary":"secondary");
+        option.addEventListener("click",()=>{show(i);dialog.close();});dialog.append(option);
+      });
+      const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();dialog.append(cancel);dialog.showModal();
+    });
+    body.append(period);
   }
-  show(data);
-  body.append(summary);
+  show(0);body.append(summary);
 }
 function olderOperations(body,p,kind,source,items,render,afterLoad){
   const key=kind+"Before";
@@ -1290,24 +1376,8 @@ function renderPayments(){
   if(screen==="home"){renderCardHome(p,body);return;}
   if(["profile","goals","format","training"].includes(screen)){renderClientCard(p,body);return;}
   if(screen==="attendance"){renderAttendanceStats(body,d);return;}
-  if(screen==="balance"){
-  body.append(label("strong","Оплачено: "+paymentMoney(d.paidMinor)),label("strong","Начислено занятий: "+d.purchasedUnits));
-  if(Number.isInteger(d.remainingUnits)){
-    body.append(label("strong","Осталось: "+d.remainingUnits),label("p","Использовано: "+d.usedUnits+" из "+d.purchasedUnits,"hint"));
-    if(Number.isInteger(d.expiredUnits)){
-      if(d.unmatchedUnits)body.append(label("p","Есть списания вне оплаченных периодов. Тренеру нужно проверить историю.","draft-warning"));
-      else body.append(label("p","Из остатка бессрочно: "+d.prepaidUnits+" · Сгорело: "+d.expiredUnits+" · Ещё не действует: "+d.futureUnits,"hint"));
-      body.append(label("p","Абонемент действует по последний день включительно. Неиспользованные занятия сгорают. Разовая предоплата бессрочна.","hint"));
-    }
-  }else body.append(label("p","Остаток пока недоступен.","hint"));
-  return;
-  }
-  if(screen==="charges"){
-    if(!d.chargeEvents?.length)body.append(label("p","Пока нет списаний.","hint"));
-    for(const e of d.chargeEvents||[])body.append(chargeRow(e));
-    olderOperations(body,p,"charges",d,d.chargeEvents,chargeRow);
-    return;
-  }
+  if(screen==="balance"){clientBalance(body,d);return;}
+  if(screen==="charges"||screen==="receipts"){ledgerHistory(body,p,screen==="receipts");return;}
   const t=d.tariff;
   if(screen==="pay"){
   if(p.trainer&&t){
@@ -1318,7 +1388,7 @@ function renderPayments(){
     const calculated=label("p","","hint");
     const calc=()=>{
       try{const a=parseTariffPrice(amount.value);const n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
-        calculated.textContent=Number.isInteger(n)&&n>=1&&n<=10000?"Начислить занятий: "+n:"Сумма не соответствует тарифу.";
+        calculated.textContent=Number.isInteger(n)&&n>=1&&n<=10000?"Будет начислено "+lessons(n):"Сумма не соответствует тарифу.";
       }catch{calculated.textContent="Укажи точную сумму.";}
     };
     amount.addEventListener("input",calc);calc();
@@ -1327,54 +1397,47 @@ function renderPayments(){
     body.append(calculated,actionButton("Подтвердить оплату",async()=>{
       const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
       if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");
-      if(!window.confirm("Зарегистрировать "+paymentMoney(a)+" и начислить "+n+" занятий?"))return;
+      if(!await financeConfirm("Записать оплату?",paymentMoney(a)+" · "+lessons(n)+" · "+numericDate(date.value))||paymentPage!==p)return;
       await submitPayment({action:"receipt",amountMinor:a,units:n,tariffRevision:t.revision,paidOn:date.value,periodStart:t.mode==="monthly"?start.value:null,periodEnd:t.mode==="monthly"?end.value:null});
     },"primary"));
   }else if(p.trainer)body.append(label("p","Сначала настрой тариф группы.","hint"));
   return;
   }
-  if(screen==="receipts"){
-  if(!d.events.length)body.append(label("p","Пока нет оплат.","hint"));
-  const reversed=new Set();
-  function receiptRow(e){
-    if(e.kind==="reverse")reversed.add(e.receiptId);
-    const row=label("div","","form-card");
-    row.append(label("strong",(e.kind==="reverse"?"Запись об оплате отменена · ":"Оплата: ")+paymentMoney(e.amountMinor)),label("p",numericDate(e.paidOn)+" · "+e.units+" занятий","hint"));
-    if(e.periodStart)row.append(label("p",numericDate(e.periodStart)+" — "+numericDate(e.periodEnd),"hint"));
-    if(p.trainer&&e.kind==="receipt"&&!reversed.has(e.receiptId))row.append(actionButton("Отменить запись об оплате",async()=>{
-      if(window.confirm("Отменить запись об оплате? Приложение пересчитает баланс. Деньги клиенту автоматически не вернутся."))await submitPayment({action:"reverse",receiptId:e.receiptId});
-    },"danger-button"));
-    return row;
-  }
-  for(const e of d.events)body.append(receiptRow(e));
-  olderOperations(body,p,"payments",d,d.events,receiptRow);
-  return;
-  }
   if(screen==="personal"&&d.personal){
     const personal=d.personal,price=t?.personalPriceMinor;
-    body.append(label("strong","Оплачено отдельно: "+paymentMoney(personal.paidMinor)),label("p","Не расходуют абонемент. Оплата привязана к завершённому занятию.","hint"));
+    body.append(figures(["Оплачено отдельно",paymentMoney(personal.paidMinor)]),label("p","Не расходуют абонемент. Оплата привязана к завершённому занятию.","hint"));
     const paidOn=paymentDateField("Дата персональной оплаты",d.today);
     if(p.trainer&&price)body.append(paidOn);
     if(p.trainer&&!price)body.append(label("p","Настрой персональный тариф группы.","hint"));
     if(!personal.sessions.length)body.append(label("p","Нет завершённых персональных тренировок.","hint"));
+    const done=label("div","","ledger-list");
+    body.append(label("h3","Завершённые тренировки","card-heading"),done);
     function completedRow(s){
-      const row=label("div","","form-card");
-      row.append(label("strong",numericDate(s.date)+" · "+s.start),label("p",s.timezone+" · "+(s.paid?"Оплачено: "+paymentMoney(s.amountMinor):"Оплата не зарегистрирована"),"hint"));
+      const title=numericDate(s.date)+" · "+s.start;
+      const row=ledgerRow(title,s.paid?"Оплачено":"Без оплаты",s.paid?paymentMoney(s.amountMinor):"—");
+      row.append(label("p","Время группы · "+s.timezone,"hint"));
       if(p.trainer&&s.paid)row.append(actionButton("Отменить запись об оплате",async()=>{
-        if(window.confirm("Отменить ошибочную запись? Это не банковский возврат."))await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
+        if(await financeConfirm("Отменить запись об оплате?",title+" · "+paymentMoney(s.amountMinor)+". Деньги автоматически не вернутся.")&&paymentPage===p)await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
       },"danger-button"));
       if(p.trainer&&!s.paid&&price)row.append(actionButton("Отметить оплату "+paymentMoney(price),async()=>{
         if(!paidOn.value)throw Error("Укажи дату оплаты.");
-        if(window.confirm("Подтвердить оплату одной персональной тренировки?"))await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
+        if(await financeConfirm("Записать оплату?",title+" · "+paymentMoney(price))&&paymentPage===p)await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
       },"primary"));
       return row;
     }
-    for(const s of personal.sessions)body.append(completedRow(s));
-    olderOperations(body,p,"completed",personal,personal.sessions,completedRow);
-    body.append(label("h3","История персональных оплат"));
-    const personalRow=e=>label("p",(e.kind==="reverse"?"Запись об оплате отменена · ":"Оплата: ")+paymentMoney(e.amountMinor)+" · "+numericDate(e.date)+" "+e.start+" · "+numericDate(e.paidOn),"hint");
-    for(const e of personal.events)body.append(personalRow(e));
-    olderOperations(body,p,"personal",personal,personal.events,personalRow);
+    for(const s of personal.sessions)done.append(completedRow(s));
+    olderOperations(done,p,"completed",personal,personal.sessions,completedRow);
+    const history=label("div","","ledger-list");
+    body.append(label("h3","История персональных оплат","card-heading"),history);
+    if(!personal.events.length)body.append(label("p","Пока нет оплат.","hint"));
+    function personalRow(e){
+      const paid=e.kind==="receipt";
+      const row=ledgerRow(numericDate(e.date)+" · "+e.start,paid?"Оплачено":"Запись отменена",paymentMoney(e.amountMinor));
+      row.append(label("p",paid?"Дата оплаты "+numericDate(e.paidOn):"Отменено "+localStamp(e.createdAt),"hint"));
+      return row;
+    }
+    for(const e of personal.events)history.append(personalRow(e));
+    olderOperations(history,p,"personal",personal,personal.events,personalRow);
   }
 }
 async function submitPayment(fields){

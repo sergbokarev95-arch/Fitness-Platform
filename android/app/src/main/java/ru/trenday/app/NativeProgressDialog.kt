@@ -32,7 +32,6 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
     var error by remember{mutableStateOf<String?>(null)}
-    var date by remember{mutableStateOf("")}
     var editing by remember{mutableStateOf(false)}
     var fields by remember{mutableStateOf<Map<String,String>>(emptyMap())}
     var metric by remember{mutableStateOf("weight")}
@@ -41,10 +40,10 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
     var workloadOpen by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
     fun failure(e:Exception){error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Обнови данные.";if((e as? NativeFailure)?.status==401)onAuthFailure()}
-    fun accept(x:JSONObject){data=x;date=x.getString("date");editing=false}
+    fun accept(x:JSONObject){data=x;editing=false}
     suspend fun load(day:String?){try{accept(withContext(Dispatchers.IO){NativeApi.progress(token,groupId,clientId,day)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     LaunchedEffect(token,groupId,clientId){load(null)}
-    fun selectDay(){
+    fun selectDay(date:String){
         if(busy)return
         try{LocalDate.parse(date);require(date<=data?.optString("today").orEmpty())}catch(_:Exception){error="Укажи дату не позднее сегодняшней.";return}
         busy=true;error=null;scope.launch{load(date)}
@@ -69,8 +68,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(d!=null)PaymentDateWheel(date,"Дата замеров",d.getString("today"),!busy&&!editing,false){date=it}
-                    if(!editing)ShellButton("Открыть дату",{selectDay()},enabled=!busy&&d!=null)
+                    if(d!=null)PaymentDateWheel(d.getString("date"),"Дата замеров",d.getString("today"),!busy&&!editing,false){if(it!=d.getString("date"))selectDay(it)}
                     if(d!=null){
                         val values=d.getJSONObject("values")
                         if(editing){
@@ -81,19 +79,18 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                             ShellButton("Сохранить замеры",{save()},enabled=!busy,primary=true)
                             ShellButton("Отмена",{editing=false;error=null},enabled=!busy)
                         }else{
-                            Text(TrenCalendarText.date(d.getString("date")),fontWeight=FontWeight.Bold)
                             if(values.length()==0)Text("На эту дату замеров нет.")
                             measurementLabels.forEach{(key,title)->if(values.has(key))Text(title+": "+values.optString(key))}
-                            if(clientId!=null)ShellButton("Внести / исправить замеры",{
+                            if(clientId!=null)ShellButton(if(values.length()==0)"Внести замеры" else "Изменить замеры",{
                                 fields=measurementLabels.keys.associateWith{if(values.has(it))values.optString(it) else ""};editing=true;error=null
                             },enabled=!busy,primary=true)
                             HorizontalDivider()
                             Text("Динамика замеров",fontWeight=FontWeight.Bold)
                             Box{
                                 ShellButton(measurementLabels[metric].orEmpty(),{metricsOpen=true},enabled=!busy)
-                                DropdownMenu(expanded=metricsOpen,onDismissRequest={metricsOpen=false}){
-                                    measurementLabels.forEach{(key,title)->DropdownMenuItem(text={Text(title)},onClick={metric=key;metricsOpen=false})}
-                                }
+                                if(metricsOpen)DiaryDialog(onDismissRequest={metricsOpen=false},title={Text("Показатель")},
+                                    text={measurementLabels.forEach{(key,title)->ShellButton(title,{metric=key;metricsOpen=false},primary=metric==key)}},
+                                    confirmButton={ShellButton("Отмена",{metricsOpen=false})})
                             }
                             val points=d.getJSONArray("measurements").objects().mapNotNull{row->val v=row.getJSONObject("values");if(v.has(metric))ProgressPoint(row.getString("date"),v.getDouble(metric)) else null}.reversed()
                             ProgressGraph(points,if(metric=="weight")"кг" else "см")
@@ -107,7 +104,9 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                                 fun title(x:JSONObject)=x.getString("name")+" · "+exerciseUnits[x.getString("unit")]+" · ред. "+x.getInt("exerciseRevision")
                                 Box{
                                     ShellButton(title(s),{workloadOpen=true},enabled=!busy)
-                                    DropdownMenu(expanded=workloadOpen,onDismissRequest={workloadOpen=false}){works.forEachIndexed{i,x->DropdownMenuItem(text={Text(title(x))},onClick={workload=i;workloadOpen=false})}}
+                                    if(workloadOpen)DiaryDialog(onDismissRequest={workloadOpen=false},title={Text("Упражнение")},
+                                        text={works.forEachIndexed{i,x->ShellButton(title(x),{workload=i;workloadOpen=false},primary=x==s)}},
+                                        confirmButton={ShellButton("Отмена",{workloadOpen=false})})
                                 }
                                 ProgressGraph(s.getJSONArray("points").objects().map{ProgressPoint(it.getString("date"),it.getDouble("value"))},if(s.getString("unit")=="kg")"кг" else "ед. тренажёра")
                                 Text("Максимальная фактическая нагрузка за дату. Версии упражнения и единицы не смешиваются.",fontSize=13.sp)

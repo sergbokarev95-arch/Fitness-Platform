@@ -27,7 +27,7 @@ const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[
 const dock=["calendar","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
-  createElement:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
+  createElement:()=>new Element(),createDocumentFragment:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
   addEventListener:(name,fn)=>{docHandlers[name]=fn;}};
 const group={id:"g1",name:"Test group",role:"trainer"};
 const account={id:"u1",name:"Synthetic Trainer",email:"trainer@example.test",canCreateGroup:true};
@@ -124,12 +124,25 @@ function check(view,tab){
   const event={delta:-1,week:"2026-12-28",date:"2026-12-30",start:"10:00",end:"11:00",
     createdAt:"2026-12-31T16:05:00+00:00",operationLocal:"2027-01-01 01:05",timezone:"Asia/Chita",markAtEvent:"absent"};
   const charge=context.chargeRow(event).children;
-  assert.match(charge[0].textContent,/30.*2026.*10:00–11:00/);
-  assert.match(charge[1].textContent,/Возвращено.*Не пришёл/);
-  assert.match(charge[2].textContent,/2027.*01:05.*Asia\/Chita/);
+  const words=node=>[node.textContent,...(node.children||[]).map(words)].join(" ");
+  assert.match(words(charge[0]),/30.12.2026.*10:00–11:00.*Пропуск.*Возвращено.*[+]1/);
+  assert.match(words(charge[1]),/01.01.2027.*01:05.*Asia\/Chita/);
   const old=context.chargeRow({delta:1,week:event.week,createdAt:event.createdAt}).children;
-  assert.match(old[0].textContent,/Неделя с 28/);
-  assert.ok(old[2].textContent.includes(event.createdAt));
+  assert.match(words(old[0]),/Неделя с 28.*Списано.*−1/);
+  assert.match(words(old[1]),/202[67].*время устройства/);
+  assert.equal(context.lessons(1),"1 занятие");
+  assert.equal(context.lessons(22),"22 занятия");
+  assert.equal(context.lessons(11),"11 занятий");
+  const receipt={kind:"receipt",receiptId:"one",units:10,paidOn:"2026-12-19",amountMinor:1000000};
+  const ledger=new Element();
+  context.ledgerHistory(ledger,{trainer:true,data:{paidMinor:0,events:[{...receipt,kind:"reverse",createdAt:event.createdAt},receipt]}},true);
+  assert.equal(words(ledger).split("10 занятий").length,2);
+  assert.match(words(ledger),/Оплата отменена/);
+  assert.doesNotMatch(words(ledger),/Отменить запись/);
+  const balance=new Element();
+  context.clientBalance(balance,{paidMinor:1100000,remainingUnits:9,purchasedUnits:11,usedUnits:2,prepaidUnits:9,expiredUnits:0,futureUnits:0});
+  assert.match(words(balance),/9.*Остаток тренировок.*Начислено.*11.*Списано.*2.*Без срока действия.*9/);
+  assert.doesNotMatch(words(balance),/Сгорело|Ещё не действует/);
   assert.match(context.sessionChargeText({trainingType:"regular",returned:true}),/отменено/);
   assert.match(context.sessionChargeText({trainingType:"regular",attendanceStatus:"absent"}),/Без списания/);
   assert.equal(context.sessionChargeText({trainingType:"personal",attendanceStatus:"absent"}),"");
@@ -140,15 +153,19 @@ function check(view,tab){
     {...totals,month:"2027-01",presentCount:0,chargedPresent:0},
     {...totals,month:"2026-12",absentCount:0,chargedAbsent:0}]});
   const [period,summary]=stats.children;
-  assert.equal(period.children.length,3);
-  assert.match(summary.children[0].textContent,/Посещено: 2/);
-  period.selectedIndex=1;period.handlers.change[0]();
-  assert.match(summary.children[0].textContent,/Посещено: 0/);
-  assert.match(summary.children[3].textContent,/со списанием: 1/);
-  period.selectedIndex=2;period.handlers.change[0]();
-  assert.match(summary.children[3].textContent,/со списанием: 0/);
-  period.selectedIndex=0;period.handlers.change[0]();
-  assert.match(summary.children[0].textContent,/Пропущено: 1/);
+  assert.match(words(summary),/2 Посещено.*1 Пропущено/);
+  function selectPeriod(index){
+    period.click();
+    const picker=elements["payment-picker"];
+    assert.equal(picker.children.length,5);
+    picker.children[index+1].click();
+  }
+  selectPeriod(1);
+  assert.match(words(summary),/0 Посещено.*1 Пропущено.*Списано 0 1/);
+  selectPeriod(2);
+  assert.match(words(summary),/2 Посещено.*0 Пропущено.*Списано 2 0/);
+  selectPeriod(0);
+  assert.match(words(summary),/2 Посещено.*1 Пропущено/);
   elements["app-theme-system"].click();
   assert.equal(storedTheme,"system");
   assert.equal(doc.documentElement.dataset.theme,"light");
@@ -270,8 +287,8 @@ function check(view,tab){
   assert.equal(entries[1].textContent,"Посетили 2 · Пропустили 1 · Списано 1");
   assert.equal(entries[2].children[3].textContent,"Посетил · без списания");
   assert.equal(entries[2].children[5].textContent,"Не пришёл · списано");
-  assert.match(entries[3].children[3].textContent,/оплачено 2.500,00 ₽/);
-  assert.match(entries[4].textContent,/Оплаты за день · 2.000,00 ₽/);
+  assert.match(entries[3].children[3].textContent,/оплачено 2.500 ₽/);
+  assert.match(entries[4].textContent,/Оплаты за день · 2.000 ₽/);
   assert.equal(elements["calendar-archive-open"].hidden,true);
   assert.equal(elements["month-legend"].hidden,false);
   assert.equal(saved?.entries.g1["calendar/month"],undefined);

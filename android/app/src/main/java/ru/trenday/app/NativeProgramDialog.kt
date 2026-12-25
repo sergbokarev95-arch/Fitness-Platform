@@ -41,7 +41,6 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
     var error by remember{mutableStateOf<String?>(null)}
-    var date by remember{mutableStateOf("")}
     var mode by remember{mutableStateOf("view")}
     var rows by remember{mutableStateOf<List<ProgramRow>>(emptyList())}
     var historyOpen by remember{mutableStateOf(false)}
@@ -49,7 +48,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     var search by remember{mutableStateOf("")}
     var discard by remember{mutableStateOf(false)}
     fun failure(e:Exception){error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Обнови данные.";if((e as? NativeFailure)?.status==401)onAuthFailure()}
-    fun accept(x:JSONObject){data=x;date=x.getString("date");mode="view";rows=emptyList()}
+    fun accept(x:JSONObject){data=x;mode="view";rows=emptyList()}
     suspend fun load(day:String?){try{accept(withContext(Dispatchers.IO){NativeApi.programs(token,groupId,clientId,day)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     LaunchedEffect(token,groupId,clientId){load(null)}
     fun selectDay(day:String){
@@ -75,19 +74,17 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(d!=null)PaymentDateWheel(date,"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){date=it}
-                    if(mode=="view")ShellButton("Открыть дату",{selectDay(date)},enabled=!busy)
+                    if(d!=null)PaymentDateWheel(d.getString("date"),"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){if(it!=d.getString("date"))selectDay(it)}
                     if(d!=null){
                         val plan=d.getJSONArray("plan").objects()
                         val actual=d.optJSONArray("actual")
                         val dates=d.getJSONArray("dates").let{a->(0 until a.length()).map{a.getString(it)}}
                         if(mode=="view"){
-                            Box{
-                                ShellButton("История тренировок",{historyOpen=true},enabled=!busy)
-                                DropdownMenu(expanded=historyOpen,onDismissRequest={historyOpen=false}){dates.forEach{day->DropdownMenuItem(text={Text(TrenCalendarText.date(day))},onClick={historyOpen=false;selectDay(day)})}}
-                            }
+                            if(dates.isNotEmpty())ShellButton("Выбрать из истории",{historyOpen=true},enabled=!busy)
+                            if(historyOpen)DiaryDialog(onDismissRequest={historyOpen=false},title={Text("Даты тренировок")},
+                                text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},primary=day==d.getString("date"))}},
+                                confirmButton={ShellButton("Отмена",{historyOpen=false})})
                             if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=12.sp)
-                            Text(TrenCalendarText.date(d.getString("date")),fontWeight=FontWeight.Bold)
                             if(plan.isEmpty())Text("На эту дату программа не составлена.")
                             plan.forEachIndexed{i,x->
                                 Text(x.getString("name"),fontWeight=FontWeight.SemiBold)
