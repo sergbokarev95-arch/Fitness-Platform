@@ -520,6 +520,16 @@ function check(view,tab){
   assert.equal(elements["chat-messages"].children.length,0);
   assert.equal(elements["calendar-mode"],undefined,"diary follows the week state without tabs");
   vm.runInContext('calendarData.draft.sessions[0].members.push({id:"u3",name:"Partner"});renderCalendar(false)',context);
+  const dots=vm.runInContext(`(()=>{
+    const s={id:"s",trainingType:"regular"};
+    const cal={role:"trainer",publication:{state:"published"},diaryCredits:{s:{a:true,b:false}},
+      attendance:{s:{charges:{c:true}}}};
+    return ["a","b","c","unknown"].map(id=>paymentMark(cal,s,id)?.[0]||null).concat([
+      paymentMark({...cal,role:"client"},s,"a"),paymentMark({...cal,publication:null},s,"b"),
+      paymentMark({...cal,diaryCredits:null},s,"b"),
+      paymentMark(cal,{id:"p",trainingType:"personal"},"a")[0]]);
+  })()`,context);
+  assert.deepEqual(Array.from(dots),["credit","unpaid","paid",null,null,null,null,"unpaid"]);
   const outcomes=vm.runInContext(`diaryOutcomes({role:"trainer",publication:{state:"published"},
     attendance:{s:{statuses:{a:"present",b:"absent"},charges:{a:true}}}},
     {id:"s",trainingType:"regular",members:[{id:"a"},{id:"b"},{id:"c"}]})`,context);

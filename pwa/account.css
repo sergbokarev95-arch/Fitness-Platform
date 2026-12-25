@@ -748,3 +748,11 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #day-calendar .scale-outcome{display:flex;align-items:center;gap:4px;font-size:12px;line-height:19px;white-space:nowrap}
 #day-calendar .scale-outcome strong{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;font-size:13px}
 #day-calendar .scale-outcome span{font-weight:500}
+.payment-dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%}
+.payment-paid{background:var(--payment-paid)}
+.payment-credit{background:var(--payment-credit)}
+.payment-unpaid{background:var(--payment-unpaid)}
+.payment-caption,.scale-names,.scale-name{display:flex;align-items:center;gap:5px}
+.scale-names{margin-block:auto;font-size:14px;line-height:16px}
+.scale-name{min-width:0;flex:0 1 auto}
+.scale-name strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

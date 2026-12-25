@@ -20,7 +20,10 @@
     "regular-fill": "#FFF7C6",
     "regular-stripe": "#FFCA00",
     "personal-fill": "#FCE0FF",
-    "personal-stripe": "#D600DA"
+    "personal-stripe": "#D600DA",
+    "payment-paid": "#13803B",
+    "payment-credit": "#DA7100",
+    "payment-unpaid": "#D91E25"
   },
   "night": {
     "bg": "#000000",
@@ -43,7 +46,10 @@
     "regular-fill": "#493900",
     "regular-stripe": "#FFD500",
     "personal-fill": "#450C49",
-    "personal-stripe": "#F42AFF"
+    "personal-stripe": "#F42AFF",
+    "payment-paid": "#57E780",
+    "payment-credit": "#FFA43B",
+    "payment-unpaid": "#FF595E"
   },
   "sizes": {
     "edge": 16,

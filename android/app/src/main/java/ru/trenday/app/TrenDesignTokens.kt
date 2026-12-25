@@ -23,6 +23,9 @@ internal object TrenDesignTokens {
     const val dayRegularStripe = 0xFFFFCA00
     const val dayPersonalFill = 0xFFFCE0FF
     const val dayPersonalStripe = 0xFFD600DA
+    const val dayPaymentPaid = 0xFF13803B
+    const val dayPaymentCredit = 0xFFDA7100
+    const val dayPaymentUnpaid = 0xFFD91E25
     const val nightBg = 0xFF000000
     const val nightSurface = 0xFF202020
     const val nightSurfaceHover = 0xFF303030
@@ -44,6 +47,9 @@ internal object TrenDesignTokens {
     const val nightRegularStripe = 0xFFFFD500
     const val nightPersonalFill = 0xFF450C49
     const val nightPersonalStripe = 0xFFF42AFF
+    const val nightPaymentPaid = 0xFF57E780
+    const val nightPaymentCredit = 0xFFFFA43B
+    const val nightPaymentUnpaid = 0xFFFF595E
     const val edge = 16
     const val panelRadius = 24
     const val buttonRadius = 14

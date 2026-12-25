@@ -1338,7 +1338,7 @@ async function submitPayment(fields){
   try{
     const next=await api(p.path,p.pending.body);
     if(paymentPage!==p)return;
-    if(fields.action.startsWith("personal_")&&activeView==="calendar")p.refreshDiary=true;
+    if(activeView==="calendar")p.refreshDiary=true;
     p.data=next;p.pending=null;p.dirty=false;if(p.screen==="pay")p.screen="balance";renderPayments();el("payments-note").textContent="Запись сохранена.";
   }catch(e){if(e.status)p.pending=null;throw e;}
 }
@@ -1883,6 +1883,24 @@ function workTicks(start,end,spacing){
     if(t-start>=spacing&&end-t>=spacing)ticks.push(t);
   return [...ticks,end];
 }
+function paymentMark(cal,s,id){
+  if(cal.role!=="trainer"||cal.publication?.state!=="published")return null;
+  const marks=cal.attendance?.[s.id];
+  if(s.trainingType==="personal"){
+    const paid=marks?.personalPaid?.[id];
+    if(paid===true)return ["paid","Оплачено"];
+    return paid===false||(!marks&&cal.diaryCredits)?["unpaid","Не оплачено"]:null;
+  }
+  if(s.trainingType!=="regular")return null;
+  if(marks?.charges?.[id])return ["paid","Занятие списано"];
+  const credit=cal.diaryCredits?.[s.id]?.[id];
+  if(typeof credit!=="boolean")return null;
+  return credit?["credit","Есть предоплата на эту дату. Занятие ещё не списано."]:["unpaid","Не оплачено"];
+}
+function paymentDot(mark){
+  const dot=label("i","","payment-dot payment-"+mark[0]);
+  dot.setAttribute("role","img");dot.setAttribute("aria-label",mark[1]);return dot;
+}
 function diaryOutcomes(cal,s){
   if(cal.role!=="trainer"||cal.publication?.state!=="published")return [];
   const marks=cal.attendance?.[s.id];
@@ -2133,8 +2151,19 @@ function renderDraftDay(list,cal,day){
     row.addEventListener("keydown",e=>{if(e.target===row&&(e.key==="Enter"||e.key===" ")){e.preventDefault();row.click();}});
     const outcomes=diaryOutcomes(cal,s);
     const info=outcomes.length?label("div","","scale-outcomes"):label("div",s.members.map(m=>m.name).join(" - "),"scale-people");
-    for(const {name,text} of outcomes){
+    const dots=s.members.map(m=>paymentMark(cal,s,m.id));
+    if(!outcomes.length&&dots.some(Boolean)){
+      info.className="scale-names";info.textContent="";
+      s.members.forEach((m,i)=>{
+        if(i)info.append(document.createTextNode(" - "));
+        const part=label("span","","scale-name");
+        if(dots[i])part.append(paymentDot(dots[i]));
+        part.append(label("strong",m.name));info.append(part);
+      });
+    }
+    for(const [i,{name,text}] of outcomes.entries()){
       const line=label("div","","scale-outcome");
+      if(dots[i])line.append(paymentDot(dots[i]));
       line.append(label("strong",name),label("span",text||"Не отмечено"));
       info.append(line);
     }
@@ -2270,7 +2299,7 @@ async function submitAttendance(){
       publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses:e.statuses,charges:e.charges});
     if(currentGroup?.id===e.groupId&&account?.id===e.uid&&calendarData?.week===e.cal.week){
       calendarData={...calendarData,attendance:{...calendarData.attendance,[e.session.id]:result.attendance}};
-      closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");
+      closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");window.setTimeout(()=>void autoSync(),0);
     }else closeDraftEditor();
   }catch(error){
     if([401,403,404].includes(error.status)){closeDraftEditor();account=null;groups=[];currentGroup=null;calendarData=null;show("login");}
@@ -2366,6 +2395,11 @@ function openSlot(cal,index,free=null,person=null,quick=false){
         button("Назад",()=>menu(null));
       }
     }else if(member){
+      const mark=paymentMark(cal,s,member.id);
+      if(mark){
+        const status=label("div","","payment-caption");
+        status.append(paymentDot(mark),label("span",mark[1]));body.append(status);
+      }
       if(!published||s.a>Date.now()/60000){
         button("Перенести тренировку",()=>{
           body.replaceChildren();

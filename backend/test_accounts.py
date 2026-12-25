@@ -2229,8 +2229,17 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(view(a)["usedUnits"],0)
         self.assertEqual(view(a)["presentCount"],0)
         self.assertEqual(view(b)["absentCount"],0)
+        diary=base+"/calendar?attendance=true&week="+week.isoformat()
+        _,before=self.call("GET",diary,cookie=trainer)
+        self.assertEqual(before["diaryCredits"][sid],{a:True,b:False})
+        self.assertNotIn(personal,before["diaryCredits"])
+        _,private=self.call("GET",diary,cookie=partner)
+        self.assertNotIn("diaryCredits",private)
         receipt(pa["id"])
         _,one=self.call("POST",url,body,trainer)
+        _,spent=self.call("GET",diary,cookie=trainer)
+        self.assertEqual(spent["attendance"][sid]["charges"],{a:True,b:True})
+        self.assertEqual(spent["diaryCredits"][other],{a:False})
         journal=base+"/calendar/month?month="+at.strftime("%Y-%m")+"&journal=true"
         def journal_pair():
             _,data=self.call("GET",journal,cookie=trainer)

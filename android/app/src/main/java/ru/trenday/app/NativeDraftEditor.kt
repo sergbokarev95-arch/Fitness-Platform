@@ -59,6 +59,42 @@ internal fun diaryOutcomes(cal:JSONObject,s:JSONObject):List<Pair<String,String>
     return if(rows.any{it.second.isNotEmpty()})rows else emptyList()
 }
 
+private enum class PaymentMark(val label:String){
+    PAID("Оплачено"), DEBIT("Занятие списано"),
+    CREDIT("Есть предоплата на эту дату. Занятие ещё не списано."), UNPAID("Не оплачено")
+}
+
+private fun paymentMark(cal:JSONObject,s:JSONObject,id:String):PaymentMark?{
+    if(cal.optString("role")!="trainer"||cal.optJSONObject("publication")?.optString("state")!="published")return null
+    val sid=s.optString("id")
+    val marks=cal.optJSONObject("attendance")?.optJSONObject(sid)
+    if(s.optString("trainingType")=="personal"){
+        val paid=marks?.optJSONObject("personalPaid")
+        if(paid?.has(id)==true)return if(paid.optBoolean(id))PaymentMark.PAID else PaymentMark.UNPAID
+        return if(cal.has("diaryCredits")&&marks==null)PaymentMark.UNPAID else null
+    }
+    if(s.optString("trainingType")!="regular")return null
+    if(marks?.optJSONObject("charges")?.optBoolean(id)==true)return PaymentMark.DEBIT
+    val credits=cal.optJSONObject("diaryCredits")?.optJSONObject(sid)
+    if(credits?.has(id)!=true)return null
+    return if(credits.optBoolean(id))PaymentMark.CREDIT else PaymentMark.UNPAID
+}
+
+@Composable
+private fun PaymentDot(mark:PaymentMark?){
+    if(mark==null)return
+    val dark=LocalTrenGlassTheme.current.dark
+    val color=with(TrenDesignTokens){
+        when(mark){
+            PaymentMark.UNPAID->if(dark)nightPaymentUnpaid else dayPaymentUnpaid
+            PaymentMark.CREDIT->if(dark)nightPaymentCredit else dayPaymentCredit
+            else->if(dark)nightPaymentPaid else dayPaymentPaid
+        }
+    }
+    Box(Modifier.padding(end=5.dp).size(9.dp).background(androidx.compose.ui.graphics.Color(color),
+        androidx.compose.foundation.shape.CircleShape).semantics{contentDescription=mark.label})
+}
+
 private fun sessionNames(s:JSONObject)=s.getJSONArray("members").objects().joinToString(" - "){it.getString("name")}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -296,6 +332,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             ShellButton("Сохранить перенос",{submit("move",id,d,t)},enabled=!busy&&(d!=date||t!=s.getString("start")),primary=true)
                         }
                         member!=null->{
+                            paymentMark(calendar,s,member.getString("id"))?.let{mark->
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    PaymentDot(mark)
+                                    Text(mark.label,fontSize=14.sp)
+                                }
+                            }
                             if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
                                 ShellButton("Перенести тренировку",{mode="move"},enabled=!busy,primary=true)
                                 ShellButton("Отменить тренировку",{mode="cancel"},enabled=!busy,danger=true)
@@ -402,11 +444,23 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 val outcomes=diaryOutcomes(calendar,s)
                 if(outcomes.isNotEmpty()){
                     Column(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.Center){
-                        outcomes.forEach{(name,status)->
+                        outcomes.forEachIndexed{i,(name,status)->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                PaymentDot(paymentMark(calendar,s,people[i].getString("id")))
                                 Text(name,Modifier.weight(1f).padding(end=4.dp),color=ink,fontWeight=FontWeight.Bold,
                                     fontSize=13.sp,lineHeight=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(status.ifEmpty{"Не отмечено"},color=ink,fontSize=12.sp,lineHeight=18.sp,maxLines=1)
+                            }
+                        }
+                    }
+                }else if(people.any{paymentMark(calendar,s,it.getString("id"))!=null}){
+                    Row(Modifier.fillMaxWidth().weight(1f),verticalAlignment=Alignment.CenterVertically){
+                        people.forEachIndexed{i,person->
+                            if(i>0)Text(" - ",color=ink,fontSize=14.sp)
+                            Row(Modifier.weight(1f,fill=false),verticalAlignment=Alignment.CenterVertically){
+                                PaymentDot(paymentMark(calendar,s,person.getString("id")))
+                                Text(person.getString("name"),color=ink,fontWeight=FontWeight.Bold,
+                                    fontSize=14.sp,lineHeight=16.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                         }
                     }
