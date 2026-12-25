@@ -323,7 +323,7 @@ async function run(action, button) {
     else if(el("member-dialog").open)el("member-dialog-note").textContent=errorText;
     else if(!el("requests").hidden){el("requests-feedback").textContent=errorText;el("requests-feedback").dataset.error="true";}
     else message(errorText,true);
-  } finally {busy=false;if(button)button.disabled=Boolean(offlineSnapshot)&&button.dataset.onlineOnly==="true";updateShell();}
+  } finally {busy=false;if(attendanceEditor?.remaining&&!paymentPage)renderAttendance();if(button)button.disabled=Boolean(offlineSnapshot)&&button.dataset.onlineOnly==="true";updateShell();}
 }
 function registration(role) {
   kind=role;el("reg-title").textContent=role==="trainer"?"Аккаунт тренера":"Аккаунт клиента";

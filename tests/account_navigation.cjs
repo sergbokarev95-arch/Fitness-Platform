@@ -642,10 +642,11 @@ function check(view,tab){
     if(pay){
       await vm.runInContext(`
         paymentPage={gid:currentGroup.id,uid:account.id,member:{id:"b"},trainer:true,path:"/payments",data:{revision:1},fromAttendance:attendanceEditor};
-        submitPayment({action:"receipt"})
+        run(()=>submitPayment({action:"receipt"}))
       `,context);
       assert.equal(writes.length,1);
     }
+    assert.equal(slotMenu.children.find(b=>b.textContent===(pay?"Списать занятие":"Отметить без списания")).disabled,false);
     slotMenu.children.find(b=>b.textContent===(pay?"Списать занятие":"Отметить без списания")).click();
     await settled();
     assert.equal(writes.length,2);
