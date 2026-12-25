@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+private data class AwaitingCredit(val marks:JSONObject,val choices:Map<String,String>,val saved:Boolean)
 private data class EditTarget(val calendar:JSONObject,val index:Int,val day:String,val time:String?=null)
 private fun titleFor(kind:String)=when(kind){"window"->"Личная тренировка тренера";"personal"->"Персональная";else->"Обычная"}
 // A regular receipt funds the balance. Only an explicit debit belongs to a particular slot.
@@ -180,21 +181,36 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }finally{busy=false}
         }
     }
+    var awaiting by remember(attendanceTarget){mutableStateOf<AwaitingCredit?>(null)}
     fun mark(snapshot:JSONObject,session:JSONObject,marks:JSONObject,statuses:JSONObject,charges:JSONObject){
         if(offline||busy||!published)return
         busy=true;error=null
         val body=JSONObject().put("week",snapshot.getString("week")).put("sessionId",session.getString("id"))
             .put("publicationRevision",snapshot.getJSONObject("publication").getInt("revision"))
-            .put("revision",marks.getInt("revision")).put("statuses",statuses).put("charges",charges)
+            .put("saveFundedSeparately",true).put("revision",marks.getInt("revision")).put("statuses",statuses).put("charges",charges)
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){NativeApi.markAttendance(token,groupId,body)}
-                attendanceTarget=null;onAttendanceChanged(session.getString("id"),result.getJSONObject("attendance"))
+                val updated=result.getJSONObject("attendance")
+                val missing=result.optJSONArray("unfunded")?:JSONArray()
+                val remaining=awaiting?.choices.orEmpty().toMutableMap()
+                statuses.keys().forEach{remaining.remove(it)}
+                for(i in 0 until missing.length()){
+                    val id=missing.getString(i)
+                    remaining[id]=statuses.getString(id)
+                }
+                if(remaining.isEmpty())attendanceTarget=null
+                else awaiting=AwaitingCredit(updated,remaining,awaiting?.saved==true||updated.getInt("revision")>marks.getInt("revision"))
+                onAttendanceChanged(session.getString("id"),updated)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val failure=e as? NativeFailure
-                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Сохранение не подтверждено. Обнови календарь."
-                if(failure?.status in listOf(401,403,404)||e is java.io.IOException||failure?.status?.let{it>=500}==true){attendanceTarget=null;onAuthFailure()}
+                error=failure?.detail?.takeIf{it.isNotBlank()}?:"Нет ответа сервера. Проверь отметки в Дневнике перед повтором."
+                if(failure?.status in listOf(401,403,404)){attendanceTarget=null;onAuthFailure()}
+                else if(failure?.status==409||failure==null||failure.status>=500){
+                    attendanceTarget=null
+                    onPaymentClosed()
+                }
             }finally{busy=false}
         }
     }
@@ -614,7 +630,37 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     attendanceTarget?.takeUnless{offline||!published}?.let{edit->
         val session=edit.calendar.getJSONArray("publishedSessions").getJSONObject(edit.index)
         val marks=edit.calendar.getJSONObject("attendance").getJSONObject(session.getString("id"))
-        NativeAttendanceDialog(session,marks,busy,error,{if(!busy){attendanceTarget=null;error=null}},attendanceId){statuses,charges->mark(edit.calendar,session,marks,statuses,charges)}
+        val pending=awaiting
+        val dismiss:()->Unit={if(!busy){attendanceTarget=null;error=null}}
+        if(pending==null){
+            NativeAttendanceDialog(session,marks,busy,error,dismiss,attendanceId){statuses,charges->
+                mark(edit.calendar,session,marks,statuses,charges)
+            }
+        }else{
+            val person=session.getJSONArray("members").objects().first{it.getString("id") in pending.choices}
+            val id=person.getString("id")
+            val status=pending.choices.getValue(id)
+            var paying by remember(pending){mutableStateOf(false)}
+            var paid by remember(pending){mutableStateOf(false)}
+            fun resolve(debit:Boolean){
+                mark(edit.calendar,session,pending.marks,JSONObject().put(id,status),JSONObject().put(id,debit))
+            }
+            if(paying)NativePaymentsDialog(token,groupId,id,person.getString("name"),foreground,
+                onDismiss={paying=false},onAuthFailure=onAuthFailure,entry=CardPage.PAY,
+                onReceiptSaved={paid=true;paying=false;onPaymentClosed()})
+            else DiaryDialog(onDismissRequest=dismiss,title={Text(person.getString("name"))},text={
+                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text(if(paid)"Оплата записана. Занятие ещё не списано." else "На дату тренировки нет оплаченных занятий.")
+                    Text(TrenCalendarText.day(LocalDate.parse(session.getString("date")))+" · "+session.getString("start")+" · "+attendanceLabel(status))
+                    if(pending.saved)Text("Другие отметки сохранены.",fontSize=13.sp)
+                    if(pending.choices.size>1)Text("Клиентов без доступных занятий: "+pending.choices.size,fontSize=13.sp)
+                    if(paid)ShellButton("Списать занятие",{resolve(true)},enabled=!busy,primary=true)
+                    else ShellButton("Зарегистрировать оплату",{paying=true},enabled=!busy,primary=true)
+                    ShellButton("Отметить без списания",{resolve(false)},enabled=!busy)
+                    error?.let{Text(it,color=scheme.error)}
+                }
+            },confirmButton={ShellButton("Отмена",dismiss,enabled=!busy)})
+        }
     }
     moveTarget?.takeUnless{offline}?.let{edit->
         ScheduleMoveDialog(edit.calendar,edit.index,edit.time,busy,error,{if(!busy){moveTarget=null;error=null}}){body->

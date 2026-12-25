@@ -13,10 +13,11 @@ def charged_for_week(c,gid,week):
     for row in rows:result.setdefault(str(row["session_id"]),{})[str(row["account_id"])]=True
     return result
 
-def changes_for(c,gid,week,sid,session,old,new,changes,explicit):
+def changes_for(c,gid,week,sid,session,old,new,changes,explicit,*,separate=False):
     """Return old/new true-only charge maps and verify that new debits are funded."""
     before=charged_for_week(c,gid,week).get(sid,{})
     after=dict(before)
+    unfunded=[]
     for aid,status in changes.items():
         if aid not in explicit:
             if before.get(aid) and old.get(aid)!=new.get(aid):
@@ -27,10 +28,13 @@ def changes_for(c,gid,week,sid,session,old,new,changes,explicit):
             fail(400,"Списание доступно только для отмеченной обычной тренировки.")
         if charge:
             if not before.get(aid) and balance(c,gid,aid,session["date"],extra_day=session["date"])["unmatchedUnits"]:
+                if separate:
+                    unfunded.append(aid)
+                    continue
                 fail(422,"На эту дату нет оплаченных занятий. Выбери вариант без списания или внеси оплату в карточке клиента.")
             after[aid]=True
         else:after.pop(aid,None)
-    return before,after
+    return before,after,unfunded
 
 def append_changes(c,gid,week,sid,revision,before,after,actor):
     for aid in sorted(set(before)^set(after)):

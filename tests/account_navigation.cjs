@@ -618,6 +618,44 @@ function check(view,tab){
     assert.equal(vm.runInContext("JSON.stringify([attendanceEditor.statuses,attendanceEditor.charges])",context),JSON.stringify([{a:status},{a:charge}]));
   }
   vm.runInContext("closeDraftEditor();calendarData=beforeMarks",context);
+  // A mixed submission keeps the successfully charged member out of every retry.
+  const realFetch=context.fetch;
+  for(const pay of [false,true]){
+    const writes=[];
+    context.fetch=async(path,options)=>{
+      if(path.endsWith("/payments"))return {ok:true,json:async()=>({revision:2})};
+      if(!path.endsWith("/attendance"))return realFetch(path,options);
+      writes.push(JSON.parse(options.body));
+      return {ok:true,json:async()=>({attendance:{revision:writes.length,editableMembers:["a","b"],
+        statuses:writes.length===1?{a:"present"}:{a:"present",b:"absent"},charges:pay&&writes.length===2?{a:true,b:true}:{a:true}},
+        unfunded:writes.length===1?["b"]:[]})};
+    };
+    vm.runInContext(`
+      calendarData={...beforeMarks,publication:{state:"published",revision:1},attendance:{finished:{revision:0,editableMembers:["a","b"],statuses:{},charges:{}}}};
+      openAttendance(calendarData,{date:"2026-12-17",id:"finished",trainingType:"regular",start:"08:00",end:"09:00",members:[{id:"a",name:"A"},{id:"b",name:"B"}]});
+      attendanceEditor.statuses={a:"present",b:"absent"};attendanceEditor.charges={a:true,b:true};
+    `,context);
+    await vm.runInContext("submitAttendance()",context);
+    assert.equal(writes[0].saveFundedSeparately,true);
+    assert.equal(elements["draft-dialog-title"].textContent,"B");
+    assert.ok(slotMenu.children.some(b=>b.textContent==="Зарегистрировать оплату"));
+    if(pay){
+      await vm.runInContext(`
+        paymentPage={gid:currentGroup.id,uid:account.id,member:{id:"b"},trainer:true,path:"/payments",data:{revision:1},fromAttendance:attendanceEditor};
+        submitPayment({action:"receipt"})
+      `,context);
+      assert.equal(writes.length,1);
+    }
+    slotMenu.children.find(b=>b.textContent===(pay?"Списать занятие":"Отметить без списания")).click();
+    await settled();
+    assert.equal(writes.length,2);
+    assert.equal(writes[1].revision,1);
+    assert.deepEqual(writes[1].statuses,{b:"absent"});
+    assert.deepEqual(writes[1].charges,{b:pay});
+    assert.equal(elements["draft-dialog"].open,false);
+    vm.runInContext("calendarData=beforeMarks",context);
+  }
+  context.fetch=realFetch;
   const moves=vm.runInContext(`(()=>{
     const people=["a","b","c"].map(id=>({id,trainingType:"regular"}));
     const slots=["08:00","09:00","10:00"].map((start,i)=>({start,end:["09:00","10:00","11:00"][i],requests:i?[people[0]]:people}));

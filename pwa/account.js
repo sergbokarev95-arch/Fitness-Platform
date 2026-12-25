@@ -725,14 +725,15 @@ function closePayments(){
   paymentPage=null;el("payments-body").replaceChildren();el("payments-note").textContent="";
   if(el("payments-dialog").open)el("payments-dialog").close();
 }
-async function openPayments(member=null,entry="home"){
+async function openPayments(member=null,entry="home",fromAttendance=null){
   if(offlineSnapshot||!currentGroup)return;
   const gid=currentGroup.id,uid=account?.id,trainer=currentGroup.role==="trainer";
   if(trainer&&!member)return;
   const path="/groups/"+gid+"/payments";
   const data=await api(path+(trainer?"?clientId="+encodeURIComponent(member.id):""));
   if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
-  paymentPage={gid,uid,trainer,member,path,data,pending:null,entry,screen:entry,editing:false};
+  if(fromAttendance&&attendanceEditor!==fromAttendance)return;
+  paymentPage={gid,uid,trainer,member,path,data,pending:null,entry,screen:entry,editing:false,fromAttendance};
   el("payments-note").textContent="";
   renderPayments();el("payments-dialog").showModal();
 }
@@ -1338,6 +1339,13 @@ async function submitPayment(fields){
   try{
     const next=await api(p.path,p.pending.body);
     if(paymentPage!==p)return;
+    if(fields.action==="receipt"&&p.fromAttendance&&attendanceEditor===p.fromAttendance){
+      p.pending=null;
+      attendanceEditor.paid=p.member.id;
+      closePayments();
+      renderAttendance();
+      return;
+    }
     if(activeView==="calendar")p.refreshDiary=true;
     p.data=next;p.pending=null;p.dirty=false;if(p.screen==="pay")p.screen="balance";renderPayments();el("payments-note").textContent="Запись сохранена.";
   }catch(e){if(e.status)p.pending=null;throw e;}
@@ -2234,6 +2242,7 @@ async function changePublication(cal,withdraw){
   }
 }
 function closeDraftEditor(){
+  if(attendanceEditor?.remaining&&activeView==="calendar")window.setTimeout?.(()=>void autoSync(),0);
   draftEditor=null;attendanceEditor=null;
   if(el("draft-dialog").open)el("draft-dialog").close();
 }
@@ -2266,6 +2275,24 @@ function renderAttendance(){
   const e=attendanceEditor;if(!e)return;
   const body=el("draft-dialog-body");body.replaceChildren();
   body.append(label("p",e.session.start+" — "+e.session.end+" · "+displayDate(e.session.date,{day:"numeric",month:"long"}),"hint"));
+  if(e.remaining){
+    const person=e.session.members.find(m=>e.remaining.includes(m.id));
+    const paid=e.paid===person.id;
+    el("draft-dialog-title").textContent=person.name;
+    body.append(label("strong",paid?"Оплата записана. Занятие ещё не списано.":"На дату тренировки нет оплаченных занятий."),
+      label("p",attendanceText(e.statuses[person.id])));
+    if(e.saved)body.append(label("small","Другие отметки сохранены.","hint"));
+    if(e.remaining.length>1)body.append(label("small","Клиентов без доступных занятий: "+e.remaining.length,"hint"));
+    const action=(text,handler,kind)=>{
+      const b=label("button",text,kind);b.type="button";b.disabled=busy;
+      b.addEventListener("click",()=>{if(!busy)handler();});body.append(b);
+    };
+    if(paid)action("Списать занятие",()=>submitAttendance(person.id,true),"primary");
+    else action("Зарегистрировать оплату",()=>run(()=>openPayments(person,"pay",e)),"primary");
+    action("Отметить без списания",()=>submitAttendance(person.id,false),"secondary");
+    el("draft-dialog").scrollTop=0;
+    return;
+  }
   for(const person of e.session.members){
     if(e.focus&&e.focus!==person.id)continue;
     body.append(label("strong",person.name));
@@ -2288,23 +2315,34 @@ function renderAttendance(){
   }
   body.append(label("small",e.session.trainingType==="regular"?"Можно списать занятие сейчас или вернуться к нему позже. Оплата регистрируется отдельно в дневнике.":"Персональная оплата ведётся отдельно. Абонемент не расходуется.","hint"));
   const save=label("button","Сохранить","primary");save.type="button";save.disabled=busy;
-  save.addEventListener("click",submitAttendance);body.append(save);
+  save.addEventListener("click",()=>submitAttendance());body.append(save);
 }
-async function submitAttendance(){
+async function submitAttendance(id=null,debit=false){
   const e=attendanceEditor;
   if(!e||busy||offlineSnapshot||e.groupId!==currentGroup?.id||e.uid!==account?.id)return;
   busy=true;renderAttendance();el("draft-dialog-note").textContent="";
   try{
+    const statuses=id?{[id]:e.statuses[id]}:e.statuses;
+    const charges=id?{[id]:debit}:e.charges;
     const result=await api("/groups/"+e.groupId+"/attendance",{week:e.cal.week,sessionId:e.session.id,
-      publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses:e.statuses,charges:e.charges});
+      publicationRevision:e.cal.publication.revision,revision:e.marks.revision,statuses,charges,saveFundedSeparately:true});
+    if(attendanceEditor!==e)return;
     if(currentGroup?.id===e.groupId&&account?.id===e.uid&&calendarData?.week===e.cal.week){
       calendarData={...calendarData,attendance:{...calendarData.attendance,[e.session.id]:result.attendance}};
-      closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");window.setTimeout(()=>void autoSync(),0);
+      const remaining=[...(e.remaining||[]).filter(key=>key!==id),...(result.unfunded||[])];
+      if(remaining.length){
+        e.saved=e.saved||result.attendance.revision>e.marks.revision;
+        e.marks=result.attendance;e.remaining=remaining;e.paid=null;
+        renderCalendar(false);
+      }else{
+        e.remaining=null;closeDraftEditor();renderCalendar(false);message("Посещаемость сохранена.");
+        window.setTimeout?.(()=>void autoSync(),0);
+      }
     }else closeDraftEditor();
   }catch(error){
     if([401,403,404].includes(error.status)){closeDraftEditor();account=null;groups=[];currentGroup=null;calendarData=null;show("login");}
     else if(isNetworkError(error)){closeDraftEditor();await enterOffline();message("Сохранение не подтверждено. Обнови календарь.",true);}
-    else if(error.status===409){closeDraftEditor();message("Отметки изменились. Обнови календарь.",true);}
+    else if(error.status===409){closeDraftEditor();message(error.message||"Отметки изменились. Открой тренировку снова.",true);window.setTimeout?.(()=>void autoSync(),0);}
     else el("draft-dialog-note").textContent=error.message||"Не удалось сохранить.";
   }finally{busy=false;if(attendanceEditor)renderAttendance();updateShell();}
 }
@@ -3635,7 +3673,7 @@ setInterval(chatWaitTick,800);
 async function autoSync(){
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !(["calendar","group"].includes(activeView)||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
+     !(["calendar","group"].includes(activeView)||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||attendanceEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -3761,6 +3799,7 @@ function appBack(){
   if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
+  if(attendanceEditor&&el("payments-dialog").open){cardBack();return;}
   if(draftEditor||attendanceEditor){closeDraftEditor();return;}
   if(el("announcements-dialog").open){closeAnnouncements();return;}
   if(el("support-dialog").open){closeSupport();return;}

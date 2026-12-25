@@ -83,14 +83,20 @@ def mark(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         for aid,status in changes.items():
             if status=="unmarked":new.pop(aid,None)
             else:new[aid]=status
-        before,after=changes_for(c,group_id,week,sid,s,old,new,changes,explicit)
+        # Legacy callers expect the entire request to fail on insufficient funds.
+        separate=data.get("saveFundedSeparately") is True
+        before,after,unfunded=changes_for(c,group_id,week,sid,s,old,new,changes,explicit,separate=separate)
+        for aid in unfunded:
+            if aid in old:new[aid]=old[aid]
+            else:new.pop(aid,None)
+        extra={"unfunded":unfunded} if separate else {}
         personal={}
         if s["trainingType"]=="personal":
             attach_personal_payments(c,group_id,[s],{sid:personal})
         if new==old and before==after and revision in (current,current-1):
-            return reply({"attendance":{"revision":current,"statuses":old,"charges":before,"editableMembers":sorted(allowed),**personal}})
+            return reply({**extra,"attendance":{"revision":current,"statuses":old,"charges":before,"editableMembers":sorted(allowed),**personal}})
         if revision!=current:fail(409,"Отметки уже изменились. Обнови календарь.")
         c.execute("""INSERT INTO td_auth.attendance_revisions(group_id,week,session_id,revision,statuses,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s)""",(group_id,week,sid,current+1,Jsonb(new),account["id"]))
         append_changes(c,group_id,week,sid,current+1,before,after,account["id"])
-        return reply({"attendance":{"revision":current+1,"statuses":new,"charges":after,"editableMembers":sorted(allowed),**personal}})
+        return reply({**extra,"attendance":{"revision":current+1,"statuses":new,"charges":after,"editableMembers":sorted(allowed),**personal}})

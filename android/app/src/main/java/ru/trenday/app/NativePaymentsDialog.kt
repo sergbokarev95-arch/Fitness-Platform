@@ -94,7 +94,7 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit,
-    entry:CardPage=CardPage.HOME,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
+    entry:CardPage=CardPage.HOME,onReceiptSaved:(()->Unit)?=null,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -145,7 +145,12 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
         if(busy)return
         busy=true;error=null;pending=body
         scope.launch{
-            try{accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)});if(screen==CardPage.PAY)screen=CardPage.BALANCE;profileMessage="Запись сохранена."}
+            try{
+                accept(withContext(Dispatchers.IO){NativeApi.recordPayment(token,groupId,body)})
+                if(screen==CardPage.PAY)screen=CardPage.BALANCE
+                profileMessage="Запись сохранена."
+                if(body.optString("action")=="receipt")onReceiptSaved?.invoke()
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e);if(e is NativeFailure&&e.status in 400..499)pending=null}
             finally{busy=false}

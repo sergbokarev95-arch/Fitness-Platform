@@ -46,9 +46,16 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/")&&!path.contains("/chat/photo?"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/"))&&code in listOf(400,409,429))runCatching{
+                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/")||path.endsWith("/attendance")||path.endsWith("/payments"))&&code in listOf(400,409,422,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
-                        val chars=CharArray(4096);val count=reader.read(chars);if(count>0)JSONObject(String(chars,0,count)).optString("detail").take(240) else null
+                        val chars=CharArray(4096)
+                        var count=0
+                        while(count<chars.size){
+                            val n=reader.read(chars,count,chars.size-count)
+                            if(n<=0)break
+                            count+=n
+                        }
+                        (JSONObject(String(chars,0,count)).opt("detail") as? String)?.take(240)
                     }
                 }.getOrNull() else null
                 throw NativeFailure(code,detail)
