@@ -230,9 +230,12 @@ function check(view,tab){
     const overview=new Element();context.renderCardHome(p,overview);
     const rows=overview.children.flatMap(e=>e.children).map(e=>e.dataset?.section).filter(Boolean);
     assert.deepEqual(rows,["profile","goals","health","format","program","training","attendance","progress","balance","receipts","charges"]);
-    assert.ok(!overview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
+    assert.equal(overview.children[2].textContent,"Внести оплату");
+    const personalOverview=new Element();
+    context.renderCardHome({...p,data:{...p.data,card:{...card,trainingType:"personal"}}},personalOverview);
+    assert.equal(personalOverview.children[2].textContent,"Оплата персональных тренировок");
     const clientOverview=new Element();context.renderCardHome({...p,trainer:false},clientOverview);
-    assert.ok(!clientOverview.children.some(e=>e.textContent==="Зарегистрировать оплату"));
+    assert.ok(!clientOverview.children.some(e=>e.textContent==="Внести оплату"));
     const details=new Element();context.renderClientCard({...p,editing:false,screen:"profile"},details);
     assert.ok(details.children.some(e=>e.textContent==="Изменить"));
     assert.ok(!details.children.some(e=>e.textContent.includes("Цель")));
@@ -387,7 +390,10 @@ function check(view,tab){
   const groupMarkup=html.slice(html.indexOf('id="group"'),html.indexOf('id="settings"'));
   assert.ok(groupMarkup.includes('id="members"'));
   assert.match(groupMarkup,/id="members"[\s\S]*id="invite-open"[\s\S]*id="group-create-open"[\s\S]*id="group-settings-open"/);
-  assert.doesNotMatch(groupMarkup,/exercise-open|data-go="join"/);
+  assert.doesNotMatch(groupMarkup,/exercise-open/);
+  assert.match(groupMarkup,/id="group-join-open" data-go="join" hidden/);
+  assert.equal(elements["group-join-open"].hidden,true);
+  assert.doesNotMatch(html.split('id="profile"')[1].split('</section>')[0],/Мои группы|data-go="dashboard"/);
   assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="exercise-open"/);
   assert.equal(elements["group-title"].textContent,group.name);
   assert.equal(elements["group-switch"].hidden,true);
@@ -605,6 +611,7 @@ function check(view,tab){
   assert.equal(off.checked,true);assert.equal(off.disabled,true);
   await settled();assert.equal(elements["free-row"],undefined);
   assert.equal(off.checked,true);assert.equal(off.disabled,false);
+  assert.ok(!elements["day-calendar"].children.some(c=>c.textContent==="Выходной"));
   off.checked=false;off.handlers.change[0]();await settled();
   assert.equal(elements["free-time"],undefined);
   assert.ok(!elements["day-calendar"].children.some(c=>["Добавить тренировку","Очистить черновик недели","Пересчитать расписание"].includes(c.textContent)));

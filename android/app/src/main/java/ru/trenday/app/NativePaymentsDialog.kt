@@ -177,7 +177,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     }
     @Composable fun overview(active:Boolean){
         if(current!=null){
-            ClientOverview(current,active&&!busy,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
+            ClientOverview(current,active&&!busy,clientId!=null,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
                 rub(current.optLong("paidMinor"))){target->
                 error=null;profileMessage=null
                 when(target){
@@ -272,6 +272,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(ledger.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(ledger)},enabled=!busy&&pending==null)
                         }
                         if(screen==CardPage.PAY&&clientId!=null){
+                            Text(current.optJSONObject("card")?.optString("name")?.ifBlank{title}?:title,fontWeight=FontWeight.Bold)
                             if(tariff!=null){
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
@@ -324,7 +325,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     }
                     "personal_reverse"->"Отменить запись об оплате? Приложение пересчитает баланс. Деньги клиенту автоматически не вернутся."
                     "personal_receipt"->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" за одну персональную тренировку?"
-                    else->"Зарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+lessons(body.optLong("units"))+"?"
+                    else->title+" · "+TrenCalendarText.date(body.getString("paidOn"))+"\nЗарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+lessons(body.optLong("units"))+"?"
                 })},
                 confirmButton={ShellButton("Подтвердить",{confirmation=null;send(body)},primary=true)},
                 dismissButton={ShellButton("Отмена",{confirmation=null},danger=true)})

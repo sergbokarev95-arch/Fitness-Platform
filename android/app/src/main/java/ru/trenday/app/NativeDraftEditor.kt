@@ -419,8 +419,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 error?.let{Text(it,color=scheme.error)}
             },confirmButton={ShellButton("Отмена",{pair=null;error=null},enabled=!busy)})
         }
-        if(!day.optBoolean("working")&&timeline.isEmpty())Text("Выходной",color=scheme.onSurfaceVariant)
-        else DayScale(calendar,day,timeline){entry->
+        if(!day.optBoolean("working")&&timeline.isEmpty()){
+            if(calendar.optString("requestState")=="open")Text("Выходной",Modifier.fillMaxWidth(),color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        }else DayScale(calendar,day,timeline){entry->
             val (index,s)=entry
             val start=s.getString("start")
             val range=start+" – "+s.getString("end")

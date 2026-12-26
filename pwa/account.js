@@ -69,6 +69,7 @@ function updateShell(){
   el("exercise-group").hidden=!trainer||groups.length<2;
   el("exercise-group").textContent=trainer?currentGroup.name:"";
   el("join-open").hidden=!signed||Boolean(offlineSnapshot)||account?.canCreateGroup||groups.some(g=>g.role==="trainer");
+  el("group-join-open").hidden=el("join-open").hidden||currentGroup?.role!=="client";
   el("group-switch").hidden=groups.length<2;
   el("group-create-open").hidden=!trainer||!account?.canCreateGroup;
   for(const id of ["group-create-open","group-settings-open","invite-open"])el(id).disabled=Boolean(offlineSnapshot);
@@ -823,6 +824,8 @@ function renderCardHome(p,body){
     const cell=label("div","");cell.append(label("strong",String(d[key]??"—")),label("small",title));stats.append(cell);
   }
   body.append(head,stats);
+  if(p.trainer)body.append(actionButton(personal?"Оплата персональных тренировок":"Внести оплату",
+    ()=>cardNavigate(p,personal?"personal":"pay"),"primary"));
   const values={format:personal?"Персональный":"Обычный",training:c.history.length+(c.trainingBefore?"+":""),balance:(d.paidMinor/100).toLocaleString("ru-RU")+" ₽"};
   function section(title,keys){
     const box=label("div","","card-links");
@@ -1400,6 +1403,8 @@ function renderPayments(){
   if(screen==="charges"||screen==="receipts"){ledgerHistory(body,p,screen==="receipts");return;}
   const t=d.tariff;
   if(screen==="pay"){
+  const recipient=d.card?.name||p.member?.name||"";
+  if(p.trainer)body.append(label("strong",recipient));
   if(p.trainer&&t){
     const amount=label("input","");amount.inputMode="decimal";amount.placeholder="Сумма, ₽";amount.value=tariffPrice(t.priceMinor);
     const date=paymentDateField("Дата оплаты",d.today);
@@ -1417,7 +1422,7 @@ function renderPayments(){
     body.append(calculated,actionButton("Подтвердить оплату",async()=>{
       const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
       if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");
-      if(!await financeConfirm("Записать оплату?",paymentMoney(a)+" · "+lessons(n)+" · "+numericDate(date.value))||paymentPage!==p)return;
+      if(!await financeConfirm("Записать оплату?",recipient+" · "+paymentMoney(a)+" · "+lessons(n)+" · "+numericDate(date.value))||paymentPage!==p)return;
       await submitPayment({action:"receipt",amountMinor:a,units:n,tariffRevision:t.revision,paidOn:date.value,periodStart:t.mode==="monthly"?start.value:null,periodEnd:t.mode==="monthly"?end.value:null});
     },"primary"));
   }else if(p.trainer)body.append(label("p","Сначала настрой тариф группы.","hint"));
@@ -2287,7 +2292,7 @@ function renderDraftDay(list,cal,day){
   }
   for(const session of day.breaks||[])rows.push({session,index:-2});
   rows.sort((a,b)=>a.session.start.localeCompare(b.session.start));
-  if(!day.working&&!rows.length)list.append(label("p","Выходной","calendar-empty"));
+  if(!day.working&&!rows.length&&el("off-row").hidden)list.append(label("p","Выходной","calendar-empty"));
   const grid=day.working||rows.length?makeScale(list,cal,day,rows.filter(r=>r.index>=0).map(r=>r.session)):null;
   for(const {session:s,index} of rows){
     if(index===-2){grid.add(breakRow(s,cal.requestState!=="open"),s,"break");continue;}
@@ -2964,7 +2969,7 @@ el("day-off").addEventListener("change",()=>{
   if(occupied){control.checked=false;message("Сначала перенеси или убери тренировку в "+occupied.start+".",true);return;}
   control.disabled=true;
 
-  el("day-calendar").replaceChildren(label("p",closed?"Выходной":"Открываю день…","calendar-empty"));
+  el("day-calendar").replaceChildren();
   run(async()=>{
     try{
       await api("/groups/"+currentGroup.id+"/calendar/exception",{date,...(closed?{closed:true}:{reopen:true})});
@@ -3024,7 +3029,7 @@ function renderCalendar(navigate=true){
     el("calendar-note").textContent="";
   }else{
     el("calendar-note").textContent=data.requestState==="closed"?"Сбор закрыт. Показаны варианты из заявок.":"Заявки — альтернативы, не утверждённые тренировки. "+data.duration+" мин · шаг "+data.step+" мин.";
-    if(!day.working)list.append(label("p",day.exception?.closed?"Выходной на эту дату":"Выходной","calendar-empty"));
+    if(!day.working){if(!editable)list.append(label("p","Выходной","calendar-empty"));}
     else{
       const grid=makeScale(list,data,day);
       for(const b of day.breaks||[])grid.add(breakRow(b,editable),b,"break");

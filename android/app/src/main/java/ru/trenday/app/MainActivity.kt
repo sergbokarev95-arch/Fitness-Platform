@@ -588,7 +588,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 if(editDay==null&&editError!=null)item{Text(editError.orEmpty(),color=MaterialTheme.colorScheme.error)}
                                 val draft=cal.optJSONObject("draft")
                                 if(pending!=null){
-                                    item{Text(if(pending)"Выходной" else "Открываю день…",color=muted)}
+                                    // The switch label already shows the pending change.
                                 }else if(draft!=null&&cal.getString("role")=="trainer"){
                                     if(current!=null&&group!=null)item{
                                         NativeDraftDay(cal,current,token,group.id,isOffline,scope,onReload,memberDrag,reviewPrompt,{reviewPrompt=false},{slot->openBreak(current,slot)},foreground=foreground,onPaymentClosed={dataRefresh++},onCard={id->
@@ -624,7 +624,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
                                     item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline,primary=true)}
                                 }else if(current==null||!current.optBoolean("working")){
-                                    item{InfoCard(ink,muted,if(current?.optJSONObject("exception")?.optBoolean("closed")==true)"Выходной на эту дату" else "Выходной","Нет доступных начал.")}
+                                    if(cal.optString("requestState")=="open")item{Text("Выходной",Modifier.fillMaxWidth(),color=muted,textAlign=TextAlign.Center)}
                                 }else{
                                     val options=current.optJSONArray("slots")?.objects().orEmpty().map{IndexedValue(-3,it)}+
                                         current.optJSONArray("breaks")?.objects().orEmpty().map{IndexedValue(-2,it)}
@@ -710,7 +710,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
                                     EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
-                                    ShellButton("Мои группы",{navigate(3)})
                                     if(group?.role=="trainer"){
                                         if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
                                         ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)

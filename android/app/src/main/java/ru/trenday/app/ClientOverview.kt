@@ -40,7 +40,7 @@ internal fun cardBackAction(entry:CardPage,current:CardPage,from:CardPage,blocke
 }
 
 @Composable
-internal fun ClientOverview(data:JSONObject,enabled:Boolean,count:String,paid:String,go:(CardPage)->Unit){
+internal fun ClientOverview(data:JSONObject,enabled:Boolean,trainer:Boolean,count:String,paid:String,go:(CardPage)->Unit){
     val card=data.optJSONObject("card")
     val name=card?.optString("name").orEmpty()
     val scheme=MaterialTheme.colorScheme
@@ -71,6 +71,10 @@ internal fun ClientOverview(data:JSONObject,enabled:Boolean,count:String,paid:St
                 }
             }
         }
+    }
+    if(trainer){
+        val target=if(personal)CardPage.PERSONAL else CardPage.PAY
+        ShellButton(if(personal)"Оплата персональных тренировок" else "Внести оплату",{go(target)},enabled=enabled,primary=true)
     }
     @Composable fun section(title:String,pages:List<CardPage>){
         Text(title,Modifier.padding(top=6.dp,start=6.dp),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=scheme.onSurfaceVariant)
