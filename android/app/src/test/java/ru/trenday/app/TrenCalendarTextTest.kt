@@ -12,7 +12,7 @@ class TrenCalendarTextTest {
         assertEquals(DiaryDot.SAVED,diaryDot(cal,day))
         cal.put("publication",org.json.JSONObject("""{"state":"published"}"""))
         val sessions=org.json.JSONArray("""[{"id":"s","date":"d","trainingType":"regular","members":[{"id":"a"},{"id":"b"}]},
-            {"date":"d","trainingType":"window","members":[{"id":"c"}]},
+            {"date":"d","trainingType":"window","members":[]},
             {"date":"e","trainingType":"regular","members":[{"id":"b"}]}]""")
         cal.put("publishedSessions",sessions)
         assertEquals(DiaryDot.OUTSTANDING,diaryDot(cal,day))

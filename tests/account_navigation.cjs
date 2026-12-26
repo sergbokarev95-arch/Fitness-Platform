@@ -312,7 +312,7 @@ function check(view,tab){
     assert.equal(dot(),"day-dot saved");
     data.publication={state:"published"};
     const session={id:"s",date:"d",trainingType:"regular",members:[{id:"a"},{id:"b"}]};
-    data.publishedSessions=[session,{...session,date:"e",id:"other"},{...session,trainingType:"window",id:"window"}];
+    data.publishedSessions=[session,{...session,date:"e",id:"other"},{...session,trainingType:"window",id:"window",members:[]}];
     assert.equal(dot(),"day-dot outstanding");
     data.attendance={s:{statuses:{a:"present",b:"unmarked"},editableMembers:["a","b"]}};
     assert.equal(dot(),"day-dot outstanding");
