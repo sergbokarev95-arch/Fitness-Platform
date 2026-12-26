@@ -136,3 +136,34 @@ internal fun JSONObject.reviewHas(key:String,date:String):Boolean{
     val dates=review.optJSONArray(key)?:return false
     return (0 until dates.length()).any{dates.optString(it)==date}
 }
+
+internal enum class DiaryDot { NONE, DEFAULT, SAVED, OUTSTANDING }
+
+internal fun diaryDot(calendar:JSONObject,day:JSONObject,count:Int=diaryTotal(calendar,day).count):DiaryDot {
+    val date=day.getString("date")
+    val fallback=if(count>0)DiaryDot.DEFAULT else DiaryDot.NONE
+    if(calendar.optString("role")!="trainer")return fallback
+    if(calendar.optJSONObject("publication")?.optString("state")!="published"){
+        return when {
+            calendar.reviewHas("saved",date) -> DiaryDot.SAVED
+            calendar.reviewHas("required",date) -> DiaryDot.DEFAULT
+            else -> fallback
+        }
+    }
+    val sessions=calendar.optJSONArray("publishedSessions")?:calendar.optJSONObject("draft")?.optJSONArray("sessions")
+    val attendance=calendar.optJSONObject("attendance")
+    // Future sessions have no attendance projection yet. Check each booking separately.
+    for(session in sessions?.objects().orEmpty()){
+        if(session.optString("date")!=date || session.optString("trainingType") !in listOf("regular","personal"))continue
+        val marks=attendance?.optJSONObject(session.optString("id"))
+        val editable=marks?.optJSONArray("editableMembers")
+        val statuses=marks?.optJSONObject("statuses")
+        for(member in session.optJSONArray("members")?.objects().orEmpty()){
+            val id=member.optString("id")
+            if(id.isBlank() || (editable!=null && (0 until editable.length()).none{editable.optString(it)==id}))continue
+            val status=statuses?.optString(id)
+            if(status!="present" && status!="absent")return DiaryDot.OUTSTANDING
+        }
+    }
+    return DiaryDot.NONE
+}

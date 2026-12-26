@@ -3,6 +3,35 @@ import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 class TrenCalendarTextTest {
+    @Test fun dayDotTracksEachBookingIndependentlyOfPayment(){
+        val day=org.json.JSONObject("""{"date":"d"}""")
+        val cal=org.json.JSONObject("""{"role":"trainer","draft":{"revision":2,"sessions":[]},
+            "review":{"revision":2,"required":["d"],"saved":[]}}""")
+        assertEquals(DiaryDot.DEFAULT,diaryDot(cal,day))
+        cal.getJSONObject("review").getJSONArray("saved").put("d")
+        assertEquals(DiaryDot.SAVED,diaryDot(cal,day))
+        cal.put("publication",org.json.JSONObject("""{"state":"published"}"""))
+        val sessions=org.json.JSONArray("""[{"id":"s","date":"d","trainingType":"regular","members":[{"id":"a"},{"id":"b"}]},
+            {"date":"d","trainingType":"window","members":[{"id":"c"}]},
+            {"date":"e","trainingType":"regular","members":[{"id":"b"}]}]""")
+        cal.put("publishedSessions",sessions)
+        assertEquals(DiaryDot.OUTSTANDING,diaryDot(cal,day))
+        val marks=org.json.JSONObject("""{"statuses":{"a":"present","b":"unmarked"},"editableMembers":["a","b"]}""")
+        cal.put("attendance",org.json.JSONObject().put("s",marks))
+        assertEquals(DiaryDot.OUTSTANDING,diaryDot(cal,day))
+        marks.getJSONObject("statuses").put("b","absent")
+        assertEquals(DiaryDot.NONE,diaryDot(cal,day))
+        assertEquals(2,diaryTotal(cal,day).count)
+        marks.getJSONObject("statuses").remove("b")
+        assertEquals(DiaryDot.OUTSTANDING,diaryDot(cal,day))
+        marks.put("editableMembers",org.json.JSONArray("""["a"]"""))
+        assertEquals(DiaryDot.NONE,diaryDot(cal,day))
+        sessions.put(org.json.JSONObject("""{"date":"d","id":"p","trainingType":"personal","members":[{"id":"a"}]}"""))
+        assertEquals(DiaryDot.OUTSTANDING,diaryDot(cal,day))
+        cal.put("cancelledSessions",sessions).put("publishedSessions",org.json.JSONArray())
+        assertEquals(DiaryDot.NONE,diaryDot(cal,day))
+    }
+
     @Test fun waitingEditKeepsCurrentMembersAndRevision(){
         val draft=org.json.JSONObject("""{"revision":7,"sessions":[{"members":[{"id":"a","name":"Test"}]}]}""")
         val option=org.json.JSONObject("""{"start":"16:00","trainingType":"regular"}""")

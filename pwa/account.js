@@ -2252,6 +2252,24 @@ function diaryTotal(data,day){
     for(const member of session.members||[])if(member.id)ids.add(member.id);
   return {label:published?"Записано":"В плане",count:ids.size};
 }
+function diaryDot(data,day,count=diaryTotal(data,day).count){
+  const fallback=count?"day-dot":"";
+  if(data.role!=="trainer")return fallback;
+  if(data.publication?.state!=="published"){
+    if(data.review?.saved?.includes(day.date))return "day-dot saved";
+    return data.review?.required?.includes(day.date)?"day-dot":fallback;
+  }
+  // Future sessions have no attendance projection yet. Check each booking separately.
+  for(const session of data.publishedSessions??data.draft?.sessions??[]){
+    if(session.date!==day.date||!["regular","personal"].includes(session.trainingType))continue;
+    const marks=data.attendance?.[session.id];
+    for(const {id} of session.members||[]){
+      if(!id||(marks?.editableMembers&&!marks.editableMembers.includes(id)))continue;
+      if(!["present","absent"].includes(marks?.statuses?.[id]))return "day-dot outstanding";
+    }
+  }
+  return "";
+}
 function breakRow(interval,editable){
   const row=label("button",interval.start+" — "+interval.end+" · Перерыв"+(editable?"  ›":""),"calendar-break");
   row.type="button";row.disabled=!editable||Boolean(offlineSnapshot);
@@ -2965,10 +2983,10 @@ function renderCalendar(navigate=true){
     b.append(label("small",shortDays[i]),label("strong",String(Number(d.date.slice(-2)))));
     const {label:caption,count}=diaryTotal(data,d);
     const total=caption+": "+count;
-    const review=data.role==="trainer"&&data.publication?.state!=="published"&&data.review;
-    if(count||review?.required?.includes(d.date))b.append(label("span","",review?.saved?.includes(d.date)?"day-dot saved":"day-dot"));
+    const dot=diaryDot(data,d,count);
+    if(dot)b.append(label("span","",dot));
     if(d.date===selectedDate)el("day-label").textContent=total;
-    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+", "+total);
+    b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+", "+total+(dot==="day-dot outstanding"?", есть неотмеченные участники":""));
     if(i>=5)b.classList.add("weekend");
     if(d.date===data.today)b.classList.add("is-today");
     b.addEventListener("click",()=>selectDay(i));el("week-days").append(b);

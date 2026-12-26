@@ -304,6 +304,35 @@ function check(view,tab){
   assert.equal(elements["week-days"].children[0].children[2].textContent,"");
   assert.match(elements["week-days"].children[0].attrs["aria-label"],/Заявок: 3/);
   assert.equal(vm.runInContext('diaryTotal({role:"trainer",draft:{sessions:[{date:"d",members:[{id:"a"},{id:"b"}]}]},publication:{state:"published"},publishedSessions:[{date:"d",members:[{id:"a"}]},{date:"e",members:[{id:"b"}]}]},{date:"d"}).count',context),1);
+  {
+    const day={date:"d"},data={role:"trainer",draft:{sessions:[]},review:{required:["d"],saved:[]}};
+    const dot=()=>context.diaryDot(data,day);
+    assert.equal(dot(),"day-dot");
+    data.review.saved.push("d");
+    assert.equal(dot(),"day-dot saved");
+    data.publication={state:"published"};
+    const session={id:"s",date:"d",trainingType:"regular",members:[{id:"a"},{id:"b"}]};
+    data.publishedSessions=[session,{...session,date:"e",id:"other"},{...session,trainingType:"window",id:"window"}];
+    assert.equal(dot(),"day-dot outstanding");
+    data.attendance={s:{statuses:{a:"present",b:"unmarked"},editableMembers:["a","b"]}};
+    assert.equal(dot(),"day-dot outstanding");
+    data.attendance.s.statuses.b="absent";
+    assert.equal(dot(),"");
+    assert.equal(context.diaryTotal(data,day).count,2);
+    delete data.attendance.s.statuses.b;
+    assert.equal(dot(),"day-dot outstanding");
+    data.attendance.s.editableMembers=["a"];
+    assert.equal(dot(),"");
+    data.publishedSessions.push({...session,id:"p",trainingType:"personal",members:[{id:"a"}]});
+    assert.equal(dot(),"day-dot outstanding");
+    data.attendance.p={statuses:{a:"absent"}};
+    assert.equal(dot(),"");
+    delete data.attendance.p;
+    data.cancelledSessions=data.publishedSessions;
+    data.publishedSessions=[];
+    assert.equal(dot(),"");
+    assert.equal(context.diaryDot({role:"client"},{date:"d",sessions:[session]}),"day-dot");
+  }
   vm.runInContext('calendarData.days[0].slots.splice(-2);delete calendarData.days[0].unavailableRequests',context);
   vm.runInContext('calendarData.requestState="closed";calendarData.days[0].slots.push({requests:[]});renderCalendar(false)',context);
   assert.equal(elements["day-calendar"].children.length,1);

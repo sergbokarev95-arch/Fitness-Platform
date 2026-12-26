@@ -423,6 +423,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         val days=cal.getJSONArray("days").objects()
         val current=days.getOrNull(dayIndex.coerceAtLeast(0))
         val totals=days.map{diaryTotal(cal,it)}
+        val dots=days.mapIndexed{i,day->diaryDot(cal,day,totals[i].count)}
         run{
             val first=LocalDate.parse(cal.getString("week"))
             val focus=first.plusDays(dayIndex.coerceIn(0,6).toLong())
@@ -450,17 +451,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val tint=if(lens)Color.White else if(date.toString()==cal.optString("today"))brand else if(i>=5)muted else ink
                                 Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
                                     .aspectRatio(1f)
-                                    .semantics{contentDescription=TrenCalendarText.day(date)+", "+totals[i].text},
+                                    .semantics{contentDescription=TrenCalendarText.day(date) + ", " + totals[i].text + if(dots[i]==DiaryDot.OUTSTANDING)", есть неотмеченные участники" else ""},
                                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                     Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
                                     Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
                                     // Reserve the same space in every circle, including the refracted copy.
-                                    val dot=when {
-                                        cal.reviewHas("saved",date.toString()) -> Color(0xFF21C568)
-                                        cal.reviewHas("required",date.toString()) -> if(lens)Color.White else brand
-                                        totals[i].count==0 -> Color.Transparent
-                                        lens -> Color.White
-                                        else -> brand
+                                    val dot=when(dots[i]){
+                                        DiaryDot.SAVED -> Color(0xFF21C568)
+                                        DiaryDot.DEFAULT -> if(lens)Color.White else brand
+                                        DiaryDot.OUTSTANDING -> if(lens)Color(0xFFFFBC54) else Color(0xFFFF9500)
+                                        DiaryDot.NONE -> Color.Transparent
                                     }
                                     Box(Modifier.padding(top=1.dp).size(4.dp).background(dot,androidx.compose.foundation.shape.CircleShape))
                                 }
