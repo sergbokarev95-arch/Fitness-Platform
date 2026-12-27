@@ -304,10 +304,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
     }
     if(confirmLogout){
-        TrenPopupDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
+        DiaryDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},
             text={if(isOffline)Text("Локальная копия будет удалена. Серверный выход без сети подтвердить нельзя.")},
-            confirmButton={TrenTextButton(onClick={confirmLogout=false;onLogout()}){Text("Выйти",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TrenTextButton(onClick={confirmLogout=false}){Text("Отмена")}})
+            confirmButton={ShellButton("Выйти",{confirmLogout=false;onLogout()},danger=true)},
+            dismissButton={ShellButton("Отмена",{confirmLogout=false})})
     }
     // Refresh on tab entry, foreground resume, date/group changes and every 30 s
     // while a data tab is visible. No background polling; do not clear successful
@@ -745,7 +745,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
                 }
                 if(settingsOpen){
-                    TrenTextButton(onClick={settingsOpen=false}){Text("Готово",fontWeight=FontWeight.SemiBold)}
+                    TrenIconButton(R.drawable.ic_card_close,"Закрыть настройки",{settingsOpen=false})
                 }else {
                     key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
                     SettingsIcon{if(mayLeaveRequests())settingsOpen=true}

@@ -16,8 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,7 +34,7 @@ internal fun settingsError(e:Exception,work:Boolean=false)=when((e as? NativeFai
 }
 
 @Composable
-private fun SettingsPanel(content:@Composable ColumnScope.()->Unit){
+internal fun SettingsPanel(content:@Composable ColumnScope.()->Unit){
     Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }
@@ -145,67 +143,59 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
         return
     }
     fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty()||profileDirty())discard=true else onDismiss()}}
-    Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Настройки группы",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    SettingsPanel{
-                        Text("Название группы",fontWeight=FontWeight.SemiBold)
-                        OutlinedTextField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
-                            shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("Название")})
-                        ShellButton("Сохранить название",::saveName,enabled=!busy&&name.trim().length in 1..80&&name.trim()!=savedName,primary=true)
-                    }
-                    SettingsPanel{
-                        Text("Зал и логотип",fontWeight=FontWeight.SemiBold)
-                        OutlinedTextField(gym,{if(it.length<=100)gym=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
-                            label={Text("Название зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-                        OutlinedTextField(address,{if(it.length<=240)address=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
-                            label={Text("Адрес зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-                        if(logo.isNotBlank())NativeGroupLogoView(logo)
-                        ShellButton("Выбрать логотип",{logoPicker.launch("image/*")},enabled=!busy)
-                        if(logo.isNotBlank())ShellButton("Удалить логотип",{logo=""},enabled=!busy,danger=true)
-                        ShellButton("Сохранить данные группы",::saveProfile,enabled=!busy&&profileDirty(),primary=true)
-                    }
-                    SettingsPanel{
-                        Text("Рабочий график",fontWeight=FontWeight.SemiBold)
-                        val config=saved
-                        Text(if(config==null)"График пока не настроен." else
-                            config.getJSONArray("days").objects().count{it.getBoolean("enabled")}.toString()+" рабочих дней · "+config.getInt("duration")+" мин · шаг "+config.getInt("step")+" мин",
-                            fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        ShellButton("Настроить график",{work=true;error=null;saveConfirmed=false},enabled=!busy)
-                    }
-                    SettingsPanel{
-                        Text("Тарифы",fontWeight=FontWeight.SemiBold)
-                        Text(if(tariff==null)"Тарифы ещё не настроены." else "Текущая версия: "+tariff?.optInt("revision"),fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Обычные тренировки",fontSize=14.sp)
-                        ShellButton("За тренировку",{tariffMode="per_session"},enabled=!busy,primary=tariffMode=="per_session")
-                        ShellButton("Месячный абонемент",{tariffMode="monthly"},enabled=!busy,primary=tariffMode=="monthly")
-                        OutlinedTextField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-                        if(tariffMode=="monthly")WorkField(count,{count=it},"Занятий в абонементе",!busy,Modifier.fillMaxWidth(),true)
-                        OutlinedTextField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-                        Text("Персональная тренировка оплачивается отдельно. Тариф не начисляет и не списывает занятия.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        ShellButton("Сохранить тарифы",::saveTariff,enabled=!busy&&price.isNotBlank()&&(tariff==null||tariffDirty()),primary=true)
-                    }
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                    ShellButton("Готово",::close,enabled=!busy,primary=true)
-                    if(saveConfirmed&&!busy&&error==null){
-                        val pending=name.trim()!=savedName||profileDirty()||tariffDirty()
-                        Text(if(pending)"Есть несохранённые изменения" else "Данные сохранены",
-                            modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
-                            fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+    TrenFullScreen("Настройки группы",busy,::close,nested=false){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            SettingsPanel{
+                Text("Название группы",fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("Название")})
+                ShellButton("Сохранить название",::saveName,enabled=!busy&&name.trim().length in 1..80&&name.trim()!=savedName,primary=true)
+            }
+            SettingsPanel{
+                Text("Зал и логотип",fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(gym,{if(it.length<=100)gym=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                    label={Text("Название зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                OutlinedTextField(address,{if(it.length<=240)address=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                    label={Text("Адрес зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                if(logo.isNotBlank())NativeGroupLogoView(logo)
+                ShellButton("Выбрать логотип",{logoPicker.launch("image/*")},enabled=!busy)
+                if(logo.isNotBlank())ShellButton("Удалить логотип",{logo=""},enabled=!busy,danger=true)
+                ShellButton("Сохранить данные группы",::saveProfile,enabled=!busy&&profileDirty(),primary=true)
+            }
+            SettingsPanel{
+                Text("Рабочий график",fontWeight=FontWeight.SemiBold)
+                val config=saved
+                Text(if(config==null)"График пока не настроен." else
+                    config.getJSONArray("days").objects().count{it.getBoolean("enabled")}.toString()+" рабочих дней · "+config.getInt("duration")+" мин · шаг "+config.getInt("step")+" мин",
+                    fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                ShellButton("Настроить график",{work=true;error=null;saveConfirmed=false},enabled=!busy)
+            }
+            SettingsPanel{
+                Text("Тарифы",fontWeight=FontWeight.SemiBold)
+                Text(if(tariff==null)"Тарифы ещё не настроены." else "Текущая версия: "+tariff?.optInt("revision"),fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Обычные тренировки",fontSize=14.sp)
+                ShellButton("За тренировку",{tariffMode="per_session"},enabled=!busy,primary=tariffMode=="per_session")
+                ShellButton("Месячный абонемент",{tariffMode="monthly"},enabled=!busy,primary=tariffMode=="monthly")
+                OutlinedTextField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                if(tariffMode=="monthly")WorkField(count,{count=it},"Занятий в абонементе",!busy,Modifier.fillMaxWidth(),true)
+                OutlinedTextField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                Text("Персональная тренировка оплачивается отдельно. Тариф не начисляет и не списывает занятия.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                ShellButton("Сохранить тарифы",::saveTariff,enabled=!busy&&price.isNotBlank()&&(tariff==null||tariffDirty()),primary=true)
+            }
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+            ShellButton("Готово",::close,enabled=!busy,primary=true)
+            if(saveConfirmed&&!busy&&error==null){
+                val pending=name.trim()!=savedName||profileDirty()||tariffDirty()
+                Text(if(pending)"Есть несохранённые изменения" else "Данные сохранены",
+                    modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
+                    fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
+        if(discard)DiaryDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             text={Text("Изменения настроек не сохранены.")},
-            confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TrenTextButton(onClick={discard=false}){Text("Продолжить")}})
+            confirmButton={ShellButton("Не сохранять",{discard=false;onDismiss()},danger=true)},
+            dismissButton={ShellButton("Продолжить",{discard=false})})
     }
 }
 
@@ -232,58 +222,49 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
             finally{busy=false}
         }
     }
-    Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Рабочий график",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TrenTextButton(onClick=::close,enabled=!busy){Text("Отмена")}
+    TrenFullScreen("Рабочий график",busy,::close,nested=true){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            SettingsPanel{
+                Text("Параметры занятий",fontWeight=FontWeight.SemiBold)
+                WorkField(draft.timezone,{draft=draft.copy(timezone=it)},"Часовой пояс группы",!busy,Modifier.fillMaxWidth())
+                Text("Например Asia/Chita или Europe/Moscow. Выбери часовой пояс места занятий.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    WorkField(draft.duration,{draft=draft.copy(duration=it)},"Занятие, мин",!busy,Modifier.weight(1f),true)
+                    WorkField(draft.step,{draft=draft.copy(step=it)},"Шаг, мин",!busy,Modifier.weight(1f),true)
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    SettingsPanel{
-                        Text("Параметры занятий",fontWeight=FontWeight.SemiBold)
-                        WorkField(draft.timezone,{draft=draft.copy(timezone=it)},"Часовой пояс группы",!busy,Modifier.fillMaxWidth())
-                        Text("Например Asia/Chita или Europe/Moscow. Выбери часовой пояс места занятий.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Рабочие дни",fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            draft.days.forEachIndexed{i,day->
+                SettingsPanel{
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(days[i],fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                        TrenSwitch(day.enabled,dark,{update(i,day.copy(enabled=it))},enabled=!busy,label=days[i])
+                    }
+                    if(day.enabled){
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            WorkField(draft.duration,{draft=draft.copy(duration=it)},"Занятие, мин",!busy,Modifier.weight(1f),true)
-                            WorkField(draft.step,{draft=draft.copy(step=it)},"Шаг, мин",!busy,Modifier.weight(1f),true)
+                            TimeWheelField(day.start,{update(i,day.copy(start=it))},"С",!busy,Modifier.weight(1f))
+                            TimeWheelField(day.end,{update(i,day.copy(end=it))},"До",!busy,Modifier.weight(1f))
                         }
-                    }
-                    Text("Рабочие дни",fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-                    draft.days.forEachIndexed{i,day->
-                        SettingsPanel{
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Text(days[i],fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                                TrenSwitch(day.enabled,dark,{update(i,day.copy(enabled=it))},enabled=!busy,label=days[i])
-                            }
-                            if(day.enabled){
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    TimeWheelField(day.start,{update(i,day.copy(start=it))},"С",!busy,Modifier.weight(1f))
-                                    TimeWheelField(day.end,{update(i,day.copy(end=it))},"До",!busy,Modifier.weight(1f))
-                                }
-                                day.breaks.forEachIndexed{j,interval->
-                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                        TimeWheelField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
-                                        TimeWheelField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
-                                        TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)}
-                                    }
-                                }
-                                TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks+WorkInterval()))},enabled=!busy&&day.breaks.size<6){Text("+ Перерыв")}
+                        day.breaks.forEachIndexed{j,interval->
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                TimeWheelField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
+                                TimeWheelField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
+                                TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)}
                             }
                         }
+                        TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks+WorkInterval()))},enabled=!busy&&day.breaks.size<6){Text("+ Перерыв")}
                     }
                 }
-                error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp,modifier=Modifier.padding(vertical=6.dp))}
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                ShellButton("Сохранить график",::save,enabled=!busy,primary=true)
-                Spacer(Modifier.height(10.dp))
             }
         }
-        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
+        error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp,modifier=Modifier.padding(vertical=6.dp))}
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        ShellButton("Сохранить график",::save,enabled=!busy,primary=true)
+        Spacer(Modifier.height(10.dp))
+        if(discard)DiaryDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             text={Text("Изменения рабочего графика будут потеряны.")},
-            confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Не сохранять",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TrenTextButton(onClick={discard=false}){Text("Продолжить")}})
+            confirmButton={ShellButton("Не сохранять",{discard=false;onDismiss()},danger=true)},
+            dismissButton={ShellButton("Продолжить",{discard=false})})
     }
 }
 

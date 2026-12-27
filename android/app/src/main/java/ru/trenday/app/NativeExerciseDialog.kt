@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,7 +37,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
     var editing by remember{mutableStateOf<JSONObject?>(null)}
     var confirm by remember{mutableStateOf<JSONObject?>(null)}
     fun failure(e:Exception){
-        error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Обнови справочник."
+        error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Проверь подключение."
         if((e as? NativeFailure)?.status==401)onAuthFailure()
     }
     suspend fun load(){
@@ -51,7 +51,13 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
         if(busy)return
         busy=true;error=null
         scope.launch{
-            try{data=withContext(Dispatchers.IO){NativeApi.saveExercise(token,groupId,body)};editing=null}
+            try{
+                data=withContext(Dispatchers.IO){NativeApi.saveExercise(token,groupId,body)}
+                editing=null
+                archived=body.getBoolean("archived")
+                if(category.isNotEmpty()&&category!=body.getString("category"))category=""
+                if(!body.getString("name").contains(query.trim(),ignoreCase=true))query=""
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){failure(e)}
             finally{busy=false}
@@ -60,74 +66,97 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
     val rows=data?.optJSONArray("exercises")?.objects().orEmpty().filter{
         it.optBoolean("archived")==archived&&(category.isEmpty()||it.optString("category")==category)&&it.optString("name").contains(query.trim(),ignoreCase=true)
     }
-    Dialog(onDismissRequest={if(!busy)onDismiss()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        TrenPopupWindowEffects(blur=false)
-        Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text("Справочник упражнений",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    TrenTextButton(onClick=onDismiss,enabled=!busy){Text("Готово")}
+
+    val e=editing
+    val scheme=MaterialTheme.colorScheme
+    val listState=androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(query,category,archived,data){listState.scrollToItem(0)}
+    fun back(){
+        if(busy)return
+        if(editing!=null){editing=null;error=null}else onDismiss()
+    }
+    val add:(()->Unit)?=if(e!=null||data==null||archived)null else ({
+        editing=JSONObject().put("id",UUID.randomUUID().toString()).put("revision",0)
+            .put("name","").put("category",category.ifEmpty{"other"}).put("unit","kg").put("archived",false)
+        error=null
+    })
+    val title=when{
+        e==null->"Справочник упражнений"
+        e.optInt("revision")==0->"Новое упражнение"
+        else->"Изменить упражнение"
+    }
+    TrenFullScreen(title,busy,::back,e!=null,add){
+        if(e!=null){
+            key(e.getString("id")){
+                var name by remember{mutableStateOf(e.optString("name"))}
+                var cat by remember{mutableStateOf(e.optString("category"))}
+                var unit by remember{mutableStateOf(e.optString("unit"))}
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text("Название",fontWeight=FontWeight.Medium)
+                    ExerciseInput(name,"Название упражнения",!busy){if(it.length<=80)name=it}
+                    CardChoice("Категория",exerciseCategories,cat,!busy){cat=it}
+                    CardChoice("Единицы измерения",exerciseUnits,unit,!busy){unit=it}
+                    ShellButton("Сохранить",{save(exerciseBody(e,name.trim(),cat,unit,e.optBoolean("archived")))},enabled=!busy&&name.isNotBlank(),primary=true)
+                    error?.let{Text(it,color=scheme.error)}
+                    if(e.optBoolean("custom"))ShellButton(if(archived)"Восстановить" else "В архив",{confirm=e},enabled=!busy,danger=!archived)
                 }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                val e=editing
-                if(e!=null){
-                    key(e.optString("id"),e.optInt("revision")){
-                        var name by remember{mutableStateOf(e.optString("name"))}
-                        var cat by remember{mutableStateOf(e.optString("category"))}
-                        var unit by remember{mutableStateOf(e.optString("unit"))}
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                            Text(if(e.optInt("revision")==0)"Новое упражнение" else "Редактирование",fontWeight=FontWeight.Bold)
-                            OutlinedTextField(name,{if(it.length<=80)name=it},label={Text("Название")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-                            ExerciseChoice("Категория",exerciseCategories,cat,!busy){cat=it}
-                            ExerciseChoice("Единицы",exerciseUnits,unit,!busy){unit=it}
-                            ShellButton("Сохранить",{save(exerciseBody(e,name.trim(),cat,unit,e.optBoolean("archived")))},enabled=!busy&&name.isNotBlank(),primary=true)
-                            ShellButton("Отмена",{editing=null;error=null},enabled=!busy)
-                        }
+            }
+        }else{
+            ExerciseInput(query,"Поиск упражнения",!busy){query=it}
+            LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=16.dp)){
+                item{
+                    TrenSegments(listOf("Активные","Архив"),if(archived)1 else 0,!busy){archived=it==1}
+                    Spacer(Modifier.height(10.dp))
+                    CardChoice("Категория",mapOf("" to "Все категории")+exerciseCategories,category,!busy){category=it}
+                    if(error!=null){
+                        Text(error.orEmpty(),color=scheme.error)
+                        ShellButton("Повторить загрузку",{busy=true;error=null;scope.launch{load()}},enabled=!busy)
                     }
-                }else{
-                    OutlinedTextField(query,{query=it},label={Text("Поиск упражнения")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                    ExerciseChoice("Категория",mapOf("" to "Все категории")+exerciseCategories,category,!busy){category=it}
-                    ShellButton("Добавить упражнение",{editing=JSONObject().put("id",UUID.randomUUID().toString()).put("revision",0).put("name","").put("category",category.ifEmpty{"other"}).put("unit","kg").put("archived",false);error=null},enabled=!busy&&data!=null,primary=true)
-                    ShellButton(if(archived)"Активные упражнения" else "Архив упражнений",{archived=!archived},enabled=!busy)
-                    Text("Упражнений: "+rows.size,fontSize=13.sp)
-                    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        items(rows,key={it.getString("id")}){item->
-                            Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
-                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                                    Text(item.optString("name"),fontWeight=FontWeight.SemiBold)
-                                    Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(item.optBoolean("custom"))" · Своё" else ""),fontSize=13.sp)
-                                    if(item.optBoolean("custom")){
-                                        ShellButton("Изменить",{editing=item;error=null},enabled=!busy)
-                                        ShellButton(if(item.optBoolean("archived"))"Восстановить" else "В архив",{confirm=item},enabled=!busy)
-                                    }
+                    Text(when{
+                        busy->"Загрузка…"
+                        rows.isNotEmpty()->"Упражнений: "+rows.size
+                        query.isNotBlank()||category.isNotEmpty()->"Ничего не найдено"
+                        archived->"Архив пуст"
+                        else->"Нет упражнений"
+                    },Modifier.padding(horizontal=8.dp,vertical=12.dp),fontSize=14.sp,color=scheme.onSurfaceVariant)
+                }
+                items(rows,key={it.getString("id")}){item->
+                    val custom=item.optBoolean("custom")
+                    val top=if(item===rows.first())20.dp else 0.dp
+                    val bottom=if(item===rows.last())20.dp else 0.dp
+                    Surface(color=scheme.surface,shape=RoundedCornerShape(top,top,bottom,bottom)){
+                        Column{
+                            Row(Modifier.fillMaxWidth().then(if(custom)Modifier.clickable(enabled=!busy){editing=item;error=null} else Modifier)
+                                .padding(horizontal=16.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Text(item.optString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+                                    Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=13.sp,color=scheme.onSurfaceVariant)
                                 }
+                                if(custom)Icon(painterResource(R.drawable.ic_chevron_right),"Изменить",Modifier.size(18.dp),tint=scheme.onSurfaceVariant)
                             }
+                            if(item!==rows.last())HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=LocalTrenGlassTheme.current.separator)
                         }
                     }
-                    ShellButton("Обновить",{if(!busy){busy=true;error=null;scope.launch{load()}}},enabled=!busy)
                 }
             }
         }
         confirm?.let{item->
-            TrenPopupDialog(onDismissRequest={confirm=null},title={Text(if(item.optBoolean("archived"))"Восстановить упражнение?" else "Убрать в архив?")},
-                text={Text("История упражнения сохраняется.")},
-                confirmButton={TrenTextButton(onClick={confirm=null;save(exerciseBody(item,item.getString("name"),item.getString("category"),item.getString("unit"),!item.getBoolean("archived")))}){Text("Подтвердить")}},
-                dismissButton={TrenTextButton(onClick={confirm=null}){Text("Отмена")}})
+            DiaryDialog(onDismissRequest={confirm=null},title={Text(if(archived)"Восстановить упражнение?" else "Убрать в архив?")},
+                text={Text(item.getString("name")+" · История упражнения сохраняется.")},
+                confirmButton={ShellButton("Подтвердить",{confirm=null;save(exerciseBody(item,item.getString("name"),item.getString("category"),item.getString("unit"),!item.getBoolean("archived")))},primary=true)},
+                dismissButton={ShellButton("Отмена",{confirm=null})})
         }
     }
 }
-private fun exerciseBody(item:JSONObject,name:String,category:String,unit:String,archived:Boolean)=JSONObject()
-    .put("id",item.getString("id")).put("revision",item.getInt("revision")).put("name",name).put("category",category).put("unit",unit).put("archived",archived)
 
 @Composable
-private fun ExerciseChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
-    var expanded by remember{mutableStateOf(false)}
-    Text(title,fontSize=13.sp)
-    Box{
-        ShellButton(options[value]?:"Не выбрано",{expanded=true},enabled=enabled)
-        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-            options.forEach{(key,label)->DropdownMenuItem(text={Text(label)},onClick={expanded=false;onChange(key)})}
-        }
-    }
+private fun ExerciseInput(value:String,hint:String,enabled:Boolean,change:(String)->Unit){
+    val surface=MaterialTheme.colorScheme.surface
+    val clear=androidx.compose.ui.graphics.Color.Transparent
+    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,placeholder={Text(hint)},singleLine=true,
+        shape=RoundedCornerShape(20.dp),colors=TextFieldDefaults.colors(focusedContainerColor=surface,unfocusedContainerColor=surface,
+            focusedIndicatorColor=clear,unfocusedIndicatorColor=clear,disabledIndicatorColor=clear))
 }
+
+private fun exerciseBody(item:JSONObject,name:String,category:String,unit:String,archived:Boolean)=JSONObject()
+    .put("id",item.getString("id")).put("revision",item.getInt("revision")).put("name",name).put("category",category).put("unit",unit).put("archived",archived)

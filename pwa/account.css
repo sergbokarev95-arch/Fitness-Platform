@@ -802,3 +802,32 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .training-row+.training-row{border-top:1px solid var(--line)}
 .training-row:not(:has(+.training-row)){border-bottom-left-radius:22px;border-bottom-right-radius:22px}
 .training-log>button{margin-top:12px}
+
+/* Profile pages extend through the safe areas. Only controls are inset. */
+dialog.profile-page[open]{
+  position:fixed;inset:0;box-sizing:border-box;margin:0;width:100%;height:100dvh;max-height:none;max-width:none;
+  padding:0 max(16px,env(safe-area-inset-right),calc((100vw - 600px)/2)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left),calc((100vw - 600px)/2));
+  border:0;border-radius:0;background:var(--bg);color:var(--text);overflow:auto;overscroll-behavior:contain;box-shadow:none
+}
+.profile-page .card-top{padding:calc(10px + env(safe-area-inset-top)) 0 10px;gap:6px;touch-action:pan-y}
+.profile-page .card-top h2{font-size:18px}
+.profile-page [hidden],#app-settings-done[hidden]{display:none}
+button.page-close::before,#exercise-add::before{content:"";display:block;width:23px;height:23px;margin:auto;background:currentColor;--glyph:url(./icon-card-close.svg);-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
+.profile-page[data-nested=true] .page-close::before{--glyph:url(./icon-chevron-left.svg)}
+#exercise-add::before{width:19px;height:19px;mask:none;-webkit-mask:none;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat}
+#app-settings-done{width:44px;height:44px;padding:0;border-radius:50%}
+.profile-page .field{gap:12px}
+.profile-page .field input:not([type=checkbox]),.profile-page textarea{background:var(--surface);border:0;border-radius:18px;padding:14px 16px;font-size:16px}
+.exercise-tabs{display:grid;grid-template-columns:1fr 1fr;border-radius:28px;padding:3px;background:var(--surface-hover)}
+.exercise-tabs button,#exercise-dialog .exercise-row{background:transparent;box-shadow:none;border:0;color:var(--text);padding:0}
+.exercise-tabs button{min-height:40px;border-radius:24px}
+.exercise-tabs button[aria-pressed=true]{background:var(--surface);box-shadow:0 2px 6px #0001;font-weight:600}
+.exercise-list{border-radius:22px;background:var(--surface);overflow:hidden}
+#exercise-dialog .exercise-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:13px 16px;border-radius:0;text-align:left;width:100%;overflow-wrap:anywhere;white-space:normal;height:auto}
+#exercise-dialog .exercise-row+.exercise-row{border-top:1px solid var(--line)}
+.exercise-row strong{font-size:16px;font-weight:600}
+.exercise-row small{grid-column:1;font-size:13px;font-weight:400;margin:0}
+.exercise-row span{grid-row:1/3;grid-column:2;align-self:center;color:var(--muted)}
+.profile-page .card-top::before{display:none}
+.profile-page .card-top button:focus-visible{outline-offset:0}
+#recovery-create-dialog input{border-radius:18px}

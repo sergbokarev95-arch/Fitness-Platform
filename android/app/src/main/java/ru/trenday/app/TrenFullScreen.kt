@@ -1,0 +1,54 @@
+package ru.trenday.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+
+@Composable
+internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boolean=false,
+    add:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
+    Dialog(onDismissRequest=back,properties=DialogProperties(usePlatformDefaultWidth=false,
+        decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
+        val view=LocalView.current
+        val dark=LocalTrenGlassTheme.current.dark
+        SideEffect {
+            val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.setDimAmount(0f)
+            @Suppress("DEPRECATION")
+            window.statusBarColor=android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor=android.graphics.Color.TRANSPARENT
+            if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
+            WindowCompat.getInsetsController(window,view).apply{
+                isAppearanceLightStatusBars=!dark
+                isAppearanceLightNavigationBars=!dark
+            }
+        }
+        CompositionLocalProvider(LocalTrenControlBackdrop provides null){
+            Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)){
+                    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                        if(nested)TrenIconButton(R.drawable.ic_chevron_left,"Назад",back,!busy)
+                        else TrenIconButton(R.drawable.ic_card_close,"Закрыть",back,!busy)
+                        Text(title,Modifier.weight(1f).padding(horizontal=6.dp),textAlign=TextAlign.Center,
+                            fontWeight=FontWeight.Bold,fontSize=18.sp,lineHeight=21.sp)
+                        if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)
+                        else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
+                    }
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+                }
+            }
+        }
+    }
+}

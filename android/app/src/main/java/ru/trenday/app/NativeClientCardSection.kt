@@ -108,7 +108,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 
 }
 @Composable
-private fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
+internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
     Text(title,fontWeight=FontWeight.Medium)
     ShellButton(options[value]?:"Не указано",{expanded=true},enabled=enabled)

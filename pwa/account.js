@@ -523,8 +523,8 @@ bindForm("create-form",createGroup);
 bindForm("group-create-form",createGroup);
 bindForm("join-form",async(data,form)=>{const result=await api("/join",data);invite="";form.reset();await refreshMe();await openGroup(result.groupId);message("Ты присоединился к группе.");});
 el("logout").addEventListener("click",()=>run(async()=>{
+  if(!await confirmAction("Выйти из аккаунта?",offlineSnapshot?"Локальная копия будет удалена. Серверный выход без сети подтвердить нельзя.":"","Выйти"))return;
   if(offlineSnapshot){
-    if(!window.confirm("Удалить сохранённые данные? Серверный выход будет подтверждён после подключения."))return;
     if(webPushSupported())try{
       const cleanup=(async()=>{const reg=await navigator.serviceWorker.getRegistration("./");const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();})();
       let timer;try{await Promise.race([cleanup,new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);}finally{clearTimeout(timer);}
@@ -570,48 +570,89 @@ async function openExercises(){
   exercisePage={gid,uid,path,data,query:"",category:"",archive:false,editing:null};
   renderExercises();el("exercise-dialog").showModal();
 }
+function profileHeading(key,title,nested){
+  const dialog=el(key+"-dialog");
+  dialog.dataset.nested=String(nested);
+  dialog.scrollTop=0;
+  el(key+"-title").textContent=title;
+  el(key+"-close").setAttribute("aria-label",nested?"Назад":"Закрыть");
+}
+function profileChoice(title,options,value,change){
+  const button=label("button",options[value],"secondary");button.type="button";button.value=value;
+  button.setAttribute("aria-haspopup","dialog");
+  button.onclick=()=>{
+    if(busy)return;
+    const dialog=el("payment-picker");
+    dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title));
+    for(const [key,text] of Object.entries(options)){
+      const option=label("button",text,key===button.value?"primary":"secondary");
+      option.onclick=()=>{button.value=key;button.textContent=text;dialog.close();change?.(key);};
+      dialog.append(option);
+    }
+    const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
+    dialog.append(cancel);dialog.showModal();dialog.scrollTop=0;
+  };
+  return button;
+}
+function exerciseBack(){
+  if(busy)return;
+  if(exercisePage?.editing){exercisePage.editing=null;renderExercises();}
+  else closeExercises();
+}
+el("exercise-add").onclick=()=>{
+  const p=exercisePage;if(!p||busy||p.archive||p.editing)return;
+  p.editing={id:crypto.randomUUID(),revision:0,name:"",category:p.category||"other",unit:"kg",archived:false};
+  renderExercises();
+};
 function renderExercises(){
   const p=exercisePage;if(!p)return;
-  const body=el("exercise-body");body.replaceChildren();
-  const selectOf=(items,value)=>{const s=document.createElement("select");for(const [v,t] of items){const o=label("option",t);o.value=v;s.append(o);}s.value=value;return s;};
-  if(p.editing){
-    const e=p.editing,name=document.createElement("input");name.value=e.name;name.maxLength=80;name.placeholder="Название упражнения";
-    const category=selectOf(Object.entries(exerciseCategories),e.category);
-    const unit=selectOf(Object.entries(exerciseUnits),e.unit);
-    body.append(label("h3",e.revision?"Редактирование":"Новое упражнение"),label("label","Название"),name,label("label","Категория"),category,label("label","Единицы"),unit);
-    body.append(actionButton("Сохранить",async()=>{
-      await saveExercise(p,{id:e.id,revision:e.revision,name:name.value.trim(),category:category.value,unit:unit.value,archived:e.archived});
-    },"primary"));
-    body.append(actionButton("Отмена",async()=>{p.editing=null;renderExercises();},"secondary",true));return;
+  const body=el("exercise-body");body.replaceChildren();el("exercise-note").textContent="";
+  const e=p.editing;
+  profileHeading("exercise",e?(e.revision?"Изменить упражнение":"Новое упражнение"):"Справочник упражнений",!!e);
+  el("exercise-add").hidden=!!e||p.archive;
+  if(e){
+    const name=document.createElement("input");name.value=e.name;name.maxLength=80;name.placeholder="Название упражнения";
+    const category=profileChoice("Категория",exerciseCategories,e.category);
+    const unit=profileChoice("Единицы измерения",exerciseUnits,e.unit);
+    const save=actionButton("Сохранить",()=>saveExercise(p,{id:e.id,revision:e.revision,name:name.value.trim(),category:category.value,unit:unit.value,archived:e.archived}),"primary");
+    save.disabled=!name.value.trim();name.oninput=()=>{save.disabled=!name.value.trim();};
+    body.append(label("label","Название"),name,label("label","Категория"),category,label("label","Единицы измерения"),unit,save);
+    if(e.custom)body.append(actionButton(e.archived?"Восстановить":"В архив",async()=>{
+      if(await confirmAction(e.archived?"Восстановить упражнение?":"Убрать в архив?",e.name+" · История упражнения сохраняется."))
+        await saveExercise(p,{id:e.id,revision:e.revision,name:e.name,category:e.category,unit:e.unit,archived:!e.archived});
+    },"secondary"));
+    return;
   }
   const search=document.createElement("input");search.type="search";search.placeholder="Поиск упражнения";search.value=p.query;
-  const category=selectOf([["","Все категории"],...Object.entries(exerciseCategories)],p.category);
-  const list=label("div","","field");
+  const tabs=label("div","","exercise-tabs");
+  for(const archive of [false,true]){
+    const tab=label("button",archive?"Архив":"Активные");tab.type="button";
+    tab.setAttribute("aria-pressed",String(p.archive===archive));
+    tab.onclick=()=>{p.archive=archive;renderExercises();};tabs.append(tab);
+  }
+  const category=profileChoice("Категория",{"":"Все категории",...exerciseCategories},p.category,key=>{p.category=key;listItems();});
+  const list=label("div","","exercise-list"),count=label("div","","hint");
   function listItems(){
     list.replaceChildren();
-    const found=p.data.exercises.filter(e=>e.archived===p.archive&&(!p.category||e.category===p.category)&&e.name.toLocaleLowerCase("ru").includes(p.query.trim().toLocaleLowerCase("ru")));
-    list.append(label("p","Упражнений: "+found.length,"hint"));
-    for(const e of found){
-      const row=label("div","","form-card");row.append(label("strong",e.name),label("p",exerciseCategories[e.category]+" · "+exerciseUnits[e.unit]+(e.custom?" · Своё":""),"hint"));
-      if(e.custom){
-        row.append(actionButton("Изменить",async()=>{p.editing={...e};renderExercises();},"secondary",true));
-        row.append(actionButton(e.archived?"Восстановить":"В архив",async()=>{
-          if(!window.confirm(e.archived?"Восстановить упражнение?":"Убрать упражнение из активного справочника?"))return;
-          await saveExercise(p,{id:e.id,revision:e.revision,name:e.name,category:e.category,unit:e.unit,archived:!e.archived});
-        }));
-      }list.append(row);
+    const found=p.data.exercises.filter(x=>x.archived===p.archive&&(!p.category||x.category===p.category)&&x.name.toLocaleLowerCase("ru").includes(p.query.trim().toLocaleLowerCase("ru")));
+    count.textContent=found.length?"Упражнений: "+found.length:p.archive&&!p.query&&!p.category?"Архив пуст":"Ничего не найдено";
+    for(const x of found){
+      const row=label(x.custom?"button":"div","","exercise-row");
+      row.append(label("strong",x.name),label("small",exerciseCategories[x.category]+" · "+exerciseUnits[x.unit]+(x.custom?" · Своё":""),"hint"));
+      if(x.custom){row.append(label("span","","td-icon td-icon-chevron-right"));row.onclick=()=>{p.editing={...x};renderExercises();};}
+      list.append(row);
     }
   }
   search.addEventListener("input",()=>{p.query=search.value;listItems();});
-  category.addEventListener("change",()=>{p.category=category.value;listItems();});
-  body.append(search,category,actionButton("Добавить упражнение",async()=>{p.editing={id:crypto.randomUUID(),revision:0,name:"",category:p.category||"other",unit:"kg",archived:false};renderExercises();},"primary",true),
-    actionButton(p.archive?"Активные упражнения":"Архив упражнений",async()=>{p.archive=!p.archive;renderExercises();},"secondary",true),list);
-  listItems();
+  body.append(search,tabs,category,count,list);listItems();
 }
 async function saveExercise(p,fields){
   if(exercisePage!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
   const next=await api(p.path,fields);
-  if(exercisePage!==p)return;p.data=next;p.editing=null;renderExercises();el("exercise-note").textContent="Справочник сохранён.";
+  if(exercisePage!==p)return;p.data=next;p.editing=null;p.archive=fields.archived;
+  if(p.category!==fields.category)p.category="";
+  if(!fields.name.toLowerCase().includes(p.query.trim().toLowerCase()))p.query="";
+  renderExercises();el("exercise-note").textContent="Справочник сохранён.";
 }
 function chooseGroup(forExercises){
   if(busy||!account||(forExercises&&offlineSnapshot))return;
@@ -632,8 +673,8 @@ function chooseGroup(forExercises){
 el("group-picker-close").addEventListener("click",()=>el("group-picker").close());
 el("group-switch").addEventListener("click",()=>chooseGroup(false));
 el("exercise-open").addEventListener("click",()=>currentGroup?run(openExercises,el("exercise-open")):chooseGroup(true));
-el("exercise-close").addEventListener("click",()=>{if(!busy)closeExercises();});
-el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeExercises();});
+el("exercise-close").addEventListener("click",()=>{exerciseBack();});
+el("exercise-dialog").addEventListener("cancel",e=>{e.preventDefault();exerciseBack();});
 function closeAnnouncements(){
   el("announcements-body").replaceChildren();el("announcements-note").textContent="";
   if(el("announcements-dialog").open)el("announcements-dialog").close();
@@ -643,7 +684,7 @@ async function openAnnouncements(){
   const uid=account.id;
   const result=await api("/announcements");
   if(account?.id!==uid||offlineSnapshot)return;
-  const body=el("announcements-body");body.replaceChildren(actionButton("Обновить",openAnnouncements));
+  const body=el("announcements-body");body.replaceChildren();
   for(const a of result.announcements){const card=label("div","","form-card");card.append(label("strong",a.title),label("p",a.body),label("p",new Date(a.createdAt).toLocaleString("ru-RU"),"hint"));body.append(card);}
   if(!result.announcements.length)body.append(label("p","Активных объявлений нет."));
   el("announcements-note").textContent="";
@@ -676,13 +717,19 @@ async function supportDetail(p,id){
   p.detail=next;p.creating=false;p.pending=null;renderSupport();
   const seen=await api("/support/"+encodeURIComponent(id)+"/seen",{revision:next.ticket.revision});if(supportPage===p)supportBadge(seen.unread);
 }
+function supportBack(){
+  const p=supportPage;if(busy)return;
+  if(!p?.creating&&!p?.detail){closeSupport();return;}
+  if(p.pending&&!window.confirm("Результат отправки не подтверждён. Вернуться к списку?"))return;
+  p.creating=false;p.detail=null;p.pending=null;renderSupport();run(()=>supportList(p));
+}
 function renderSupport(){
   const p=supportPage;if(!p)return;
+  profileHeading("support",p.creating?"Новое обращение":p.detail?"Обращение":"Техническая поддержка",!!(p.creating||p.detail));
   const body=el("support-body");body.replaceChildren();
   if(p.creating||p.detail){
-    body.append(actionButton("К обращениям",async()=>{if(p.pending&&!window.confirm("Результат отправки не подтверждён. Вернуться к списку?"))return;await supportList(p);}));
     if(p.detail){
-      const t=p.detail.ticket;body.append(label("h3",supportCategories[t.category]+" · "+supportStatuses[t.status]),actionButton("Обновить",()=>supportDetail(p,t.id)));
+      const t=p.detail.ticket;body.append(label("h3",supportCategories[t.category]+" · "+supportStatuses[t.status]));
       if(p.detail.diagnostics){const d=p.detail.diagnostics;body.append(label("p","Диагностика: "+d.platform+" · "+d.version+" · "+supportIssues[d.issue],"hint"));}
       if(p.detail.hasOlder)body.append(label("p","Последние 200 событий.","hint"));
       for(const event of p.detail.events){
@@ -690,11 +737,11 @@ function renderSupport(){
       }
       if(t.status==="closed")return;
     }
-    const cat=document.createElement("select");
-    if(p.creating){for(const [v,t] of Object.entries(supportCategories)){const o=label("option",t);o.value=v;cat.append(o);}body.append(label("label","Категория"),cat);}
-    const diag=document.createElement("input"),issue=document.createElement("select");diag.type="checkbox";
+    const cat=profileChoice("Категория",supportCategories,"application");
+    const diag=document.createElement("input"),issue=profileChoice("Тип проблемы",supportIssues,"unknown");diag.type="checkbox";
     if(p.creating){
-      for(const [v,t] of Object.entries(supportIssues)){const o=label("option",t);o.value=v;issue.append(o);}
+      body.append(label("label","Категория"),cat);
+      issue.hidden=true;diag.onchange=()=>{issue.hidden=!diag.checked;};
       const dw=label("label","","hint");dw.append(diag,document.createTextNode(" Приложить диагностический отчёт (необязательно)"));
       body.append(dw,label("p","Будут отправлены только: Web/PWA, версия "+el("support-open").dataset.version+" и выбранный тип проблемы.","hint"),issue);
     }
@@ -710,14 +757,14 @@ function renderSupport(){
       p.detail=next;p.creating=false;p.pending=null;renderSupport();
     },"primary"));return;
   }
-  body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true),actionButton("Обновить",()=>supportList(p)));
-  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+t.createdAt.slice(0,10)+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
+  body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true));
+  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+numericDate(t.createdAt.slice(0,10))+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
   if(!p.data.tickets.length)body.append(label("p","Обращений пока нет.","hint"));
   if(p.data.hasOlder)body.append(label("p","Последние 100 обращений.","hint"));
 }
 el("support-open").addEventListener("click",()=>run(openSupport,el("support-open")));
-el("support-close").addEventListener("click",()=>{if(!busy)closeSupport();});
-el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeSupport();});
+el("support-close").addEventListener("click",()=>{supportBack();});
+el("support-dialog").addEventListener("cancel",e=>{e.preventDefault();supportBack();});
 let paymentPage=null,healthPage=null;
 function closePayments(){
   el("payments-dialog").dataset.returning="false";
@@ -956,7 +1003,7 @@ function renderClientCard(p,body){
     if(p.trainer)body.append(actionButton(c.trainingType==="personal"?"Назначить обычный формат":"Назначить персональный формат",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
       const dialog=el("payment-picker");
-      const yes=label("button","Подтвердить","primary"),no=label("button","Отмена","secondary");
+      const yes=label("button",action,"primary"),no=label("button","Отмена","secondary");
       let confirmed=false;
       yes.onclick=()=>{confirmed=true;dialog.close();};
       no.onclick=()=>dialog.close();
@@ -1257,7 +1304,7 @@ function ledgerHistory(body,p,payments){
     if(e.periodStart)row.append(label("p","Срок действия "+numericDate(e.periodStart)+" — "+numericDate(e.periodEnd),"hint"));
     if(cancelled)row.append(label("p","Запись отменена "+localStamp(e.createdAt)+". В итог не входит.","hint"));
     else if(p.trainer)row.append(actionButton("Отменить запись об оплате",async()=>{
-      if(await financeConfirm("Отменить запись об оплате?",money+" от "+date+". Баланс изменится. Деньги автоматически не вернутся.")&&paymentPage===p)
+      if(await confirmAction("Отменить запись об оплате?",money+" от "+date+". Баланс изменится. Деньги автоматически не вернутся.")&&paymentPage===p)
         await submitPayment({action:"reverse",receiptId:e.receiptId});
     },"danger-button"));
     else if(!e.periodStart)row.append(label("p","Занятия без срока действия","hint"));
@@ -1267,8 +1314,8 @@ function ledgerHistory(body,p,payments){
   for(const e of items)list.append(render(e));
   olderOperations(list,p,payments?"payments":"charges",d,items,render);
 }
-function financeConfirm(title,description){
-  const dialog=el("payment-picker"),yes=label("button","Подтвердить","primary"),no=label("button","Отмена","secondary");
+function confirmAction(title,description,action="Подтвердить"){
+  const dialog=el("payment-picker"),yes=label("button",action,"primary"),no=label("button","Отмена","secondary");
   let confirmed=false;
   yes.onclick=()=>{confirmed=true;dialog.close();};no.onclick=()=>dialog.close();
   dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title),label("p",description),yes,no);
@@ -1422,7 +1469,7 @@ function renderPayments(){
     body.append(calculated,actionButton("Подтвердить оплату",async()=>{
       const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
       if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");
-      if(!await financeConfirm("Записать оплату?",recipient+" · "+paymentMoney(a)+" · "+lessons(n)+" · "+numericDate(date.value))||paymentPage!==p)return;
+      if(!await confirmAction("Записать оплату?",recipient+" · "+paymentMoney(a)+" · "+lessons(n)+" · "+numericDate(date.value))||paymentPage!==p)return;
       await submitPayment({action:"receipt",amountMinor:a,units:n,tariffRevision:t.revision,paidOn:date.value,periodStart:t.mode==="monthly"?start.value:null,periodEnd:t.mode==="monthly"?end.value:null});
     },"primary"));
   }else if(p.trainer)body.append(label("p","Сначала настрой тариф группы.","hint"));
@@ -1442,11 +1489,11 @@ function renderPayments(){
       const row=ledgerRow(title,s.paid?"Оплачено":"Без оплаты",s.paid?paymentMoney(s.amountMinor):"—");
       row.append(label("p","Время группы · "+s.timezone,"hint"));
       if(p.trainer&&s.paid)row.append(actionButton("Отменить запись об оплате",async()=>{
-        if(await financeConfirm("Отменить запись об оплате?",title+" · "+paymentMoney(s.amountMinor)+". Деньги автоматически не вернутся.")&&paymentPage===p)await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
+        if(await confirmAction("Отменить запись об оплате?",title+" · "+paymentMoney(s.amountMinor)+". Деньги автоматически не вернутся.")&&paymentPage===p)await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
       },"danger-button"));
       if(p.trainer&&!s.paid&&price)row.append(actionButton("Отметить оплату "+paymentMoney(price),async()=>{
         if(!paidOn.value)throw Error("Укажи дату оплаты.");
-        if(await financeConfirm("Записать оплату?",title+" · "+paymentMoney(price))&&paymentPage===p)await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
+        if(await confirmAction("Записать оплату?",title+" · "+paymentMoney(price))&&paymentPage===p)await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
       },"primary"));
       return row;
     }
@@ -3969,8 +4016,8 @@ function appBack(){
   if(attendanceEditor&&el("payments-dialog").open){cardBack();return;}
   if(draftEditor||attendanceEditor){closeDraftEditor();return;}
   if(el("announcements-dialog").open){closeAnnouncements();return;}
-  if(el("support-dialog").open){closeSupport();return;}
-  if(el("exercise-dialog").open){closeExercises();return;}
+  if(el("support-dialog").open){supportBack();return;}
+  if(el("exercise-dialog").open){exerciseBack();return;}
   if(el("payments-dialog").open){cardBack();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(activeView==="requests"){returnToDiary();return;}
