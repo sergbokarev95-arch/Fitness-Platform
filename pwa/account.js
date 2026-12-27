@@ -5,6 +5,9 @@ if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat"
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
+// Safari may apply :focus-visible to the first control in a touch-opened dialog.
+document.addEventListener("pointerdown",()=>{document.body.dataset.pointer="true";},true);
+document.addEventListener("keydown",()=>{delete document.body.dataset.pointer;},true);
 const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
@@ -323,6 +326,7 @@ async function run(action, button) {
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
     const errorText=error.name==="AbortError"?"Сервер не ответил. Проверь интернет.":error.message||"Не удалось выполнить действие.";
     if(el("name-dialog").open)el("name-note").textContent=errorText;
+    else if(el("notifications-dialog").open)el("notifications-note").textContent=errorText;
     else if(activeView==="chat")el("chat-note").textContent=errorText;
     else if(el("exception-dialog").open)el("day-error").textContent=errorText;
     else if(el("month-dialog").open)el("month-detail").textContent=errorText;
@@ -3032,7 +3036,7 @@ function renderCalendar(navigate=true){
   endMemberMove();
   const data=calendarData,day=data.days.find(d=>d.date===selectedDate);
   el("calendar-history-open").hidden=false;el("calendar-history-open").disabled=Boolean(offlineSnapshot);
-  el("week-label").textContent=displayDate(selectedDate,{month:"long",year:"numeric"});
+  el("week-label").textContent=displayDate(selectedDate,{month:"long",year:"numeric"}).replace(/\s+г\.$/,"");
   el("week-days").replaceChildren();
   data.days.forEach((d,i)=>{
     const b=label("button","","week-day");b.type="button";b.classList.toggle("selected",d.date===selectedDate);b.setAttribute("aria-pressed",String(d.date===selectedDate));
@@ -3074,7 +3078,7 @@ function renderCalendar(navigate=true){
         row.append(time,info);group.append(row);
       }
     }
-    el("calendar-note").textContent="Твои утверждённые тренировки.";
+    el("calendar-note").textContent="";
   }else if(!data.configured){
     list.append(label("p","Сначала настрой рабочий график.","calendar-empty"));
     el("calendar-note").textContent="";
@@ -3402,6 +3406,8 @@ function noticeText(n){
   const week=numericDate(n.week);
   const local=(date,start)=>date?numericDate(date)+" "+(start||""):"";
   const d=n.data||{};
+  const zone=d.timezone==="Asia/Chita"?"по Чите":d.timezone;
+  const time=local(d.date,d.start)+(zone?" · "+zone:"");
   switch(n.kind){
     case "chat_message":return ["Новое сообщение","Открой чат группы."];
     case "requests_reminder":return ["Напоминание о заявке","Неделя с "+week+". Выбери удобное время или отметь, что не тренируешься."];
@@ -3409,27 +3415,29 @@ function noticeText(n){
     case "requests_closed":return ["Сбор заявок завершён","Неделя с "+week];
     case "schedule_published":return ["Расписание утверждено","Неделя с "+week+". Проверь свои тренировки в календаре."];
     case "schedule_withdrawn":return ["Неделя возвращена в черновик","Неделя с "+week+". Расписание будет уточнено."];
-    case "session_moved":return ["Тренировка перенесена",local(d.previousDate,d.previousStart)+" → "+local(d.date,d.start)+" · "+(d.timezone||"")];
-    case "session_reminder":return ["Скоро тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
-    case "session_cancelled":return ["Тренировка отменена",local(d.date,d.start)+" · "+(d.timezone||"")];
-    case "session_removed":return ["Ты снят с тренировки",local(d.date,d.start)+" · "+(d.timezone||"")];
-    case "session_added":return ["Тебе назначена тренировка",local(d.date,d.start)+" · "+(d.timezone||"")];
-    case "session_members_changed":return ["Состав тренировки изменён",local(d.date,d.start)+" · "+(d.timezone||"")];
+    case "session_moved":return ["Тренировка перенесена","Было "+local(d.previousDate,d.previousStart)+"\nТеперь "+time];
+    case "session_reminder":return ["Скоро тренировка",time];
+    case "session_cancelled":return ["Тренировка отменена",time];
+    case "session_removed":return ["Ты снят с тренировки",time];
+    case "session_added":return ["Тебе назначена тренировка",time];
+    case "session_members_changed":return ["Состав тренировки изменён",time];
     default:return ["Обновление","Проверь календарь."];
   }
 }
 function renderNotifications(){
   const list=el("notifications-list"),page=notificationsPage;
   list.replaceChildren();
+  el("notifications-latest").hidden=!notificationBefore;
   el("notifications-older").hidden=!page?.hasOlder;
   el("notifications-read").hidden=!page?.notifications.length||!page?.unread||Boolean(notificationBefore);
-  el("notifications-note").textContent=page?.unread?"Непрочитанных: "+page.unread:"";
+  el("notifications-note").textContent=notificationBefore?"Ранее":page?.unread?"Непрочитанных: "+page.unread:page?.notifications.length?"Все прочитаны":"";
   if(!page){list.append(label("p","Загрузка…","hint"));return;}
   if(!page.notifications.length)list.append(label("p","Пока нет уведомлений.","hint"));
   for(const n of page.notifications){
     const row=label("article","","notification-row"+(n.read?"":" notification-new"));
     const [title,body]=noticeText(n);
-    row.append(label("strong",title),label("p",body),label("small",n.groupName+" · "+new Date(n.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})));
+    row.append(label("strong",title),label("p",body),label("small",n.groupName),label("time",new Date(n.createdAt).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})));
+    if(!n.read)row.setAttribute("aria-label","Непрочитанное уведомление");
     list.append(row);
   }
 }
@@ -3438,6 +3446,7 @@ async function loadNotifications(before=0){
   const uid=account.id;
   const data=await api("/notifications?excludeChat=true"+(before?"&before="+before:""));
   if(account?.id!==uid||offlineSnapshot||!el("notifications-dialog").open)return;
+  if(before!==notificationBefore)el("notifications-list").scrollTop=0;
   notificationsPage=data;notificationBefore=before;setNotificationCount(data.unread);setChatUnread(data.chatUnread);renderNotifications();
 }
 async function notificationPoll(){
@@ -3494,16 +3503,17 @@ function sizeChat(){
   if(activeView!=="chat")return;
   const list=el("chat-messages"),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
   const viewport=window.visualViewport;
-  // Keep the dock on the layout viewport. Only the composer follows the keyboard.
+  // Safari scrolls the visual viewport as well as shrinking it for the keyboard.
   const height=viewport?.scale===1?viewport.height:innerHeight;
   const top=viewport?.scale===1?viewport.offsetTop:0;
   const focused=document.activeElement===el("chat-text");
   if(!chatBase||chatBase.width!==innerWidth||(!focused&&height>=innerHeight-1))
     chatBase={height:innerHeight,width:innerWidth};
-  const full=Math.max(chatBase.height,innerHeight);
-  document.body.style.setProperty("--chat-height",full+"px");
+  const keyboard=(focused&&navigator.maxTouchPoints>0)||Math.max(chatBase.height,innerHeight)-height>100;
+  document.body.classList.toggle("chat-typing",keyboard);
+  document.body.classList.toggle("chat-short",keyboard&&height<360);
+  document.body.style.setProperty("--chat-height",height+"px");
   document.body.style.setProperty("--chat-top",top+"px");
-  document.body.style.setProperty("--chat-inset",Math.max(0,full-height)+"px");
   el("chat").style.setProperty("--composer-height",el("chat-form").offsetHeight+"px");
   if(bottom)list.scrollTop=list.scrollHeight;
 }
@@ -3513,6 +3523,8 @@ window.visualViewport?.addEventListener("scroll",sizeChat);
 el("chat-text").addEventListener("focus",sizeChat);
 el("chat-text").addEventListener("blur",()=>setTimeout(sizeChat,100));
 function clearChat(){
+  document.body.classList.toggle("chat-typing",false);
+  document.body.classList.toggle("chat-short",false);
   if(el("chat-menu").open)el("chat-menu").close();
   detachChatPhoto();chatImages.clear();chatBase=null;
   el("chat-menu").replaceChildren();el("chat-text").style.height="";

@@ -186,10 +186,22 @@
 
 .notification-button{position:relative;flex:none}.notification-button svg{width:24px;height:24px}
 .notification-badge{position:absolute;top:0;right:-3px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 3px;border-radius:20px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700;line-height:1}
-.notification-list{display:grid;gap:8px;max-height:49vh;overflow:auto;overscroll-behavior:contain}
-.notification-row{border:1px solid var(--line);border-radius:var(--td-slot-radius);padding:11px 12px;display:grid;gap:5px;background:var(--surface);min-width:0}
-.notification-row.notification-new{border-left:3px solid var(--accent)}
-.notification-row strong{font-size:14px}.notification-row p{margin:0;font-size:13px;overflow-wrap:anywhere}.notification-row small{color:var(--muted);font-size:11px}
+#notifications-dialog[open]{display:flex;flex-direction:column;gap:12px;overflow:hidden}
+#notifications-dialog .card-top{flex:none;padding-bottom:0}
+.notice-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.notice-actions:not(:has(button:not([hidden]))):has(p:empty){display:none}
+#notifications-note{margin:0 6px;font-size:15px;line-height:1.35;color:var(--muted)}
+#notifications-dialog .notice-actions button{width:auto;min-height:44px;padding:8px 14px}
+.notification-list{min-height:0;overflow:auto;overscroll-behavior:contain;border-radius:22px;background:var(--surface)}
+.notification-list>.hint{padding:18px;margin:0;text-align:center}
+.notification-row{position:relative;padding:16px 16px 16px 28px;display:grid;gap:6px;overflow-wrap:anywhere;line-height:1.35}
+.notification-row+.notification-row{border-top:1px solid var(--line)}
+.notification-new::before{content:"";position:absolute;left:11px;top:23px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.notification-row strong{font-size:17px;font-weight:600}
+.notification-row p{white-space:pre-line;margin:0;font-size:16px;color:var(--text)}
+.notification-row small,.notification-row time{color:var(--muted);font-size:14px}
+.notification-row time{font-size:13px;margin-top:-3px}
+#notifications-older{flex:none}
 
 /* Apple UI Kit web equivalents; native refraction remains platform-specific. */
 :root{--td-segment-track:#343438;--td-segment-thumb:#57575D;--td-card-rim:#ffffff26;--td-card-shadow:#00000024;--td-segment-position:100%}
@@ -349,9 +361,9 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 #exception-form{border:none;background:none;padding:0;box-shadow:none}
 #schedule-options:empty,#day-error:empty{display:none}
 #week-days{--td-seg-count:7;display:grid;padding:0;gap:0;overflow:visible;background:none;touch-action:pan-y;user-select:none;max-width:414px;width:100%;margin-inline:auto}
-#week-days .week-day{position:relative;min-width:0;min-height:0;width:calc(100% - 4px);aspect-ratio:1;border:0;border-radius:50%;align-self:center;justify-self:center;grid-template-rows:11px 16px 4px;justify-items:center;gap:1px;line-height:1;padding:0;text-align:center;z-index:auto;box-shadow:none;background:transparent}
-#week-days small{font-size:11px;color:var(--muted)}
-#week-days strong{font-size:16px}
+#week-days .week-day{position:relative;min-width:0;min-height:0;width:calc(100% - 4px);aspect-ratio:1;border:0;border-radius:50%;align-self:center;justify-self:center;grid-template-rows:12px 18px 4px;justify-items:center;gap:clamp(1px,calc(2vw - 5px),4px);line-height:1;padding:0;text-align:center;z-index:auto;box-shadow:none;background:transparent}
+#week-days small{font-size:12px;color:var(--muted)}
+#week-days strong{font-size:17px}
 #week-days .weekend:not(.selected),#week-days .weekend:not(.selected) small{color:var(--danger)}
 #week-days .selected,#week-days .selected small{color:var(--on-accent);border-color:transparent}
 #week-days::before{width:calc(100% / 7 - 4px);aspect-ratio:1;top:50%;bottom:auto;left:2px;box-sizing:border-box;transform:translateY(-50%) translateX(calc(var(--td-seg-shift) + var(--day-extra,0px)));background:linear-gradient(150deg,#ffffff33,transparent 45%),var(--accent);box-shadow:inset 0 1px 2px #ffffff69;pointer-events:none}
@@ -428,8 +440,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .frosted-header{position:sticky;top:0;flex:none;display:flex;flex-direction:column;z-index:5;background:var(--bg)}
 .frosted-header .top{background:transparent}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .frosted-header{background:rgba(0,0,0,.65);-webkit-backdrop-filter:saturate(140%) blur(18px);backdrop-filter:saturate(140%) blur(18px)}
-  :root[data-theme=light] .frosted-header{background:rgba(242,242,247,.68)}
+  .frosted-header{background:rgba(0,0,0,.92);-webkit-backdrop-filter:saturate(140%) blur(18px);backdrop-filter:saturate(140%) blur(18px)}
+  :root[data-theme=light] .frosted-header{background:rgba(242,242,247,.94)}
 }
 
 .request-weeks{display:flex;gap:8px}.request-weeks button{flex:1}
@@ -472,9 +484,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .waiting-card span{grid-row:2;font-size:14px;color:var(--muted)}
 .waiting-card b{grid-area:1/2/3/3;color:var(--danger);font-weight:500;font-size:14px}
 
-#notifications-dialog button,#draft-dialog button{box-shadow:none}
-#notifications-dialog>button,#draft-dialog-cancel,#draft-dialog-body>button{width:100%;min-height:48px;border-radius:32px}
-#notifications-dialog .chat-pages{display:grid;gap:10px}
+#draft-dialog button{box-shadow:none}
+#draft-dialog-cancel,#draft-dialog-body>button{width:100%;min-height:48px;border-radius:32px}
 .training-field{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .training-field :is(input,select){width:62%;min-height:46px;border-radius:18px}
 .movable-member{touch-action:none;user-select:none;cursor:grab}
@@ -483,9 +494,13 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 
 /* Group conversation. Only the transcript scrolls. */
 .signed-in .content-inner:has(#chat:not([hidden])){height:100%;flex:1 1 0;padding-block:6px 0}
-#chat{position:relative;--composer-height:54px;--chat-bottom:max(calc(80px + max(8px,env(safe-area-inset-bottom) - 12px)),calc(var(--chat-inset,0px) + 6px))}
+#chat{position:relative;--composer-height:54px;--chat-bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px))}
 .signed-in .shell:has(#chat:not([hidden])){height:var(--chat-height,100dvh);position:fixed;top:var(--chat-top,0px);inset-inline:0}
-.signed-in .shell:has(#chat:not([hidden])) #app-dock{bottom:calc(var(--dock-bottom) + var(--chat-top,0px))}
+.signed-in .content-scroll:has(#chat:not([hidden])){overflow:hidden}
+.chat-typing #app-dock{display:none}
+.chat-typing #chat{--chat-bottom:6px}
+.chat-short .frosted-header{display:none}
+.chat-short #chat-text{max-height:66px}
 #chat-refresh{border-radius:50%;flex:none}
 #chat-refresh:before{content:"";width:23px;height:23px;background:currentColor;mask:url(./icon-refresh.svg) center/contain no-repeat;-webkit-mask:url(./icon-refresh.svg) center/contain no-repeat}
 #chat-form{position:absolute;inset:auto 0 var(--chat-bottom);z-index:2}
@@ -503,11 +518,11 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .photo-share{--glyph:var(--chat-share)}
 .photo-status{position:absolute;bottom:calc(70px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;background:#000a}
 #chat-note:not(:empty){position:absolute;inset:auto 0 calc(var(--chat-bottom) + var(--composer-height) + 4px);background:var(--surface);padding:6px;z-index:1}
-#chat:not([hidden]){flex:1 1 0;min-height:180px;gap:6px}
+#chat:not([hidden]){flex:1 1 0;min-height:0;gap:6px}
 #chat-group{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
 #chat .section-heading{margin:0}
 #chat-note:empty,#chat .chat-pages:has(#chat-older[hidden] + #chat-latest[hidden]){display:none}
-#chat-messages{flex:1 1 0;min-height:68px;max-height:none;gap:7px;overflow-x:hidden;padding:5px 0 calc(var(--chat-bottom) + var(--composer-height) + 8px);scroll-padding-bottom:calc(var(--chat-bottom) + var(--composer-height) + 8px)}
+#chat-messages{flex:1 1 0;min-height:0;max-height:none;gap:7px;overflow-x:hidden;padding:5px 0 calc(var(--chat-bottom) + var(--composer-height) + 8px);scroll-padding-bottom:calc(var(--chat-bottom) + var(--composer-height) + 8px)}
 #chat .chat-message{flex:none;display:block;position:relative;width:fit-content;max-width:88%;border:0;border-radius:18px 18px 18px 4px;padding:7px 12px;line-height:1.28;overflow-wrap:anywhere;touch-action:pan-y;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 #chat .chat-message.chat-own{border-radius:18px 18px 4px 18px;background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 :root{
@@ -610,7 +625,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #payments-dialog [hidden]{display:none}
 #payments-dialog .card-glyph{display:block;width:22px;height:22px;background:var(--accent);-webkit-mask:var(--card-glyph) center/contain no-repeat;mask:var(--card-glyph) center/contain no-repeat}
 #payments-dialog #payments-body{display:grid;grid-template-columns:minmax(0,1fr);margin:8px 0 14px;gap:11px;overflow-wrap:anywhere}
-#payments-body :is(input:not([type=checkbox]),select,textarea){max-width:100%;width:100%;min-width:0;font-size:16px;border-radius:16px}
+#payments-body :is(input:not([type=checkbox],[type=radio]),select,textarea){min-height:50px;padding:12px 14px;background:var(--surface);color:var(--text);border:1px solid var(--line);max-width:100%;width:100%;min-width:0;font-size:16px;border-radius:16px}
 #payments-body>label{display:grid;gap:6px}
 #payments-body>label.hint{display:flex;align-items:center;gap:6px}
 #payments-body p,#payments-body .hint{margin:0}
@@ -632,7 +647,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #payments-close{width:100%}
 #payments-body .payment-date{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;font-size:15px}
 .payment-date strong{color:var(--accent);text-align:right}
-#payment-picker[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(360px,92vw);padding:20px}
+#payment-picker[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(380px,calc(100vw - 36px));padding:20px}
 .date-drums{display:grid;grid-template-columns:1fr 2.2fr 1.4fr;position:relative}
 .date-drums:before{content:"";position:absolute;inset:44px 0;background:var(--surface-hover);border-radius:14px;pointer-events:none}
 .date-drum{position:relative;height:132px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -658,7 +673,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #name-note:empty{display:none}
 
 /* Calendar navigation and trainer time scale */
-#week-label{width:auto;text-transform:capitalize;color:var(--text);font-size:17px}
+#week-label{width:auto;min-height:48px;color:var(--accent-text);font-size:18px}
 #calendar .week-day.is-today:not(.selected) strong{color:var(--accent-text)}
 #calendar .week-day.weekend:not(.selected):not(.is-today) strong{color:var(--muted)}
 #day-calendar{min-width:0;grid-template-columns:minmax(0,1fr)}
@@ -727,12 +742,13 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .sheet-close{--glyph:url(./icon-card-close.svg);width:22px;height:22px}
 .lesson-time::before{content:"";--glyph:url(./icon-lesson-clock.svg);width:13px;height:13px;margin-right:3px;vertical-align:-2px}
 .day-axis>span{font-weight:500;color:color-mix(in srgb,var(--text) 69%,transparent)}
-.diary-head{background:var(--bg);padding-block:8px;display:grid;gap:9px}
+.diary-head{background:var(--bg);padding:12px var(--edge);margin-inline:calc(-1 * var(--edge));display:grid;gap:14px}
+#day-label{font-size:16px;line-height:1.45}
 @media(min-height:500px){
   .signed-in .content-inner:has(#calendar:not([hidden])){padding-top:0}
   .diary-head{position:sticky;top:var(--brand-height,60px);z-index:4}
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-    .diary-head{background:color-mix(in srgb,var(--bg) 75%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+    .diary-head{background:color-mix(in srgb,var(--bg) 96%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
   }
 }
 #notifications-open,#diary-requests-open{overflow:visible}
@@ -856,3 +872,32 @@ button.page-close::before,#exercise-add::before{content:"";display:block;width:2
 .access .primary,.access .icon-button{border-radius:999px}
 #recovery-reset-dialog form{max-width:520px;margin-inline:auto}
 #recovery-reset-dialog h2{color:var(--text);margin:0}
+
+/* Shared touch controls, including modal actions. Keep keyboard focus visible. */
+body[data-pointer] :is(button,a,[tabindex],[role=spinbutton]):focus:not(input,textarea,select){outline:none}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.signed-in .view h2,dialog h2{font-size:18px;line-height:1.25}
+.signed-in .view h1{font-size:clamp(28px,7vw,32px)}
+.signed-in .view .hint,dialog .hint{font-size:15px;line-height:1.4}
+.signed-in .form-card{gap:14px;padding:18px}
+:is(.signed-in,dialog,.access) :is(.primary,.secondary,.danger-button){font-size:16px;min-height:52px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.signed-in :is(.top,.week-range,.section-heading) .icon-button{width:46px;height:46px;min-height:46px;flex:none;padding:0}
+.signed-in .brand .mark{width:37px;height:37px}
+.signed-in .top{padding-bottom:12px}
+#app-dock .dock-item{font-size:clamp(11px,3vw,13px);gap:4px}
+#chat .chat-content,#chat-text{font-size:17px}
+#chat .chat-message strong{font-size:14px}
+#chat .chat-meta small{font-size:12px}
+@media(max-width:350px){
+  .signed-in .top{gap:6px}
+  .signed-in .brand{gap:6px}
+  .signed-in :is(.top,.week-range) .icon-button{width:44px;height:44px;min-height:44px}
+  #week-label{font-size:16px}
+  #day-label{padding-left:0;font-size:14px}
+}
+#calendar-note:empty{display:none}
+#day-calendar .calendar-empty{font-size:16px;line-height:1.4;padding:18px;border-radius:22px;margin:0}
+#payment-picker>strong{font-size:20px;line-height:1.25}
+#payment-picker>p:empty{display:none}
+#payment-picker>button{min-height:52px;font-size:16px}
+#notifications-dialog .notification-list{flex:0 1 auto}

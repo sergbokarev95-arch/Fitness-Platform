@@ -45,7 +45,7 @@ const history={get state(){return stack[index];},replaceState(s){stack[index]=st
 let themeChanged,storedTheme=null,storedBlur="7";
 const media={matches:false,addEventListener:(name,fn)=>{if(name==="change")themeChanged=fn;}};
 const context=vm.createContext({
-  TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
+  innerWidth:390,innerHeight:844,TrenOffline:offlineStore,document:doc,window:{addEventListener:(n,fn)=>{winHandlers[n]=fn;},confirm:()=>true,matchMedia:()=>media},navigator:{standalone:false},
   location:{hash:"",pathname:"/api/pwa/account.html"},history,localStorage:{getItem:k=>k==="trenday-glass-blur"?storedBlur:storedTheme,setItem(k,v){if(k==="trenday-design-theme")storedTheme=v;else if(k==="trenday-glass-blur")storedBlur=v;}},
   crypto:require("node:crypto").webcrypto,FormData:class{*[Symbol.iterator](){}},URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,setInterval:()=>0,Intl,Date,console,
   getComputedStyle:()=>({getPropertyValue:()=>"#f2f2f7"}),
@@ -514,6 +514,24 @@ function check(view,tab){
   dock[1].click();await settled();check("chat","chat");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
+  // Safari scrolls while the on-screen keyboard reduces the visual viewport.
+  const classes=new Set();
+  body.classList.toggle=(name,on)=>on?classes.add(name):classes.delete(name);
+  context.navigator.maxTouchPoints=5;
+  doc.activeElement=elements["chat-text"];
+  context.window.visualViewport={height:844,offsetTop:0,scale:1};
+  context.sizeChat();
+  assert.ok(classes.has("chat-typing"));
+  context.window.visualViewport={height:410,offsetTop:240,scale:1};
+  context.sizeChat();
+  assert.equal(body.style["--chat-height"],"410px");
+  assert.equal(body.style["--chat-top"],"240px");
+  doc.activeElement=null;
+  context.sizeChat();
+  assert.ok(classes.has("chat-typing"));
+  context.window.visualViewport={height:844,offsetTop:0,scale:1};
+  context.sizeChat();
+  assert.ok(!classes.has("chat-typing"));
   const bubble=elements["chat-messages"].children[0],chatMenu=elements["chat-menu"];
   assert.equal(bubble.children[2].children.length,1);
   const ticks=[];
@@ -576,6 +594,13 @@ function check(view,tab){
   assert.equal(elements["notifications-dialog"].open,true);
   assert.equal(elements["notifications-list"].children[0].children[0].textContent,"Открыт сбор заявок");
   assert.equal(elements["notifications-badge"].textContent,"1");
+  assert.ok(elements["notifications-latest"].hidden);
+  assert.equal(elements["notifications-read"].hidden,false);
+  await context.loadNotifications(7);
+  assert.equal(elements["notifications-latest"].hidden,false);
+  assert.ok(elements["notifications-read"].hidden);
+  elements["notifications-latest"].click();await settled();
+  assert.ok(elements["notifications-latest"].hidden);
   elements["notifications-close"].click();
   assert.equal(elements["notifications-dialog"].open,false);
   assert.equal(elements["notifications-list"].children.length,0);
