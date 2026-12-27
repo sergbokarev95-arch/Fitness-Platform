@@ -97,7 +97,7 @@ private fun RequestHistory(token:String,groupId:String,week:LocalDate,clientId:S
 
 @Composable
 internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foreground:Boolean,state:NativeRequestsState,scope:CoroutineScope,
-    onAuthFailure:()->Unit,onChanged:()->Unit,offline:Boolean=false,onDiary:(LocalDate)->Unit){
+    onAuthFailure:()->Unit,onChanged:()->Unit,offline:Boolean=false,diaryDate:String?=null,onDiary:(LocalDate)->Unit){
     val scheme=MaterialTheme.colorScheme
     val brand=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
     val onBrand=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)
@@ -154,7 +154,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
     }
     LaunchedEffect(foreground,token,groupId,offline){
 
-        if(!offline&&foreground&&!state.dirty&&!state.busy)load()
+        if(diaryDate==null&&!offline&&foreground&&!state.dirty&&!state.busy)load()
     }
     LaunchedEffect(foreground,token,groupId,offline,state.week,state.data?.optString("state")){
         if(foreground&&!offline&&state.data?.optString("role")=="trainer"&&state.data?.optString("state")=="open"){
@@ -176,12 +176,12 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             val weekText=data.getString("week")
             val collection=data.getString("state")
             val trainer=data.getString("role")=="trainer"
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            if(diaryDate==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
                 Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
-            if(!trainer){
+            if(!trainer&&diaryDate==null){
                 NativeWeekArchiveButton(token,groupId,"requests",week,foreground,!offline&&!state.busy&&!state.dirty,onAuthFailure){chosen->load(chosen)}
                 ShellButton("Обновить",{load()},enabled=!state.busy&&!offline&&!state.dirty)
             }
@@ -264,8 +264,9 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     data.optJSONObject("response")?.let{RequestSummary(it);RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 }
             }else{
+                if(diaryDate==null)Text("Заявка на неделю",fontSize=19.sp,fontWeight=FontWeight.Bold)
                 Text(trainingLabel(data.getString("trainingType"))+" тренировка · "+data.getInt("duration")+" мин",fontWeight=FontWeight.SemiBold)
-                Text("Отметь все удобные варианты. Несколько вариантов в один день — одна тренировка.",color=scheme.onSurfaceVariant,fontSize=13.sp)
+                Text("Несколько вариантов в день — одна тренировка. Время группы · ${data.optString("timezone")}",color=scheme.onSurfaceVariant,fontSize=13.sp)
                 RequestCard{
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text("Не тренируюсь на этой неделе",modifier=Modifier.weight(1f),fontSize=14.sp)
@@ -274,7 +275,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 }
                 if(!state.draft.skip){
                     val days=data.getJSONArray("days").objects()
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    if(diaryDate==null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         days.forEach{d->
                             val date=d.getString("date")
                             val local=LocalDate.parse(date)
@@ -290,7 +291,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                             }
                         }
                     }
-                    val current=days.firstOrNull{it.getString("date")==state.day}?:days.firstOrNull()
+                    val current=days.firstOrNull{it.getString("date")==(diaryDate?:state.day)}
                     if(current!=null){
                         val date=current.getString("date")
                         val available=current.getJSONArray("slots").objects().map{it.getString("start")}.toSet()
@@ -320,10 +321,10 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     }
                     Text("Выбрано дней: "+state.draft.choices.count{it.value.isNotEmpty()},color=scheme.onSurfaceVariant,fontSize=13.sp)
                 }
-                if(!state.dirty)data.optJSONObject("response")?.let{RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
+                if(diaryDate==null&&!state.dirty)data.optJSONObject("response")?.let{RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 val existing=data.optJSONObject("response")!=null
                 if(existing||state.dirty)Text(if(state.dirty)"Есть несохранённые изменения." else "Заявка отправлена. Можно изменить до закрытия сбора.",fontSize=13.sp,color=scheme.onSurfaceVariant)
-                ShellButton(if(existing)"Сохранить изменения" else "Отправить заявку",{
+                if(state.dirty)ShellButton(if(existing)"Сохранить изменения" else "Отправить заявку",{
                     val body=state.draft.body(weekText)
                     mutate("Заявка сохранена.") {
                         val response=withContext(Dispatchers.IO){NativeApi.submitRequest(token,groupId,body)}
@@ -331,11 +332,11 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         state.initial=RequestDraft.from(response);state.draft=state.initial
                         state.data=JSONObject(data.toString()).put("response",response)
                     }
-                },enabled=!state.busy&&!offline&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
-                if(state.dirty)ShellButton("Отменить несохранённые изменения",{if(offline)state.draft=state.initial else load(discard=true)},enabled=!state.busy)
+                },enabled=state.dirty&&!state.busy&&!offline&&(state.draft.skip||state.draft.choices.values.any{it.isNotEmpty()}),primary=true)
+                if(state.dirty)ShellButton("Отменить изменения",{if(offline)state.draft=state.initial else load(discard=true)},enabled=!state.busy)
             }
         }
-        if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(state.busy)ClientLoading(true)
         state.error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
         state.note?.let{Text(it,color=scheme.primary,fontSize=13.sp)}
     }

@@ -1,5 +1,6 @@
 package ru.trenday.app
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -143,4 +144,62 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
 @Composable
 private fun ProgramNumber(title:String,value:String,enabled:Boolean,onChange:(String)->Unit){
     OutlinedTextField(value,{if(it.length<=12)onChange(it)},label={Text(title)},singleLine=true,enabled=enabled,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+}
+
+// Client tab reads only the signed-in member's plan. Editing stays in the trainer sheet.
+@Composable
+internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit){
+    var date by remember{mutableStateOf<String?>(null)}
+    var retry by remember{mutableIntStateOf(0)}
+    var data by remember{mutableStateOf<JSONObject?>(null)}
+    var loading by remember{mutableStateOf(true)}
+    var failed by remember{mutableStateOf(false)}
+    LaunchedEffect(token,groupId,date,retry){
+        loading=true
+        failed=false
+        try{
+            data=withContext(Dispatchers.IO){NativeApi.programs(token,groupId,null,date)}
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){
+            data=null
+            failed=true
+            if((e as? NativeFailure)?.status in listOf(401,403,404))onAuthFailure()
+        }finally{loading=false}
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        if(failed){
+            Text("Не удалось загрузить программу.")
+            ShellButton("Повторить",{retry++})
+        }
+        ClientLoading(loading)
+        data?.let{d->
+            val day=d.getString("date")
+            PaymentDateWheel(day,"Дата тренировки",d.getString("today"),!loading,true){if(it!=day)date=it}
+            val dates=d.getJSONArray("dates")
+            if(dates.length()>0){
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    for(i in 0 until dates.length()){
+                        val value=dates.getString(i)
+                        TrenTextButton({date=value},enabled=!loading&&day!=value){Text(TrenCalendarText.date(value))}
+                    }
+                }
+            }
+            val plan=d.getJSONArray("plan").objects()
+            if(plan.isEmpty())Panel{Text("На этот день тренер пока не составил программу.")}
+            plan.forEachIndexed{i,x->
+                Panel{
+                    Text(x.getString("name"),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(programLine(x,x.getString("unit")))
+                    x.optString("note").takeIf{it.isNotBlank()}?.let{
+                        Text("Рекомендации тренера",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                        Text(it)
+                    }
+                    d.optJSONArray("actual")?.optJSONObject(i)?.let{a->
+                        Text("Факт: "+programLine(a,x.getString("unit")))
+                        a.optString("note").takeIf{it.isNotBlank()}?.let{Text(it)}
+                    }
+                }
+            }
+        }
+    }
 }

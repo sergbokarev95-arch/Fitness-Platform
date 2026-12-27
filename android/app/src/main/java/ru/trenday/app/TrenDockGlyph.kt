@@ -55,6 +55,11 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 })
                 line(8f,11.5f,16f,11.5f)
             }
+            "training"->{
+                line(7f,12f,17f,12f)
+                rect(4f,5f,3f,14f,1f);rect(17f,5f,3f,14f,1f)
+                line(1f,9f,1f,15f);line(23f,9f,23f,15f)
+            }
             "group"->{
                 circle(9f,8f,3f)
                 curve(Path().apply{moveTo(3*u,20*u);lineTo(3*u,18*u);cubicTo(3*u,10*u,15*u,10*u,15*u,18*u);lineTo(15*u,20*u)})

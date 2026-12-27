@@ -37,6 +37,11 @@ internal object TrenLiquidDockTabs {
         TrenLiquidDockTab("profile", "Профиль")
     )
 
+    private val clientItems = items.map {
+        if (it.glyph == "group") TrenLiquidDockTab("training", "Тренировки") else it
+    }
+    fun forRole(client: Boolean) = if (client) clientItems else items
+
     // Internal screen IDs stay stable for history, requests and offline state.
     private val screenIds = listOf(0, 2, 3, 4)
     fun screenForDock(index: Int): Int = screenIds.getOrNull(index) ?: 0

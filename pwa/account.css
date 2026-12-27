@@ -901,3 +901,24 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #payment-picker>p:empty{display:none}
 #payment-picker>button{min-height:52px;font-size:16px}
 #notifications-dialog .notification-list{flex:0 1 auto}
+
+/* Client diary and training plan share the existing glass shell. */
+#group-tab.training-tab svg{display:none}
+#group-tab.training-tab::before{content:"";width:28px;height:28px;background:currentColor;-webkit-mask:url(./icon-card-program.svg) center/contain no-repeat;mask:url(./icon-card-program.svg) center/contain no-repeat}
+#group-tab.training-tab{font-size:clamp(10px,2.85vw,12px);letter-spacing:-.3px}
+#group-label{white-space:nowrap}
+#client-request,#client-plan{min-width:0;gap:12px}
+#client-request .hint,#client-plan p{margin:0}
+#client-request .switch-row{padding:14px 16px;gap:12px;border-radius:22px;background:var(--surface);font-size:15px}
+#client-request .request-slot{border-radius:24px;padding:8px 3px;font-size:15px}
+#client-request .request-slot.outdated{font-size:12px}
+#client-request .request-slot.selected:not(.outdated){background:var(--accent);color:var(--on-accent)}
+#client-request .text-button{min-height:44px}
+#client-plan .payment-date{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#client-plan .form-card{overflow-wrap:anywhere}
+.plan-dates{display:flex;gap:8px;overflow-x:auto;padding-block:6px}
+.plan-dates button{flex:none;width:auto;min-height:44px}
+.plan-dates [aria-pressed=true]{color:var(--accent-text);background:var(--surface)}
+#client-request .primary{position:sticky;bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px));z-index:2}
+#client-request .request-slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+#client-request .request-slot{scroll-margin-block:40vh 180px}

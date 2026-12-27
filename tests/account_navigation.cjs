@@ -97,6 +97,12 @@ const context=vm.createContext({
       if(path.includes("&revision=2"))return {ok:true,json:async()=>({event,sessions:[{id:"session-1",date:calendar.week,start:"09:00",end:"10:00",trainingType:"regular",members:["Synthetic Client"],previous:{date:calendar.week,start:"08:00",end:"09:00"}}],cancelledSessions:[],affectedSessionId:"session-1"})};
       return {ok:true,json:async()=>({items:[path.includes("&before=2")?{...event,revision:1,operation:"published"}:event],next:path.includes("&before=2")?null:2})};
     }
+    if(route.endsWith("/requests/submit")){
+      const body=JSON.parse(options.body);
+      assert.equal(body.revision,req.response?.revision||0);
+      req.response={...body,revision:body.revision+1,trainingType:"regular"};
+      return {ok:true,json:async()=>({response:structuredClone(req.response)})};
+    }
     if(route.endsWith("/requests/history")){
       assert.equal(path.includes("clientId="),false);
       const older=path.includes("&before=2");
@@ -282,6 +288,33 @@ function check(view,tab){
     assert.ok(!elements["payments-body"].children.some(e=>e.textContent==="Сохранить изменения"));
     context.closePayments();assert.equal(elements["payments-body"].children.length,0);
   }
+  {
+    const saved={...req};
+    group.role=calendar.role="client";
+    Object.assign(req,{role:"client",days,duration:60,trainingType:"regular",response:null});
+    await context.openGroup(group.id,false,false);
+    await context.loadCalendar();
+    assert.equal(elements["diary-requests-open"].hidden,true);
+    assert.equal(elements["group-label"].textContent,"Тренировки");
+    const panel=elements["client-request"];
+    const pick=()=>panel.children.find(c=>c.className==="request-slots").children[0].click();
+    pick();elements["week-days"].children[1].click();pick();
+    assert.equal(context.mayLeaveRequests(),false);
+    panel.children.find(c=>c.textContent==="Отправить заявку").click();await settled();
+    assert.equal(req.response.revision,1);
+    assert.deepEqual(Object.keys(req.response.selections),[days[0].date,days[1].date]);
+    assert.ok(context.mayLeaveRequests());
+    pick();panel.children.find(c=>c.textContent==="Сохранить изменения").click();await settled();
+    assert.equal(req.response.revision,2);
+    req.state="closed";await context.loadCalendar();
+    assert.ok(!panel.children.some(c=>c.className==="request-slots"));
+    group.role=calendar.role="trainer";
+    for(const k of Object.keys(req))delete req[k];
+    Object.assign(req,saved);
+    await context.openGroup(group.id,false,false);
+    await context.loadCalendar();
+    assert.equal(elements["group-label"].textContent,"Группа");
+  }
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(elements["diary-requests-open"].hidden,false);
   elements["week-label"].click();await settled();
@@ -391,7 +424,8 @@ function check(view,tab){
   assert.ok(groupMarkup.includes('id="members"'));
   assert.match(groupMarkup,/id="members"[\s\S]*id="invite-open"[\s\S]*id="group-create-open"[\s\S]*id="group-settings-open"/);
   assert.doesNotMatch(groupMarkup,/exercise-open/);
-  assert.match(groupMarkup,/id="group-join-open" data-go="join" hidden/);
+  assert.doesNotMatch(groupMarkup,/my-payments|group-join-open/);
+  assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="my-payments".*id="group-join-open" data-go="join" hidden/);
   assert.equal(elements["group-join-open"].hidden,true);
   assert.doesNotMatch(html.split('id="profile"')[1].split('</section>')[0],/Мои группы|data-go="dashboard"/);
   assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="exercise-open"/);

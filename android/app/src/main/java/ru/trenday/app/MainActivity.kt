@@ -175,16 +175,18 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         else data.optJSONArray("clients")?.objects().orEmpty().mapNotNull{client->
             if(client.optBoolean("excluded"))null else client.optJSONObject("response")?.let{client.optString("id") to it.optInt("revision")}
         }.filter{it.first.isNotBlank()&&it.second>0}.toMap()
-    val showRequestsButton=!settingsOpen&&selected==0&&group!=null
+    val diaryVisible=!settingsOpen&&selected==0&&group!=null
+    val client=group?.role=="client"
+    val clientRequest=requestState.data?.takeIf{client&&(requestedWeek==null||requestedWeek.toString()==badgeWeek)&&it.optString("role")=="client"&&it.optString("week")==badgeWeek}
     val collecting=calendar?.optString("requestState")=="open"&&calendar?.optJSONObject("publication")?.optString("state")!="published"
-    val newResponses=if(collecting&&showRequestsButton&&!isOffline&&foreground&&group?.role=="trainer"&&
+    val newResponses=if(collecting&&diaryVisible&&!isOffline&&foreground&&group?.role=="trainer"&&
         badgeWeek.isNotBlank()&&requestBadgeData?.optString("week")==badgeWeek){
         val seen=seenRequests["${group.id}/$badgeWeek"].orEmpty()
         responseRevisions(requestBadgeData).count{(id,revision)->revision>(seen[id]?:0)}
     }else 0
-    LaunchedEffect(group?.id,group?.role,badgeWeek,token,showRequestsButton,collecting,foreground,isOffline,dataRefresh){
+    LaunchedEffect(group?.id,group?.role,badgeWeek,token,diaryVisible,collecting,foreground,isOffline,dataRefresh){
         requestBadgeData=null
-        if(!collecting||!showRequestsButton||!foreground||isOffline||group?.role!="trainer"||badgeWeek.isBlank())return@LaunchedEffect
+        if(!collecting||!diaryVisible||!foreground||isOffline||group?.role!="trainer"||badgeWeek.isBlank())return@LaunchedEffect
         while(true){
             try{
                 requestBadgeData=withContext(Dispatchers.IO){NativeApi.requests(token,group.id,LocalDate.parse(badgeWeek),cache=false)}
@@ -233,7 +235,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(dayIndex !in 0..6)dayIndex=cal.getJSONArray("days").objects().indexOfFirst{it.getString("date")==cal.getString("today")}.coerceAtLeast(0)
             }
             val savedRequestData=savedRequests?.optJSONObject("data")
-            if(savedRequestData==null)requestState.clear() else if(!requestState.dirty)requestState.accept(savedRequestData)
+            if(!requestState.dirty){if(savedRequestData==null)requestState.clear() else requestState.accept(savedRequestData)}
             groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;showExercises=false;showSupport=false;showAnnouncements=false;editDay=null
         }
     }
@@ -327,6 +329,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     val today=values.second.getString("today")
                     dayIndex=values.second.getJSONArray("days").objects().indexOfFirst{it.getString("date")==today}.coerceAtLeast(0)
                 }
+                if(client&&selected==0&&!requestState.busy&&!requestState.dirty){
+                    val monday=LocalDate.parse(values.second.getString("week"))
+                    val latest=withContext(Dispatchers.IO){NativeApi.requests(token,id,monday)}
+                    if(!requestState.busy&&!requestState.dirty&&latest.optString("role")=="client"){
+                        if(requestState.week!=monday){requestState.note=null;requestState.error=null}
+                        requestState.accept(latest)
+                    }
+                }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val status=(e as? NativeFailure)?.status
@@ -358,7 +368,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         connection=withContext(Dispatchers.IO){ServerProbe.check()}
     }
     fun mayLeaveRequests():Boolean {
-        if(selected==1&&!settingsOpen&&(requestState.dirty||requestState.busy)){
+        if((selected==1||client&&selected==0)&&!settingsOpen&&(requestState.dirty||requestState.busy)){
             requestGuard=true;return false
         }
         return true
@@ -384,13 +394,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             history=history.copyOf(history.size-1)
         }
     }
-    BackHandler(settingsOpen||history.isNotEmpty()||selected==1){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()||selected==1||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
-    if(chooseGroup&&selected==3&&!settingsOpen&&account.groups.size>1){
+    if(chooseGroup&&(selected==3||selected==4)&&!settingsOpen&&account.groups.size>1){
         CalendarPopup(onClose={chooseGroup=false}){
             Text("Мои группы",color=ink,fontWeight=FontWeight.Bold,fontSize=20.sp)
             androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=360.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -404,7 +414,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
     }
-    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null,if(showRequestsButton)dayIndex else -1){androidx.compose.foundation.lazy.rememberLazyListState()}
+    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null,if(diaryVisible)dayIndex else -1){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
     val chatIme=if(selected==2&&!settingsOpen)WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
@@ -417,24 +427,28 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val density=LocalDensity.current
     val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headerHeight by remember{mutableStateOf(initialHeight)}
-    val gridEdge=if(showRequestsButton&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
+    val gridEdge=if(diaryVisible&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
     val pinDiary=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=500
     val diaryControls:@Composable (JSONObject)->Unit={cal->
         val days=cal.getJSONArray("days").objects()
         val current=days.getOrNull(dayIndex.coerceAtLeast(0))
         val totals=days.map{diaryTotal(cal,it)}
-        val dots=days.mapIndexed{i,day->diaryDot(cal,day,totals[i].count)}
+        val dots=days.mapIndexed{i,day->
+            if(clientRequest?.optString("state")=="open"&&!requestState.draft.skip&&day.getString("date") in requestState.draft.choices)
+                if(requestState.draft.choices[day.getString("date")]==requestState.initial.choices[day.getString("date")])DiaryDot.SAVED else DiaryDot.OUTSTANDING
+            else diaryDot(cal,day,totals[i].count)
+        }
         run{
             val first=LocalDate.parse(cal.getString("week"))
             val focus=first.plusDays(dayIndex.coerceIn(0,6).toLong())
             val range=focus.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{dayIndex=-1;requestedWeek=first.minusWeeks(1)},enabled=!isOffline)
-                TrenTextButton({opened=true},Modifier.weight(1f),enabled=!isOffline){
+                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.minusWeeks(1)}},enabled=!isOffline)
+                TrenTextButton({if(mayLeaveRequests()){opened=true}},Modifier.weight(1f),enabled=!isOffline){
                     Text(range,fontSize=17.sp,fontWeight=FontWeight.Bold)
                     Icon(painterResource(R.drawable.ic_chevron_right),"Открыть месяц",Modifier.size(16.dp))
                 }
-                TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{dayIndex=-1;requestedWeek=first.plusWeeks(1)},enabled=!isOffline)
+                TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.plusWeeks(1)}},enabled=!isOffline)
             }
         }
         run{
@@ -451,7 +465,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val tint=if(lens)Color.White else if(date.toString()==cal.optString("today"))brand else if(i>=5)muted else ink
                                 Column(Modifier.fillMaxSize().padding(1.dp).wrapContentSize().sizeIn(maxWidth=54.dp,maxHeight=54.dp)
                                     .aspectRatio(1f)
-                                    .semantics{contentDescription=TrenCalendarText.day(date) + ", " + totals[i].text + if(dots[i]==DiaryDot.OUTSTANDING)", есть неотмеченные участники" else ""},
+                                    .semantics{contentDescription=TrenCalendarText.day(date) + ", " + totals[i].text + if(client&&dots[i] in listOf(DiaryDot.SAVED,DiaryDot.OUTSTANDING))", выбрано время" else if(dots[i]==DiaryDot.OUTSTANDING)", есть неотмеченные участники" else ""},
                                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                     Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
                                     Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
@@ -472,7 +486,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         val pending=pendingOff?.takeIf{it.first==current?.optString("date")}?.second
         if(current!=null){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(totals[dayIndex.coerceAtLeast(0)].text,
+                Text(if(clientRequest?.optString("state")=="open"&&totals[dayIndex.coerceAtLeast(0)].count==0)"Заявка на неделю" else totals[dayIndex.coerceAtLeast(0)].text,
                     color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                 if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")){
                     val closed=!current.optBoolean("working")
@@ -506,24 +520,24 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                     }
                 }else LazyColumn(state=listState,
-                    modifier=Modifier.fillMaxSize().then(if(showRequestsButton)Modifier.pageDays(calendar?.optString("week").orEmpty()+dayIndex+isOffline){step->
+                    modifier=Modifier.fillMaxSize().then(if(diaryVisible)Modifier.pageDays(calendar?.optString("week").orEmpty()+dayIndex+isOffline){step->
                         if(memberDrag.name.isEmpty()&&!editBusy&&dayIndex>=0){
                             val next=dayIndex+step
                             if(next in 0..6)dayIndex=next
-                            else if(!isOffline)calendar?.let{
+                            else if(!isOffline&&mayLeaveRequests())calendar?.let{
                                 requestedWeek=LocalDate.parse(it.getString("week")).plusWeeks(step.toLong())
                                 dayIndex=if(step>0)0 else 6
                             }
                         }
                     } else Modifier),
                     contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(gridEdge==0.dp)0.dp else 14.dp),
-                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(showRequestsButton)68.dp else 0.dp)),
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(diaryVisible&&!client)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     if(settingsOpen||selected !in listOf(0,2)||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
-                            Text(if(settingsOpen)"Настройки" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
+                            Text(if(settingsOpen)"Настройки" else if(selected==3&&client)"Тренировки" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                         }
                     }
@@ -615,8 +629,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }else if(cal.getString("role")=="client"){
                                     val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()+current?.optJSONArray("cancelledSessions")?.objects().orEmpty()
-                                    if(sessions.isEmpty())item{InfoCard(ink,muted,"Нет утверждённых тренировок","На этот день нет опубликованных занятий.")}
-                                    else{
+                                    if(group!=null&&current!=null&&clientRequest!=null&&(clientRequest.optString("state")=="open"||sessions.isEmpty()&&clientRequest.optJSONObject("response")!=null)){
+                                        item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline,current.getString("date")){}}
+                                    }else if(sessions.isEmpty())item{
+                                        InfoCard(ink,muted,"На этот день тренировок нет",if(clientRequest==null&&dataError!=null)"Не удалось проверить сбор заявок." else if(clientRequest?.optString("state")=="closed")"Сбор заявок завершён." else "Здесь появятся занятия и доступное время для заявки.")
+                                    }
+                                    if(sessions.isNotEmpty()){
                                         item{Text("Часовой пояс · "+cal.getString("timezone"),fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
                                         item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
                                     }
@@ -663,6 +681,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(other>0)TrenUnreadBadge(other,Modifier.padding(start=8.dp))
                                 }
                             }
+                            if(group?.role=="client"){
+                                item{Text(group.name,color=muted,fontSize=15.sp)}
+                                if(!isOffline)item{key(token,group.id){ClientTrainingPlan(token,group.id,onReload)}}
+                                else item{Text("Для просмотра программы подключись к интернету.",color=muted)}
+                            }
                             if(!isOffline&&group?.role=="client"){
                                 detail?.takeIf{it.optJSONObject("group")?.optString("id")==group.id}?.optJSONObject("profile")?.let{profile->
                                     item{NativeGroupProfileSummary(profile)}
@@ -670,7 +693,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
-                            if(isOffline)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=13.sp)}
+                            if(isOffline&&!client)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=13.sp)}
                             val d=trainerDetail
                             if(group?.role=="trainer"&&d!=null){
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
@@ -690,7 +713,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
-                            item{
+                            if(!client)item{
                                 val ready=!busy&&!groupBusy&&!isOffline
                                 Panel{
                                     if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
@@ -699,7 +722,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
                                     }else{
                                         if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
-                                        if(group?.role=="client")ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
                                     }
                                 }
                             }
@@ -709,6 +731,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 Panel{
                                     Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
+                                    if(group?.role=="client"){
+                                        Text(group.name,color=muted,fontSize=14.sp)
+                                        ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
+                                        if(account.groups.size>1)ShellButton("Сменить группу",{chooseGroup=true},enabled=!busy&&!groupBusy)
+                                        if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
+                                    }
                                     EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
                                     if(group?.role=="trainer"){
                                         if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
@@ -765,13 +793,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     }
                 }
             }
-            if(showRequestsButton&&pinDiary)calendar?.let{cal->
+            if(diaryVisible&&pinDiary)calendar?.let{cal->
                 Column(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
                     verticalArrangement=Arrangement.spacedBy(9.dp)){diaryControls(cal)}
             }
         }
         }
-        if(showRequestsButton){
+        if(diaryVisible){
             if(group!=null&&foreground&&!isOffline)calendar?.let{data->
                 val selectedDate=data.optJSONArray("days")?.optJSONObject(dayIndex)?.optString("date").orEmpty()
                 if(data.reviewHas("required",selectedDate)&&!data.reviewHas("saved",selectedDate)){
@@ -807,7 +835,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     dayIndex=chosen.dayOfWeek.value-1;dataRefresh++;diaryReset++
                 }
             }
-            Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
+            if(!client)Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
                     TrenGlassIconButton(onClick={
                         if(!isOffline){
@@ -824,12 +852,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         if(!settingsOpen)key(dockReset){
             TrenLiquidGlassBottomBar(
-                dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
                 onSelect={index->
                     val before=selected
                     val target=TrenLiquidDockTabs.screenForDock(index)
+                    if(target==0&&before==0&&!mayLeaveRequests())return@TrenLiquidGlassBottomBar
                     navigate(target)
                     if(selected==target && target==0 && group!=null){
                         reviewPrompt=false
@@ -880,7 +909,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
     TrenIconButton(if(symbol=="‹") R.drawable.ic_chevron_left else R.drawable.ic_chevron_right,label,onClick)
 }
-@Composable private fun Panel(content:@Composable ColumnScope.()->Unit){
+@Composable internal fun Panel(content:@Composable ColumnScope.()->Unit){
     // Reading surfaces remain opaque. The kit's static card fallback avoids recursive capture.
     GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=10.dp,content=content)
 }

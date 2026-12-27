@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeShellTest {
+    @Test fun onlyClientGroupTabChanges(){
+        assertEquals(listOf("Дневник","Чат","Тренировки","Профиль"),TrenLiquidDockTabs.forRole(true).map{it.label})
+        assertEquals("Группа",TrenLiquidDockTabs.forRole(false)[2].label)
+        assertEquals(3,TrenLiquidDockTabs.screenForDock(2))
+    }
     @Test fun opticsAndMotionMatchAcceptedDock(){
         assertEquals(56f,TrenLiquidDockTabs.dockHeightDp,0f)
         assertEquals(52f,TrenLiquidDockTabs.restingLensHeightDp,0f)

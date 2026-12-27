@@ -29,9 +29,10 @@ fun TrenLiquidGlassBottomBar(
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     chatUnread: Int = 0,
+    client: Boolean = false,
     onSelect: (Int) -> Unit
 ) {
-    val items = TrenLiquidDockTabs.items
+    val items = TrenLiquidDockTabs.forRole(client)
     val icons: List<@Composable () -> Unit> = items.mapIndexed { index, item ->
         val icon: @Composable () -> Unit = {
             Box(Modifier.size(28.dp).semantics { this.selected = index == selected }) {
