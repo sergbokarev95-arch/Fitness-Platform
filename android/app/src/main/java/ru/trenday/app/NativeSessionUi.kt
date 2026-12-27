@@ -19,7 +19,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import dev.appleuikit.glass.GlassCard
+import dev.appleuikit.glass.GlassDivider
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -158,73 +164,118 @@ internal fun NativeSessionGate(
     BackHandler(registration!=null&&!busy){cancelRegistration()}
     LaunchedEffect(foreground){if(!foreground)recoveryOpen=false}
     if(recoveryOpen&&foreground)NativeRecoveryResetDialog(email,{recoveryOpen=false},{email=it;password="";recoveryOpen=false;message="Пароль изменён. Войди с новым паролем."})
-    if(appearanceOpen)TrenPopupDialog(onDismissRequest={appearanceOpen=false},shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),containerColor=MaterialTheme.colorScheme.surface,
-        title={Text("Настройки")},text={
-            TrenThemePicker(themeMode,dark,onTheme)
-        },confirmButton={TrenTextButton(onClick={appearanceOpen=false}){Text("Готово")}})
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-        .verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Image(painterResource(R.drawable.ic_trenday),contentDescription=null,modifier=Modifier.size(34.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Tren",fontSize=24.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onBackground)
-            Text("Day",fontSize=24.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.weight(1f))
-            SettingsIcon{appearanceOpen=true}
+    if(appearanceOpen)DiaryDialog(onDismissRequest={appearanceOpen=false},
+        title={Text("Оформление")},text={TrenThemePicker(themeMode,dark,onTheme)},
+        confirmButton={ShellButton("Готово",{appearanceOpen=false})})
+    val kind=registration
+    val theme=LocalTrenGlassTheme.current
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
+    Column(Modifier.fillMaxSize().safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally){
+        Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            Image(painterResource(R.drawable.ic_trenday),null,Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+            Row(Modifier.weight(1f)){
+                Text("Tren",fontSize=23.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold,color=theme.text)
+                Text("Day",fontSize=23.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold,color=theme.accent)
+            }
+            SettingsIcon{focus.clearFocus();appearanceOpen=true}
         }
-        val kind=registration
-        if(kind!=null)TrenTextButton(onClick=::cancelRegistration,enabled=!busy){Text("‹ Вход")}
-        Text(when(kind){"trainer"->"Аккаунт тренера";"client"->"Аккаунт клиента";else->"Вход в TrenDay"},style=MaterialTheme.typography.headlineSmall)
-        Text("Закрытый тест. Только вымышленные имена, адреса .test и тестовые пароли.")
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        run {
-            if(kind!=null)OutlinedTextField(name,{name=it},label={Text("ФИО")},placeholder={Text("Фамилия и имя, отчество по желанию")},singleLine=true,
-                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-            OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,
-                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
-            OutlinedTextField(password,{password=it},label={Text("Пароль")},singleLine=true,
-                enabled=initialized&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
-                visualTransformation=PasswordVisualTransformation(),
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-            if(kind=="client")OutlinedTextField(invite,{invite=it},label={Text("Код приглашения")},singleLine=true,
-                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-            if(kind!=null)OutlinedTextField(testCode,{testCode=it},label={Text("Код тестирования")},singleLine=true,
-                enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),visualTransformation=PasswordVisualTransformation())
-            val valid=if(kind==null)true else name.trim().length in 1..60&&name.trim().any{it.isWhitespace()}&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
-            ShellButton(if(kind==null)"Войти" else "Создать аккаунт",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128&&valid,
-                primary=true,onClick={
-                    val inputEmail=email.trim();val inputPassword=password
-                    val body=if(kind==null)null else JSONObject().put("kind",kind).put("name",name.trim()).put("email",inputEmail).put("password",inputPassword).put("testCode",testCode).apply{if(kind=="client")put("invite",invite.trim())}
-                    password="";testCode="";busy=true;message=null
-                    scope.launch{
-                        try{
-                            val issued=withContext(Dispatchers.IO){
-                                val result=if(body==null)NativeApi.login(inputEmail,inputPassword) else NativeApi.register(body)
-                                try{store.save(result.token)}
-                                catch(e:Exception){try{NativeApi.logout(result.token)}catch(_:Exception){};throw e}
-                                result.token
-                            }
-                            token=issued
-                            readSession(issued)
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Exception){message=if(body==null)errorText(e) else when((e as? NativeFailure)?.status){
-                            400->"Проверь данные и код приглашения."
-                            403->"Проверь тестовый код или доступ к группе."
-                            409->"Аккаунт уже существует. Войди в него."
-                            else->"Регистрация не подтверждена. Проверь соединение или попробуй войти в созданный аккаунт."
-                        }}
-                        finally{busy=false}
+        GlassDivider(theme)
+        key(kind){
+            Column(Modifier.weight(1f).widthIn(max=520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(TrenDesignTokens.edge.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    if(kind!=null)TrenIconButton(R.drawable.ic_chevron_left,"Назад ко входу",::cancelRegistration,!busy)
+                    Text(when(kind){"trainer"->"Аккаунт тренера";"client"->"Аккаунт клиента";else->"Вход"},
+                        fontSize=if(kind==null)28.sp else 22.sp,fontWeight=FontWeight.Bold)
+                }
+                if(kind!=null)Text("Укажи фамилию и имя. Пароль должен содержать от 12 до 128 символов.",fontSize=14.sp,color=theme.muted)
+                AccessFields{
+                    if(kind!=null)AccessField("ФИО",name,!busy,first=true){name=it}
+                    AccessField("Почта",email,!busy,first=kind==null,type=KeyboardType.Email){email=it}
+                    AccessField("Пароль",password,!busy,type=KeyboardType.Password,last=kind==null){password=it}
+                    if(kind=="client")AccessField("Код приглашения",invite,!busy,type=KeyboardType.Ascii){invite=it}
+                    if(kind!=null)AccessField("Код тестирования",testCode,!busy,type=KeyboardType.Password,last=true){testCode=it}
+                }
+                val valid=if(kind==null)true else name.trim().length in 1..60&&name.trim().any{it.isWhitespace()}&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
+                ShellButton(if(busy)"Подождите…" else if(kind==null)"Войти" else "Создать аккаунт",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128&&valid,
+                    primary=true,onClick={
+                        focus.clearFocus()
+                        val inputEmail=email.trim();val inputPassword=password
+                        val body=if(kind==null)null else JSONObject().put("kind",kind).put("name",name.trim()).put("email",inputEmail).put("password",inputPassword).put("testCode",testCode).apply{if(kind=="client")put("invite",invite.trim())}
+                        password="";testCode="";busy=true;message=null
+                        scope.launch{
+                            try{
+                                val issued=withContext(Dispatchers.IO){
+                                    val result=if(body==null)NativeApi.login(inputEmail,inputPassword) else NativeApi.register(body)
+                                    try{store.save(result.token)}
+                                    catch(e:Exception){try{NativeApi.logout(result.token)}catch(_:Exception){};throw e}
+                                    result.token
+                                }
+                                token=issued
+                                readSession(issued)
+                            }catch(e:CancellationException){throw e}
+                            catch(e:Exception){message=if(body==null)errorText(e) else when((e as? NativeFailure)?.status){
+                                400->"Проверь данные и код приглашения."
+                                403->"Проверь тестовый код или доступ к группе."
+                                409->"Аккаунт уже существует. Войди в него."
+                                else->"Регистрация не подтверждена. Проверь соединение или попробуй войти в созданный аккаунт."
+                            }}
+                            finally{busy=false}
+                        }
+                    })
+                message?.let{Text(it,color=theme.text,fontSize=14.sp)}
+                if(kind==null){
+                    Text("Забыли пароль?",Modifier.align(Alignment.CenterHorizontally).clickable(enabled=!busy){
+                        focus.clearFocus();recoveryOpen=true
+                    }.padding(horizontal=16.dp,vertical=12.dp),fontWeight=FontWeight.Medium,color=theme.text,fontSize=15.sp)
+                    Text("Регистрация",Modifier.padding(start=6.dp),color=theme.muted,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+                    GlassCard(theme,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
+                        AccessRole(R.drawable.ic_card_profile,"Я клиент","Вступить по приглашению",!busy){
+                            registration="client";message=null;password=""
+                        }
+                        GlassDivider(theme,Modifier.padding(start=50.dp))
+                        AccessRole(R.drawable.ic_card_program,"Я тренер","Создать аккаунт тренера",!busy){
+                            registration="trainer";message=null;password=""
+                        }
                     }
-                })
+                }
+                Text("Закрытый тест · "+BuildConfig.VERSION_NAME+"\nИспользуй вымышленное имя, почту .test и тестовый пароль.",
+                    Modifier.padding(horizontal=6.dp,vertical=4.dp),fontSize=13.sp,lineHeight=18.sp,color=theme.muted)
+            }
         }
-        message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        if(kind==null){
-            ShellButton("Забыли пароль?",{recoveryOpen=true},enabled=!busy)
-            ShellButton("Я тренер · создать аккаунт",{registration="trainer";message=null;password=""},enabled=!busy,primary=true)
-            ShellButton("Я клиент · вступить по приглашению",{registration="client";message=null;password=""},enabled=!busy,primary=true)
-        }
-        Text("Android Preview ${BuildConfig.VERSION_NAME} · закрытый тест",
-            style=MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun AccessRole(icon:Int,title:String,detail:String,enabled:Boolean,open:()->Unit){
+    val theme=LocalTrenGlassTheme.current
+    Row(Modifier.fillMaxWidth().clickable(enabled=enabled,onClick=open).padding(14.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Icon(painterResource(icon),null,Modifier.size(23.dp),tint=theme.muted)
+        Column(Modifier.weight(1f)){
+            Text(title,fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=theme.text)
+            Text(detail,fontSize=13.sp,color=theme.muted)
+        }
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp),tint=theme.muted)
+    }
+}
+
+@Composable
+internal fun AccessFields(content:@Composable ColumnScope.()->Unit){
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(vertical=4.dp),spacing=0.dp,content=content)
+}
+
+@Composable
+internal fun AccessField(label:String,value:String,enabled:Boolean,first:Boolean=false,
+    type:KeyboardType=KeyboardType.Text,last:Boolean=false,change:(String)->Unit){
+    val theme=LocalTrenGlassTheme.current
+    val clear=Color.Transparent
+    if(!first)GlassDivider(theme,Modifier.padding(start=16.dp))
+    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,singleLine=true,label={Text(label)},
+        keyboardOptions=KeyboardOptions(keyboardType=type,imeAction=if(last)ImeAction.Done else ImeAction.Next),
+        visualTransformation=if(type==KeyboardType.Password)PasswordVisualTransformation() else VisualTransformation.None,
+        colors=TextFieldDefaults.colors(focusedContainerColor=clear,unfocusedContainerColor=clear,disabledContainerColor=clear,
+            focusedIndicatorColor=clear,unfocusedIndicatorColor=clear,disabledIndicatorColor=clear,
+            focusedLabelColor=theme.muted,unfocusedLabelColor=theme.muted,focusedTextColor=theme.text,unfocusedTextColor=theme.text))
 }

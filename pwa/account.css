@@ -263,13 +263,13 @@ input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disa
 @media(prefers-reduced-motion:reduce){.kit-segments::before{transition:none}}
 /* System <dialog> retains its scroll/focus/validation/close behavior. A nearly
    opaque reading surface mirrors the kit popup without capturing private data. */
-.member-dialog,#recovery-reset-dialog,#recovery-create-dialog{
+.member-dialog,#recovery-create-dialog{
   width:min(90%,420px);max-height:85dvh;overflow:auto;color:var(--text);background:var(--surface);
   border:1px solid var(--td-card-rim);border-radius:var(--td-glass-popup-radius);
   box-shadow:0 14px 40px #0004,inset 0 0 0 1px var(--line);padding:20px;
 }
 .member-dialog::backdrop,#recovery-reset-dialog::backdrop,#recovery-create-dialog::backdrop{background:#0007}
-#recovery-reset-dialog,#recovery-create-dialog{padding:0}
+#recovery-create-dialog{padding:0}
 #recovery-reset-dialog .form-card,#recovery-create-dialog .form-card{border:0;border-radius:var(--td-glass-popup-radius);background:transparent;padding:20px;box-shadow:none}
 .member-dialog .primary,.member-dialog .secondary,.member-dialog .danger-button,#recovery-reset-dialog .primary,#recovery-reset-dialog .secondary,#recovery-create-dialog .primary,#recovery-create-dialog .secondary{min-height:var(--td-glass-control-height);border-radius:999px}
 
@@ -304,7 +304,7 @@ input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disa
 :is(.signed-in,#app-settings,dialog) :is(.move-days,.move-targets) button:is(.chosen,.move-chosen){
   background:var(--accent);color:var(--on-accent);
 }
-dialog,.member-dialog,#recovery-reset-dialog,#recovery-create-dialog{
+dialog,.member-dialog,#recovery-create-dialog{
   background:var(--td-popup-fill);color:var(--text);border-radius:var(--td-glass-popup-radius);
   border:1px solid var(--td-action-rim);
   box-shadow:0 12px 40px #0005,inset 0 1px 1px var(--td-action-glint);
@@ -336,7 +336,6 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 :root[data-dock-platform=android] .signed-in #diary-requests-open{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}
 :root[data-dock-platform=android] .signed-in.diary-requests-visible .content-inner{padding-bottom:calc(152px + max(3px,env(safe-area-inset-bottom,0px)))}
 
-#welcome .role-text strong{color:var(--accent-text)}
 #exception-open{color:var(--text);padding:10px 18px;font-size:14px;font-weight:500;flex:none}
 #month-detail,#schedule-options,#exception-form,#exception-breaks{display:grid;gap:9px;margin:12px 0;overflow-wrap:anywhere}
 #month-dialog .calendar-nav{margin:10px 0}
@@ -831,3 +830,29 @@ button.page-close::before,#exercise-add::before{content:"";display:block;width:2
 .profile-page .card-top::before{display:none}
 .profile-page .card-top button:focus-visible{outline-offset:0}
 #recovery-create-dialog input{border-radius:18px}
+
+/* Shared access screens */
+.access,#test-banner{width:100%;max-width:520px;margin-inline:auto}
+.access h1{font-size:28px;letter-spacing:-.7px;margin:12px 0 16px}
+.access-heading{display:flex;align-items:center;gap:12px;margin:12px 0}
+.access-heading h1{font-size:22px;margin:0}
+.access h2{margin:12px 6px;color:var(--muted);font-size:15px}
+.access form{display:grid;gap:14px}
+.access-panel{border-radius:22px;background:var(--surface);box-shadow:var(--panel-shadow);overflow:hidden}
+.access-row{padding:9px 16px;display:grid;gap:3px}
+.access-row[hidden]{display:none}
+.access-row label{color:var(--muted);font-size:13px;font-weight:500}
+.access .access-row input{border:0;box-shadow:none;padding:0;border-radius:0;height:26px;min-height:26px;width:100%;min-width:0;background:transparent;font-size:16px;color:var(--text);outline:none}
+.access-row:focus-within{background:var(--surface-hover)}
+.access-row+.access-row,.access .role-card+.role-card{border-top:1px solid var(--line)}
+.access .role-card{color:var(--text);background:transparent;box-shadow:none;border:0;border-radius:0;padding:14px;min-height:64px}
+.access .role-card:active{background:var(--surface-hover)}
+.access .role-card::before{content:"";width:23px;height:23px;background:var(--muted);mask:var(--role-icon) center/contain no-repeat;-webkit-mask:var(--role-icon) center/contain no-repeat}
+.access [data-go=client]{--role-icon:url(./icon-card-profile.svg)}
+.access [data-go=trainer]{--role-icon:url(./icon-card-program.svg)}
+.access .role-card .td-icon{color:var(--muted);width:16px;height:16px}
+#recovery-reset-open{display:block;color:var(--text);background:none;box-shadow:none;border:0;margin:6px auto;min-height:44px;font-size:15px;font-weight:500}
+#test-banner{font-size:13px;line-height:1.45;color:var(--muted);padding:16px 6px}
+.access .primary,.access .icon-button{border-radius:999px}
+#recovery-reset-dialog form{max-width:520px;margin-inline:auto}
+#recovery-reset-dialog h2{color:var(--text);margin:0}

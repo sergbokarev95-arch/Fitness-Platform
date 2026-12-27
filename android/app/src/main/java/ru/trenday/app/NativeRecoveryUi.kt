@@ -1,6 +1,9 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,24 +55,27 @@ internal fun NativeRecoveryResetDialog(initialEmail:String,onClose:()->Unit,onSu
     var repeat by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    TrenPopupDialog(onDismissRequest={if(!busy)onClose()},title={Text("Восстановление доступа")},
-        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Нужен резервный код из профиля. Почтовое восстановление пока недоступно.")
-            OutlinedTextField(email,{email=it},label={Text("Почта")},singleLine=true,enabled=!busy)
-            OutlinedTextField(code,{code=it},label={Text("Резервный код")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation())
-            OutlinedTextField(password,{password=it},label={Text("Новый пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation())
-            OutlinedTextField(repeat,{repeat=it},label={Text("Повтори пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation())
-            if(note.isNotEmpty())Text(note)
-        }},
-        confirmButton={TrenTextButton(enabled=!busy&&email.isNotBlank()&&NativeApi.validToken(code.trim())&&password.length in 12..128&&password==repeat,onClick={
-            val e=email.trim();val c=code.trim();val p=password
-            code="";password="";repeat="";busy=true;note=""
-            scope.launch{try{
-                withContext(Dispatchers.IO){NativeApi.resetRecovery(e,c,p)}
-                onSuccess(e)
-            }catch(ex:CancellationException){throw ex}
-            catch(ex:Exception){note=when((ex as? NativeFailure)?.status){400->"Неверный код или данные аккаунта.";429->"Слишком много попыток.";else->"Не удалось подтвердить восстановление."}}
-            finally{busy=false}}
-        }){Text("Изменить пароль")}},
-        dismissButton={TrenTextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
+    TrenFullScreen("Восстановление доступа",busy,onClose,nested=true){
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+            Text("Введи резервный код из профиля. Восстановление по почте пока недоступно.",color=LocalTrenGlassTheme.current.muted)
+            AccessFields{
+                AccessField("Почта",email,!busy,first=true,type=KeyboardType.Email){email=it}
+                AccessField("Резервный код",code,!busy,type=KeyboardType.Password){code=it}
+                AccessField("Новый пароль",password,!busy,type=KeyboardType.Password){password=it}
+                AccessField("Повтори пароль",repeat,!busy,type=KeyboardType.Password,last=true){repeat=it}
+            }
+            Text("Новый пароль должен содержать от 12 до 128 символов.",color=LocalTrenGlassTheme.current.muted)
+            ShellButton("Изменить пароль",primary=true,enabled=!busy&&email.isNotBlank()&&NativeApi.validToken(code.trim())&&password.length in 12..128&&password==repeat,onClick={
+                val e=email.trim();val c=code.trim();val p=password
+                code="";password="";repeat="";busy=true;note=""
+                scope.launch{try{
+                    withContext(Dispatchers.IO){NativeApi.resetRecovery(e,c,p)}
+                    onSuccess(e)
+                }catch(ex:CancellationException){throw ex}
+                catch(ex:Exception){note=when((ex as? NativeFailure)?.status){400->"Неверный код или данные аккаунта.";429->"Слишком много попыток.";else->"Не удалось подтвердить восстановление."}}
+                finally{busy=false}}
+            })
+            if(note.isNotEmpty())Text(note,color=MaterialTheme.colorScheme.error)
+        }
+    }
 }

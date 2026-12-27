@@ -5,12 +5,12 @@ if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat"
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
-const views = ["loading","welcome","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
+const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null, groupTariff = null, groupProfile = null, removeGroupLogo = false;
-let settingsReturn="welcome";
+let settingsReturn="login";
 const ROOT_TABS=new Set(["dashboard","calendar","chat","group","profile"]);
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
@@ -76,7 +76,7 @@ function updateShell(){
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){endMemberMove();closeWeekArchive();closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
-  el("test-banner").hidden=!navReady||signed;
+  el("test-banner").hidden=!navReady||signed||appSettings;
   el("public-footer").hidden=!navReady||signed;
   document.body.classList.toggle("offline-mode",signed&&Boolean(offlineSnapshot));
   el("connection-banner").hidden=!signed||!offlineSnapshot;
@@ -109,6 +109,10 @@ function show(name) {
   if(name!=="chat"&&activeView==="chat")clearChat();
   if(activeView==="app-settings"&&name!=="app-settings")resetPushSettings();
   if(!account||!currentGroup||offlineSnapshot){groupProfile=null;renderGroupProfile();clearGroupProfileEditor();}
+  if(activeView==="registration"&&name!=="registration"&&name!=="app-settings"){
+    el("reg-password").value="";el("test-code").value="";el("reg-invite").value="";
+  }
+  if(activeView==="login"&&name==="registration")el("login-password").value="";
   activeView=name;
   for (const id of views) el(id).hidden = id !== name;
   el("content-scroll").scrollTop = 0;
@@ -272,7 +276,7 @@ el("theme").addEventListener("click",()=>{
 el("app-settings-done").addEventListener("click",()=>{
   if(busy)return;
   if(navDepth>0&&account)history.back();
-  else show(account?"profile":(settingsReturn==="app-settings"?"welcome":settingsReturn));
+  else show(account?"profile":(settingsReturn==="app-settings"?"login":settingsReturn));
 });
 el("app-check").addEventListener("click",()=>checkConnection());
 el("app-sync").addEventListener("click",()=>run(async()=>{
@@ -459,7 +463,7 @@ document.addEventListener("click",event=>{
   else if(target==="calendar-back"&&calendarData)renderCalendar();
   else if(target==="requests"&&currentGroup)run(()=>loadRequests(),button);
   else if(target==="join"&&account){el("join-token").value=invite;show("join");}
-  else if(target==="welcome"||target==="login")show(target);
+  else if(target==="login")show("login");
 });
 bindForm("register-form",async(data,form)=>{data.kind=kind;try{await api("/register",data);invite="";await enterApp();message("Аккаунт создан.");}finally{form.elements.password.value="";form.elements.testCode.value="";}});
 bindForm("login-form",async(data,form)=>{try{await api("/login",data);await enterApp();}finally{form.elements.password.value="";}});
@@ -532,7 +536,7 @@ el("logout").addEventListener("click",()=>run(async()=>{
     if(!await offlineStore.signOut()){message("Не удалось удалить локальные данные.",true);return;}
     offlineSnapshot=null;
   }else{await offlineStore?.clear();await api("/logout",{});}
-  closePayments();calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("welcome");message("Ты вышел из аккаунта.");},el("logout")));
+  closePayments();calendarData=null;requestData=null;requestChoices={};requestSkip=false;reqDirty(false);account=null;groups=[];currentGroup=null;invite="";newToken="";el("invite-output").value="";show("login");message("Ты вышел из аккаунта.");},el("logout")));
 el("make-invite").addEventListener("click",()=>run(async()=>{
   const id=currentGroup.id;const result=await api("/groups/"+id+"/invitations",{});newToken=result.token;el("invite-output").value=newToken;el("new-invite").hidden=false;await openGroup(id,true,false);message("Приглашение создано. Передай код клиенту.");
 },el("make-invite")));
@@ -3944,7 +3948,7 @@ async function restoreRoute(route){
   try{
     if(!account){
       if(requested==="registration")registration(route.kind==="client"?"client":"trainer");
-      else show(requested==="login"?"login":"welcome");
+      else show("login");
       return;
     }
     if(!requested||route.uid!==account.id||!protectedViews.has(requested)){await enterApp();return;}
@@ -4055,7 +4059,7 @@ window.addEventListener("popstate",async event=>{
     restoring=true;
     if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
     else if(account){currentGroup=null;dashboard();}
-    else show("welcome");
+    else show("login");
     message(error.message||"Не удалось открыть экран.",true);
   }finally{
     restoring=false;activeRoute=routeFor(activeView);history.replaceState(activeRoute,"");busy=false;updateShell();
@@ -4187,9 +4191,8 @@ async function startSession(){
     navReady=true;
   }catch(error){
     if(error.status===401){
-      const hadSession=Boolean(account||startupSaved?.uid);
       account=null;groups=[];currentGroup=null;calendarData=null;workSettings=null;
-      if(invite)registration("client");else show(hadSession?"login":"welcome");
+      if(invite)registration("client");else show("login");
       navDepth=0;navReady=true;
     }else if(isNetworkError(error)&&await enterOffline()){
       navReady=true;

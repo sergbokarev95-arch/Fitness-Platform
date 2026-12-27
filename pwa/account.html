@@ -12,29 +12,48 @@
 <header class="top"><button type="button" class="header-back icon-button" id="header-back" aria-label="Назад" hidden><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><div class="brand"><img class="mark" src="./icon-red-192.png" alt=""> <span>Tren<span class="brand-accent">Day</span></span></div><button type="button" class="icon-button notification-button" id="notifications-open" aria-label="Уведомления" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7M10 21h4"/></svg><span id="notifications-badge" class="notification-badge" hidden></span></button><button type="button" class="icon-button" id="theme" aria-label="Настройки приложения"><span class="td-icon td-icon-settings" aria-hidden="true"></span></button><button type="button" class="icon-button page-close" id="app-settings-done" aria-label="Закрыть настройки" hidden></button></header>
 <div id="connection-banner" class="connection-banner" hidden role="status"><div><strong>Нет соединения</strong><small id="connection-saved"></small></div><button id="connection-retry" class="text-button" type="button">Обновить</button></div>
 </div><div class="content-inner">
-<p class="demo-label" id="test-banner">Тест __TRENDAY_VERSION__ · только вымышленные имена и адреса .test. Не используй настоящий пароль.</p>
 <p id="message" class="account-message" role="status" aria-live="polite"></p>
 <section class="view" id="loading"></section>
-<section class="view" id="welcome" hidden><div class="hero"><h1>Начнём?</h1><p>Тренировки, расписание и команда в одном приложении.</p></div>
-<div class="roles"><button class="role-card" data-go="trainer"><span class="role-text"><strong>Я тренер</strong><small>Создать аккаунт и группу</small></span><span class="arrow">›</span></button>
-<button class="role-card" data-go="client"><span class="role-text"><strong>Я клиент</strong><small>Вступить по приглашению</small></span><span class="arrow">›</span></button></div>
-<div class="bottom"><button class="primary" data-go="login">Войти в аккаунт</button></div></section>
-<section class="view" id="registration" hidden><button class="back" data-go="welcome">‹ Назад</button><div class="hero compact"><h1 id="reg-title">Регистрация</h1></div>
-<form id="register-form" class="form-card" method="post" autocomplete="off">
-<label for="reg-name">ФИО</label><input id="reg-name" name="name" required maxlength="60" autocomplete="name" pattern=".*\S\s+\S.*" title="Укажи фамилию и имя" placeholder="Фамилия и имя, отчество по желанию">
-<label for="reg-email">Тестовая почта</label><input id="reg-email" name="email" type="email" required maxlength="160" placeholder="coach@example.test" autocapitalize="off">
-<label for="reg-password">Придумай тестовый пароль</label><input id="reg-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Не менее 12 символов">
-<div class="field" id="invite-field" hidden><label for="reg-invite">Код приглашения</label><input id="reg-invite" name="invite" maxlength="43" autocapitalize="off" spellcheck="false"></div>
-<label for="test-code">Код тестирования</label><input id="test-code" name="testCode" type="password" required maxlength="16" minlength="16" autocapitalize="off" autocomplete="off">
-<button class="primary" type="submit">Создать аккаунт</button>
-</form><button class="text-button center" data-go="login">Уже есть аккаунт? Войти</button></section>
-<section class="view" id="login" hidden><button class="back" data-go="welcome">‹ Назад</button><div class="hero compact"><h1>Вход</h1></div>
-<form id="login-form" class="form-card" method="post" autocomplete="off">
-<label for="login-email">Тестовая почта</label><input id="login-email" name="email" type="email" required maxlength="160" autocapitalize="off" placeholder="coach@example.test">
-<label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
+<section class="view access" id="registration" hidden>
+<div class="access-heading"><button type="button" class="icon-button" data-go="login" aria-label="Назад ко входу"><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><h1 id="reg-title">Регистрация</h1></div>
+<form id="register-form" method="post" autocomplete="off">
+<div class="access-panel">
+<div class="access-row"><label for="reg-name">ФИО</label><input id="reg-name" name="name" required maxlength="60" autocomplete="name" pattern=".*\S\s+\S.*" title="Укажи фамилию и имя" placeholder="Фамилия и имя"></div>
+<div class="access-row"><label for="reg-email">Почта</label><input id="reg-email" name="email" type="email" required maxlength="160" placeholder="name@example.test" autocapitalize="off"></div>
+<div class="access-row"><label for="reg-password">Пароль</label><input id="reg-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Не менее 12 символов"></div>
+<div class="access-row" id="invite-field" hidden><label for="reg-invite">Код приглашения</label><input id="reg-invite" name="invite" maxlength="43" autocapitalize="off" spellcheck="false"></div>
+<div class="access-row"><label for="test-code">Код тестирования</label><input id="test-code" name="testCode" type="password" required maxlength="16" minlength="16" autocapitalize="off" autocomplete="off"></div>
+</div>
+<button class="primary" type="submit">Создать аккаунт</button></form></section>
+<section class="view access" id="login" hidden>
+<h1>Вход</h1>
+<form id="login-form" method="post" autocomplete="off">
+<div class="access-panel">
+<div class="access-row"><label for="login-email">Почта</label><input id="login-email" name="email" type="email" required maxlength="160" autocapitalize="off" placeholder="name@example.test"></div>
+<div class="access-row"><label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></div>
+</div>
 <button class="primary" type="submit">Войти</button></form>
-<button id="recovery-reset-open" class="secondary" type="button">Забыли пароль?</button>
-<dialog id="recovery-reset-dialog"><form id="recovery-reset-form" class="form-card" autocomplete="off"><h2>Восстановление доступа</h2><p class="hint">Нужен резервный код, ранее созданный в профиле. Почтовое восстановление пока недоступно.</p><label for="recovery-email">Почта</label><input id="recovery-email" type="email" required maxlength="160" autocomplete="username"><label for="recovery-code">Резервный код</label><input id="recovery-code" type="password" required minlength="43" maxlength="43" autocomplete="off" autocapitalize="off"><label for="recovery-new">Новый пароль</label><input id="recovery-new" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><label for="recovery-repeat">Повтори пароль</label><input id="recovery-repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><p id="recovery-reset-note" class="hint" role="status"></p><button id="recovery-reset-submit" type="submit" class="primary">Изменить пароль</button><button id="recovery-reset-close" type="button" class="secondary">Отмена</button></form></dialog></section>
+<button id="recovery-reset-open" type="button">Забыли пароль?</button>
+<h2>Регистрация</h2>
+<div class="access-panel">
+<button class="role-card" data-go="client"><span class="role-text"><strong>Я клиент</strong><small>Вступить по приглашению</small></span><span class="td-icon td-icon-chevron-right" aria-hidden="true"></span></button>
+<button class="role-card" data-go="trainer"><span class="role-text"><strong>Я тренер</strong><small>Создать аккаунт тренера</small></span><span class="td-icon td-icon-chevron-right" aria-hidden="true"></span></button>
+</div>
+<dialog id="recovery-reset-dialog" class="profile-page" data-nested="true">
+<div class="card-top"><button type="button" class="icon-button" id="recovery-reset-close" aria-label="Назад ко входу"><span class="td-icon td-icon-chevron-left" aria-hidden="true"></span></button><h2>Восстановление доступа</h2></div>
+<form id="recovery-reset-form" autocomplete="off">
+<p>Введи резервный код из профиля. Восстановление по почте пока недоступно.</p>
+<div class="access-panel">
+<div class="access-row"><label for="recovery-email">Почта</label><input id="recovery-email" type="email" required maxlength="160" autocomplete="username"></div>
+<div class="access-row"><label for="recovery-code">Резервный код</label><input id="recovery-code" type="password" required minlength="43" maxlength="43" autocomplete="off" autocapitalize="off"></div>
+<div class="access-row"><label for="recovery-new">Новый пароль</label><input id="recovery-new" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+<div class="access-row"><label for="recovery-repeat">Повтори пароль</label><input id="recovery-repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+</div>
+<p class="hint">Новый пароль должен содержать от 12 до 128 символов.</p>
+<button id="recovery-reset-submit" type="submit" class="primary">Изменить пароль</button>
+<p id="recovery-reset-note" class="hint" role="status"></p></form></dialog>
+</section>
+<p id="test-banner">Закрытый тест. Используй вымышленное имя, почту .test и тестовый пароль.</p>
 <section class="view" id="dashboard" hidden><h1 class="page-title">Мои группы</h1><div id="group-list" class="group-list"></div>
 <form id="create-form" class="form-card" method="post" hidden><label for="group-name">Название тестовой группы</label><input id="group-name" name="name" required maxlength="80" placeholder="Тестовая группа"><button class="primary" type="submit">Создать группу</button></form>
 <button class="secondary" id="join-open" data-go="join" hidden>Вступить по приглашению</button>
