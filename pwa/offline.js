@@ -30,7 +30,7 @@
     // Attendance is live-only; never persist participant marks in an offline snapshot.
     if(kind==="calendar"){
       data=JSON.parse(JSON.stringify(data));delete data.attendance;delete data.diaryCredits;delete data.replacementClients;
-      for(const day of data.days||[])for(const session of day.sessions||[])delete session.attendanceStatus;
+      for(const day of data.days||[])for(const session of day.sessions||[]){delete session.attendanceStatus;delete session.paidMinor;}
     }
     (value.entries[id]??={})[kind]={at:now,data};
     value.lastGroup=id;

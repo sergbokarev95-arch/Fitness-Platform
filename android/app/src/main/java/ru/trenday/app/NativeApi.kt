@@ -182,7 +182,7 @@ internal object NativeApi {
     fun readChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/read",token,JSONObject().put("id",messageId))
     fun removeChat(token:String,id:String,messageId:Long)=call("/groups/"+groupId(id)+"/chat/remove",token,JSONObject().put("id",messageId))
     fun notifications(token:String,before:Long=0,summary:Boolean=false)=call("/notifications?excludeChat=true"+(if(summary)"&summary=true" else if(before>0)"&before="+before else ""),token)
-    fun readNotifications(token:String,id:Long)=call("/notifications/read",token,JSONObject().put("id",id).put("excludeChat",true))
+    fun readNotifications(token:String,id:Long,clear:Boolean=false)=call(if(clear)"/notifications/clear" else "/notifications/read",token,JSONObject().put("id",id).put("excludeChat",true))
     fun androidPushState(token:String)=call("/notifications/android-push",token)
     fun registerAndroidPush(token:String,registration:String)=call("/notifications/android-push",token,JSONObject().put("enabled",true).put("registrationToken",registration))
     fun disableAndroidPush(token:String)=call("/notifications/android-push",token,JSONObject().put("enabled",false))

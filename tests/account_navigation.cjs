@@ -630,9 +630,11 @@ function check(view,tab){
   assert.equal(elements["notifications-badge"].textContent,"1");
   assert.ok(elements["notifications-latest"].hidden);
   assert.equal(elements["notifications-read"].hidden,false);
+  assert.equal(elements["notifications-clear"].hidden,false);
   await context.loadNotifications(7);
   assert.equal(elements["notifications-latest"].hidden,false);
   assert.ok(elements["notifications-read"].hidden);
+  assert.ok(elements["notifications-clear"].hidden);
   elements["notifications-latest"].click();await settled();
   assert.ok(elements["notifications-latest"].hidden);
   elements["notifications-close"].click();

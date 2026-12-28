@@ -76,7 +76,9 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
                         }else{
                             val fields=remember(revision){mutableStateMapOf<String,String>().apply{healthFields.keys.forEach{put(it,d.optJSONObject("fields")?.optString(it).orEmpty())}}}
                             var consent by remember(revision){mutableStateOf(false)}
-                            healthFields.forEach{(key,title)->OutlinedTextField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())}
+                            healthFields.forEach{(key,title)->OutlinedTextField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                                capitalization=androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                                minLines=1,maxLines=4,enabled=!busy,modifier=Modifier.fillMaxWidth())}
                             if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it;dirty=true},enabled=!busy);Text(consentText,fontSize=13.sp)}
                             ShellButton(if(trainer)"Сохранить изменения" else "Сохранить анкету и согласие",{
                                 val body=JSONObject().put("action",if(trainer)"update" else "submit").put("revision",revision).put("fields",JSONObject(fields.mapValues{it.value.trim()}))
@@ -89,14 +91,15 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
             }
         }
     }
-    if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},
-        confirmButton={TrenTextButton(onClick=onDismiss){Text("Выйти")}},
-        dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
+    if(discard)DiaryDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},
+        text={Text("Введённые данные не сохранятся.")},
+        confirmButton={ShellButton("Выйти без сохранения",onDismiss,danger=true)},
+        dismissButton={ShellButton("Продолжить заполнение",{discard=false})})
     confirmation?.let{body->
         val revoke=body.optString("action")=="revoke"
-        TrenPopupDialog(onDismissRequest={confirmation=null},properties=DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),title={Text(if(revoke)"Отозвать согласие?" else "Сохранить анкету?")},
+        DiaryDialog(onDismissRequest={confirmation=null},properties=DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),title={Text(if(revoke)"Отозвать согласие?" else "Сохранить анкету?")},
             text={Text(if(revoke)"Текущие медицинские сведения будут удалены из анкеты." else "После первого заполнения изменения вносит тренер.")},
-            confirmButton={TrenTextButton(onClick={confirmation=null;send(body)}){Text("Подтвердить")}},
-            dismissButton={TrenTextButton(onClick={confirmation=null}){Text("Отмена")}})
+            confirmButton={ShellButton(if(revoke)"Отозвать согласие" else "Сохранить анкету",{confirmation=null;send(body)},primary=!revoke,danger=revoke)},
+            dismissButton={ShellButton("Отмена",{confirmation=null})})
     }
 }

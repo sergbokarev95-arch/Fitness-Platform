@@ -174,7 +174,7 @@ internal fun ClientHistory(data:JSONObject,items:List<JSONObject>,payments:Boole
                         if(period)Text("Срок действия "+TrenCalendarText.date(e.getString("periodStart"))+" — "+TrenCalendarText.date(e.getString("periodEnd")))
                         if(reversed)Text("Запись отменена "+deviceStamp(e)+". В итог не входит.")
                         else if(trainer)ShellButton("Отменить запись об оплате",{onReverse(e)},enabled=enabled,danger=true)
-                        else if(!period)Text("Занятия без срока действия")
+                        else if(!period)Text("Оплаченные занятия не сгорают")
                     }
                 }else{
                     val debit=e.optInt("delta")==1

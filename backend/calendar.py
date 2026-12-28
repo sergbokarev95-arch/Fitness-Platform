@@ -140,7 +140,20 @@ def calendar(group_id: UUID, request: Request, week: str = "", attendance: bool 
                 active={str(r["account_id"]) for r in c.execute("SELECT account_id FROM td_auth.memberships WHERE group_id=%s AND role='client'",(group_id,)).fetchall()}
                 sessions=client_sessions(pub,str(account["id"]),active)
                 cancelled=client_sessions(pub,str(account["id"]),active,cancelled=True)
+                prices={}
+                aid=str(account["id"])
+                if any(m.get("charges",{}).get(aid) for m in marks.values()):
+                    from backend.entitlements import balance
+                    balance(c,group_id,account["id"],today.isoformat(),prices=prices)
+                personal=[s["id"] for s in sessions if s["trainingType"]=="personal" and attendance]
+                if personal:
+                    events=c.execute("""SELECT DISTINCT ON (session_id) session_id,kind,payload
+                        FROM td_auth.personal_payment_events WHERE group_id=%s AND account_id=%s
+                        AND session_id=ANY(%s::uuid[]) ORDER BY session_id,revision DESC""",
+                        (group_id,account["id"],personal)).fetchall()
+                    prices.update({str(e["session_id"]):e["payload"]["amountMinor"] for e in events if e["kind"]=="receipt"})
                 for s in sessions:
+                    if s["id"] in prices:s["paidMinor"]=prices[s["id"]]
                     status=marks.get(s["id"],{}).get("statuses",{}).get(str(account["id"]))
                     if status:s["attendanceStatus"]=status
                 base["timezone"]=pub["timezone"]

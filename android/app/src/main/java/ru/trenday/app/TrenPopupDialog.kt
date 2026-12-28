@@ -91,9 +91,9 @@ internal fun Modifier.popupGlass():Modifier {
 }
 
 @Composable
-internal fun CalendarPopup(onClose:()->Unit,content:@Composable ColumnScope.()->Unit){
+internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogProperties(),content:@Composable ColumnScope.()->Unit){
     val theme=LocalTrenGlassTheme.current.copy(blur=6f,depth=12f,popupControls=true)
-    Dialog(onDismissRequest=onClose){
+    Dialog(onDismissRequest=onClose,properties=properties){
         TrenPopupWindowEffects()
         CompositionLocalProvider(LocalTrenControlBackdrop provides null,LocalTrenGlassTheme provides theme){
             Surface(modifier=Modifier.fillMaxWidth().popupGlass(),color=Color.Transparent,
@@ -106,8 +106,8 @@ internal fun CalendarPopup(onClose:()->Unit,content:@Composable ColumnScope.()->
 
 @Composable
 internal fun DiaryDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
-    confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null){
-    CalendarPopup(onDismissRequest){
+    confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,properties:DialogProperties=DialogProperties()){
+    CalendarPopup(onDismissRequest,properties){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
             ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=20.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)){title()}
             text()

@@ -886,7 +886,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
         dismissButton={ShellButton("Закрыть",onDismiss,enabled=!busy,danger=true)})
 }
 @Composable
-internal fun NativePublishedSessionCard(session:JSONObject){
+internal fun NativePublishedSessionCard(session:JSONObject,online:Boolean,onPlan:(String)->Unit){
     val scheme=MaterialTheme.colorScheme
     val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
     Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
@@ -894,13 +894,24 @@ internal fun NativePublishedSessionCard(session:JSONObject){
             Column(Modifier.width(62.dp)){
                 Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
                 Text(session.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                if(!session.optBoolean("cancelled")){
+                    Spacer(Modifier.height(6.dp))
+                    TrenTextButton({onPlan(session.getString("date"))},enabled=online,
+                        contentPadding=PaddingValues(horizontal=6.dp)){Text("План",fontSize=14.sp)}
+                }
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
                 if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=13.sp,color=scheme.onSurfaceVariant)
                 if(session.optBoolean("cancelled"))Text("Отменено",fontSize=13.sp,color=scheme.error)
                 else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+TrenCalendarText.date(old.getString("date"))+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
-                session.optString("attendanceStatus").takeIf{it.isNotBlank()}?.let{Text(attendanceLabel(it),fontSize=12.sp,color=scheme.onSurfaceVariant)}
+                session.optString("attendanceStatus").takeIf{it.isNotBlank()||session.has("paidMinor")}?.let{status->
+                    if(status.isNotBlank())Text(attendanceLabel(status),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                    if(session.has("paidMinor")){
+                        val label=if(session.optString("trainingType")=="personal")"Оплачено" else "Оплачено (расчётно)"
+                        Text("$label · "+rub(session.getLong("paidMinor")),fontWeight=FontWeight.Medium,fontSize=14.sp)
+                    }else if(status=="present")Text(if(session.optString("trainingType")=="personal")"Оплата не отмечена" else "Без списания",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                }
             }
         }
     }

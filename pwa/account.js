@@ -116,7 +116,7 @@ function updateShell(){
   renderPushSettings();
   globalThis.TrenDayDock?.sync();
 }
-function show(name) {
+function show(name,planDay="") {
   if(name!==activeView){if(el("group-picker").open)el("group-picker").close();if(el("week-confirm").open)el("week-confirm").close();endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
   if(name!=="group"||offlineSnapshot||currentGroup?.role!=="trainer")closeGroupActions();
   if(name!=="chat"&&activeView==="chat")clearChat();
@@ -130,7 +130,7 @@ function show(name) {
   el("client-plan").hidden=true;
   el("client-plan").replaceChildren();
   activeView=name;
-  if(name==="group"&&currentGroup?.role==="client")void clientPlan().catch(error=>{
+  if(name==="group"&&currentGroup?.role==="client")void clientPlan(planDay).catch(error=>{
     if(error.status===401){account=null;currentGroup=null;groups=[];show("login");}
     else message("Программа недоступна.",true);
   });
@@ -1145,18 +1145,18 @@ function renderHealth(){
     for(const [key,title] of healthFields)body.append(label("strong",title),label("p",d.fields?.[key]||"Не указано"));
     body.append(label("p","Анкета заполнена. Изменения вносит тренер.","hint"),
       actionButton("Отозвать согласие",async()=>{
-        if(!window.confirm("Отозвать согласие и удалить текущие медицинские сведения из анкеты?"))return;
+        if(!await confirmAction("Отозвать согласие?","Текущие медицинские сведения будут удалены из анкеты.","Отозвать согласие")||healthPage!==h)return;
         const next=await saveHealth(h,{action:"revoke",revision:d.revision});if(healthPage!==h)return;h.data=next;renderHealth();
       },"danger"));
     return;
   }
   const inputs={};
-  for(const [key,title] of healthFields){const wrap=label("label",title+" (необязательно)"),field=document.createElement("input");field.type="text";field.maxLength=200;field.autocomplete="off";field.value=d.fields?.[key]||"";wrap.append(field);body.append(wrap);inputs[key]=field;}
+  for(const [key,title] of healthFields){const wrap=label("label",title+" (необязательно)"),field=document.createElement("input");field.type="text";field.maxLength=200;field.autocapitalize="sentences";field.autocomplete="off";field.value=d.fields?.[key]||"";wrap.append(field);body.append(wrap);inputs[key]=field;}
   const check=document.createElement("input");check.type="checkbox";
   if(!p.trainer){const wrap=label("label","");wrap.append(check,document.createTextNode(" "+healthConsent));body.append(wrap);}
   const save=actionButton(p.trainer?"Сохранить изменения":"Сохранить анкету и согласие",async()=>{
     if(!p.trainer&&!check.checked)throw Error("Необходимо отдельное согласие.");
-    if(!p.trainer&&!window.confirm("Сохранить? После этого изменения вносит тренер."))return;
+    if(!p.trainer&&(!await confirmAction("Сохранить анкету?","После первого заполнения изменения вносит тренер.","Сохранить анкету")||healthPage!==h))return;
     const fields=Object.fromEntries(healthFields.map(([key])=>[key,inputs[key].value.trim()]));
     const args=p.trainer?{action:"update",clientId:p.member.id}:{action:"submit",consentVersion:d.consentVersion,acceptConsent:true};
     const next=await saveHealth(h,{...args,revision:d.revision,fields});if(healthPage!==h)return;h.data=next;renderHealth();el("payments-note").textContent="Анкета сохранена.";
@@ -1371,7 +1371,7 @@ function ledgerHistory(body,p,payments){
       if(await confirmAction("Отменить запись об оплате?",money+" от "+date+". Баланс изменится. Деньги автоматически не вернутся.")&&paymentPage===p)
         await submitPayment({action:"reverse",receiptId:e.receiptId});
     },"danger-button"));
-    else if(!e.periodStart)row.append(label("p","Занятия без срока действия","hint"));
+    else if(!e.periodStart)row.append(label("p","Оплаченные занятия не сгорают","hint"));
     return row;
   }
   const render=payments?receiptRow:chargeRow;
@@ -3154,7 +3154,15 @@ function renderCalendar(navigate=true){
         if(s.partners?.length)info.append(label("span","Вместе с: "+s.partners.join(", ")));
         if(s.cancelled)info.append(label("strong","Отменено","draft-warning"));
         else if(s.previous)info.append(label("small","Перенесено: "+numericDate(s.previous.date)+" · "+s.previous.start));
-        if(s.attendanceStatus)info.append(label("small",attendanceText(s.attendanceStatus),"hint"));
+        if(!s.cancelled)time.append(actionButton("План",()=>{
+          if(mayLeaveRequests())show("group",s.date);
+        },"secondary session-plan"));
+        if(s.attendanceStatus||Number.isInteger(s.paidMinor)){
+          if(s.attendanceStatus)info.append(label("small",attendanceText(s.attendanceStatus),"hint"));
+          const personal=s.trainingType==="personal";
+          if(Number.isInteger(s.paidMinor))info.append(label("strong",(personal?"Оплачено":"Оплачено (расчётно)")+" · "+paymentMoney(s.paidMinor)));
+          else if(s.attendanceStatus==="present")info.append(label("small",personal?"Оплата не отмечена":"Без списания","hint"));
+        }
         row.append(time,info);group.append(row);
       }
     }
@@ -3546,6 +3554,7 @@ function renderNotifications(){
   list.replaceChildren();
   el("notifications-latest").hidden=!notificationBefore;
   el("notifications-older").hidden=!page?.hasOlder;
+  el("notifications-clear").hidden=!page?.notifications.length||Boolean(notificationBefore);
   el("notifications-read").hidden=!page?.notifications.length||!page?.unread||Boolean(notificationBefore);
   el("notifications-note").textContent=notificationBefore?"Ранее":page?.unread?"Непрочитанных: "+page.unread:page?.notifications.length?"Все прочитаны":"";
   if(!page){list.append(label("p","Загрузка…","hint"));return;}
@@ -3602,6 +3611,15 @@ el("notifications-close").addEventListener("click",closeNotifications);
 el("notifications-dialog").addEventListener("close",()=>{notificationsPage=null;notificationBefore=0;el("notifications-list").replaceChildren();});
 el("notifications-latest").addEventListener("click",()=>{if(!busy)run(()=>loadNotifications());});
 el("notifications-older").addEventListener("click",()=>{if(!busy&&notificationsPage?.hasOlder)run(()=>loadNotifications(notificationsPage.notifications.at(-1).id));});
+el("notifications-clear").addEventListener("click",()=>{
+  if(busy||offlineSnapshot||!notificationsPage?.notifications.length||notificationBefore)return;
+  const id=notificationsPage.notifications[0].id;
+  run(async()=>{
+    if(!await confirmAction("Очистить уведомления?","История исчезнет на всех устройствах этого аккаунта. Сообщения чата останутся.","Очистить")||!el("notifications-dialog").open)return;
+    await api("/notifications/clear",{id});
+    await loadNotifications();
+  });
+});
 el("notifications-read").addEventListener("click",()=>{
   if(busy||offlineSnapshot||!notificationsPage?.notifications.length||notificationBefore)return;
   const id=notificationsPage.notifications[0].id;

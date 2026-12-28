@@ -137,6 +137,7 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(future,trainer_day["attendance"])
         _,member_day=self.call("GET",diary,cookie=client)
         self.assertNotIn("personalPaid",json.dumps(member_day))
+        self.assertEqual({s["id"]:s["paidMinor"] for d in member_day["days"] for s in d["sessions"] if "paidMinor" in s},{sid:250000})
         month_path=base+"/calendar/month?month="
         _,calendar=self.call("GET",month_path+initial["today"][:7],cookie=trainer)
         self.assertEqual(calendar["days"][initial["today"]][-1]["amountMinor"],250000)
@@ -1251,6 +1252,10 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(read["unread"],0)
         _, read_again=self.call("POST","/notifications/read",{"id":nid},client)
         self.assertEqual(read_again,read)
+        self.call("POST","/notifications/clear",{"id":nid},client2,404)
+        for _ in range(2):
+            self.call("POST","/notifications/clear",{"id":nid},client)
+            self.assertEqual(self.call("GET","/notifications",cookie=client)[1]["notifications"],[])
         _, other_notice=self.call("GET","/notifications",cookie=client2)
         self.assertEqual(other_notice["unread"],1)
         _, outside_notice=self.call("GET","/notifications",cookie=outsider)
@@ -2240,6 +2245,10 @@ class AccountTests(unittest.TestCase):
         _,spent=self.call("GET",diary,cookie=trainer)
         self.assertEqual(spent["attendance"][sid]["charges"],{a:True,b:True})
         self.assertEqual(spent["diaryCredits"][other],{a:False})
+        def my_paid():
+            data=self.call("GET",diary,cookie=client)[1]
+            return {s["id"]:s["paidMinor"] for day in data["days"] for s in day["sessions"] if "paidMinor" in s}
+        self.assertEqual(my_paid(),{sid:100000})
         journal=base+"/calendar/month?month="+at.strftime("%Y-%m")+"&journal=true"
         def journal_pair():
             _,data=self.call("GET",journal,cookie=trainer)
@@ -2286,6 +2295,7 @@ class AccountTests(unittest.TestCase):
         _,fixed=self.call("POST",url,{**body,"revision":1,"statuses":{a:"unmarked",b:"absent"},"charges":{a:False,b:False}},trainer)
         self.assertEqual([(p["status"],p["charged"]) for p in journal_pair()],[(None,False),("absent",False)])
         self.assertEqual(fixed["attendance"]["charges"],{})
+        self.assertEqual(my_paid(),{})
         self.assertEqual((view(a)["remainingUnits"],view(a)["presentCount"]),(1,1))
         self.assertEqual((view(b)["remainingUnits"],view(b)["absentCount"]),(1,1))
         corrected=view(b)

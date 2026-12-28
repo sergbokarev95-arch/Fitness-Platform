@@ -104,6 +104,18 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
         }
     }
     if(!open||!foreground||offline)return
+    var clearThrough by remember{mutableStateOf<Long?>(null)}
+    fun update(id:Long,clear:Boolean){
+        marking=true
+        scope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){NativeApi.readNotifications(token,id,clear)}
+                if(connected){count=result.optInt("unread");if(clear)page=null;refresh++}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){failure(e)}
+            finally{marking=false}
+        }
+    }
     val rows=page?.optJSONArray("notifications")?.objects().orEmpty()
     val scroll=rememberScrollState()
     LaunchedEffect(before){scroll.scrollTo(0)}
@@ -133,21 +145,20 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 if(count>0&&before==0L&&rows.isNotEmpty()){
                     ShellButton("Отметить прочитанными",enabled=!loading&&!marking,onClick={
                         val id=rows.first().getLong("id")
-                        marking=true
-                        scope.launch{
-                            try{
-                                val result=withContext(Dispatchers.IO){NativeApi.readNotifications(token,id)}
-                                if(connected){count=result.optInt("unread");refresh++}
-                            }catch(e:CancellationException){throw e}
-                            catch(e:Exception){failure(e)}
-                            finally{marking=false}
-                        }
+                        update(id,false)
                     })
+                }
+                if(before==0L&&rows.isNotEmpty()){
+                    ShellButton("Очистить уведомления",{clearThrough=rows.first().getLong("id")},enabled=!loading&&!marking,danger=true)
                 }
                 error?.let{Text(it,color=scheme.error,fontSize=12.sp)}
             }
         },
-        confirmButton={ShellButton("Готово",{close()},primary=true)},
-        dismissButton={ShellButton("Обновить",{before=0L;refresh++},enabled=!loading&&!marking)})
+        confirmButton={ShellButton("Готово",{close()},primary=true)})
+    clearThrough?.let{id->
+        DiaryDialog(onDismissRequest={clearThrough=null},title={Text("Очистить уведомления?")},
+            text={Text("Вся история уведомлений исчезнет на всех устройствах этого аккаунта. Сообщения чата останутся.")},
+            confirmButton={ShellButton("Очистить",{clearThrough=null;update(id,true)},danger=true)},
+            dismissButton={ShellButton("Отмена",{clearThrough=null})})
+    }
 }
-

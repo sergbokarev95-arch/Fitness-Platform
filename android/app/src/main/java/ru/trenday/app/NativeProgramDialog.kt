@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.saveable.rememberSaveable
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.LocalDate
@@ -148,8 +149,8 @@ private fun ProgramNumber(title:String,value:String,enabled:Boolean,onChange:(St
 
 // Client tab reads only the signed-in member's plan. Editing stays in the trainer sheet.
 @Composable
-internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit){
-    var date by remember{mutableStateOf<String?>(null)}
+internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit,initialDate:String?){
+    var date by rememberSaveable(initialDate){mutableStateOf(initialDate)}
     var retry by remember{mutableIntStateOf(0)}
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var loading by remember{mutableStateOf(true)}

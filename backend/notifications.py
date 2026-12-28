@@ -82,7 +82,7 @@ def notifications(request:Request,before:str="",summary:bool=False,excludeChat:b
         rows=c.execute("""SELECT n.*,g.name FROM td_auth.notifications n
             JOIN td_auth.memberships m ON m.group_id=n.group_id AND m.account_id=n.account_id
             JOIN td_auth.groups g ON g.id=n.group_id
-            WHERE n.account_id=%s AND n.id<%s AND (NOT %s OR n.kind<>'chat_message')
+            WHERE n.account_id=%s AND n.cleared_at IS NULL AND n.id<%s AND (NOT %s OR n.kind<>'chat_message')
             ORDER BY n.id DESC LIMIT %s""",(aid,bound,excludeChat,PAGE+1)).fetchall()
         return reply({"notifications":[public_notification(row) for row in rows[:PAGE]],
                       "unread":unread,"chatUnread":chat_unread,"hasOlder":len(rows)>PAGE})
@@ -93,8 +93,19 @@ def native_read(request:Request,data:dict=Depends(native_json_body)):
 
 @router.post("/notifications/read")
 def read(request:Request,data:dict=Depends(json_body)):
+    return update_history(request,data,False)
+
+@native_router.post("/notifications/clear")
+def native_clear(request:Request,data:dict=Depends(native_json_body)):
+    return update_history(request,data,True)
+
+@router.post("/notifications/clear")
+def clear(request:Request,data:dict=Depends(json_body)):
+    return update_history(request,data,True)
+
+def update_history(request,data,clear):
     last=valid_id(data.get("id"))
-    exclude_chat=data.get("excludeChat") is True
+    exclude_chat=clear or data.get("excludeChat") is True
     with db() as c:
         a=account_of(c,request)
         aid=a["id"]
@@ -103,6 +114,11 @@ def read(request:Request,data:dict=Depends(json_body)):
             ON m.group_id=n.group_id AND m.account_id=n.account_id
             WHERE n.id=%s AND n.account_id=%s""",(last,aid)).fetchone():
             fail(404,"Уведомление не найдено.")
+        # Keep event keys so polling cannot regenerate a dismissed reminder.
+        if clear:
+            c.execute("""UPDATE td_auth.notifications SET cleared_at=now(),read_at=COALESCE(read_at,now())
+                WHERE account_id=%s AND id<=%s AND cleared_at IS NULL AND kind<>'chat_message'""",(aid,last))
+            return reply({"unread":count_unread(c,aid,True)})
         c.execute("""UPDATE td_auth.notifications n SET read_at=now()
             FROM td_auth.memberships m WHERE n.group_id=m.group_id AND n.account_id=m.account_id
             AND n.account_id=%s AND n.id<=%s AND n.read_at IS NULL

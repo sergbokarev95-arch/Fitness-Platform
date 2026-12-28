@@ -231,6 +231,7 @@ DDL = (
         FOREIGN KEY(group_id,account_id) REFERENCES td_auth.memberships(group_id,account_id) ON DELETE CASCADE,
         UNIQUE(group_id,account_id,event_key)
     )""",
+    """ALTER TABLE td_auth.notifications ADD COLUMN IF NOT EXISTS cleared_at timestamptz""",
     # Widen existing notification kinds additively; retain all rows.
     """DO $body$
     BEGIN

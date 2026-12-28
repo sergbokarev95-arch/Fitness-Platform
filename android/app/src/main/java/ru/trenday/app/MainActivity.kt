@@ -149,6 +149,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val savedCalendar=savedGroup?.optJSONObject("calendar")
     val savedRequests=savedGroup?.optJSONObject("requests")
     var requestedWeek by remember(group?.id,group?.role){mutableStateOf<LocalDate?>(null)}
+    var planDay by remember(group?.id){mutableStateOf<String?>(null)}
     var dayIndex by remember(group?.id){mutableIntStateOf(-1)}
     var calendar by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var detail by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
@@ -382,6 +383,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
+            planDay=null
             selected=i
         }
     }
@@ -636,7 +638,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                     if(sessions.isNotEmpty()){
                                         item{Text("Часовой пояс · "+cal.getString("timezone"),fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
-                                        item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
+                                        item{DiaryGroup(sessions){NativePublishedSessionCard(it,!isOffline){date->
+                                            navigate(3)
+                                            if(selected==3)planDay=date
+                                        }}}
                                     }
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
@@ -683,7 +688,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             if(group?.role=="client"){
                                 item{Text(group.name,color=muted,fontSize=15.sp)}
-                                if(!isOffline)item{key(token,group.id){ClientTrainingPlan(token,group.id,onReload)}}
+                                if(!isOffline)item{key(token,group.id){ClientTrainingPlan(token,group.id,onReload,planDay)}}
                                 else item{Text("Для просмотра программы подключись к интернету.",color=muted)}
                             }
                             if(!isOffline&&group?.role=="client"){

@@ -51,7 +51,7 @@ internal object NativeOfflineCache {
             val cached=if(kind=="calendar")JSONObject(data.toString()).apply{
                 remove("attendance");remove("diaryCredits");remove("replacementClients")
                 optJSONArray("days")?.objects().orEmpty().forEach{day->
-                    day.optJSONArray("sessions")?.objects().orEmpty().forEach{it.remove("attendanceStatus")}
+                    day.optJSONArray("sessions")?.objects().orEmpty().forEach{it.remove("attendanceStatus");it.remove("paidMinor")}
                 }
             }else data
             target.put(kind,JSONObject().put("at",System.currentTimeMillis()).put("data",cached))
