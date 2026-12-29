@@ -58,9 +58,6 @@
 
 .calendar-slot{grid-template-columns:63px minmax(0,1fr);padding:7px 10px;min-height:48px;gap:8px;border-radius:12px;align-items:start}
 .slot-time{display:grid;gap:2px;align-content:center;min-height:32px;font-variant-numeric:tabular-nums}
-.calendar-slot:has(>.session-plan){grid-template-columns:minmax(48px,max-content) minmax(0,1fr) auto;align-items:center}
-.calendar-slot>.session-plan{display:inline-flex;align-items:center;gap:3px;min-height:44px;width:auto;padding:6px 8px 6px 12px;font-size:14px;font-weight:600;color:var(--accent-text)}
-.session-plan::after{content:"";width:16px;height:16px;background:currentColor;mask:url("./icon-chevron-right.svg") center/contain no-repeat}
 .slot-time strong{font-size:15px}
 .calendar-slot .slot-time small{font-size:11px;color:var(--muted)}
 .slot-names{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-height:32px}
@@ -641,11 +638,11 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .card-stats div:last-child strong{color:var(--accent-text)}
 .card-stats small{font-size:12px;color:var(--muted)}
 .card-heading{font-size:15px;margin:6px 6px 0;color:var(--muted);font-weight:600}
-#payments-body .card-link{display:flex;align-items:center;gap:10px;min-height:50px;width:100%;margin:0;padding:10px 14px;border:0;border-radius:0;box-shadow:none;background:none;text-align:left;color:var(--text);font:inherit;font-size:15px}
+:is(#payments-body,#client-overview) .card-link{display:flex;align-items:center;gap:10px;min-height:50px;width:100%;margin:0;padding:10px 14px;border:0;border-radius:0;box-shadow:none;background:none;text-align:left;color:var(--text);font:inherit;font-size:15px}
 .card-link>span:nth-child(2){flex:1}
 .card-link small{max-width:38%;color:var(--muted);font-size:13px;text-align:right}
 .card-link .td-icon{width:16px;height:16px;color:var(--muted)}
-#payments-body .card-link:active{background:var(--surface-hover)}
+:is(#payments-body,#client-overview) .card-link:active{background:var(--surface-hover)}
 #payments-note:empty{display:none}
 #payments-close{width:100%}
 #payments-body .payment-date{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;font-size:15px}
@@ -659,8 +656,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .date-drum span{display:block;scroll-snap-align:center;text-align:center;line-height:44px;opacity:.48;font-size:16px;cursor:pointer;font-variant-numeric:tabular-nums}
 .date-drum .chosen{opacity:1;font-weight:600}
 .card-stats div+div{border-inline-start:1px solid var(--line)}
-#payments-body .card-link{position:relative}
-#payments-body .card-link+.card-link::before,.profile-block div+div::before{content:"";position:absolute;inset:0 0 auto 46px;height:1px;background:currentColor;opacity:.16;transform:scaleY(.5)}
+:is(#payments-body,#client-overview) .card-link{position:relative}
+:is(#payments-body,#client-overview) .card-link+.card-link::before,.profile-block div+div::before{content:"";position:absolute;inset:0 0 auto 46px;height:1px;background:currentColor;opacity:.16;transform:scaleY(.5)}
 .profile-block{margin:0;padding:3px 0;background:var(--surface);border-radius:22px;overflow:hidden}
 .profile-block div{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;gap:12px}
 .profile-block div+div::before{left:16px}
@@ -906,9 +903,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #notifications-dialog .notification-list{flex:0 1 auto}
 
 /* Client diary and training plan share the existing glass shell. */
-#group-tab.training-tab svg{display:none}
-#group-tab.training-tab::before{content:"";width:28px;height:28px;background:currentColor;-webkit-mask:url(./icon-card-program.svg) center/contain no-repeat;mask:url(./icon-card-program.svg) center/contain no-repeat}
-#group-tab.training-tab{font-size:clamp(10px,2.85vw,12px);letter-spacing:-.3px}
+#group-tab.card-tab svg{display:none}
+#group-tab.card-tab::before{content:"";width:26px;height:26px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='4' y='3' width='16' height='18' rx='3'/%3E%3Cpath d='M8 8h8M8 12h8M8 16h5'/%3E%3C/svg%3E") center/contain no-repeat}
 #group-label{white-space:nowrap}
 #client-request,#client-plan{min-width:0;gap:12px}
 #client-request .hint,#client-plan p{margin:0}
@@ -917,11 +913,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #client-request .request-slot.outdated{font-size:12px}
 #client-request .request-slot.selected:not(.outdated){background:var(--accent);color:var(--on-accent)}
 #client-request .text-button{min-height:44px}
-#client-plan .payment-date{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #client-plan .form-card{overflow-wrap:anywhere}
-.plan-dates{display:flex;gap:8px;overflow-x:auto;padding-block:6px}
-.plan-dates button{flex:none;width:auto;min-height:44px}
-.plan-dates [aria-pressed=true]{color:var(--accent-text);background:var(--surface)}
 #client-request .primary{position:sticky;bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px));z-index:2}
 #client-request .request-slots{grid-template-columns:repeat(4,minmax(0,1fr))}
 #client-request .request-slot{scroll-margin-block:40vh 180px}
@@ -938,3 +930,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #client-plan progress{width:100%;accent-color:var(--accent)}
 .workout-numbers label>input{margin-top:5px;border:1px solid var(--line);border-radius:16px;padding:12px}
 #exercise-body .form-card,#payments-body .form-card{overflow-wrap:anywhere}
+
+#client-plan details{display:block}
+#client-plan summary{display:grid;gap:4px;position:relative;padding-right:24px;min-height:44px;cursor:pointer;list-style:none}
+#client-plan summary::-webkit-details-marker{display:none}
+#client-plan summary::after{content:"";position:absolute;right:0;top:12px;width:18px;height:18px;background:currentColor;mask:url("./icon-chevron-right.svg") center/contain no-repeat}
+#client-plan details[open] summary::after{transform:rotate(90deg)}
+#client-plan details> :not(summary){margin-top:10px}
+#client-plan details> :is(strong,span,small){display:block}

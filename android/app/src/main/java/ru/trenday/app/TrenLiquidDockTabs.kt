@@ -38,7 +38,7 @@ internal object TrenLiquidDockTabs {
     )
 
     private val clientItems = items.map {
-        if (it.glyph == "group") TrenLiquidDockTab("training", "Тренировки") else it
+        if (it.glyph == "group") TrenLiquidDockTab("card", "Анкета") else it
     }
     fun forRole(client: Boolean) = if (client) clientItems else items
 

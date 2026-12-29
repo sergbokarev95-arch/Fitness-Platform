@@ -149,7 +149,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val savedCalendar=savedGroup?.optJSONObject("calendar")
     val savedRequests=savedGroup?.optJSONObject("requests")
     var requestedWeek by remember(group?.id,group?.role){mutableStateOf<LocalDate?>(null)}
-    var planDay by remember(group?.id){mutableStateOf<String?>(null)}
     var dayIndex by remember(group?.id){mutableIntStateOf(-1)}
     var calendar by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
     var detail by remember(group?.id,group?.role){mutableStateOf<JSONObject?>(null)}
@@ -213,7 +212,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var groupError by remember{mutableStateOf<String?>(null)}
     var groupSettings by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var memberEditor by remember(group?.id){mutableStateOf<JSONObject?>(null)}
-    var myPayments by remember(group?.id){mutableStateOf(false)}
     var chooseGroup by remember(account.id,group?.id){mutableStateOf(false)}
     var showExercises by remember(group?.id){mutableStateOf(false)}
     var showAnnouncements by remember(account.id,token){mutableStateOf(false)}
@@ -237,7 +235,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
             val savedRequestData=savedRequests?.optJSONObject("data")
             if(!requestState.dirty){if(savedRequestData==null)requestState.clear() else requestState.accept(savedRequestData)}
-            groupAction=null;groupSettings=null;memberEditor=null;myPayments=false;showExercises=false;showSupport=false;showAnnouncements=false;editDay=null
+            groupAction=null;groupSettings=null;memberEditor=null;showExercises=false;showSupport=false;showAnnouncements=false;editDay=null
         }
     }
     fun openGroupAction(action:String){if(!isOffline&&!busy&&!groupBusy){groupError=null;groupAction=action}}
@@ -264,7 +262,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     if(showAnnouncements&&!isOffline)NativeAnnouncementsDialog(token,onDismiss={showAnnouncements=false},onAuthFailure=onReload)
     if(showSupport&&!isOffline&&account.canCreateGroup)NativeSupportDialog(token,onDismiss={showSupport=false},onAuthFailure=onReload)
     if(showExercises&&!isOffline&&group?.role=="trainer")key(group.id){NativeExerciseDialog(token,group.id,onDismiss={showExercises=false},onAuthFailure=onReload)}
-    if(myPayments&&!isOffline&&group?.role=="client")key(group.id){NativePaymentsDialog(token,group.id,null,"Моя карточка",foreground,onDismiss={myPayments=false},onAuthFailure=onReload)}
     fun saveException(body:JSONObject){
         val id=group?.id?:return
         if(isOffline||editBusy)return
@@ -383,7 +380,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
-            planDay=null
             selected=i
         }
     }
@@ -541,7 +537,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     if(settingsOpen||selected !in listOf(0,2)||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
-                            Text(if(settingsOpen)"Настройки" else if(selected==3&&client)"Тренировки" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
+                            Text(if(settingsOpen)"Настройки" else if(selected==3&&client)"Анкета" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
                                 color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                         }
                     }
@@ -637,11 +633,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline,current.getString("date")){}}
                                     }
                                     if(sessions.isNotEmpty()){
-                                        item{Text("Часовой пояс · "+cal.getString("timezone"),fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
-                                        item{DiaryGroup(sessions){NativePublishedSessionCard(it,!isOffline){date->
-                                            navigate(3)
-                                            if(selected==3)planDay=date
-                                        }}}
+                                        val date=requireNotNull(current).getString("date")
+                                        val zone=cal.getString("timezone")
+                                        if(showDiaryZone(date,zone))item{Text("Часовой пояс · "+zone,fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
+                                        item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
+                                        if(!isOffline&&group?.role=="client"&&sessions.any{!it.optBoolean("cancelled")}){
+                                            item(key="plan-${group.id}-$date"){key(token){ClientTrainingPlan(token,group.id,onReload,date)}}
+                                        }
                                     }
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
@@ -688,8 +686,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             if(group?.role=="client"){
                                 item{Text(group.name,color=muted,fontSize=15.sp)}
-                                if(!isOffline)item{key(token,group.id){ClientTrainingPlan(token,group.id,onReload,planDay)}}
-                                else item{Text("Для просмотра программы подключись к интернету.",color=muted)}
+                                if(!isOffline)item(key="overview-${group.id}"){key(token){
+                                    NativePaymentsDialog(token,group.id,null,"Анкета",foreground,onDismiss={},onAuthFailure=onReload,inline=true)
+                                }}
+                                else item{Text("Для просмотра анкеты подключись к интернету.",color=muted)}
                             }
                             if(!isOffline&&group?.role=="client"){
                                 detail?.takeIf{it.optJSONObject("group")?.optString("id")==group.id}?.optJSONObject("profile")?.let{profile->
@@ -738,7 +738,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
                                     if(group?.role=="client"){
                                         Text(group.name,color=muted,fontSize=14.sp)
-                                        ShellButton("Моя карточка",{myPayments=true},enabled=!busy&&!isOffline)
                                         if(account.groups.size>1)ShellButton("Сменить группу",{chooseGroup=true},enabled=!busy&&!groupBusy)
                                         if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
                                     }
@@ -1003,3 +1002,9 @@ private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:(
         },enabled=enabled&&!saving&&value.trim()!=name&&value.trim().any{it.isWhitespace()},primary=true)
     },dismissButton={ShellButton("Отмена",::close,enabled=!saving)})
 }
+
+internal fun showDiaryZone(date:String,zone:String,device:java.time.ZoneId=java.time.ZoneId.systemDefault())=runCatching{
+    val group=java.time.ZoneId.of(zone)
+    val instant=java.time.LocalDate.parse(date).atTime(12,0).atZone(group).toInstant()
+    group.rules.getOffset(instant)!=device.rules.getOffset(instant)
+}.getOrDefault(true)

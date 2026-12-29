@@ -42,7 +42,7 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit,
-    entry:CardPage=CardPage.HOME,onReceiptSaved:(()->Unit)?=null,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
+    inline:Boolean=false,entry:CardPage=CardPage.HOME,onReceiptSaved:(()->Unit)?=null,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -187,17 +187,23 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     else->screen=target
                 }
             }
-            ShellButton("Готово",closeRoot,enabled=active)
+            if(!inline)ShellButton("Готово",closeRoot,enabled=active)
         }
     }
     // Keep the real overview mounted. Section gestures only own the foreground layer.
     val page=screen
-    Dialog(onDismissRequest={if(page==CardPage.HOME)closeRoot() else leaveSection(page)},
+    if(inline)Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        ClientLoading(busy)
+        error?.takeIf{home}?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+        if(current==null&&!busy&&error!=null)ShellButton("Повторить загрузку",::reload)
+        overview(rootActive)
+    }
+    if(!inline||!home)Dialog(onDismissRequest={if(page==CardPage.HOME)closeRoot() else leaveSection(page)},
         properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,
             dismissOnBackPress=rootActive||(!home&&sectionActive),dismissOnClickOutside=false)){
         val layer=rememberLayerBackdrop()
         Box(Modifier.fillMaxSize()){
-        if(entry==CardPage.HOME){
+        if(!inline&&entry==CardPage.HOME){
             ClientSheet(rootActive,closeRoot,Modifier
                 .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
                 .then(if(!home||menu||childOpen)Modifier.clearAndSetSemantics{} else Modifier)){close->

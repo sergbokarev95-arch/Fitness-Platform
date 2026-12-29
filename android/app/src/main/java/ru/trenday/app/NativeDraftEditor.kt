@@ -886,7 +886,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
         dismissButton={ShellButton("Закрыть",onDismiss,enabled=!busy,danger=true)})
 }
 @Composable
-internal fun NativePublishedSessionCard(session:JSONObject,online:Boolean,onPlan:(String)->Unit){
+internal fun NativePublishedSessionCard(session:JSONObject){
     val scheme=MaterialTheme.colorScheme
     val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
     Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
@@ -908,14 +908,7 @@ internal fun NativePublishedSessionCard(session:JSONObject,online:Boolean,onPlan
                     }else if(status=="present")Text(if(session.optString("trainingType")=="personal")"Оплата не отмечена" else "Без списания",fontSize=13.sp,color=scheme.onSurfaceVariant)
                 }
             }
-            if(!session.optBoolean("cancelled")){
-                TrenTextButton({onPlan(session.getString("date"))},modifier=Modifier.heightIn(min=44.dp),
-                    enabled=online,contentPadding=PaddingValues(start=12.dp,end=8.dp,top=6.dp,bottom=6.dp)){
-                    Text("План",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                    Spacer(Modifier.width(3.dp))
-                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp))
-                }
-            }
+
         }
     }
 }

@@ -55,10 +55,9 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 })
                 line(8f,11.5f,16f,11.5f)
             }
-            "training"->{
-                line(7f,12f,17f,12f)
-                rect(4f,5f,3f,14f,1f);rect(17f,5f,3f,14f,1f)
-                line(1f,9f,1f,15f);line(23f,9f,23f,15f)
+            "card"->{
+                rect(4f,3f,16f,18f,3f)
+                line(8f,8f,16f,8f);line(8f,12f,16f,12f);line(8f,16f,13f,16f)
             }
             "group"->{
                 circle(9f,8f,3f)

@@ -5,7 +5,7 @@ import org.junit.Test
 
 class NativeShellTest {
     @Test fun onlyClientGroupTabChanges(){
-        assertEquals(listOf("Дневник","Чат","Тренировки","Профиль"),TrenLiquidDockTabs.forRole(true).map{it.label})
+        assertEquals(listOf("Дневник","Чат","Анкета","Профиль"),TrenLiquidDockTabs.forRole(true).map{it.label})
         assertEquals("Группа",TrenLiquidDockTabs.forRole(false)[2].label)
         assertEquals(3,TrenLiquidDockTabs.screenForDock(2))
     }
@@ -42,5 +42,10 @@ class NativeShellTest {
         assertEquals(ProbeStatus.Online("0.1.6"),ServerProbe.parse(h,v))
         assertEquals(ProbeStatus.Offline,ServerProbe.parse(h.replace("connected","offline"),v))
         assertEquals(ProbeStatus.Offline,ServerProbe.parse(h,"{}"))
+    }
+
+    @Test fun clientDiaryComparesOffsetsOnSelectedDate(){
+        assertEquals(false,showDiaryZone("2026-12-29","Asia/Chita",java.time.ZoneId.of("Asia/Tokyo")))
+        assertEquals(true,showDiaryZone("2026-12-29","Asia/Chita",java.time.ZoneId.of("UTC")))
     }
 }

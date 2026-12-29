@@ -295,7 +295,7 @@ function check(view,tab){
     await context.openGroup(group.id,false,false);
     await context.loadCalendar();
     assert.equal(elements["diary-requests-open"].hidden,true);
-    assert.equal(elements["group-label"].textContent,"Тренировки");
+    assert.equal(elements["group-label"].textContent,"Анкета");
     const panel=elements["client-request"];
     const pick=()=>panel.children.find(c=>c.className==="request-slots").children[0].click();
     pick();elements["week-days"].children[1].click();pick();
@@ -425,9 +425,10 @@ function check(view,tab){
   assert.match(groupMarkup,/id="members"[\s\S]*id="invite-open"[\s\S]*id="group-create-open"[\s\S]*id="group-settings-open"/);
   assert.doesNotMatch(groupMarkup,/exercise-open/);
   assert.doesNotMatch(groupMarkup,/my-payments|group-join-open/);
-  assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="my-payments".*id="group-join-open" data-go="join" hidden/);
+  assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="group-join-open" data-go="join" hidden/);
   assert.equal(elements["group-join-open"].hidden,true);
   assert.doesNotMatch(html.split('id="profile"')[1].split('</section>')[0],/Мои группы|data-go="dashboard"/);
+  assert.doesNotMatch(html,/id="my-payments"/);
   assert.match(html.split('id="profile"')[1].split('</section>')[0],/id="exercise-open"/);
   assert.equal(elements["group-title"].textContent,group.name);
   assert.equal(elements["group-switch"].hidden,true);
@@ -948,10 +949,11 @@ function check(view,tab){
   // Client sees own session + partner display name, not the trainer draft.
   vm.runInContext('calendarData={...calendarData,role:"client",draft:null,publication:null,days:calendarData.days.map((d,i)=>({date:d.date,sessions:i===0?[{start:"08:00",end:"09:00",trainingType:"regular",partners:["Partner"]}]:[]}))};selectedDate=calendarData.week;renderCalendar(false)',context);
   assert.match(elements["day-label"].textContent,/Мои тренировки/);
-  assert.match(elements["day-calendar"].children[0].textContent,/Часовой пояс/);
-  assert.equal(elements["day-calendar"].children[1].children[0].children[1].children[1].textContent,"Вместе с: Partner");
-  const clientSlot=elements["day-calendar"].children[1].children[0];
-  assert.equal(clientSlot.children[2].textContent,"План");
+  assert.equal(context.showDiaryZone("2026-12-29","Asia/Chita","Asia/Tokyo"),false);
+  assert.equal(context.showDiaryZone("2026-12-29","Asia/Chita","UTC"),true);
+  assert.equal(elements["day-calendar"].children.at(-1).children[0].children[1].children[1].textContent,"Вместе с: Partner");
+  const clientSlot=elements["day-calendar"].children.at(-1).children[0];
+  assert.equal(clientSlot.children.length,2);
   assert.equal(clientSlot.children[0].children.length,2);
   vm.runInContext('requestData={role:"client",week:calendarData.week,state:"closed",response:{selections:{}}};selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
   assert.equal(elements["day-label"].textContent,"");

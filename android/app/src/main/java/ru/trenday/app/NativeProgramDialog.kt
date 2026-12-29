@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -151,8 +152,7 @@ private fun ProgramNumber(title:String,value:String,enabled:Boolean,onChange:(St
 
 // Client tab reads only the signed-in member's plan. Editing stays in the trainer sheet.
 @Composable
-internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit,initialDate:String?){
-    var date by rememberSaveable(initialDate){mutableStateOf(initialDate)}
+internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit,date:String){
     var retry by remember{mutableIntStateOf(0)}
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var loading by remember{mutableStateOf(true)}
@@ -177,16 +177,8 @@ internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Un
         ClientLoading(loading)
         data?.let{d->
             val day=d.getString("date")
-            PaymentDateWheel(day,"Дата тренировки",d.getString("today"),!loading,true){if(it!=day)date=it}
-            val dates=d.getJSONArray("dates")
-            if(dates.length()>0){
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    for(i in 0 until dates.length()){
-                        val value=dates.getString(i)
-                        TrenTextButton({date=value},enabled=!loading&&day!=value){Text(TrenCalendarText.date(value))}
-                    }
-                }
-            }
+            val state=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            var expanded by rememberSaveable(day,d.optInt("revision")){mutableIntStateOf(-1)}
             val plan=d.getJSONArray("plan").objects()
             if(plan.isNotEmpty()){
                 val actual=d.optJSONArray("actual")
@@ -195,23 +187,34 @@ internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Un
                 Panel{
                     Text(d.optString("title").ifBlank{"Тренировка"},fontWeight=FontWeight.Bold,fontSize=21.sp)
                     Text("Упражнений: "+plan.size+" · Подходов: "+total)
+                    if(actual==null&&expanded<0)ShellButton("Начать тренировку",{expanded=0},primary=true)
                     if(actual!=null){
                         LinearProgressIndicator(progress={done.toFloat()/total},modifier=Modifier.fillMaxWidth())
                         Text("Выполнено подходов: $done из $total")
                     }
                 }
             }
-            if(plan.isEmpty())Panel{Text("На этот день тренер пока не составил программу.")}
             plan.forEachIndexed{i,x->
                 Panel{
-                    Text("${i+1}. "+x.getString("name"),fontWeight=FontWeight.Bold,fontSize=17.sp)
-                    Text(programLine(x,x.getString("unit")))
+                    val open=expanded==i
+                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{expanded=if(open)-1 else i},
+                        verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text("${i+1}. "+x.getString("name"),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                            Text(programLine(x,x.getString("unit")),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),
+                            if(open)"Свернуть" else "Подробнее",Modifier.size(20.dp).rotate(if(open)90f else 0f))
+                    }
+                    if(!open)return@Panel
                     x.optString("note").takeIf{it.isNotBlank()}?.let{
                         Text("Рекомендации тренера",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
                         Text(it)
                     }
-                    key(day,d.optInt("revision"),i){
+                    state.SaveableStateProvider("$day-${d.optInt("revision")}-$i"){
                         val seconds=when(x.getString("unit")){"seconds"->x.getInt("amount");"minutes"->60*x.getInt("amount");else->0}
+                        if(seconds==0&&x.optInt("rest")==0&&x.optString("note").isBlank()&&d.optJSONArray("actual")?.optJSONObject(i)==null)
+                            Text("Без заданного времени отдыха",color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(seconds>0)WorkoutTimer("Упражнение",seconds)
                         if(x.optInt("rest")>0)WorkoutTimer("Отдых",x.getInt("rest"))
                     }
