@@ -387,6 +387,13 @@ DDL = (
         actor_id uuid NOT NULL REFERENCES td_auth.accounts(id), created_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(group_id,account_id,day,revision)
     )""",
+    "ALTER TABLE td_auth.program_revisions ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT ''",
+    """CREATE TABLE IF NOT EXISTS td_auth.training_templates (
+        group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
+        id uuid NOT NULL, revision integer NOT NULL CHECK(revision>0), title text NOT NULL,
+        plan jsonb NOT NULL, archived boolean NOT NULL DEFAULT false,
+        PRIMARY KEY(group_id,id)
+    )""",
     """CREATE TABLE IF NOT EXISTS td_auth.measurement_revisions (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         account_id uuid NOT NULL REFERENCES td_auth.accounts(id), day date NOT NULL,

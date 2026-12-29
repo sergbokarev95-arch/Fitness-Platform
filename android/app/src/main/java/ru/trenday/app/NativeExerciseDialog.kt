@@ -67,6 +67,8 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
         it.optBoolean("archived")==archived&&(category.isEmpty()||it.optString("category")==category)&&it.optString("name").contains(query.trim(),ignoreCase=true)
     }
 
+    var templates by remember{mutableStateOf(false)}
+    if(templates)TemplateLibrary(token,groupId,data!!.getJSONArray("exercises").objects(),{templates=false},onAuthFailure)
     val e=editing
     val scheme=MaterialTheme.colorScheme
     val listState=androidx.compose.foundation.lazy.rememberLazyListState()
@@ -102,6 +104,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                 }
             }
         }else{
+            ShellButton("Комплексы тренировок",{templates=true},enabled=!busy&&data!=null)
             ExerciseInput(query,"Поиск упражнения",!busy){query=it}
             LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=16.dp)){
                 item{

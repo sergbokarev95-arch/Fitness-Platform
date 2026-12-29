@@ -33,7 +33,7 @@ internal object NativeApi {
             }
             if(body!=null){
                 val bytes=body.toString().toByteArray(Charsets.UTF_8)
-                require(bytes.size<=if(path.endsWith("/chat/photo")||path.endsWith("/group-profile"))720000 else if(path.endsWith("/requests/submit"))32768 else 8192)
+                require(bytes.size<=if(path.endsWith("/chat/photo")||path.endsWith("/group-profile"))720000 else if(path.endsWith("/requests/submit")||path.endsWith("/programs")||path.endsWith("/training-templates"))32768 else 8192)
                 connection.requestMethod="POST"
                 connection.doOutput=true
                 connection.setRequestProperty("Content-Type","application/json")
@@ -46,7 +46,7 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/")&&!path.contains("/chat/photo?"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/")||path.endsWith("/attendance")||path.endsWith("/payments"))&&code in listOf(400,409,422,429))runCatching{
+                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/")||path.endsWith("/attendance")||path.endsWith("/payments")||path.endsWith("/programs")||path.endsWith("/training-templates"))&&code in listOf(400,409,422,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
                         val chars=CharArray(4096)
                         var count=0
@@ -123,6 +123,7 @@ internal object NativeApi {
     fun createSupport(token:String,body:JSONObject)=call("/support",token,body)
     fun replySupport(token:String,id:String,body:JSONObject)=call("/support/"+groupId(id),token,body)
     fun programs(token:String,id:String,clientId:String?,day:String?=null)=call("/groups/"+groupId(id)+"/programs?"+listOfNotNull(clientId?.let{"clientId="+groupId(it)},day?.let{"day="+java.time.LocalDate.parse(it).toString()}).joinToString("&"),token)
+    fun templates(token:String,id:String,body:JSONObject?=null)=call("/groups/"+groupId(id)+"/training-templates",token,body)
     fun saveProgram(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/programs",token,body)
     fun exercises(token:String,id:String)=call("/groups/"+groupId(id)+"/exercises",token)
     fun saveExercise(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/exercises",token,body)

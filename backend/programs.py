@@ -11,9 +11,9 @@ from backend.payments import parse_id,parse_date,client_access,group_today
 from backend.exercises import catalogue
 
 def latest(c,gid,aid,day):
-    row=c.execute("""SELECT revision,plan,actual FROM td_auth.program_revisions
+    row=c.execute("""SELECT revision,title,plan,actual FROM td_auth.program_revisions
         WHERE group_id=%s AND account_id=%s AND day=%s ORDER BY revision DESC LIMIT 1""",(gid,aid,day)).fetchone()
-    return dict(row) if row else {"revision":0,"plan":[],"actual":None}
+    return dict(row) if row else {"revision":0,"title":"","plan":[],"actual":None}
 
 def view(c,gid,aid,day,trainer):
     today=group_today(c,gid)
@@ -59,7 +59,7 @@ def native_save(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 
 @router.post("/groups/{group_id}/programs")
 def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
-    if set(data)!={"action","clientId","date","revision","rows"}:fail(400,"Неизвестные поля программы.")
+    if set(data)-({"title"} if data.get("action")=="plan" else set())!={"action","clientId","date","revision","rows"}:fail(400,"Неизвестные поля программы.")
     aid=parse_id(data.get("clientId"));day=parse_date(data.get("date"))
     revision=data.get("revision");action=data.get("action");rows=data.get("rows")
     if type(revision) is not int or revision<0 or action not in ("plan","actual") or not isinstance(rows,list) or not 1<=len(rows)<=30:
@@ -69,23 +69,11 @@ def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         client_access(c,group_id,aid);rate(("programs:"+str(account["id"]),60))
         old=latest(c,group_id,aid,day);current=old["revision"]
         if revision not in (current,current-1):fail(409,"Программа изменилась. Обнови данные.")
-        plan=old["plan"];actual=old["actual"]
+        plan=old["plan"];actual=old["actual"];title=old["title"]
         if action=="plan":
-            # Keep snapshots already in this plan even after the catalogue is edited.
-            previous={(i["exerciseId"],i["exerciseRevision"]):i for i in plan}
-            items={i["id"]:i for i in catalogue(c,group_id)["exercises"] if not i["archived"]}
-            clean=[]
-            for row in rows:
-                if not isinstance(row,dict) or set(row)!={"exerciseId","exerciseRevision","sets","amount","load","note"}:
-                    fail(400,"Проверь поля упражнения.")
-                eid=row["exerciseId"];er=row["exerciseRevision"]
-                if not isinstance(eid,str) or type(er) is not int:fail(400,"Некорректное упражнение.")
-                prior=previous.get((eid,er));item=items.get(eid)
-                if prior:snapshot={k:prior[k] for k in ("exerciseId","exerciseRevision","name","unit")}
-                elif item and item["revision"]==er:snapshot={"exerciseId":eid,"exerciseRevision":er,"name":item["name"],"unit":item["unit"]}
-                else:fail(409,"Упражнение изменилось или находится в архиве. Выбери его заново.")
-                clean.append({**snapshot,**values(row,snapshot["unit"])})
-            if actual is not None and clean!=plan:fail(409,"План зафиксирован после записи выполнения. Исправляй фактические данные отдельно.")
+            clean=clean_plan(c,group_id,rows,plan)
+            if "title" in data:title=text_of(data["title"],80,"Проверь название.") if data["title"]!="" else ""
+            if actual is not None and (clean!=plan or title!=old["title"]):fail(409,"План зафиксирован после записи выполнения. Исправляй фактические данные отдельно.")
             plan=clean
         else:
             if not plan or len(rows)!=len(plan) or day>group_today(c,group_id):fail(400,"Выполнение доступно для сохранённого плана не позднее сегодняшней даты.")
@@ -94,8 +82,68 @@ def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
                 if not isinstance(row,dict) or set(row)!={"sets","amount","load","note"}:fail(400,"Проверь поля выполнения.")
                 clean.append(values(row,planned["unit"],True))
             actual=clean
-        if plan==old["plan"] and actual==old["actual"]:return reply(view(c,group_id,aid,day,True))
+        if title==old["title"] and plan==old["plan"] and actual==old["actual"]:return reply(view(c,group_id,aid,day,True))
         if revision!=current:fail(409,"Программа изменилась. Обнови данные.")
-        c.execute("""INSERT INTO td_auth.program_revisions(group_id,account_id,day,revision,plan,actual,actor_id)
-            VALUES (%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,day,current+1,Jsonb(plan),Jsonb(actual) if actual is not None else None,account["id"]))
+        c.execute("""INSERT INTO td_auth.program_revisions(group_id,account_id,day,revision,plan,actual,actor_id,title)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,day,current+1,Jsonb(plan),Jsonb(actual) if actual is not None else None,account["id"],title))
         return reply(view(c,group_id,aid,day,True))
+
+def clean_plan(c,group_id,rows,plan):
+    # Keep snapshots already in this plan even after the catalogue is edited.
+    previous={(i["exerciseId"],i["exerciseRevision"]):i for i in plan}
+    items={i["id"]:i for i in catalogue(c,group_id)["exercises"] if not i["archived"]}
+    clean=[]
+    for row in rows:
+        if not isinstance(row,dict) or set(row)-{"rest"}!={"exerciseId","exerciseRevision","sets","amount","load","note"}:
+            fail(400,"Проверь поля упражнения.")
+        eid=row["exerciseId"];er=row["exerciseRevision"]
+        if not isinstance(eid,str) or type(er) is not int:fail(400,"Некорректное упражнение.")
+        prior=previous.get((eid,er));item=items.get(eid)
+        if prior:snapshot={k:prior[k] for k in ("exerciseId","exerciseRevision","name","unit")}
+        elif item and item["revision"]==er:snapshot={"exerciseId":eid,"exerciseRevision":er,"name":item["name"],"unit":item["unit"]}
+        else:fail(409,"Упражнение изменилось или находится в архиве. Выбери его заново.")
+        rest=row.get("rest",0)
+        if type(rest) is not int or not 0<=rest<=3600:fail(400,"Отдых — от 0 до 3600 секунд.")
+        clean.append({**snapshot,**values(row,snapshot["unit"]),**({"rest":rest} if rest else {})})
+    return clean
+
+def templates(c,gid):
+    rows=c.execute("""SELECT id::text,revision,title,plan,archived FROM td_auth.training_templates
+        WHERE group_id=%s ORDER BY archived,lower(title),id""",(gid,)).fetchall()
+    return {"templates":rows}
+
+@native_router.get("/groups/{group_id}/training-templates")
+@router.get("/groups/{group_id}/training-templates")
+def get_templates(group_id:UUID,request:Request):
+    with db() as c:
+        lock_group(c,group_id,account_of(c,request),True)
+        return reply(templates(c,group_id))
+
+@native_router.post("/groups/{group_id}/training-templates")
+def native_template(group_id:UUID,request:Request,data:dict=Depends(native_json_body)):
+    return save_template(group_id,request,data)
+
+@router.post("/groups/{group_id}/training-templates")
+def save_template(group_id:UUID,request:Request,data:dict=Depends(json_body)):
+    if set(data)!={"id","revision","title","rows","archived"}:fail(400,"Проверь поля комплекса.")
+    tid=parse_id(data["id"])
+    title=text_of(data["title"],80,"Название комплекса — до 80 символов.")
+    rows,revision,archived=data["rows"],data["revision"],data["archived"]
+    if type(revision) is not int or type(archived) is not bool or not isinstance(rows,list) or not 1<=len(rows)<=30:
+        fail(400,"В комплексе должно быть от 1 до 30 упражнений.")
+    with db() as c:
+        account=account_of(c,request)
+        lock_group(c,group_id,account,True)
+        rate(("templates:"+str(account["id"]),60))
+        old=c.execute("""SELECT revision,plan,archived,title FROM td_auth.training_templates
+            WHERE group_id=%s AND id=%s FOR UPDATE""",(group_id,tid)).fetchone()
+        current=old["revision"] if old else 0
+        clean=clean_plan(c,group_id,rows,old["plan"] if old else [])
+        if old and (old["title"],old["plan"],old["archived"])==(title,clean,archived):
+            return reply(templates(c,group_id))
+        if current!=revision:fail(409,"Комплекс изменился. Открой его заново.")
+        c.execute("""INSERT INTO td_auth.training_templates(group_id,id,revision,title,plan,archived)
+            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(group_id,id) DO UPDATE SET
+            revision=excluded.revision,title=excluded.title,plan=excluded.plan,archived=excluded.archived""",
+            (group_id,tid,current+1,title,Jsonb(clean),archived))
+        return reply(templates(c,group_id))

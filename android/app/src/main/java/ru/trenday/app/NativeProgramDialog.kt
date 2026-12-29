@@ -1,5 +1,6 @@
 package ru.trenday.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,16 +25,25 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.time.LocalDate
 
-private data class ProgramRow(val id:String,val revision:Int,val name:String,val unit:String,val sets:String,val amount:String,val load:String,val note:String)
-private fun rowOf(x:JSONObject,a:JSONObject=x)=ProgramRow(x.getString("exerciseId"),x.getInt("exerciseRevision"),x.getString("name"),x.getString("unit"),a.optInt("sets").toString(),a.optInt("amount").toString(),if(a.isNull("load"))"" else a.optString("load"),a.optString("note"))
+private data class ProgramRow(val id:String,val revision:Int,val name:String,val unit:String,val sets:String,val amount:String,val load:String,val note:String,val rest:String="")
+private fun rowOf(x:JSONObject,a:JSONObject=x)=ProgramRow(x.getString("exerciseId"),x.getInt("exerciseRevision"),x.getString("name"),x.getString("unit"),a.optInt("sets").toString(),a.optInt("amount").toString(),if(a.isNull("load"))"" else a.optString("load"),a.optString("note"),x.optString("rest",""))
 private fun amountLabel(unit:String)=when(unit){"seconds"->"Секунд";"minutes"->"Минут";else->"Повторений"}
-private fun programLine(x:JSONObject,unit:String)=if(x.optInt("sets")==0)"Не выполнено" else x.optInt("sets").toString()+" × "+x.optInt("amount")+" "+amountLabel(unit).lowercase()+(if(x.isNull("load"))"" else " · "+x.optString("load")+" "+exerciseUnits[unit])
+private fun programLine(x:JSONObject,unit:String):String{
+    val sets=x.getInt("sets")
+    if(sets==0)return "Не выполнено"
+    val timed=unit=="seconds"||unit=="minutes"
+    val prefix=if(timed&&sets==1)"" else "$sets × "
+    val suffix=when(unit){"seconds"->"сек";"minutes"->"мин";else->"повт."}
+    val weight=if(x.isNull("load"))"" else " · "+x.optString("load")+(if(unit=="kg")" кг" else " ед.")
+    return prefix+x.getInt("amount")+" "+suffix+weight
+}
 private fun ProgramRow.payload(plan:Boolean):JSONObject{
     val s=sets.toIntOrNull()?:throw IllegalArgumentException()
     val a=if(!plan&&s==0)0 else amount.toIntOrNull()?:throw IllegalArgumentException()
     val l=if(unit in listOf("kg","machine")&&s>0)load.replace(',','.').toDoubleOrNull()?.takeIf{it.isFinite()}?:throw IllegalArgumentException() else null
     require(s in (if(plan)1 else 0)..100 && a in (if(!plan&&s==0)0 else 1)..3600)
     val result=JSONObject().put("sets",s).put("amount",a).put("load",l?:JSONObject.NULL).put("note",note)
+    if(plan&&rest.isNotBlank())result.put("rest",rest.toInt().also{require(it in 0..3600)})
     if(plan)result.put("exerciseId",id).put("exerciseRevision",revision)
     return result
 }
@@ -46,11 +56,11 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     var mode by remember{mutableStateOf("view")}
     var rows by remember{mutableStateOf<List<ProgramRow>>(emptyList())}
     var historyOpen by remember{mutableStateOf(false)}
-    var exerciseOpen by remember{mutableStateOf(false)}
-    var search by remember{mutableStateOf("")}
+    var templates by remember{mutableStateOf(false)}
+    var title by remember{mutableStateOf("")}
     var discard by remember{mutableStateOf(false)}
     fun failure(e:Exception){error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Обнови данные.";if((e as? NativeFailure)?.status==401)onAuthFailure()}
-    fun accept(x:JSONObject){data=x;mode="view";rows=emptyList()}
+    fun accept(x:JSONObject){data=x;title=x.optString("title");mode="view";rows=emptyList()}
     suspend fun load(day:String?){try{accept(withContext(Dispatchers.IO){NativeApi.programs(token,groupId,clientId,day)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
     LaunchedEffect(token,groupId,clientId){load(null)}
     fun selectDay(day:String){
@@ -64,7 +74,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
         if(busy||d==null||clientId==null)return
         val body=try{
             require(rows.isNotEmpty())
-            JSONObject().put("action",mode).put("clientId",clientId).put("date",d.getString("date")).put("revision",d.getInt("revision")).put("rows",JSONArray(rows.map{it.payload(mode=="plan")}))
+            JSONObject().apply{if(mode=="plan")put("title",title.trim())}.put("action",mode).put("clientId",clientId).put("date",d.getString("date")).put("revision",d.getInt("revision")).put("rows",JSONArray(rows.map{it.payload(mode=="plan")}))
         }catch(_:Exception){error="Проверь подходы, повторения и нагрузку.";return}
         busy=true;error=null
         scope.launch{try{accept(withContext(Dispatchers.IO){NativeApi.saveProgram(token,groupId,body)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
@@ -75,7 +85,8 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                val scroll=key(mode){rememberScrollState()}
+                Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if(d!=null)PaymentDateWheel(d.getString("date"),"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){if(it!=d.getString("date"))selectDay(it)}
                     if(d!=null){
                         val plan=d.getJSONArray("plan").objects()
@@ -87,20 +98,25 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                                 text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},primary=day==d.getString("date"))}},
                                 confirmButton={ShellButton("Отмена",{historyOpen=false})})
                             if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=12.sp)
+                            if(d.optString("title").isNotBlank())Text(d.getString("title"),fontWeight=FontWeight.Bold,fontSize=20.sp)
                             if(plan.isEmpty())Text("На эту дату программа не составлена.")
                             plan.forEachIndexed{i,x->
                                 Text(x.getString("name"),fontWeight=FontWeight.SemiBold)
                                 Text("План: "+programLine(x,x.getString("unit")))
+                                if(x.optInt("rest")>0)Text("Отдых · "+clock(x.getInt("rest")),fontSize=13.sp)
                                 x.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=13.sp)}
                                 actual?.optJSONObject(i)?.let{a->Text("Факт: "+programLine(a,x.getString("unit")));a.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=13.sp)}}
                             }
                             if(clientId!=null){
-                                if(actual==null)ShellButton(if(plan.isEmpty())"Создать план" else "Изменить план",{rows=plan.map{rowOf(it)};mode="plan"},enabled=!busy,primary=true)
+                                if(actual==null)ShellButton("Выбрать комплекс",{templates=true},enabled=!busy)
+                                if(actual==null)ShellButton(if(plan.isEmpty())"Создать план" else "Изменить план",{title=d.optString("title");rows=plan.map{rowOf(it)};mode="plan"},enabled=!busy,primary=true)
                                 val previous=dates.firstOrNull{it<d.getString("date")}
                                 if(plan.isEmpty()&&previous!=null)ShellButton("Копировать предыдущую тренировку",{
                                     busy=true;error=null
                                     scope.launch{try{
-                                        val old=withContext(Dispatchers.IO){NativeApi.programs(token,groupId,clientId,previous)}.getJSONArray("plan").objects()
+                                        val source=withContext(Dispatchers.IO){NativeApi.programs(token,groupId,clientId,previous)}
+                                        title=source.optString("title")
+                                        val old=source.getJSONArray("plan").objects()
                                         val active=d.getJSONArray("exercises").objects().filter{!it.optBoolean("archived")}.associateBy{it.getString("id")}
                                         rows=old.filter{active[it.getString("exerciseId")]?.optInt("revision")==it.getInt("exerciseRevision")}.map{rowOf(it)}
                                         mode="plan";if(rows.size!=old.size)error="Изменённые или архивные упражнения пропущены. Добавь их заново."
@@ -113,17 +129,8 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                         }else{
                             Text(if(mode=="plan")"План тренировки" else "Фактическое выполнение",fontWeight=FontWeight.Bold)
                             if(mode=="actual")Text("Ноль подходов — не выполнено. План не меняется.",fontSize=13.sp)
-                            rows.forEachIndexed{i,row->
-                                fun change(next:ProgramRow){rows=rows.toMutableList().apply{set(i,next)}}
-                                Text(row.name,fontWeight=FontWeight.SemiBold)
-                                ProgramNumber("Подходов",row.sets,!busy){change(row.copy(sets=it))}
-                                ProgramNumber(amountLabel(row.unit),row.amount,!busy){change(row.copy(amount=it))}
-                                if(row.unit in listOf("kg","machine"))ProgramNumber(exerciseUnits[row.unit].orEmpty(),row.load,!busy){change(row.copy(load=it))}
-                                OutlinedTextField(row.note,{if(it.length<=300)change(row.copy(note=it))},label={Text("Комментарий")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-                                if(mode=="plan")ShellButton("Убрать упражнение",{rows=rows.filterIndexed{n,_->n!=i}},enabled=!busy)
-                                HorizontalDivider()
-                            }
-                            if(mode=="plan"&&rows.size<30)ShellButton("Добавить упражнение",{exerciseOpen=true;search=""},enabled=!busy)
+                            if(mode=="plan")Text("Изменения относятся только к этой дате и клиенту.",fontSize=13.sp)
+                            WorkoutFields(title,{title=it},rows,{rows=it},d.getJSONArray("exercises").objects(),mode=="plan",busy)
                             ShellButton("Сохранить",{save()},enabled=!busy&&rows.isNotEmpty(),primary=true)
                             ShellButton("Отмена",{mode="view";rows=emptyList();error=null},enabled=!busy)
                         }
@@ -131,14 +138,9 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                 }
             }
         }
-        if(exerciseOpen&&d!=null)TrenPopupDialog(onDismissRequest={exerciseOpen=false},title={Text("Выбрать упражнение")},text={
-            Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                OutlinedTextField(search,{search=it},label={Text("Поиск")},singleLine=true)
-                d.getJSONArray("exercises").objects().filter{!it.optBoolean("archived")&&it.getString("name").contains(search,ignoreCase=true)}.forEach{x->
-                    TrenTextButton(onClick={val unit=x.getString("unit");rows=rows+ProgramRow(x.getString("id"),x.getInt("revision"),x.getString("name"),unit,"1","1",if(unit in listOf("kg","machine"))"0" else "","");exerciseOpen=false}){Text(x.getString("name"))}
-                }
-            }
-        },confirmButton={TrenTextButton(onClick={exerciseOpen=false}){Text("Закрыть")}})
+        if(templates&&d!=null)TemplateLibrary(token,groupId,d.getJSONArray("exercises").objects(),{templates=false},onAuthFailure){name,copy->
+            title=name;rows=copy;mode="plan";templates=false;error=null
+        }
         if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
     }
 }
@@ -186,14 +188,32 @@ internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Un
                 }
             }
             val plan=d.getJSONArray("plan").objects()
+            if(plan.isNotEmpty()){
+                val actual=d.optJSONArray("actual")
+                val total=plan.sumOf{it.getInt("sets")}
+                val done=plan.mapIndexed{i,x->minOf(x.getInt("sets"),actual?.optJSONObject(i)?.optInt("sets")?:0)}.sum()
+                Panel{
+                    Text(d.optString("title").ifBlank{"Тренировка"},fontWeight=FontWeight.Bold,fontSize=21.sp)
+                    Text("Упражнений: "+plan.size+" · Подходов: "+total)
+                    if(actual!=null){
+                        LinearProgressIndicator(progress={done.toFloat()/total},modifier=Modifier.fillMaxWidth())
+                        Text("Выполнено подходов: $done из $total")
+                    }
+                }
+            }
             if(plan.isEmpty())Panel{Text("На этот день тренер пока не составил программу.")}
             plan.forEachIndexed{i,x->
                 Panel{
-                    Text(x.getString("name"),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text("${i+1}. "+x.getString("name"),fontWeight=FontWeight.Bold,fontSize=17.sp)
                     Text(programLine(x,x.getString("unit")))
                     x.optString("note").takeIf{it.isNotBlank()}?.let{
                         Text("Рекомендации тренера",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
                         Text(it)
+                    }
+                    key(day,d.optInt("revision"),i){
+                        val seconds=when(x.getString("unit")){"seconds"->x.getInt("amount");"minutes"->60*x.getInt("amount");else->0}
+                        if(seconds>0)WorkoutTimer("Упражнение",seconds)
+                        if(x.optInt("rest")>0)WorkoutTimer("Отдых",x.getInt("rest"))
                     }
                     d.optJSONArray("actual")?.optJSONObject(i)?.let{a->
                         Text("Факт: "+programLine(a,x.getString("unit")))
@@ -203,4 +223,165 @@ internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Un
             }
         }
     }
+}
+
+private fun clock(seconds:Int)="%02d:%02d".format(seconds/60,seconds%60)
+
+@Composable
+private fun WorkoutTimer(label:String,seconds:Int){
+    var end by rememberSaveable(seconds){mutableLongStateOf(0L)}
+    var left by rememberSaveable(seconds){mutableIntStateOf(seconds)}
+    LaunchedEffect(end){
+        while(end>0){
+            left=((end-android.os.SystemClock.elapsedRealtime()+999)/1000).coerceAtLeast(0L).toInt()
+            if(left==0){end=0L;break}
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    Text(label+" · "+(if(left==0)"Время вышло" else clock(left)),fontWeight=FontWeight.SemiBold)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        TrenTextButton({
+            if(end>0)end=0L else{
+                if(left==0)left=seconds
+                end=android.os.SystemClock.elapsedRealtime()+left*1000L
+            }
+        }){Text(when{end>0->"Пауза";left in 1 until seconds->"Продолжить";else->"Старт"})}
+        if(left!=seconds||end>0)TrenTextButton({end=0L;left=seconds}){Text("Сбросить")}
+    }
+}
+
+@Composable
+private fun WorkoutFields(title:String,rename:(String)->Unit,rows:List<ProgramRow>,setRows:(List<ProgramRow>)->Unit,
+                          catalogue:List<JSONObject>,plan:Boolean,busy:Boolean){
+    var picker by remember{mutableStateOf(false)}
+    if(plan)OutlinedTextField(title,{if(it.length<=80)rename(it)},label={Text("Название тренировки")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+    rows.forEachIndexed{i,row->
+        fun change(next:ProgramRow)=setRows(rows.toMutableList().apply{set(i,next)})
+        fun move(to:Int)=setRows(rows.toMutableList().apply{add(to,removeAt(i))})
+        Panel{
+            Text("${i+1}. "+row.name,fontWeight=FontWeight.SemiBold,fontSize=17.sp)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Box(Modifier.weight(1f)){ProgramNumber("Подходы",row.sets,!busy){change(row.copy(sets=it))}}
+                Box(Modifier.weight(1f)){ProgramNumber(amountLabel(row.unit),row.amount,!busy){change(row.copy(amount=it))}}
+            }
+            if(row.unit in listOf("kg","machine"))ProgramNumber(exerciseUnits[row.unit].orEmpty(),row.load,!busy){change(row.copy(load=it))}
+            if(plan)ProgramNumber("Отдых, сек",row.rest,!busy){change(row.copy(rest=it))}
+            OutlinedTextField(row.note,{if(it.length<=300)change(row.copy(note=it))},label={Text("Комментарий")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+            if(plan)Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                if(i>0)TrenTextButton({move(i-1)},enabled=!busy){Text("Выше")}
+                if(i<rows.lastIndex)TrenTextButton({move(i+1)},enabled=!busy){Text("Ниже")}
+                TrenTextButton({setRows(rows.filterIndexed{n,_->n!=i})},enabled=!busy){Text("Убрать")}
+            }
+        }
+    }
+    if(plan&&rows.size<30)ShellButton("Добавить упражнения",{picker=true},enabled=!busy)
+    if(picker)TrenFullScreen("Упражнения",false,{picker=false},true){
+        var query by remember{mutableStateOf("")}
+        var category by remember{mutableStateOf("")}
+        var chosen by remember{mutableStateOf<List<JSONObject>>(emptyList())}
+        OutlinedTextField(query,{query=it},label={Text("Поиск")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        CardChoice("Категория",mapOf("" to "Все категории")+exerciseCategories,category,true){category=it}
+        val matches=catalogue.filter{!it.optBoolean("archived")&&(category.isEmpty()||it.optString("category")==category)&&it.getString("name").contains(query.trim(),true)}
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
+            if(matches.isEmpty())Text("Ничего не найдено")
+            matches.forEach{x->
+                val active=x in chosen
+                Row(Modifier.fillMaxWidth().clickable(enabled=active||chosen.size+rows.size<30){
+                    chosen=if(active)chosen-x else chosen+x
+                }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(x.getString("name"),Modifier.weight(1f))
+                    Checkbox(active,null)
+                }
+                HorizontalDivider()
+            }
+        }
+        ShellButton("Добавить · "+chosen.size,{
+            setRows(rows+chosen.map{x->
+                val u=x.getString("unit")
+                ProgramRow(x.getString("id"),x.getInt("revision"),x.getString("name"),u,"1","1",if(u in listOf("kg","machine"))"0" else "","")
+            })
+            picker=false
+        },enabled=chosen.isNotEmpty(),primary=true)
+    }
+}
+
+@Composable
+private fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObject>,close:()->Unit,
+                            authFailure:()->Unit,choose:((String,List<ProgramRow>)->Unit)?=null){
+    val scope=rememberCoroutineScope()
+    var list by remember{mutableStateOf<List<JSONObject>>(emptyList())}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")}
+    var editing by remember{mutableStateOf<JSONObject?>(null)}
+    var title by remember{mutableStateOf("")}
+    var rows by remember{mutableStateOf<List<ProgramRow>>(emptyList())}
+    var archive by remember{mutableStateOf(false)}
+    var discard by remember{mutableStateOf(false)}
+    fun update(body:JSONObject?=null){
+        if(busy)return
+        busy=true;error=""
+        scope.launch{
+            try{
+                list=withContext(Dispatchers.IO){NativeApi.templates(token,groupId,body)}.getJSONArray("templates").objects()
+                editing=null
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if((e as? NativeFailure)?.status==401)authFailure()
+                error=(e as? NativeFailure)?.detail?:"Не удалось загрузить комплексы. Проверь подключение."
+            }finally{busy=false}
+        }
+    }
+    LaunchedEffect(groupId){update()}
+    fun save(archived:Boolean){
+        val item=editing?:return
+        val body=try{
+            JSONObject().put("id",item.getString("id")).put("revision",item.optInt("revision"))
+                .put("title",title.trim()).put("archived",archived).put("rows",JSONArray(rows.map{it.payload(true)}))
+        }catch(_:Exception){error="Проверь подходы, повторы, нагрузку и отдых.";return}
+        update(body)
+    }
+    val item=editing
+    TrenFullScreen(if(item==null)"Комплексы" else "Тренировочный день",busy,
+        {if(!busy){if(item==null)close() else discard=true}},true){
+        ClientLoading(busy)
+        if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+        if(item==null){
+            if(choose==null){
+                TrenSegments(listOf("Активные","Архив"),if(archive)1 else 0,!busy){archive=it==1}
+                if(!archive)ShellButton("Создать комплекс",{
+                    title="";rows=emptyList();error=""
+                    editing=JSONObject().put("id",java.util.UUID.randomUUID().toString())
+                },enabled=!busy,primary=true)
+            }else Text("Выбери комплекс и настрой копию для клиента перед сохранением.")
+            val shown=list.filter{it.optBoolean("archived")==archive}
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                if(!busy&&shown.isEmpty())Text(if(archive)"Архив пуст" else "Пока нет комплексов. Их можно создать в справочнике упражнений.")
+                shown.forEach{template->
+                    val copy=template.getJSONArray("plan").objects().map{rowOf(it)}
+                    val stale=copy.any{r->catalogue.none{it.getString("id")==r.id&&it.getInt("revision")==r.revision&&!it.optBoolean("archived")}}
+                    Panel{
+                        Text(template.getString("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Text("Упражнений: "+copy.size+" · Подходов: "+copy.sumOf{it.sets.toInt()})
+                        Text(copy.joinToString(" · "){it.name},fontSize=13.sp,maxLines=3)
+                        if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error)
+                        ShellButton(if(choose==null)"Открыть" else "Выбрать",{
+                            val name=template.getString("title")
+                            if(choose!=null)choose(name,copy) else{
+                                error="";title=name;rows=copy;editing=template
+                            }
+                        },enabled=!busy&&(choose==null||!stale))
+                    }
+                }
+            }
+        }else{
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                WorkoutFields(title,{title=it},rows,{rows=it},catalogue,true,busy)
+                if(item.optInt("revision")>0)ShellButton(if(archive)"Восстановить" else "Перенести в архив",{save(!archive)},enabled=!busy&&rows.isNotEmpty()&&title.isNotBlank())
+            }
+            ShellButton("Сохранить комплекс",{save(archive)},enabled=!busy&&rows.isNotEmpty()&&title.isNotBlank(),primary=true)
+        }
+    }
+    if(discard)DiaryDialog({discard=false},{Text("Выйти без сохранения?")},{Text("Изменения комплекса будут потеряны.")},
+        {ShellButton("Выйти",{editing=null;discard=false;error=""},danger=true)},
+        {ShellButton("Продолжить",{discard=false})})
 }

@@ -925,3 +925,16 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #client-request .primary{position:sticky;bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px));z-index:2}
 #client-request .request-slots{grid-template-columns:repeat(4,minmax(0,1fr))}
 #client-request .request-slot{scroll-margin-block:40vh 180px}
+
+.workout-actions,.workout-timer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workout-timer strong{width:100%;font-variant-numeric:tabular-nums}
+.workout-actions button,.workout-timer button{flex:1;min-width:72px;min-height:44px;font-size:14px;padding:8px}
+.workout-numbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.workout-numbers label{display:grid;align-content:end;gap:6px;min-width:0;font-size:14px;color:var(--muted)}
+.workout-numbers input{min-width:0;width:100%}
+.workout-options{display:grid;gap:8px;max-height:36dvh;overflow-y:auto;overscroll-behavior:contain}
+.workout-options button{text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:48px}
+.workout-options button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+#client-plan progress{width:100%;accent-color:var(--accent)}
+.workout-numbers label>input{margin-top:5px;border:1px solid var(--line);border-radius:16px;padding:12px}
+#exercise-body .form-card,#payments-body .form-card{overflow-wrap:anywhere}
