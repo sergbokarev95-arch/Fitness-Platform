@@ -950,6 +950,14 @@ function check(view,tab){
   assert.match(elements["day-label"].textContent,/Мои тренировки/);
   assert.match(elements["day-calendar"].children[0].textContent,/Часовой пояс/);
   assert.equal(elements["day-calendar"].children[1].children[0].children[1].children[1].textContent,"Вместе с: Partner");
+  const clientSlot=elements["day-calendar"].children[1].children[0];
+  assert.equal(clientSlot.children[2].textContent,"План");
+  assert.equal(clientSlot.children[0].children.length,2);
+  vm.runInContext('requestData={role:"client",week:calendarData.week,state:"closed",response:{selections:{}}};selectedDate=calendarData.days[1].date;renderCalendar(false)',context);
+  assert.equal(elements["day-label"].textContent,"");
+  assert.equal(elements["client-request"].hidden,true);
+  assert.equal(elements["day-calendar"].children.length,0);
+  vm.runInContext("requestData=null",context);
   delete calendar.draft;delete calendar.publication;delete calendar.publishedSessions;
   await vm.runInContext("loadCalendar()",context);await settled();
   // Offline cold launch opens the saved snapshot; read-only navigation cannot send a mutation.

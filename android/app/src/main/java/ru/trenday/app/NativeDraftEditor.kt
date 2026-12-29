@@ -890,15 +890,10 @@ internal fun NativePublishedSessionCard(session:JSONObject,online:Boolean,onPlan
     val scheme=MaterialTheme.colorScheme
     val partners=session.optJSONArray("partners")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
     Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
-        Row(Modifier.padding(horizontal=TrenDesignTokens.edge.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.width(62.dp)){
+        Row(Modifier.padding(horizontal=TrenDesignTokens.edge.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.widthIn(min=48.dp)){
                 Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
                 Text(session.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)
-                if(!session.optBoolean("cancelled")){
-                    Spacer(Modifier.height(6.dp))
-                    TrenTextButton({onPlan(session.getString("date"))},enabled=online,
-                        contentPadding=PaddingValues(horizontal=6.dp)){Text("План",fontSize=14.sp)}
-                }
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
@@ -909,8 +904,16 @@ internal fun NativePublishedSessionCard(session:JSONObject,online:Boolean,onPlan
                     if(status.isNotBlank())Text(attendanceLabel(status),fontSize=13.sp,color=scheme.onSurfaceVariant)
                     if(session.has("paidMinor")){
                         val label=if(session.optString("trainingType")=="personal")"Оплачено" else "Оплачено (расчётно)"
-                        Text("$label · "+rub(session.getLong("paidMinor")),fontWeight=FontWeight.Medium,fontSize=14.sp)
+                        Text("$label · "+rub(session.getLong("paidMinor")).replace(' ','\u00a0'),fontWeight=FontWeight.Medium,fontSize=14.sp)
                     }else if(status=="present")Text(if(session.optString("trainingType")=="personal")"Оплата не отмечена" else "Без списания",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                }
+            }
+            if(!session.optBoolean("cancelled")){
+                TrenTextButton({onPlan(session.getString("date"))},modifier=Modifier.heightIn(min=44.dp),
+                    enabled=online,contentPadding=PaddingValues(start=12.dp,end=8.dp,top=6.dp,bottom=6.dp)){
+                    Text("План",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.width(3.dp))
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp))
                 }
             }
         }

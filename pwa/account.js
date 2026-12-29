@@ -3122,7 +3122,7 @@ function renderCalendar(navigate=true){
     const chosen=mine?.state==="open"&&!requestSkip&&requestChoices[d.date]?.length;
     const dot=chosen?(JSON.stringify(requestChoices[d.date])===JSON.stringify(mine.response?.selections[d.date])?"day-dot saved":"day-dot outstanding"):diaryDot(data,d,count);
     if(dot)b.append(label("span","",dot));
-    if(d.date===selectedDate)el("day-label").textContent=total;
+    if(d.date===selectedDate)el("day-label").textContent=data.role==="client"&&!count&&mine?.state!=="open"?"":total;
     b.setAttribute("aria-label",displayDate(d.date,{weekday:"long",day:"numeric",month:"long"})+", "+total+(chosen?", выбрано время":dot==="day-dot outstanding"?", есть неотмеченные участники":""));
     if(i>=5)b.classList.add("weekend");
     if(d.date===data.today)b.classList.add("is-today");
@@ -3141,10 +3141,10 @@ function renderCalendar(navigate=true){
   if(draft){renderDraftDay(list,data,day);el("calendar-note").textContent=data.publication?.state==="published"?"Утверждённое расписание недели.":"Клиенты увидят расписание после утверждения.";
   }else if(data.role==="client"){
     const sessions=[...(day.sessions||[]),...(day.cancelledSessions||[])];
-    if(mine?.state==="open"||mine?.response&&!sessions.length){
+    if(mine?.state==="open"){
       inline.hidden=false;requestDay=selectedDate;
       renderClientRequest(mine,inline,true);
-    }else if(!sessions.length)list.append(label("p",mine?.state==="closed"?"Сбор заявок завершён. На этот день занятий нет.":"На этот день тренировок нет.","calendar-empty"));
+    }
     if(sessions.length){
       list.append(label("strong","Часовой пояс · "+data.timezone,"diary-zone"));
       const group=label("div","","diary-group");if(sessions.length)list.append(group);
@@ -3154,16 +3154,17 @@ function renderCalendar(navigate=true){
         if(s.partners?.length)info.append(label("span","Вместе с: "+s.partners.join(", ")));
         if(s.cancelled)info.append(label("strong","Отменено","draft-warning"));
         else if(s.previous)info.append(label("small","Перенесено: "+numericDate(s.previous.date)+" · "+s.previous.start));
-        if(!s.cancelled)time.append(actionButton("План",()=>{
-          if(mayLeaveRequests())show("group",s.date);
-        },"secondary session-plan"));
         if(s.attendanceStatus||Number.isInteger(s.paidMinor)){
           if(s.attendanceStatus)info.append(label("small",attendanceText(s.attendanceStatus),"hint"));
           const personal=s.trainingType==="personal";
-          if(Number.isInteger(s.paidMinor))info.append(label("strong",(personal?"Оплачено":"Оплачено (расчётно)")+" · "+paymentMoney(s.paidMinor)));
+          if(Number.isInteger(s.paidMinor))info.append(label("strong",(personal?"Оплачено":"Оплачено (расчётно)")+" · "+paymentMoney(s.paidMinor).replaceAll(" ","\u00a0")));
           else if(s.attendanceStatus==="present")info.append(label("small",personal?"Оплата не отмечена":"Без списания","hint"));
         }
-        row.append(time,info);group.append(row);
+        row.append(time,info);
+        if(!s.cancelled)row.append(actionButton("План",()=>{
+          if(mayLeaveRequests())show("group",s.date);
+        },"secondary session-plan"));
+        group.append(row);
       }
     }
     el("calendar-note").textContent="";

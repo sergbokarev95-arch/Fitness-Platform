@@ -486,9 +486,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
         val pending=pendingOff?.takeIf{it.first==current?.optString("date")}?.second
-        if(current!=null){
+        val total=totals.getOrNull(dayIndex.coerceAtLeast(0))
+        val clientCollectionOpen=clientRequest?.optString("state")=="open"
+        if(current!=null&&total!=null&&(!client||clientCollectionOpen||total.count>0)){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(if(clientRequest?.optString("state")=="open"&&totals[dayIndex.coerceAtLeast(0)].count==0)"Заявка на неделю" else totals[dayIndex.coerceAtLeast(0)].text,
+                Text(if(clientCollectionOpen&&total.count==0)"Заявка на неделю" else total.text,
                     color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                 if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")){
                     val closed=!current.optBoolean("working")
@@ -631,10 +633,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }else if(cal.getString("role")=="client"){
                                     val sessions=current?.optJSONArray("sessions")?.objects().orEmpty()+current?.optJSONArray("cancelledSessions")?.objects().orEmpty()
-                                    if(group!=null&&current!=null&&clientRequest!=null&&(clientRequest.optString("state")=="open"||sessions.isEmpty()&&clientRequest.optJSONObject("response")!=null)){
+                                    if(group!=null&&current!=null&&clientRequest?.optString("state")=="open"){
                                         item{NativeRequestsPanel(token,group.id,dark,foreground,requestState,scope,onReload,{dataRefresh++},isOffline,current.getString("date")){}}
-                                    }else if(sessions.isEmpty())item{
-                                        InfoCard(ink,muted,"На этот день тренировок нет",if(clientRequest==null&&dataError!=null)"Не удалось проверить сбор заявок." else if(clientRequest?.optString("state")=="closed")"Сбор заявок завершён." else "Здесь появятся занятия и доступное время для заявки.")
                                     }
                                     if(sessions.isNotEmpty()){
                                         item{Text("Часовой пояс · "+cal.getString("timezone"),fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
