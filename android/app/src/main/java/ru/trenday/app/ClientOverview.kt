@@ -93,11 +93,19 @@ internal fun ClientOverview(data:JSONObject,enabled:Boolean,trainer:Boolean,coun
         }
     }
     section("Личные данные",listOf(CardPage.PROFILE,CardPage.GOALS,CardPage.HEALTH))
-    section("Тренировки",listOf(CardPage.FORMAT,CardPage.PROGRAM,CardPage.TRAINING,CardPage.ATTENDANCE,CardPage.PROGRESS))
     val individual=data.optJSONObject("personal")
     section("Финансы",buildList{
         add(CardPage.BALANCE);add(CardPage.RECEIPTS);add(CardPage.CHARGES)
         if(individual!=null&&(personal||(individual.optJSONArray("sessions")?.length()?:0)>0||
             (individual.optJSONArray("events")?.length()?:0)>0||individual.optLong("paidMinor")>0))add(CardPage.PERSONAL)
     })
+}
+
+internal val trainingPages=listOf(CardPage.FORMAT,CardPage.PROGRAM,CardPage.TRAINING,CardPage.ATTENDANCE,CardPage.PROGRESS)
+@Composable
+internal fun TrainingSections(name:String?,enabled:Boolean,go:(CardPage)->Unit){
+    if(!name.isNullOrBlank())Text(name,fontWeight=FontWeight.Bold,fontSize=20.sp)
+    DiaryGroup(trainingPages){page->
+        TrenNavigationRow(page.title,{go(page)},enabled=enabled,grouped=true)
+    }
 }

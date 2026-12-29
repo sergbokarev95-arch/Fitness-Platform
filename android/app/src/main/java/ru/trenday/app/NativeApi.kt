@@ -122,6 +122,7 @@ internal object NativeApi {
     fun supportDetail(token:String,id:String)=call("/support/"+groupId(id),token)
     fun createSupport(token:String,body:JSONObject)=call("/support",token,body)
     fun replySupport(token:String,id:String,body:JSONObject)=call("/support/"+groupId(id),token,body)
+    fun workouts(token:String,id:String,month:String?=null)=call("/groups/"+groupId(id)+"/workouts"+(month?.let{"?month="+java.time.YearMonth.parse(it)}?:""),token)
     fun programs(token:String,id:String,clientId:String?,day:String?=null)=call("/groups/"+groupId(id)+"/programs?"+listOfNotNull(clientId?.let{"clientId="+groupId(it)},day?.let{"day="+java.time.LocalDate.parse(it).toString()}).joinToString("&"),token)
     fun templates(token:String,id:String,body:JSONObject?=null)=call("/groups/"+groupId(id)+"/training-templates",token,body)
     fun saveProgram(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/programs",token,body)

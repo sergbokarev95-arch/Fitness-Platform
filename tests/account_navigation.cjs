@@ -24,7 +24,7 @@ class Element {
   closest(){return this;}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-const dock=["calendar","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
+const dock=["calendar","workouts","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
   createElement:()=>new Element(),createDocumentFragment:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
@@ -53,6 +53,11 @@ const context=vm.createContext({
     callCount++;
     const route=path.split("?")[0];
     if(offline)throw Error("offline");
+    if(route.endsWith("/workouts")){
+      const month=new URLSearchParams(path.split("?")[1]).get("month")||"2026-12";
+      return {ok:true,json:async()=>({month,today:"2026-12-14",days:month==="2026-12"?{"2026-12-14":[{clientId:"u2",name:"Synthetic Client",times:[{start:"08:00",end:"09:00"}],completed:true}],"2026-12-15":[{clientId:"u2",name:"Synthetic Client",times:[],completed:false}]}:{},clients:group.role==="trainer"?[{clientId:"u2",name:"Synthetic Client"}]:[]})};
+    }
+    if(route.endsWith("/programs"))return {ok:true,json:async()=>({plan:[],date:calendar.today,today:calendar.today})};
     if(route.endsWith("/calendar/exception")){
       const body=JSON.parse(options.body),day=calendar.days.find(d=>d.date===body.date);
       day.working=!body.closed;day.exception=body.closed?{closed:true,breaks:[]}:null;
@@ -223,6 +228,13 @@ function check(view,tab){
   elements["startup-retry"].click();await settled();
   assert.equal(elements["startup-screen"].hidden,true);
   check("calendar","calendar");
+  dock[1].click();await settled();check("workouts","workouts");
+  assert.equal(history.state.day,"2026-12-14");
+  const workoutGrid=elements["workouts-body"].children[0].children[1];
+  assert.ok(workoutGrid.children.some(e=>e.attrs["aria-label"]==="14.12.2026 · состоялась"));
+  const pendingDay=workoutGrid.children.find(e=>e.attrs["aria-label"]==="15.12.2026 · не завершена");
+  assert.ok(pendingDay);pendingDay.click();await settled();assert.equal(history.state.day,"2026-12-15");
+  dock[0].click();await settled();check("calendar","calendar");
   {
     const page=vm.runInContext('paymentPage={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{paymentsBefore:"2",events:[{revision:2}]}}',context);
     const list=new Element();
@@ -255,7 +267,9 @@ function check(view,tab){
     const p={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{card,paidMinor:1000000,remainingUnits:10,presentCount:0,absentCount:0},screen:"goals",editing:true};
     const overview=new Element();context.renderCardHome(p,overview);
     const rows=overview.children.flatMap(e=>e.children).map(e=>e.dataset?.section).filter(Boolean);
-    assert.deepEqual(rows,["profile","goals","health","format","program","training","attendance","progress","balance","receipts","charges"]);
+    assert.deepEqual(rows,["profile","goals","health","balance","receipts","charges"]);
+    const trainingHome=new Element();context.renderTrainingHome({...p,trainingDay:calendar.today},trainingHome);
+    assert.deepEqual(trainingHome.children.flatMap(e=>e.children).map(e=>e.dataset?.section).filter(Boolean),["format","program","training","attendance","progress"]);
     assert.equal(overview.children[2].textContent,"Внести оплату");
     const personalOverview=new Element();
     context.renderCardHome({...p,data:{...p.data,card:{...card,trainingType:"personal"}}},personalOverview);
@@ -437,7 +451,7 @@ function check(view,tab){
   assert.equal(archiveBody.children.length,0);
   await vm.runInContext("loadRequests()",context);await settled();
   req.role="trainer";delete req.response;delete req.days;req.clients=[];
-  dock[1].click();await settled();check("group","group");
+  dock[2].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   const groupMarkup=html.slice(html.indexOf('id="group"'),html.indexOf('id="settings"'));
@@ -528,7 +542,7 @@ function check(view,tab){
   await vm.runInContext("autoSync()",context);check("calendar","calendar");
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
-  dock[2].click();await settled();check("profile","profile");
+  dock[3].click();await settled();check("profile","profile");
   assert.equal(elements["exercise-open"].hidden,false);
   vm.runInContext('exercisePage={data:{exercises:[{id:"sample",name:"Test",custom:true,category:"legs",unit:"kg",revision:1,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];

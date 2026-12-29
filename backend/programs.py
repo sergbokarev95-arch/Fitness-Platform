@@ -1,6 +1,6 @@
 """Private dated training plans and separate recorded execution; no attendance/billing changes."""
 from uuid import UUID
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 import math
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
@@ -61,6 +61,59 @@ def actual_values(row,unit):
     return {**clean,"amount":max((i["amount"] for i in details),default=0),
             "load":max((i["load"] for i in details),default=None) if unit in ("kg","machine") else None,
             "setDetails":details}
+
+@native_router.get("/groups/{group_id}/workouts")
+@router.get("/groups/{group_id}/workouts")
+def workout_index(group_id:UUID,request:Request,month:str|None=None):
+    """Monthly client/day index, no financial data or other clients' plans."""
+    from backend.schedules import publication_for
+    from backend.attendance import records
+    with db() as c:
+        account=account_of(c,request);g=lock_group(c,group_id,account)
+        trainer=g["role"]=="trainer"
+        today=group_today(c,group_id)
+        first=parse_date((month or today.isoformat()[:7])+"-01")
+        if not 1900<=first.year<=9998:fail(400,"Некорректный месяц.")
+        following=(first+timedelta(days=31)).replace(day=1)
+        roster={str(r["account_id"]):r["display_name"] for r in c.execute("""
+            SELECT m.account_id,a.display_name FROM td_auth.memberships m
+            JOIN td_auth.accounts a ON a.id=m.account_id
+            WHERE m.group_id=%s AND m.role='client' AND (%s OR m.account_id=%s)
+            """,(group_id,trainer,account["id"])).fetchall()}
+        days={}
+        def item(day,aid):
+            return days.setdefault(day,{}).setdefault(aid,{"clientId":aid,"name":roster[aid],"times":[],"planned":False,"completed":False,"absent":False})
+        week=first-timedelta(days=first.weekday())
+        while week<following:
+            pub=publication_for(c,group_id,week)
+            if pub and pub["state"]=="published":
+                marks=records(c,group_id,week)
+                for session in pub["sessions"]:
+                    day=session["date"]
+                    if not first.isoformat()<=day<following.isoformat() or session["trainingType"]=="window":continue
+                    for member in session["members"]:
+                        aid=member["id"]
+                        if aid not in roster:continue
+                        row=item(day,aid)
+                        row["times"].append({"start":session["start"],"end":session["end"]})
+                        status=marks.get(session["id"],{}).get("statuses",{}).get(aid)
+                        row["completed"]|=status=="present"
+                        row["absent"]|=status=="absent"
+            week+=timedelta(days=7)
+        for record in c.execute("""
+            SELECT DISTINCT ON (account_id,day) account_id,day,plan,finished_at
+            FROM td_auth.program_revisions WHERE group_id=%s AND day>=%s AND day<%s
+            AND (%s OR account_id=%s) ORDER BY account_id,day,revision DESC
+            """,(group_id,first,following,trainer,account["id"])).fetchall():
+            aid=str(record["account_id"])
+            if aid not in roster or not record["plan"]:continue
+            row=item(record["day"].isoformat(),aid)
+            row["planned"]=True
+            row["completed"]|=record["finished_at"] is not None
+        return reply({"month":first.isoformat()[:7],"today":today.isoformat(),
+            "clients":sorted(({"clientId":aid,"name":name} for aid,name in roster.items()),key=lambda x:x["name"].casefold()) if trainer else [],"days":{
+            day:sorted(rows.values(),key=lambda x:(x["times"][0]["start"] if x["times"] else "99",x["name"].casefold(),x["clientId"]))
+            for day,rows in days.items()}})
 
 @native_router.get("/groups/{group_id}/programs")
 @router.get("/groups/{group_id}/programs")

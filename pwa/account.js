@@ -1,20 +1,20 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")){
+if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
 // Safari may apply :focus-visible to the first control in a touch-opened dialog.
 document.addEventListener("pointerdown",()=>{document.body.dataset.pointer="true";},true);
 document.addEventListener("keydown",()=>{delete document.body.dataset.pointer;},true);
-const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"];
+const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","workouts","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null, groupTariff = null, groupProfile = null, removeGroupLogo = false;
 let settingsReturn="login";
-const ROOT_TABS=new Set(["dashboard","calendar","group","profile"]);
+const ROOT_TABS=new Set(["dashboard","calendar","workouts","group","profile"]);
 let lastDockTab="calendar";
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
@@ -24,10 +24,11 @@ let diaryParent=false, diaryBadge=null, diaryBadgeGeneration=0, seenRequestOwner
 const seenRequests=new Map();
 const offlineStore=globalThis.TrenOffline;
 const isNetworkError=e=>e?.status>=500||e?.networkFailure===true;
-const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","exception","requests","chat","profile","app-settings"]);
+const protectedViews=new Set(["dashboard","join","group","settings","work","calendar","workouts","exception","requests","chat","profile","app-settings"]);
 function routeFor(name){
   const route={tdNav:NAV_VERSION,view:name,uid:account?.id||null,groupId:account&&currentGroup?currentGroup.id:null,depth:navDepth};
   if(name==="calendar"||name==="exception"){route.week=calendarData?.week||"";route.day=selectedDate||"";}
+  if(name==="workouts"){route.month=workoutIndex?.month||"";route.day=workoutIndex?.selected||"";}
   if(name==="requests"){route.week=requestData?.week||"";route.diaryParent=diaryParent;}
   if((name==="settings"||name==="work")&&activeRoute?.uid===route.uid&&activeRoute.groupId===route.groupId){
     route.groupDepth=activeRoute.view==="group"?activeRoute.depth:activeRoute.groupDepth;
@@ -112,9 +113,9 @@ function updateShell(){
   el("requests-archive-open").hidden=!requestData||requestData.role==="trainer";el("requests-archive-open").disabled=Boolean(offlineSnapshot)||requestDirty;
   for(const id of ["requests-prev","requests-next","requests-refresh","requests-archive-open"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
   const tab=activeView==="chat"?lastDockTab:["settings","work","group"].includes(activeView)?"group":["exception","requests"].includes(activeView)?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
-  if(activeView!=="chat"&&["calendar","group","profile"].includes(tab))lastDockTab=tab;
+  if(activeView!=="chat"&&["calendar","workouts","group","profile"].includes(tab))lastDockTab=tab;
   for(const b of document.querySelectorAll("[data-dock]")){
-    b.disabled=!currentGroup&&["calendar","chat"].includes(b.dataset.dock);
+    b.disabled=!currentGroup&&["calendar","workouts","chat"].includes(b.dataset.dock);
     if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
   }
   // No redundant back on root tabs; keep explicit back for real nested web forms.
@@ -134,6 +135,7 @@ function show(name) {
   }
   if(activeView==="login"&&name==="registration")el("login-password").value="";
   if(name!=="calendar"||!calendarData)clearClientPlan();
+  if(name!=="workouts"){workoutIndex=null;el("workouts-body").replaceChildren();}
   activeView=name;
   const overview=el("client-overview");
   overview.hidden=name!=="group"||currentGroup?.role!=="client";
@@ -477,49 +479,118 @@ async function openGroup(id, preserve=false, render=true) {
   }
   if(render)show("group");
 }
-let planRequest=null;
+let workoutIndex=null;
+const workoutSections=["format","program","training","attendance","progress"];
 function clearClientPlan(){
-  planRequest=null;
-  const body=el("client-plan");
-  body.hidden=true;body.replaceChildren();
+  const body=el("client-plan");body.hidden=true;body.replaceChildren();
 }
-async function clientPlan(day,force=false){
-  const group=currentGroup,uid=account?.id,body=el("client-plan");
-  if(group?.role!=="client"||activeView!=="calendar"||offlineSnapshot)return clearClientPlan();
-  if(!force&&planRequest?.dirty&&planRequest.day===day&&planRequest.gid===group.id&&planRequest.uid===uid)return;
-  if(!force&&planRequest?.day===day&&planRequest.gid===group.id&&planRequest.uid===uid&&planRequest.source===calendarData)return;
-  const request={gid:group.id,uid,day,source:calendarData};
-  const previous=planRequest;
-  planRequest=request;
-  const current=()=>planRequest===request&&activeView==="calendar"&&selectedDate===day&&currentGroup?.id===group.id&&account?.id===uid&&!offlineSnapshot;
-  const same=previous?.day===day&&previous.gid===group.id&&previous.uid===uid&&previous.content;
-  if(!same){
-    body.hidden=false;
-    body.replaceChildren(label("p","Загрузка программы…","hint"));
-  }
-  let d;
-  try{d=await api("/groups/"+group.id+"/programs?day="+encodeURIComponent(day));}
-  catch(error){
-    if(!current())return;
+function clientPlan(day){
+  if(currentGroup?.role!=="client"||activeView!=="calendar"||offlineSnapshot)return clearClientPlan();
+  const body=el("client-plan");body.hidden=false;
+  body.replaceChildren(navigationRow("Тренировка",()=>loadWorkouts(day.slice(0,7),day)));
+}
+function workoutCurrent(p){return workoutIndex===p&&activeView==="workouts"&&account?.id===p.uid&&currentGroup?.id===p.gid&&!offlineSnapshot;}
+function workoutCanLeave(){return !workoutIndex?.dirty||window.confirm("Выйти без сохранения результатов?");}
+function workoutMonthShift(month,delta){
+  const [y,m]=month.split("-").map(Number),date=new Date(Date.UTC(y,m-1+delta,1));
+  return date.toISOString().slice(0,7);
+}
+async function loadWorkouts(month="",day=""){
+  if(!account||!currentGroup)return;
+  if(activeView==="workouts"&&!workoutCanLeave())return;
+  const p={gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer",month,selected:day,dirty:false};
+  workoutIndex=p;show("workouts");
+  const body=el("workouts-body");
+  if(offlineSnapshot){body.replaceChildren(label("p","Тренировки доступны после подключения к интернету.","hint"));return;}
+  body.replaceChildren(label("p","Загрузка тренировок…","hint"));
+  try{
+    p.data=await api("/groups/"+p.gid+"/workouts"+(month?"?month="+encodeURIComponent(month):""));
+    if(!workoutCurrent(p))return;
+    p.month=p.data.month;
+    p.selected=day.startsWith(p.month+"-")?day:p.data.today.startsWith(p.month+"-")?p.data.today:p.month+"-01";
+    persistRoute("workouts",true);renderWorkoutIndex(p);
+  }catch(error){
+    if(!workoutCurrent(p))return;
     if(error.status===401){account=null;currentGroup=null;groups=[];show("login");return;}
-    body.replaceChildren(actionButton("Повторить загрузку",()=>clientPlan(day,true)));
-    return;
+    body.replaceChildren(actionButton("Повторить загрузку",()=>loadWorkouts(month,day)));
   }
-  if(!current())return;
-  if(d.date!==day)return clearClientPlan();
-  request.content=JSON.stringify([d.revision,d.title,d.plan,d.actual,d.startedAt,d.finishedAt]);
-  if(same===request.content)return;
-  body.replaceChildren();
-  if(!d.plan.length){
-    body.hidden=true;return;
+}
+function trainingLinks(body,open){
+  const group=label("div","","navigation-group");
+  for(const key of workoutSections){const row=navigationRow(cardSections[key],()=>open(key));row.dataset.section=key;group.append(row);}
+  body.append(group);
+}
+function renderTrainingHome(p,body){
+  body.append(label("strong",p.data.card.name||p.member?.name||account.name),label("p",numericDate(p.trainingDay),"hint"));
+  trainingLinks(body,key=>cardNavigate(p,key));
+}
+async function openWorkoutCard(index,member,key="home"){
+  if(!workoutCurrent(index))return;
+  const path="/groups/"+index.gid+"/payments",data=await api(path+(index.trainer?"?clientId="+encodeURIComponent(member.id):""));
+  if(!workoutCurrent(index))return;
+  const p={gid:index.gid,uid:index.uid,trainer:index.trainer,member,path,data,entry:key,screen:"home",trainingOnly:true,trainingDay:index.selected};
+  paymentPage=p;
+  try{
+    if(key==="home")renderPayments();else await cardNavigate(p,key);
+    if(paymentPage===p)el("payments-dialog").showModal();
+  }finally{if(paymentPage===p&&!el("payments-dialog").open)closePayments();}
+}
+function renderWorkoutIndex(p){
+  if(!workoutCurrent(p))return;
+  const body=el("workouts-body"),d=p.data;body.replaceChildren();
+  const calendar=label("div","","form-card workout-month"),head=label("div","","workout-month-head"),[y,m]=p.month.split("-").map(Number);
+  const title=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(y,m-1,1)));
+  function arrow(delta,caption){
+    const b=actionButton("",()=>loadWorkouts(workoutMonthShift(p.month,delta)),"icon-button");
+    b.setAttribute("aria-label",caption);b.append(label("span","","td-icon td-icon-chevron-"+(delta<0?"left":"right")));return b;
   }
-  body.hidden=false;
-  renderWorkout(body,d,async(action,rows)=>{
-    const next=await api("/groups/"+group.id+"/programs",{action,rows,clientId:uid,date:day,revision:d.revision});
-    if(current()){request.dirty=false;await clientPlan(day,true);}
-    return next;
-  },()=>{request.dirty=true;});
-
+  head.append(arrow(-1,"Предыдущий месяц"),label("strong",title),arrow(1,"Следующий месяц"));calendar.append(head);
+  const grid=label("div","","workout-month-grid");
+  for(const weekday of ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"])grid.append(label("small",weekday));
+  const offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7,total=new Date(Date.UTC(y,m,0)).getUTCDate();
+  for(let i=0;i<offset;i++)grid.append(label("span",""));
+  for(let n=1;n<=total;n++){
+    const day=p.month+"-"+String(n).padStart(2,"0"),rows=d.days[day]||[],done=rows.some(r=>r.completed),pending=rows.some(r=>!r.completed);
+    const b=actionButton("",()=>{if(day===p.selected||!workoutCanLeave())return;p.selected=day;p.dirty=false;persistRoute("workouts",true);renderWorkoutIndex(p);},"workout-day",true);
+    b.setAttribute("aria-label",numericDate(day)+(done?" · состоялась":"")+(pending?" · не завершена":""));
+    b.setAttribute("aria-pressed",String(day===p.selected));b.dataset.today=String(day===d.today);
+    const dots=label("span","","workout-day-dots");
+    if(done)dots.append(label("i","","workout-done"));if(pending)dots.append(label("i","","workout-pending"));
+    b.append(label("span",String(n),"workout-date-number"),dots);grid.append(b);
+  }
+  const legend=label("div","","workout-legend");legend.append(label("span","● Состоялась","workout-done-text"),label("span","● Не завершена","workout-pending-text"));
+  calendar.append(grid,legend);body.append(calendar,label("h3",numericDate(p.selected)));
+  if(p.trainer){
+    const rows=d.days[p.selected]||[],group=label("div","","navigation-group");
+    for(const row of rows){
+      const name=row.name,detail=(row.times||[]).map(t=>t.start+"–"+t.end).join(" · "),status=row.completed?"Состоялась":row.absent?"Пропуск":"Не завершена";
+      const b=navigationRow("",()=>openWorkoutCard(p,{id:row.clientId,name}));const text=label("span","","workout-member");text.append(label("strong",name),label("small",[detail,status].filter(Boolean).join(" · "),row.completed?"workout-done-text":"workout-pending-text"));b.append(text);group.append(b);
+    }
+    if(!rows.length)body.append(label("p","На этот день тренировок нет.","hint"));else body.append(group);
+    if(d.clients?.length){
+      const picker=label("details","","form-card"),summary=label("summary","Выбрать клиента"),list=label("div","","navigation-group");
+      for(const row of d.clients)list.append(navigationRow(row.name,()=>openWorkoutCard(p,{id:row.clientId,name:row.name})));
+      picker.append(summary,list);body.append(picker);
+    }
+  }else{
+    trainingLinks(body,key=>openWorkoutCard(p,null,key));
+    const actual=label("div","","field");body.append(actual);
+    void loadWorkoutDay(p,actual);
+  }
+}
+async function loadWorkoutDay(p,body){
+  const day=p.selected,current=()=>workoutCurrent(p)&&p.selected===day&&body.isConnected;
+  body.replaceChildren(label("p","Загрузка программы…","hint"));
+  try{
+    const d=await api("/groups/"+p.gid+"/programs?day="+encodeURIComponent(day));
+    if(!current())return;body.replaceChildren();
+    if(!d.plan.length){body.append(label("p","На эту дату программа не составлена.","hint"));return;}
+    renderWorkout(body,d,async(action,rows)=>{
+      const next=await api("/groups/"+p.gid+"/programs",{action,rows,clientId:p.uid,date:day,revision:d.revision});
+      if(current()){p.dirty=false;if(action==="finish")await loadWorkouts(p.month,day);else await loadWorkoutDay(p,body);}
+      return next;
+    },()=>{p.dirty=true;});
+  }catch(error){if(current())body.replaceChildren(actionButton("Повторить загрузку",()=>loadWorkoutDay(p,body)));}
 }
 document.addEventListener("click",event=>{
   if(event.target.closest?.(".theme-picker button"))hapticTick();
@@ -859,6 +930,7 @@ function closePayments(){
     renderCardHome({...paymentPage,screen:"home",entry:"home",editing:false,dirty:false,pending:null},body);
   }
   el("payments-dialog").dataset.returning="false";
+  if(paymentPage?.trainingOnly&&paymentPage.trainer&&activeView==="workouts"&&workoutIndex&&!workoutIndex.dirty){const p=workoutIndex;setTimeout(()=>{if(workoutCurrent(p))void loadWorkouts(p.month,p.selected);},0);}
   if(paymentPage?.refreshDiary&&activeView==="calendar")window.setTimeout(()=>void autoSync(),0);
   if(el("payment-picker").open)el("payment-picker").close();
   if(paymentPage&&el("member-dialog").open)el("member-dialog").close();
@@ -894,8 +966,8 @@ const cardSections={
 };
 function cardHeader(p){
   const home=p.screen==="home";
-  el("payments-title").textContent=home?(p.trainer?"Карточка клиента":"Моя карточка"):cardSections[p.screen];
-  el("card-more").hidden=!home||!p.trainer;
+  el("payments-title").textContent=home?(p.trainingOnly?"Тренировки":p.trainer?"Карточка клиента":"Моя карточка"):cardSections[p.screen];
+  el("card-more").hidden=!home||!p.trainer||p.trainingOnly;
   el("payments-close").hidden=!home;
   const sheet=el("payments-dialog");
   const changed=sheet.dataset.page!==p.screen;
@@ -1007,7 +1079,7 @@ function renderCardHome(p,body){
     body.append(label("h3",title,"card-heading"),box);
   }
   section("Личные данные",["profile","goals","health"]);
-  section("Тренировки",["format","program","training","attendance","progress"]);
+
   const finance=["balance","receipts","charges"];
   if(d.personal&&(personal||d.personal.events.length||d.personal.sessions.length||d.personal.paidMinor))finance.push("personal");
   section("Финансы",finance);
@@ -1411,8 +1483,8 @@ let programPage=null;
 async function openPrograms(p){
   if(paymentPage!==p||p.pending||offlineSnapshot)return;
   const path="/groups/"+p.gid+"/programs";
-  const q=p.trainer?"?clientId="+encodeURIComponent(p.member.id):"";
-  const data=await api(path+q);
+  const q=new URLSearchParams();if(p.trainer)q.set("clientId",p.member.id);if(p.trainingDay)q.set("day",p.trainingDay);
+  const data=await api(path+(q.toString()?"?"+q:""));
   if(paymentPage!==p)return;
   programPage={p,path,data,mode:"view",rows:[]};renderPrograms();
 }
@@ -1435,7 +1507,7 @@ function renderPrograms(){
   day.addEventListener("input",()=>{if(day.value&&day.value!==d.date)run(async()=>{try{const next=await api(programQuery(e,day.value));if(programPage!==e)return;e.data=next;}finally{if(programPage===e)renderPrograms();}});});
   if(e.mode==="execution"){
     renderWorkout(body,d,async(action,rows)=>{
-      const next=await api(e.path,{action,clientId:p.member.id,date:d.date,revision:d.revision,rows});
+      const next=await api(e.path,{action,clientId:d.clientId,date:d.date,revision:d.revision,rows});
       if(programPage===e){e.data=next;renderPrograms();}
     });
     body.append(actionButton("Назад",()=>{e.mode="view";renderPrograms();}));
@@ -1773,7 +1845,7 @@ function renderPayments(){
   const d=p.data,body=el("payments-body");body.replaceChildren();
   cardHeader(p);
   const screen=p.screen;
-  if(screen==="home"){renderCardHome(p,body);return;}
+  if(screen==="home"){if(p.trainingOnly)renderTrainingHome(p,body);else renderCardHome(p,body);return;}
   if(["profile","goals","format","training"].includes(screen)){renderClientCard(p,body);return;}
   if(screen==="attendance"){renderAttendanceStats(body,d);return;}
   if(screen==="balance"){clientBalance(body,d);return;}
@@ -4317,7 +4389,7 @@ async function autoSync(){
   if(activeView==="calendar"&&requestDirty&&!offlineSnapshot)return;
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !(["calendar","group"].includes(activeView)||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||attendanceEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
+     !(["calendar","group"].includes(activeView)||activeView==="workouts"&&workoutIndex?.trainer&&!workoutIndex.dirty||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||attendanceEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -4330,6 +4402,9 @@ async function autoSync(){
       if(!data.days.some(d=>d.date===selectedDate))selectedDate=data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
       renderCalendar(false);
       void refreshDiaryRequestsBadge();
+    }else if(view==="workouts"){
+      const p=workoutIndex;const latest=await api("/groups/"+id+"/workouts?month="+encodeURIComponent(p.month));
+      if(workoutCurrent(p)&&JSON.stringify(p.data)!==JSON.stringify(latest)){p.data=latest;renderWorkoutIndex(p);}
     }else if(view==="requests"){
       const previous=requestData;
       const latest=await api(requestPath()+"?week="+previous.week);
@@ -4354,6 +4429,8 @@ document.addEventListener("visibilitychange",()=>{
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
 function mayLeaveRequests(){
+  if(activeView==="workouts"&&!workoutCanLeave())return false;
+  if(activeView==="workouts"&&workoutIndex)workoutIndex.dirty=false;
   if((activeView==="requests"||activeView==="calendar")&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);if(activeView==="calendar")el("client-feedback").scrollIntoView?.({block:"nearest"});return false;}
   return true;
 }
@@ -4394,6 +4471,7 @@ async function restoreRoute(route){
       await loadCalendar(offlineSnapshot?"":route.week||"",route.day||"");
       if(requested==="exception"&&!offlineSnapshot&&currentGroup.role==="trainer"&&calendarData?.configured)openException();
     }else if(requested==="requests"){diaryParent=Boolean(route.diaryParent);await loadRequests(offlineSnapshot?"":route.week||"");}
+    else if(requested==="workouts")await loadWorkouts(route.month||"",route.day||"");
     else if(requested==="chat")await loadChat();
     else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
     else if(requested==="work"&&currentGroup.role==="trainer")openWork();
@@ -4430,11 +4508,12 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   if(tab===activeView){
     el("content-scroll").scrollTop=0;
     if(tab==="calendar"&&currentGroup)await run(()=>loadCalendar(),b);
+    if(tab==="workouts"&&currentGroup&&workoutIndex)await run(()=>loadWorkouts(workoutIndex.month,workoutIndex.selected),b);
     if(tab==="chat")el("chat-messages").scrollTop=el("chat-messages").scrollHeight;
     return;
   }
   const action=tab==="group"?()=>currentGroup?openGroup(currentGroup.id):refreshMe():
-    tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="chat"&&currentGroup?()=>loadChat():null;
+    tab==="calendar"&&currentGroup?()=>loadCalendar():tab==="workouts"&&currentGroup?()=>loadWorkouts():tab==="chat"&&currentGroup?()=>loadChat():null;
   if(tab==="profile"){show("profile");return;}
   if(!action)return;
   globalThis.TrenDayDock?.beginNavigation?.(tab);

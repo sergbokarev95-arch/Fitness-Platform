@@ -161,6 +161,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var dataRefresh by remember{mutableIntStateOf(0)}
     var editDay by remember(group?.id){mutableStateOf<JSONObject?>(null)}
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var trainingDay by remember(group?.id){mutableStateOf<String?>(null)}
     var selected by rememberSaveable("dock-five-v1") { mutableIntStateOf(0) }
     var opened by remember(group?.id,selected,settingsOpen,diaryReset){mutableStateOf(false)}
     var reviewPrompt by remember(group?.id,selected,requestedWeek,isOffline){mutableStateOf(false)}
@@ -385,6 +386,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
             selected=i
+            if(i!=5)trainingDay=null
         }
     }
     fun goBack(){
@@ -641,7 +643,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         if(showDiaryZone(date,zone))item{Text("Часовой пояс · "+zone,fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
                                         item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
                                         if(!isOffline&&group?.role=="client"&&sessions.any{!it.optBoolean("cancelled")}){
-                                            item(key="plan-${group.id}-$date"){key(token){ClientTrainingPlan(token,group.id,onReload,date)}}
+                                            item{TrenNavigationRow("Тренировка",{trainingDay=date;navigate(5)})}
                                         }
                                     }
                                 }else if(!cal.getBoolean("configured")){
@@ -677,6 +679,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 requestedWeek=monday;dayIndex=-1
                                 diaryReset++;dataRefresh++;navigate(0)
                             }}
+                        }
+                        5 -> if(group!=null){
+                            item(key="workouts-${group.id}"){key(token,group.id){NativeTrainingHub(token,group.id,client,foreground,isOffline,onReload,trainingDay)}}
                         }
                         3 -> {
                             if(group==null)item{Text("Пока нет групп.",color=muted)}

@@ -28,6 +28,10 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 line(7f,2f,7f,6f);line(17f,2f,17f,6f);line(3f,9f,21f,9f)
                 for(y in listOf(13f,17f))for(x in listOf(7f,12f,17f))line(x-.4f,y,x+.4f,y)
             }
+            "workouts"->{
+                line(8f,12f,16f,12f);rect(4f,6f,4f,12f,1.5f);rect(16f,6f,4f,12f,1.5f)
+                line(2f,9f,2f,15f);line(22f,9f,22f,15f)
+            }
             "calendar"->{
                 rect(3f,5f,18f,16f,3f)
                 line(7f,3f,7f,7f);line(17f,3f,17f,7f);line(3f,10f,21f,10f)

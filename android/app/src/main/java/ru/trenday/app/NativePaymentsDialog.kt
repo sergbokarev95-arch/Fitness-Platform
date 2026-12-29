@@ -42,7 +42,7 @@ private class LedgerRows(source:JSONObject?,val kind:String,key:String){
 
 @Composable
 internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,title:String,foreground:Boolean,onDismiss:()->Unit,onAuthFailure:()->Unit,
-    inline:Boolean=false,entry:CardPage=CardPage.HOME,onReceiptSaved:(()->Unit)?=null,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
+    inline:Boolean=false,entry:CardPage=CardPage.HOME,trainingOnly:Boolean=false,trainingDay:String?=null,onReceiptSaved:(()->Unit)?=null,actions:(@Composable (LayerBackdrop,()->Unit)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -177,8 +177,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     }
     @Composable fun overview(active:Boolean){
         if(current!=null){
-            ClientOverview(current,active&&!busy,clientId!=null,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
-                rub(current.optLong("paidMinor"))){target->
+            val go:(CardPage)->Unit={target->
                 error=null;profileMessage=null
                 when(target){
                     CardPage.HEALTH->if(foreground)showHealth=true
@@ -187,6 +186,9 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     else->screen=target
                 }
             }
+            if(trainingOnly)TrainingSections(if(inline)null else current.optJSONObject("card")?.optString("name"),active&&!busy,go)
+            else ClientOverview(current,active&&!busy,clientId!=null,training.items.size.toString()+(if(training.before.isNotEmpty())"+" else ""),
+                rub(current.optLong("paidMinor")),go)
             if(!inline)ShellButton("Готово",closeRoot,enabled=active)
         }
     }
@@ -210,7 +212,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                 Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
                     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",close,rootActive)
-                        Text(if(clientId==null)title else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(if(clientId==null)title else if(trainingOnly)"Тренировки" else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive&&!busy)
                         else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }
@@ -339,7 +341,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     }
     if(showHealth&&foreground){NativeHealthFormDialog(token,groupId,clientId,onDismiss={showHealth=false},onAuthFailure=onAuthFailure)}
     if(showProgress){NativeProgressDialog(token,groupId,clientId,onDismiss={showProgress=false},onAuthFailure=onAuthFailure)}
-    if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure)}
+    if(showPrograms){NativeProgramDialog(token,groupId,clientId,onDismiss={showPrograms=false},onAuthFailure=onAuthFailure,initialDay=trainingDay)}
 }
 @Composable
 private fun PayField(value:String,onChange:(String)->Unit,label:String,enabled:Boolean,decimal:Boolean=false){

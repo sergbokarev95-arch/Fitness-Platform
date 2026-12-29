@@ -49,7 +49,7 @@ private fun ProgramRow.payload(plan:Boolean):JSONObject{
     return result
 }
 @Composable
-internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,onDismiss:()->Unit,onAuthFailure:()->Unit){
+internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,onDismiss:()->Unit,onAuthFailure:()->Unit,initialDay:String?=null){
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(true)}
@@ -63,7 +63,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     fun failure(e:Exception){error=(e as? NativeFailure)?.detail?.takeIf{it.isNotBlank()}?:"Не удалось выполнить операцию. Обнови данные.";if((e as? NativeFailure)?.status==401)onAuthFailure()}
     fun accept(x:JSONObject){data=x;title=x.optString("title");mode="view";rows=emptyList()}
     suspend fun load(day:String?){try{accept(withContext(Dispatchers.IO){NativeApi.programs(token,groupId,clientId,day)})}catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
-    LaunchedEffect(token,groupId,clientId){load(null)}
+    LaunchedEffect(token,groupId,clientId,initialDay){load(initialDay)}
     fun selectDay(day:String){
         if(busy)return
         try{LocalDate.parse(day)}catch(_:Exception){error="Укажи дату ДД.ММ.ГГГГ.";return}
@@ -155,7 +155,7 @@ private fun ProgramNumber(title:String,value:String,enabled:Boolean,onChange:(St
 
 // Both roles share the same execution editor and server revision.
 @Composable
-internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit,date:String){
+internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Unit,date:String,onUpdated:()->Unit={}){
     var retry by remember{mutableIntStateOf(0)}
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var loading by remember{mutableStateOf(true)}
@@ -179,7 +179,8 @@ internal fun ClientTrainingPlan(token:String,groupId:String,onAuthFailure:()->Un
         }
         ClientLoading(loading)
         data?.let{d->
-            SharedWorkout(token,groupId,d,{data=it},onAuthFailure)
+            if(d.getJSONArray("plan").length()==0)Text("На эту дату программа не составлена.")
+            else SharedWorkout(token,groupId,d,{data=it;onUpdated()},onAuthFailure)
         }
     }
 }
