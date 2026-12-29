@@ -1910,13 +1910,7 @@ class AccountTests(unittest.TestCase):
             rows=c.execute("SELECT revision,values_json FROM td_auth.measurement_revisions WHERE group_id=%s AND day=%s ORDER BY revision",(created["group"]["id"],date.fromisoformat(day))).fetchall()
             self.assertEqual(len(rows),2);self.assertEqual(rows[0]["values_json"]["weight"],70.2)
 
-    def test_training_template_snapshot_and_access(self):
-        trainer,_=self.register(self.registration("trainer"))
-        outsider,_=self.register(self.registration("trainer"))
-        _,created=self.call("POST","/groups",{"name":"Synthetic templates"},trainer,201)
-        base="/groups/"+created["group"]["id"]
-        _,inv=self.call("POST",base+"/invitations",{},trainer,201)
-        client,ca=self.register(self.registration("client",inv["token"]))
+    def check_training_template_snapshot_and_access(self,base,trainer,outsider,client,ca):
         path=base+"/training-templates"
         row={"exerciseId":"base:bench-press","exerciseRevision":0,"sets":3,"amount":12,"load":20,"rest":90,"note":"Test"}
         item={"id":str(uuid4()),"revision":0,"title":"Test day","archived":False,"rows":[row]}
@@ -1938,6 +1932,7 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(mine["title"],"Test day")
         self.assertNotIn("templates",mine)
         self.assertEqual((mine["plan"][0]["load"],mine["plan"][0]["rest"]),(15,90))
+        copy.pop("title")
         self.call("POST",program,{**copy,"action":"actual","revision":1,"rows":[{"sets":3,"amount":10,"load":15,"note":""}]},client,404)
 
     def test_individual_training_program_and_actual(self):
@@ -1981,6 +1976,9 @@ class AccountTests(unittest.TestCase):
         with db() as c:
             history=c.execute("SELECT revision,plan,actual FROM td_auth.program_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
             self.assertEqual(len(history),3);self.assertIsNone(history[0]["actual"])
+
+        with self.subTest("trainer template and independent client snapshot"):
+            self.check_training_template_snapshot_and_access(base,trainer,outsider,other,oa)
 
     def test_exercise_catalogue_revision_and_isolation(self):
         trainer_data=self.registration("trainer")
