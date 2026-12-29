@@ -91,7 +91,7 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
                         Text("Только Android, версия "+BuildConfig.VERSION_NAME+" и выбранный тип проблемы.",fontSize=13.sp)
                         if(diagnostics)CardChoice("Тип проблемы",supportIssues,issue,!busy){issue=it}
                     }
-                    OutlinedTextField(message,{if(it.length<=1000)message=it},label={Text("Техническая проблема")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=3)
+                    TrenFormField(message,{if(it.length<=1000)message=it},label={Text("Техническая проблема")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=3)
                     Text("Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.",fontSize=13.sp)
                     Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirmed,{confirmed=it},enabled=!busy);Text("Подтверждаю отсутствие чужих личных данных",fontSize=13.sp)}
                     ShellButton("Отправить",{send()},enabled=!busy&&confirmed&&message.isNotBlank(),primary=true)

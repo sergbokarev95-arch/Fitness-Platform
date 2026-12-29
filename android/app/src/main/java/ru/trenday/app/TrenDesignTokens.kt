@@ -58,7 +58,7 @@ internal object TrenDesignTokens {
     const val slotHeight = 48
     const val iconHit = 44
     const val iconSize = 24
-    const val fieldRadius = 12
+    const val fieldRadius = 16
     const val switchWidth = 51
     const val switchHeight = 31
     const val switchKnob = 27

@@ -1933,7 +1933,7 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("templates",mine)
         self.assertEqual((mine["plan"][0]["load"],mine["plan"][0]["rest"]),(15,90))
         copy.pop("title")
-        self.call("POST",program,{**copy,"action":"actual","revision":1,"rows":[{"sets":3,"amount":10,"load":15,"note":""}]},client,404)
+        self.call("POST",program,{**copy,"action":"actual","revision":1,"rows":[{"sets":3,"amount":10,"load":15,"note":""}]},client)
 
     def test_individual_training_program_and_actual(self):
         trainer,_=self.register(self.registration("trainer"))
@@ -1976,6 +1976,23 @@ class AccountTests(unittest.TestCase):
         with db() as c:
             history=c.execute("SELECT revision,plan,actual FROM td_auth.program_revisions WHERE group_id=%s ORDER BY revision",(gid,)).fetchall()
             self.assertEqual(len(history),3);self.assertIsNone(history[0]["actual"])
+        start={**actual,"action":"start","revision":3,"rows":[]}
+        _,started=self.call("POST",path,start,client)
+        self.assertTrue(started["startedAt"])
+        self.assertIsNone(started["finishedAt"])
+        self.call("POST",path,{**start,"clientId":oa["id"]},client,404)
+        details=[{"amount":10,"load":18.5},{"amount":8,"load":22}]
+        finish={**actual,"action":"finish","revision":4,"rows":[{"sets":2,"amount":10,"load":22,"note":"","setDetails":details}]}
+        _,finished=self.call("POST",path,finish,client)
+        self.assertEqual(finished["actual"][0]["setDetails"],details)
+        self.assertEqual(finished["plan"],one["plan"])
+        self.assertTrue(finished["finishedAt"])
+        self.assertEqual(self.call("GET",path+"?clientId="+ca["id"],cookie=trainer)[1]["actual"],finished["actual"])
+        self.call("POST",path,{**finish,"rows":[{"sets":0,"amount":0,"load":None,"note":"","setDetails":[]}]},trainer,409)
+        self.call("POST",path,{**finish,"revision":5,"rows":[{"sets":1,"amount":10,"load":22,"note":"","setDetails":[{"amount":10,"load":-1}]}]},trainer,400)
+        self.call("POST",path,{**finish,"revision":5,"clientId":oa["id"]},client,404)
+        self.assertEqual(self.call("GET",base+"/payments",cookie=client)[1]["usedUnits"],0)
+
 
         with self.subTest("trainer template and independent client snapshot"):
             self.check_training_template_snapshot_and_access(base,trainer,outsider,other,oa)

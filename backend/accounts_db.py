@@ -388,6 +388,8 @@ DDL = (
         PRIMARY KEY(group_id,account_id,day,revision)
     )""",
     "ALTER TABLE td_auth.program_revisions ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT ''",
+    "ALTER TABLE td_auth.program_revisions ADD COLUMN IF NOT EXISTS started_at timestamptz",
+    "ALTER TABLE td_auth.program_revisions ADD COLUMN IF NOT EXISTS finished_at timestamptz",
     """CREATE TABLE IF NOT EXISTS td_auth.training_templates (
         group_id uuid NOT NULL REFERENCES td_auth.groups(id) ON DELETE CASCADE,
         id uuid NOT NULL, revision integer NOT NULL CHECK(revision>0), title text NOT NULL,

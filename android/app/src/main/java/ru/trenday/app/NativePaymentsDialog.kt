@@ -343,7 +343,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
 }
 @Composable
 private fun PayField(value:String,onChange:(String)->Unit,label:String,enabled:Boolean,decimal:Boolean=false){
-    OutlinedTextField(value,onChange,singleLine=true,enabled=enabled,label={Text(label)},modifier=Modifier.fillMaxWidth(),
+    TrenFormField(value,onChange,singleLine=true,enabled=enabled,label={Text(label)},modifier=Modifier.fillMaxWidth(),
         keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Text),
         shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
 }

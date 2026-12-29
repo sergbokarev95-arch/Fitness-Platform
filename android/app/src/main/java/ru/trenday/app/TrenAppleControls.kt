@@ -198,6 +198,28 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
     }
 }
 
+/** Shared rounded input surface; system keyboard, selection and accessibility stay native. */
+@Composable
+internal fun TrenFormField(
+    value:String,onValueChange:(String)->Unit,modifier:Modifier=Modifier,
+    enabled:Boolean=true,label:(@Composable ()->Unit)?=null,placeholder:(@Composable ()->Unit)?=null,
+    singleLine:Boolean=false,minLines:Int=1,maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,
+    isError:Boolean=false,shape:androidx.compose.ui.graphics.Shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
+    keyboardOptions:androidx.compose.foundation.text.KeyboardOptions=androidx.compose.foundation.text.KeyboardOptions.Default,
+    visualTransformation:androidx.compose.ui.text.input.VisualTransformation=androidx.compose.ui.text.input.VisualTransformation.None
+){
+    val theme=LocalTrenGlassTheme.current
+    val scheme=MaterialTheme.colorScheme
+    OutlinedTextField(value,onValueChange,modifier,enabled=enabled,label=label,placeholder=placeholder,
+        singleLine=singleLine,minLines=minLines,maxLines=maxLines,isError=isError,shape=shape,
+        keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
+        colors=OutlinedTextFieldDefaults.colors(
+            focusedContainerColor=theme.card,unfocusedContainerColor=theme.card,
+            disabledContainerColor=theme.card,focusedBorderColor=scheme.primary,
+            unfocusedBorderColor=scheme.outline.copy(alpha=.35f),disabledBorderColor=Color.Transparent,
+            focusedLabelColor=scheme.primary,unfocusedLabelColor=theme.muted))
+}
+
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
     TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){

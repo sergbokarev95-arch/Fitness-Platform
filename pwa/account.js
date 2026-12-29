@@ -476,6 +476,7 @@ function clearClientPlan(){
 async function clientPlan(day,force=false){
   const group=currentGroup,uid=account?.id,body=el("client-plan");
   if(group?.role!=="client"||activeView!=="calendar"||offlineSnapshot)return clearClientPlan();
+  if(!force&&planRequest?.dirty&&planRequest.day===day&&planRequest.gid===group.id&&planRequest.uid===uid)return;
   if(!force&&planRequest?.day===day&&planRequest.gid===group.id&&planRequest.uid===uid&&planRequest.source===calendarData)return;
   const request={gid:group.id,uid,day,source:calendarData};
   const previous=planRequest;
@@ -496,43 +497,19 @@ async function clientPlan(day,force=false){
   }
   if(!current())return;
   if(d.date!==day)return clearClientPlan();
-  request.content=JSON.stringify([d.title,d.plan,d.actual]);
+  request.content=JSON.stringify([d.revision,d.title,d.plan,d.actual,d.startedAt,d.finishedAt]);
   if(same===request.content)return;
   body.replaceChildren();
   if(!d.plan.length){
     body.hidden=true;return;
   }
   body.hidden=false;
-  if(d.plan.length){
-    const summary=label("div","","form-card"),total=d.plan.reduce((n,r)=>n+r.sets,0);
-    summary.append(label("strong",d.title||"Тренировка"),label("span","Упражнений: "+d.plan.length+" · Подходов: "+total));
-    if(d.actual){
-      const done=d.plan.reduce((n,r,i)=>n+Math.min(r.sets,d.actual[i].sets),0);
-      const bar=document.createElement("progress");bar.max=total;bar.value=done;
-      summary.append(bar,label("span","Выполнено подходов: "+done+" из "+total));
-    }
-    if(!d.actual)summary.append(actionButton("Начать тренировку",()=>{
-      const first=body.querySelector("details");
-      first.open=true;
-      first.scrollIntoView({block:"nearest"});
-    },"primary"));
-    body.append(summary);
-  }
-  d.plan.forEach((row,i)=>{
-    const card=label("details","","form-card"),title=label("summary","");
-    title.append(label("strong",(i+1)+". "+row.name),label("span",programLine(row,row.unit)));
-    card.append(title);
-    if(!row.note&&!row.rest&&!d.actual?.[i]&&!["minutes","seconds"].includes(row.unit))
-      card.append(label("span","Без заданного времени отдыха","hint"));
-    if(row.note)card.append(label("strong","Рекомендации тренера"),label("span",row.note));
-    const seconds=row.unit==="seconds"?row.amount:row.unit==="minutes"?60*row.amount:0;
-    if(seconds)card.append(workoutTimer("Упражнение",seconds));
-    if(row.rest)card.append(workoutTimer("Отдых",row.rest));
-    const actual=d.actual?.[i];
-    if(actual)card.append(label("span","Факт: "+programLine(actual,row.unit)));
-    if(actual?.note)card.append(label("small",actual.note));
-    body.append(card);
-  });
+  renderWorkout(body,d,async(action,rows)=>{
+    const next=await api("/groups/"+group.id+"/programs",{action,rows,clientId:uid,date:day,revision:d.revision});
+    if(current()){request.dirty=false;await clientPlan(day,true);}
+    return next;
+  },()=>{request.dirty=true;});
+
 }
 document.addEventListener("click",event=>{
   if(event.target.closest?.(".theme-picker button"))hapticTick();
@@ -1236,6 +1213,73 @@ function renderHealth(){
 function workoutClock(n){
   return [Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
 }
+// A draft contains only explicitly recorded sets. Plan values are suggestions, never logged automatically.
+function workoutDraft(d){
+  return d.plan.map((row,i)=>{
+    const a=d.actual?.[i];
+    return {note:a?.note||"",details:a?.setDetails?.map(x=>({...x}))||
+      Array.from({length:a?.sets||0},()=>({amount:a.amount,load:a.load}))};
+  });
+}
+function workoutPayload(d,draft){
+  return draft.map(({note,details},i)=>{
+    const weighted=["kg","machine"].includes(d.plan[i].unit);
+    if(details.some(x=>!Number.isInteger(x.amount)||x.amount<1||x.amount>3600||
+      weighted&&(!Number.isFinite(x.load)||x.load<0||x.load>10000)))throw Error("Проверь вес и повторения каждого подхода.");
+    return {sets:details.length,amount:Math.max(0,...details.map(x=>x.amount)),
+      load:weighted&&details.length?Math.max(...details.map(x=>x.load)):null,note,setDetails:details};
+  });
+}
+function renderWorkout(body,d,save,dirty=()=>{}){
+  const summary=label("div","","form-card"),draft=workoutDraft(d),active=!!d.startedAt&&!d.finishedAt;
+  summary.append(label("strong",d.title||"Тренировка"));
+  const total=d.plan.reduce((n,r)=>n+r.sets,0);
+  summary.append(label("span","Упражнений: "+d.plan.length+" · Подходов по плану: "+total));
+  if(d.startedAt){
+    const time=label("strong",""),tick=()=>{time.textContent=(active?"Тренировка идёт · ":"Длительность · ")+workoutClock(Math.max(0,Math.floor(((d.finishedAt?Date.parse(d.finishedAt):Date.now())-Date.parse(d.startedAt))/1000)));};
+    tick();summary.append(time);
+    if(active){const handle=setInterval(()=>{if(!time.isConnected)clearInterval(handle);else tick();},1000);}
+  }
+  const editable=d.date<=d.today;
+  if(editable&&!d.startedAt)summary.append(actionButton("Начать тренировку",()=>save("start",[]),"primary"));
+  body.append(summary);
+  d.plan.forEach((row,i)=>{
+    const card=label("details","","form-card"),title=label("summary","");
+    title.append(label("strong",(i+1)+". "+row.name),label("span","План: "+programLine(row,row.unit)));
+    card.append(title);
+    if(active&&i===0)card.open=true;
+    if(row.note)card.append(label("span",row.note));
+    const seconds=row.unit==="seconds"?row.amount:row.unit==="minutes"?60*row.amount:0;
+    if(seconds)card.append(workoutTimer("Упражнение",seconds));
+    if(row.rest)card.append(workoutTimer("Отдых",row.rest));
+    const list=label("div","","workout-sets"),entry=draft[i];
+    function paint(){
+      list.replaceChildren();
+      entry.details.forEach((set,n)=>{
+        const line=label("div","","workout-set"),num=label("strong","Подход "+(n+1));
+        line.append(num);
+        function field(key,title,placeholder){
+          const wrap=label("label",title),x=document.createElement("input");x.type="number";x.min=key==="load"?0:1;
+          x.step=key==="load"?"any":1;x.inputMode=key==="load"?"decimal":"numeric";x.placeholder=String(placeholder??"");
+          x.value=set[key]??"";x.disabled=!editable;x.oninput=()=>{set[key]=x.value===""?null:Number(x.value);dirty();};wrap.append(x);line.append(wrap);
+        }
+        field("amount",programAmount(row.unit),row.amount);
+        if(["kg","machine"].includes(row.unit))field("load",row.unit==="kg"?"Вес, кг":"Нагрузка",row.load);
+        if(editable)line.append(actionButton("Убрать подход",()=>{entry.details.splice(n,1);dirty();paint();}));
+        list.append(line);
+      });
+      if(editable&&entry.details.length<100)list.append(actionButton("Добавить подход",()=>{entry.details.push({amount:null,load:null});dirty();paint();}));
+    }
+    paint();card.append(list);
+    const note=document.createElement("input");note.maxLength=300;note.placeholder="Комментарий к выполнению";
+    note.value=entry.note;note.disabled=!editable;note.oninput=()=>{entry.note=note.value;dirty();};card.append(note);
+    body.append(card);
+  });
+  if(editable){
+    body.append(actionButton("Сохранить результаты",()=>save("actual",workoutPayload(d,draft)),"secondary"));
+    if(active)body.append(actionButton("Закончить тренировку",()=>save("finish",workoutPayload(d,draft)),"primary"));
+  }
+}
 function workoutTimer(title,seconds){
   const box=label("div","","workout-timer"),time=label("strong",""),toggle=label("button","Старт","secondary"),reset=label("button","Сбросить","secondary");
   let left=seconds*1000,end=0,handle;
@@ -1301,7 +1345,7 @@ function workoutFields(e,body,render){
       x.oninput=()=>{row[key]=x.value===""?null:Number(x.value);};wrap.append(x);fields.append(wrap);
     }
     number("sets","Подходы");number("amount",programAmount(row.unit));
-    if(["kg","machine"].includes(row.unit))number("load",exerciseUnits[row.unit]);
+    if(["kg","machine"].includes(row.unit))number("load",row.unit==="kg"?"Рекомендуемый вес, кг":"Рекомендуемая нагрузка");
     number("rest","Отдых, сек");
     const note=document.createElement("input");note.maxLength=300;note.value=row.note;note.placeholder="Комментарий тренера";note.oninput=()=>{row.note=note.value;};
     function move(to){e.rows.splice(i,1);if(to>=0)e.rows.splice(to,0,row);render();}
@@ -1372,6 +1416,14 @@ function renderPrograms(){
   el("payments-title").textContent="Программа тренировок";
   const day=paymentDateField("Дата тренировки",d.today,true,d.date);day.disabled=e.mode!=="view";body.append(day);
   day.addEventListener("input",()=>{if(day.value&&day.value!==d.date)run(async()=>{try{const next=await api(programQuery(e,day.value));if(programPage!==e)return;e.data=next;}finally{if(programPage===e)renderPrograms();}});});
+  if(e.mode==="execution"){
+    renderWorkout(body,d,async(action,rows)=>{
+      const next=await api(e.path,{action,clientId:p.member.id,date:d.date,revision:d.revision,rows});
+      if(programPage===e){e.data=next;renderPrograms();}
+    });
+    body.append(actionButton("Назад",()=>{e.mode="view";renderPrograms();}));
+    return;
+  }
   if(e.mode==="view"){
     const history=document.createElement("select"),none=label("option","Выбрать дату из истории");none.value="";history.append(none);
     for(const date of d.dates){const opt=label("option",numericDate(date));opt.value=date;history.append(opt);}
@@ -1383,25 +1435,27 @@ function renderPrograms(){
       const row=d.plan[i],card=label("div","","form-card");card.append(label("strong",row.name),label("p","План: "+programLine(row,row.unit)));
       if(row.rest)card.append(label("p","Отдых · "+workoutClock(row.rest),"hint"));
       if(row.note)card.append(label("p",row.note,"hint"));
-      if(d.actual){const a=d.actual[i];card.append(label("p","Факт: "+programLine(a,row.unit)));if(a.note)card.append(label("p",a.note,"hint"));}
+      if(d.actual){const a=d.actual[i];card.append(label("p","Факт: "+(a.setDetails?a.setDetails.map(x=>programLine({...x,sets:1},row.unit)).join(" / ")||"Не выполнено":programLine(a,row.unit))));if(a.note)card.append(label("p",a.note,"hint"));}
       body.append(card);
     }
     if(p.trainer){
-      if(!d.actual)body.append(actionButton("Выбрать комплекс",async()=>{
+      if(!d.actual&&!d.startedAt)body.append(actionButton("Выбрать комплекс",async()=>{
         const result=await api(templatePath(p.gid));if(programPage!==e)return;
         body.replaceChildren(label("strong","Комплексы · "+numericDate(d.date)),label("p","Настрой копию перед сохранением. Исходный комплекс не изменится.","hint"),actionButton("Назад",renderPrograms));
         templateCards(body,result.templates.filter(t=>!t.archived),d.exercises,t=>{
           e.title=t.title;e.rows=t.plan.map(x=>({...x}));e.mode="plan";renderPrograms();
         },true);
       }));
-      if(!d.actual)body.append(actionButton(d.plan.length?"Изменить план":"Создать план",async()=>{e.title=d.title||"";e.mode="plan";e.rows=d.plan.map(x=>({...x}));renderPrograms();},"primary",true));
+      if(!d.actual&&!d.startedAt)body.append(actionButton(d.plan.length?"Изменить план":"Создать план",async()=>{e.title=d.title||"";e.mode="plan";e.rows=d.plan.map(x=>({...x}));renderPrograms();},"primary",true));
       if(!d.plan.length&&d.dates.some(date=>date<d.date))body.append(actionButton("Копировать предыдущую тренировку",async()=>{
         const prev=d.dates.find(date=>date<d.date),source=await api(programQuery(e,prev));if(programPage!==e)return;
         const active=new Map(d.exercises.filter(x=>!x.archived).map(x=>[x.id,x]));
         e.title=source.title||"";e.rows=source.plan.filter(x=>active.get(x.exerciseId)?.revision===x.exerciseRevision).map(x=>({...x}));e.mode="plan";renderPrograms();
         if(e.rows.length!==source.plan.length)el("payments-note").textContent="Изменённые или архивные упражнения пропущены. Добавь их заново.";
       }));
-      if(d.plan.length&&d.date<=d.today)body.append(actionButton(d.actual?"Исправить выполнение":"Записать выполнение",async()=>{e.mode="actual";e.rows=d.plan.map((x,i)=>({...x,...(d.actual?d.actual[i]:{sets:0,amount:0,load:null,note:""})}));renderPrograms();},"primary",true));
+      if(d.plan.length&&d.date<=d.today)body.append(actionButton("Внести результаты",async()=>{
+        e.mode="execution";renderPrograms();
+      },"primary",true));
     }
     return;
   }
@@ -2652,7 +2706,7 @@ function renderDraftDay(list,cal,day){
     for(const [i,{name,text}] of outcomes.entries()){
       const line=label("div","","scale-outcome");
       if(dots[i])line.append(paymentDot(dots[i]));
-      line.append(label("strong",name),label("span",text||"Не отмечено"));
+      line.append(label("strong",name),label("span",text||"Не отмечено",text.startsWith("Пропуск")?"absence-status":""));
       info.append(line);
     }
     row.append(info,label("small",s.start+" – "+s.end+(s.trainingType==="personal"?" · Персональная":s.trainingType==="window"?" · Моя тренировка":""),s.members.length?"lesson-time":""));

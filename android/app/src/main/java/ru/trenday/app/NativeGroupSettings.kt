@@ -147,15 +147,15 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             SettingsPanel{
                 Text("Название группы",fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                TrenFormField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
                     shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),label={Text("Название")})
                 ShellButton("Сохранить название",::saveName,enabled=!busy&&name.trim().length in 1..80&&name.trim()!=savedName,primary=true)
             }
             SettingsPanel{
                 Text("Зал и логотип",fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(gym,{if(it.length<=100)gym=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                TrenFormField(gym,{if(it.length<=100)gym=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
                     label={Text("Название зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-                OutlinedTextField(address,{if(it.length<=240)address=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                TrenFormField(address,{if(it.length<=240)address=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
                     label={Text("Адрес зала")},placeholder={Text("Необязательно")},shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
                 if(logo.isNotBlank())NativeGroupLogoView(logo)
                 ShellButton("Выбрать логотип",{logoPicker.launch("image/*")},enabled=!busy)
@@ -176,9 +176,9 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                 Text("Обычные тренировки",fontSize=14.sp)
                 ShellButton("За тренировку",{tariffMode="per_session"},enabled=!busy,primary=tariffMode=="per_session")
                 ShellButton("Месячный абонемент",{tariffMode="monthly"},enabled=!busy,primary=tariffMode=="monthly")
-                OutlinedTextField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                TrenFormField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
                 if(tariffMode=="monthly")WorkField(count,{count=it},"Занятий в абонементе",!busy,Modifier.fillMaxWidth(),true)
-                OutlinedTextField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+                TrenFormField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
                 Text("Персональная тренировка оплачивается отдельно. Тариф не начисляет и не списывает занятия.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 ShellButton("Сохранить тарифы",::saveTariff,enabled=!busy&&price.isNotBlank()&&(tariff==null||tariffDirty()),primary=true)
             }
@@ -270,7 +270,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
 
 @Composable
 private fun WorkField(value:String,onChange:(String)->Unit,label:String,enabled:Boolean,modifier:Modifier,number:Boolean=false){
-    OutlinedTextField(value,onChange,label={Text(label)},singleLine=true,enabled=enabled,modifier=modifier,
+    TrenFormField(value,onChange,label={Text(label)},singleLine=true,enabled=enabled,modifier=modifier,
         shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
         keyboardOptions=KeyboardOptions(keyboardType=if(number)KeyboardType.Number else KeyboardType.Text))
 }

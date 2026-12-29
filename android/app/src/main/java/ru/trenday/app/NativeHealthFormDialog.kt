@@ -76,7 +76,7 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
                         }else{
                             val fields=remember(revision){mutableStateMapOf<String,String>().apply{healthFields.keys.forEach{put(it,d.optJSONObject("fields")?.optString(it).orEmpty())}}}
                             var consent by remember(revision){mutableStateOf(false)}
-                            healthFields.forEach{(key,title)->OutlinedTextField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                            healthFields.forEach{(key,title)->TrenFormField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
                                 capitalization=androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                                 minLines=1,maxLines=4,enabled=!busy,modifier=Modifier.fillMaxWidth())}
                             if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it;dirty=true},enabled=!busy);Text(consentText,fontSize=13.sp)}

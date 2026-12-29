@@ -466,7 +466,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                 PaymentDot(paymentMark(calendar,s,people[i].getString("id")))
                                 Text(name,Modifier.weight(1f).padding(end=4.dp),color=ink,fontWeight=FontWeight.Bold,
                                     fontSize=13.sp,lineHeight=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                Text(status.ifEmpty{"Не отмечено"},color=ink,fontSize=12.sp,lineHeight=18.sp,maxLines=1)
+                                Text(status.ifEmpty{"Не отмечено"},color=if(status.startsWith("Пропуск"))MaterialTheme.colorScheme.error else ink,fontSize=12.sp,lineHeight=18.sp,maxLines=1)
                             }
                         }
                     }

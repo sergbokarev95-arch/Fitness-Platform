@@ -127,6 +127,20 @@ function check(view,tab){
 }
 (async()=>{
   vm.runInContext(source,context);
+  // The recommendation is never counted as completed; legacy and detailed actuals round-trip.
+  const workout=vm.runInContext(`(()=>{
+    const d={plan:[{unit:"kg",sets:3,amount:12,load:20}],actual:null};
+    const draft=workoutDraft(d),empty=workoutPayload(d,draft);
+    draft[0].details.push({amount:12,load:18},{amount:8,load:22});
+    const result=workoutPayload(d,draft);
+    return {empty,result,restored:workoutDraft({...d,actual:result})};
+  })()`,context);
+  assert.equal(workout.empty[0].sets,0);
+  assert.equal(workout.result[0].sets,2);
+  assert.equal(workout.result[0].load,22);
+  assert.equal(workout.restored[0].details[0].load,18);
+  assert.throws(()=>vm.runInContext('workoutPayload({plan:[{unit:"kg"}]},[{note:"",details:[{amount:null,load:20}]}])',context));
+
   const event={delta:-1,week:"2026-12-28",date:"2026-12-30",start:"10:00",end:"11:00",
     createdAt:"2026-12-31T16:05:00+00:00",operationLocal:"2027-01-01 01:05",timezone:"Asia/Chita",markAtEvent:"absent"};
   const charge=context.chargeRow(event).children;

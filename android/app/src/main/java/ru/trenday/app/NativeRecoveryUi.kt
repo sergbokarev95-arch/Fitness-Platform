@@ -29,7 +29,7 @@ internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline
     DiaryDialog(onDismissRequest={if(!busy)open=false},title={Text("Резервный код")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Сохрани код отдельно. Новый код отменяет предыдущий. После восстановления код перестаёт действовать.")
-            if(code.isEmpty())OutlinedTextField(password,{password=it},shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),label={Text("Текущий пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+            if(code.isEmpty())TrenFormField(password,{password=it},shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),label={Text("Текущий пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             else SelectionContainer{Text(code)}
             if(note.isNotEmpty())Text(note)
         }},

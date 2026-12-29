@@ -73,7 +73,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                         val values=d.getJSONObject("values")
                         if(editing){
                             measurementLabels.forEach{(key,title)->
-                                OutlinedTextField(fields[key].orEmpty(),{if(it.length<=12)fields=fields+(key to it)},label={Text(title)},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                                TrenFormField(fields[key].orEmpty(),{if(it.length<=12)fields=fields+(key to it)},label={Text(title)},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                             }
                             Text("Неизмеренные показатели оставь пустыми. Данные за дату заменяются.",fontSize=13.sp)
                             ShellButton("Сохранить замеры",{save()},enabled=!busy,primary=true)

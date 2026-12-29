@@ -1,6 +1,6 @@
 """Private dated training plans and separate recorded execution; no attendance/billing changes."""
 from uuid import UUID
-from datetime import date
+from datetime import date, datetime, timezone
 import math
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
@@ -11,16 +11,19 @@ from backend.payments import parse_id,parse_date,client_access,group_today
 from backend.exercises import catalogue
 
 def latest(c,gid,aid,day):
-    row=c.execute("""SELECT revision,title,plan,actual FROM td_auth.program_revisions
+    row=c.execute("""SELECT revision,title,plan,actual,started_at AS "startedAt",finished_at AS "finishedAt" FROM td_auth.program_revisions
         WHERE group_id=%s AND account_id=%s AND day=%s ORDER BY revision DESC LIMIT 1""",(gid,aid,day)).fetchone()
-    return dict(row) if row else {"revision":0,"title":"","plan":[],"actual":None}
+    return dict(row) if row else {"revision":0,"title":"","plan":[],"actual":None,"startedAt":None,"finishedAt":None}
 
 def view(c,gid,aid,day,trainer):
     today=group_today(c,gid)
     day=day or today
     rows=c.execute("""SELECT DISTINCT day FROM td_auth.program_revisions WHERE group_id=%s AND account_id=%s
         ORDER BY day DESC LIMIT 101""",(gid,aid)).fetchall()
-    return {"date":day.isoformat(),"today":today.isoformat(),**latest(c,gid,aid,day),
+    record=latest(c,gid,aid,day)
+    for key in ("startedAt","finishedAt"):
+        if record[key] is not None:record[key]=record[key].isoformat()
+    return {"clientId":str(aid),"date":day.isoformat(),"today":today.isoformat(),**record,
         "dates":[r["day"].isoformat() for r in rows[:100]],"hasOlder":len(rows)>100,
         "exercises":catalogue(c,gid)["exercises"] if trainer else []}
 
@@ -42,6 +45,23 @@ def values(item,unit,actual=False):
         fail(400,"Комментарий — до 300 символов.")
     return {"sets":sets,"amount":amount,"load":load,"note":note.strip()}
 
+def actual_values(row,unit):
+    if not isinstance(row,dict) or set(row)-{"setDetails"}!={"sets","amount","load","note"}:
+        fail(400,"Проверь поля выполнения.")
+    clean=values(row,unit,True)
+    if "setDetails" not in row:return clean
+    details=row["setDetails"]
+    if not isinstance(details,list) or len(details)!=clean["sets"]:
+        fail(400,"Проверь количество подходов.")
+    for item in details:
+        if not isinstance(item,dict) or set(item)!={"amount","load"}:
+            fail(400,"Проверь поля подхода.")
+        values({**item,"sets":1,"note":""},unit,True)
+    # Legacy clients and progress charts read the maximum observed load.
+    return {**clean,"amount":max((i["amount"] for i in details),default=0),
+            "load":max((i["load"] for i in details),default=None) if unit in ("kg","machine") else None,
+            "setDetails":details}
+
 @native_router.get("/groups/{group_id}/programs")
 @router.get("/groups/{group_id}/programs")
 def get_program(group_id:UUID,request:Request,clientId:UUID|None=None,day:date|None=None):
@@ -62,31 +82,40 @@ def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     if set(data)-({"title"} if data.get("action")=="plan" else set())!={"action","clientId","date","revision","rows"}:fail(400,"Неизвестные поля программы.")
     aid=parse_id(data.get("clientId"));day=parse_date(data.get("date"))
     revision=data.get("revision");action=data.get("action");rows=data.get("rows")
-    if type(revision) is not int or revision<0 or action not in ("plan","actual") or not isinstance(rows,list) or not 1<=len(rows)<=30:
+    if type(revision) is not int or revision<0 or action not in ("plan","actual","start","finish") or not isinstance(rows,list) or (len(rows)!=0 if action=="start" else not 1<=len(rows)<=30):
         fail(400,"Проверь программу (от 1 до 30 упражнений).")
     with db() as c:
-        account=account_of(c,request);lock_group(c,group_id,account,True)
+        account=account_of(c,request);g=lock_group(c,group_id,account)
+        trainer=g["role"]=="trainer"
+        if not trainer and (aid!=account["id"] or action=="plan"):fail(404,"Клиент недоступен.")
         client_access(c,group_id,aid);rate(("programs:"+str(account["id"]),60))
         old=latest(c,group_id,aid,day);current=old["revision"]
         if revision not in (current,current-1):fail(409,"Программа изменилась. Обнови данные.")
-        plan=old["plan"];actual=old["actual"];title=old["title"]
+        plan=old["plan"];actual=old["actual"];title=old["title"];started=old["startedAt"];finished=old["finishedAt"]
         if action=="plan":
             clean=clean_plan(c,group_id,rows,plan)
             if "title" in data:title=text_of(data["title"],80,"Проверь название.") if data["title"]!="" else ""
-            if actual is not None and (clean!=plan or title!=old["title"]):fail(409,"План зафиксирован после записи выполнения. Исправляй фактические данные отдельно.")
+            if (actual is not None or started is not None) and (clean!=plan or title!=old["title"]):fail(409,"План зафиксирован после записи выполнения. Исправляй фактические данные отдельно.")
             plan=clean
+        elif action=="start":
+            if not plan or day>group_today(c,group_id):fail(400,"Нет плана на эту дату.")
+            if started is None:started=datetime.now(timezone.utc)
         else:
             if not plan or len(rows)!=len(plan) or day>group_today(c,group_id):fail(400,"Выполнение доступно для сохранённого плана не позднее сегодняшней даты.")
             clean=[]
             for row,planned in zip(rows,plan):
-                if not isinstance(row,dict) or set(row)!={"sets","amount","load","note"}:fail(400,"Проверь поля выполнения.")
-                clean.append(values(row,planned["unit"],True))
+                clean.append(actual_values(row,planned["unit"]))
+            if actual and any("setDetails" in before and "setDetails" not in after for before,after in zip(actual,clean)):
+                fail(409,"Обнови приложение для редактирования отдельных подходов.")
             actual=clean
-        if title==old["title"] and plan==old["plan"] and actual==old["actual"]:return reply(view(c,group_id,aid,day,True))
+            if action=="finish":
+                if started is None:fail(409,"Сначала начни тренировку.")
+                if finished is None:finished=datetime.now(timezone.utc)
+        if title==old["title"] and plan==old["plan"] and actual==old["actual"] and started==old["startedAt"] and finished==old["finishedAt"]:return reply(view(c,group_id,aid,day,trainer))
         if revision!=current:fail(409,"Программа изменилась. Обнови данные.")
-        c.execute("""INSERT INTO td_auth.program_revisions(group_id,account_id,day,revision,plan,actual,actor_id,title)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,day,current+1,Jsonb(plan),Jsonb(actual) if actual is not None else None,account["id"],title))
-        return reply(view(c,group_id,aid,day,True))
+        c.execute("""INSERT INTO td_auth.program_revisions(group_id,account_id,day,revision,plan,actual,actor_id,title,started_at,finished_at)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",(group_id,aid,day,current+1,Jsonb(plan),Jsonb(actual) if actual is not None else None,account["id"],title,started,finished))
+        return reply(view(c,group_id,aid,day,trainer))
 
 def clean_plan(c,group_id,rows,plan):
     # Keep snapshots already in this plan even after the catalogue is edited.

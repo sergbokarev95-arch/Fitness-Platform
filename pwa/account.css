@@ -938,3 +938,17 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #client-plan details[open] summary::after{transform:rotate(90deg)}
 #client-plan details> :not(summary){margin-top:10px}
 #client-plan details> :is(strong,span,small){display:block}
+
+/* Shared rounded form surfaces, distinct from action capsules. */
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),textarea,select){
+  border-radius:var(--td-field-radius);font-size:16px;border:1px solid var(--line);background:var(--surface);color:var(--text);
+}
+body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):focus{
+  outline:2px solid var(--accent-text);outline-offset:1px;
+}
+.workout-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.workout-set>strong,.workout-set>button{grid-column:1/-1}
+.workout-set label{min-width:0;display:grid;gap:4px}
+.workout-set input{width:100%;min-width:0;padding:10px}
+.workout-timer button{border-radius:var(--td-button-radius)!important}
+.scale-outcome .absence-status{color:var(--danger)!important}

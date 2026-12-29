@@ -982,7 +982,7 @@ private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:(
     var problem by remember{mutableStateOf<String?>(null)}
     fun close(){if(!saving)open=false}
     DiaryDialog(onDismissRequest=::close,title={Text("ФИО")},text={
-        OutlinedTextField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
+        TrenFormField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
             singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))
         Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=14.sp)
         problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
