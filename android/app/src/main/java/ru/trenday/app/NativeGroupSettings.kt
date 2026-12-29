@@ -168,7 +168,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
                 Text(if(config==null)"График пока не настроен." else
                     config.getJSONArray("days").objects().count{it.getBoolean("enabled")}.toString()+" рабочих дней · "+config.getInt("duration")+" мин · шаг "+config.getInt("step")+" мин",
                     fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                ShellButton("Настроить график",{work=true;error=null;saveConfirmed=false},enabled=!busy)
+                TrenNavigationRow("Настроить график",{work=true;error=null;saveConfirmed=false},enabled=!busy)
             }
             SettingsPanel{
                 Text("Тарифы",fontWeight=FontWeight.SemiBold)

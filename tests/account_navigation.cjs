@@ -121,7 +121,13 @@ async function settled(){
 function check(view,tab){
   assert.equal(state().activeView,view);
   assert.equal(history.state.view,view);
-  assert.equal(elements["app-dock"].hidden,false);
+  assert.equal(elements["app-dock"].hidden,view==="chat");
+  if(view==="chat"){
+    assert.equal(elements["chat-open"].hidden,true);
+    assert.equal(elements["notifications-open"].hidden,true);
+    assert.equal(elements["header-back"].hidden,false);
+    assert.equal(elements["chat-group"].hidden,false);
+  }
   assert.equal(elements["test-banner"].hidden,true);
   assert.equal(dock.find(b=>b.dataset.dock===tab).attrs["aria-current"],"page");
 }
@@ -639,6 +645,7 @@ function check(view,tab){
   assert.equal(elements["chat-pinned"].hidden,true);
   assert.equal(elements["header-back"].hidden,false);
   assert.equal(saved?.entries.g1.chat,undefined);
+  elements["header-back"].click();await settled();check("profile","profile");
   elements["notifications-open"].click();await settled();
   assert.equal(elements["notifications-dialog"].open,true);
   assert.equal(elements["notifications-list"].children[0].children[0].textContent,"Открыт сбор заявок");
@@ -998,7 +1005,7 @@ function check(view,tab){
   assert.equal(elements["chat-form"].hidden,true);
   assert.match(elements["chat-messages"].children[0].textContent,/после восстановления/);
   assert.equal(callCount,offlineCalls);
-  dock[0].click();await settled();check("calendar","calendar");
+  elements["header-back"].click();await settled();check("calendar","calendar");
   await assert.rejects(vm.runInContext("api('/groups/g1/requests/submit',{})",context),/только чтение/);
   assert.equal(callCount,offlineCalls);
   elements["week-days"].children[2].click();await settled();

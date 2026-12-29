@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -233,6 +234,22 @@ internal fun TrenFormField(
                 }
             }
         )
+    }
+}
+
+/** A page destination, not a centered action capsule. Whole row is tappable. */
+@Composable
+internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null){
+    val theme=LocalTrenGlassTheme.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.card)
+        .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
+        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(label,color=if(enabled)theme.text else theme.muted,fontSize=16.sp)
+            if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
+        }
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=theme.muted)
     }
 }
 

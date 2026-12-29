@@ -109,8 +109,8 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                                 actual?.optJSONObject(i)?.let{a->Text("Факт: "+(a.optJSONArray("setDetails")?.objects()?.joinToString(" / "){programLine(JSONObject(it.toString()).put("sets",1),x.getString("unit"))}?.ifBlank{"Не выполнено"}?:programLine(a,x.getString("unit"))));a.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=13.sp)}}
                             }
                             if(clientId!=null){
-                                if(actual==null&&d.isNull("startedAt"))ShellButton("Выбрать комплекс",{templates=true},enabled=!busy)
-                                if(actual==null&&d.isNull("startedAt"))ShellButton(if(plan.isEmpty())"Создать план" else "Изменить план",{title=d.optString("title");rows=plan.map{rowOf(it)};mode="plan"},enabled=!busy,primary=true)
+                                if(actual==null&&d.isNull("startedAt"))TrenNavigationRow("Выбрать комплекс",{templates=true},enabled=!busy)
+                                if(actual==null&&d.isNull("startedAt"))TrenNavigationRow(if(plan.isEmpty())"Создать план" else "Изменить план",{title=d.optString("title");rows=plan.map{rowOf(it)};mode="plan"},enabled=!busy)
                                 val previous=dates.firstOrNull{it<d.getString("date")}
                                 if(plan.isEmpty()&&previous!=null)ShellButton("Копировать предыдущую тренировку",{
                                     busy=true;error=null
@@ -123,9 +123,9 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                                         mode="plan";if(rows.size!=old.size)error="Изменённые или архивные упражнения пропущены. Добавь их заново."
                                     }catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}}
                                 },enabled=!busy)
-                                if(plan.isNotEmpty()&&d.getString("date")<=d.getString("today"))ShellButton("Внести результаты",{
+                                if(plan.isNotEmpty()&&d.getString("date")<=d.getString("today"))TrenNavigationRow("Внести результаты",{
                                     mode="execution"
-                                },enabled=!busy,primary=true)
+                                },enabled=!busy)
                             }
                         }else if(mode=="execution"){
                             SharedWorkout(token,groupId,d,{data=it},onAuthFailure)
@@ -414,17 +414,16 @@ internal fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObje
                 shown.forEach{template->
                     val copy=template.getJSONArray("plan").objects().map{rowOf(it)}
                     val stale=copy.any{r->catalogue.none{it.getString("id")==r.id&&it.getInt("revision")==r.revision&&!it.optBoolean("archived")}}
-                    Panel{
-                        Text(template.getString("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
-                        Text("Упражнений: "+copy.size+" · Подходов: "+copy.sumOf{it.sets.toInt()})
-                        Text(copy.joinToString(" · "){it.name},fontSize=13.sp,maxLines=3)
+                    val name=template.getString("title")
+                    val summary="Упражнений: "+copy.size+" · Подходов: "+copy.sumOf{it.sets.toInt()}+"\n"+copy.joinToString(" · "){it.name}
+                    if(choose==null){
+                        TrenNavigationRow(name,{error="";title=name;rows=copy;editing=template},enabled=!busy,subtitle=summary)
+                        if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                    }else Panel{
+                        Text(name,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Text(summary,fontSize=13.sp)
                         if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error)
-                        ShellButton(if(choose==null)"Открыть" else "Выбрать",{
-                            val name=template.getString("title")
-                            if(choose!=null)choose(name,copy) else{
-                                error="";title=name;rows=copy;editing=template
-                            }
-                        },enabled=!busy&&(choose==null||!stale))
+                        ShellButton("Выбрать",{choose(name,copy)},enabled=!busy&&!stale)
                     }
                 }
             }

@@ -993,3 +993,29 @@ body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],
 .signed-in .content-inner:has(#chat:not([hidden])){padding-top:0}
 #chat .chat-top{top:var(--chat-brand-height,60px)}
 #chat-messages{padding-top:calc(var(--chat-brand-height,60px) + var(--chat-heading-height,44px) + 8px);scroll-padding-top:calc(var(--chat-brand-height,60px) + var(--chat-heading-height,44px))}
+
+/* Chat is a child page, not another dock destination. */
+.chat-screen .top .brand{display:none}
+.chat-screen .top{justify-content:flex-start;gap:12px}
+.chat-screen #chat-group{min-width:0;flex:1;font-size:18px;line-height:1.3;overflow-wrap:anywhere;white-space:normal;margin:0}
+.chat-screen #chat{--chat-bottom:max(8px,env(safe-area-inset-bottom))}
+.chat-screen.chat-typing #chat{--chat-bottom:6px}
+.chat-screen.chat-short .frosted-header{display:flex}
+.chat-screen .content-inner:has(#chat:not([hidden])){padding-bottom:0}
+.chat-screen .chat-top:has(.chat-pages:has(#chat-older[hidden] + #chat-latest[hidden]) + #chat-pinned[hidden]){padding:0;gap:0}
+.chat-screen #chat-messages{padding-bottom:calc(var(--chat-bottom) + var(--composer-height) + 8px)}
+/* Page navigation: left-aligned text, neutral trailing chevron, no button rim. */
+button.navigation-row{position:relative;display:flex;align-items:center;text-align:left;justify-content:space-between;gap:12px;
+  width:100%;min-height:48px;padding:10px 14px;border:0;border-radius:16px;box-shadow:none;background:var(--surface);
+  color:var(--text);font:inherit;font-size:16px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+button.navigation-row::after{content:"";flex:none;width:18px;height:18px;background:var(--muted);
+  -webkit-mask:url(./icon-chevron-right.svg) center/contain no-repeat;mask:url(./icon-chevron-right.svg) center/contain no-repeat}
+button.navigation-row:active:not(:disabled){background:var(--surface-hover)}
+button.navigation-row:disabled{opacity:.52}
+.navigation-info{display:grid;min-width:0;gap:4px;text-align:left}
+.navigation-info strong{font-weight:600}
+.navigation-info small{color:var(--muted)}
+.form-card>button.navigation-row{padding-inline:0;border-radius:0}
+
+/* Ordinary reading and form cards are solid, not glass controls. */
+:is(.signed-in,#app-settings,dialog) .form-card{border:0;box-shadow:none}

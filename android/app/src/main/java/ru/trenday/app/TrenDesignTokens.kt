@@ -14,7 +14,7 @@ internal object TrenDesignTokens {
     const val dayMarkBg = 0xFF101012
     const val daySwitchOff = 0xFFD1D1D6
     const val dayOccupied = 0xFF087737
-    const val dayDanger = 0xFF8F1727
+    const val dayDanger = 0xFFB91D24
     const val dayLessonRegular = 0xFF805D00
     const val dayLessonPersonal = 0xFF931199
     const val dayLessonWindow = 0xFF106CB1
@@ -38,7 +38,7 @@ internal object TrenDesignTokens {
     const val nightMarkBg = 0xFF101012
     const val nightSwitchOff = 0xFF48484A
     const val nightOccupied = 0xFF61DE78
-    const val nightDanger = 0xFFFFB0B5
+    const val nightDanger = 0xFFFF6961
     const val nightLessonRegular = 0xFFFFDA39
     const val nightLessonPersonal = 0xFFFF83FF
     const val nightLessonWindow = 0xFF70C7FF

@@ -370,7 +370,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             if(!personal||markable)ShellButton("Зарегистрировать оплату",{
                                 dismiss();receipt=member to (if(personal)CardPage.PERSONAL else CardPage.PAY)
                             },enabled=!busy)
-                            ShellButton("Анкета",{dismiss();onCard(member.getString("id"))},enabled=!busy)
+                            TrenNavigationRow("Анкета",{dismiss();onCard(member.getString("id"))},enabled=!busy)
                             ShellButton("Остаток тренировок",{dismiss();payment=member},enabled=!busy)
                         }
                         index<0->{

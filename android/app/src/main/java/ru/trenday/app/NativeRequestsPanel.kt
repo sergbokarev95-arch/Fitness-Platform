@@ -208,7 +208,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 RequestCard{
                     if(done){
                         Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Bold)
-                        ShellButton("Перейти в дневник",{onDiary(week)},enabled=enabled,primary=true)
+                        TrenNavigationRow("Перейти в дневник",{onDiary(week)},enabled=enabled)
                         ShellButton(if(expanded)"Свернуть ответы  ⌃" else "Показать ответы · $answered из $total  ⌄",{expanded=!expanded})
                     }else if(collection=="not_open"){
                         if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=enabled,primary=true)

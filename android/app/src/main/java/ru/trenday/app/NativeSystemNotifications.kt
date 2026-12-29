@@ -126,7 +126,7 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
             }
         },enabled=foreground)
     }
-    ShellButton("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
+    TrenNavigationRow("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
     ShellButton("Тестовое уведомление",{
         refresh()
         note=if(NativeSystemNotifications.postTest(context))"Локальное уведомление отправлено." else "Проверь системное разрешение и канал тестовых уведомлений."

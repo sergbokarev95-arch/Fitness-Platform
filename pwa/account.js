@@ -54,8 +54,11 @@ function updateShell(){
   document.body.classList.toggle("signed-in",signed);
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
-  el("app-dock").hidden=!signed||appSettings;
-  el("chat-open").hidden=!signed||appSettings||!currentGroup;
+  const chatScreen=signed&&activeView==="chat";
+  document.body.classList.toggle("chat-screen",chatScreen);
+  el("app-dock").hidden=!signed||appSettings||chatScreen;
+  el("chat-open").hidden=!signed||appSettings||chatScreen||!currentGroup;
+  el("chat-group").hidden=!chatScreen;
   el("chat-open").disabled=busy;
   el("chat-open").setAttribute("aria-pressed",String(activeView==="chat"));
   const client=signed&&currentGroup?.role==="client";
@@ -74,8 +77,8 @@ function updateShell(){
   el("diary-requests-open").disabled=busy;
   document.body.classList.toggle("diary-requests-visible",showRequests);
   renderDiaryRequestsBadge();
-  el("theme").hidden=!navReady||appSettings;el("app-settings-done").hidden=!navReady||!appSettings;
-  el("notifications-open").hidden=!signed||appSettings;
+  el("theme").hidden=!navReady||appSettings||chatScreen;el("app-settings-done").hidden=!navReady||!appSettings;
+  el("notifications-open").hidden=!signed||appSettings||chatScreen;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
   el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
   const trainer=signed&&currentGroup?.role==="trainer";
@@ -371,6 +374,8 @@ function bindForm(id, fn) {
 }
 function label(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
 function actionButton(text,fn,cls="secondary",local=false){const b=label("button",text,cls);b.type="button";b.dataset.onlineOnly=String(!local);b.disabled=Boolean(offlineSnapshot)&&!local;b.addEventListener("click",()=>{if(!offlineSnapshot||local)run(fn,b);});return b;}
+function navigationRow(text,fn,local=false){return actionButton(text,fn,"navigation-row",local);}
+
 el("edit-name").addEventListener("click",()=>{
   if(!account||offlineSnapshot||busy)return;
   el("my-name").value=account.name;el("name-note").textContent="";el("name-dialog").showModal();
@@ -722,7 +727,7 @@ function renderExercises(){
     }
   }
   search.addEventListener("input",()=>{p.query=search.value;listItems();});
-  body.append(actionButton("Комплексы тренировок",async()=>{
+  body.append(navigationRow("Комплексы тренировок",async()=>{
     const data=await api(templatePath(p.gid));if(exercisePage!==p)return;
     p.templates=data.templates;p.oldTemplates=false;renderTemplates(p);
   }),search,tabs,category,count,list);listItems();
@@ -839,7 +844,7 @@ function renderSupport(){
     },"primary"));return;
   }
   body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true));
-  for(const t of p.data.tickets)body.append(actionButton(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+numericDate(t.createdAt.slice(0,10))+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
+  for(const t of p.data.tickets)body.append(navigationRow(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+numericDate(t.createdAt.slice(0,10))+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
   if(!p.data.tickets.length)body.append(label("p","Обращений пока нет.","hint"));
   if(p.data.hasOlder)body.append(label("p","Последние 100 обращений.","hint"));
 }
@@ -1365,12 +1370,19 @@ function templateCards(body,items,exercises,select,assign){
   if(!items.length)body.append(label("p",assign?"Создай комплекс в справочнике упражнений.":"Пока нет комплексов.","hint"));
   for(const t of items){
     const stale=t.plan.some(r=>!exercises.some(x=>x.id===r.exerciseId&&x.revision===r.exerciseRevision&&!x.archived));
-    const card=label("div","","form-card");
-    card.append(label("strong",t.title),label("span","Упражнений: "+t.plan.length+" · Подходов: "+t.plan.reduce((n,x)=>n+x.sets,0)),
-      label("small",t.plan.map(x=>x.name).join(" · "),"hint"));
-    if(stale)card.append(label("p","В справочнике замени изменённые или архивные упражнения.","hint"));
-    if(!assign||!stale)card.append(actionButton(assign?"Выбрать":"Открыть",()=>select(t)));
-    body.append(card);
+    const summary="Упражнений: "+t.plan.length+" · Подходов: "+t.plan.reduce((n,x)=>n+x.sets,0);
+    if(!assign){
+      const row=navigationRow("",()=>select(t));const info=label("span","","navigation-info");
+      info.append(label("strong",t.title),label("small",summary),label("small",t.plan.map(x=>x.name).join(" · ")));
+      row.append(info);body.append(row);
+      if(stale)body.append(label("p","В справочнике замени изменённые или архивные упражнения.","hint"));
+    }else{
+      const card=label("div","","form-card");
+      card.append(label("strong",t.title),label("span",summary),label("small",t.plan.map(x=>x.name).join(" · "),"hint"));
+      if(stale)card.append(label("p","В справочнике замени изменённые или архивные упражнения.","hint"));
+      else card.append(actionButton("Выбрать",()=>select(t)));
+      body.append(card);
+    }
   }
 }
 function templatePath(gid){return "/groups/"+gid+"/training-templates";}
@@ -1444,23 +1456,23 @@ function renderPrograms(){
       body.append(card);
     }
     if(p.trainer){
-      if(!d.actual&&!d.startedAt)body.append(actionButton("Выбрать комплекс",async()=>{
+      if(!d.actual&&!d.startedAt)body.append(navigationRow("Выбрать комплекс",async()=>{
         const result=await api(templatePath(p.gid));if(programPage!==e)return;
         body.replaceChildren(label("strong","Комплексы · "+numericDate(d.date)),label("p","Настрой копию перед сохранением. Исходный комплекс не изменится.","hint"),actionButton("Назад",renderPrograms));
         templateCards(body,result.templates.filter(t=>!t.archived),d.exercises,t=>{
           e.title=t.title;e.rows=t.plan.map(x=>({...x}));e.mode="plan";renderPrograms();
         },true);
       }));
-      if(!d.actual&&!d.startedAt)body.append(actionButton(d.plan.length?"Изменить план":"Создать план",async()=>{e.title=d.title||"";e.mode="plan";e.rows=d.plan.map(x=>({...x}));renderPrograms();},"primary",true));
+      if(!d.actual&&!d.startedAt)body.append(navigationRow(d.plan.length?"Изменить план":"Создать план",async()=>{e.title=d.title||"";e.mode="plan";e.rows=d.plan.map(x=>({...x}));renderPrograms();},true));
       if(!d.plan.length&&d.dates.some(date=>date<d.date))body.append(actionButton("Копировать предыдущую тренировку",async()=>{
         const prev=d.dates.find(date=>date<d.date),source=await api(programQuery(e,prev));if(programPage!==e)return;
         const active=new Map(d.exercises.filter(x=>!x.archived).map(x=>[x.id,x]));
         e.title=source.title||"";e.rows=source.plan.filter(x=>active.get(x.exerciseId)?.revision===x.exerciseRevision).map(x=>({...x}));e.mode="plan";renderPrograms();
         if(e.rows.length!==source.plan.length)el("payments-note").textContent="Изменённые или архивные упражнения пропущены. Добавь их заново.";
       }));
-      if(d.plan.length&&d.date<=d.today)body.append(actionButton("Внести результаты",async()=>{
+      if(d.plan.length&&d.date<=d.today)body.append(navigationRow("Внести результаты",async()=>{
         e.mode="execution";renderPrograms();
-      },"primary",true));
+      },true));
     }
     return;
   }
@@ -3648,7 +3660,7 @@ function renderRequests(){
     let container=body;
     if(data.draft){
       el("requests-state").textContent=data.publication?.state==="published"?"Неделя утверждена":"Расписание составлено";
-      body.append(actionButton("Перейти в дневник",diary,"primary"));
+      body.append(navigationRow("Перейти в дневник",diary));
       const section=label("div","","request-details"),content=label("div","","request-answer-clip");
       container=label("div","","request-answer-content");
       const button=label("button","Показать ответы · "+answered+" из "+total,"request-answer-toggle");button.type="button";button.setAttribute("aria-expanded","false");
@@ -4402,7 +4414,7 @@ function returnToDiary(button){
 el("chat-open").addEventListener("click",async()=>{
   if(busy||!account||!currentGroup||!mayLeaveRequests())return;
   hapticTick();
-  if(activeView==="chat"){appBack();return;}
+  if(activeView==="chat")return;
   await run(()=>loadChat(),el("chat-open"));
 });
 document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
@@ -4447,6 +4459,7 @@ function appBack(){
   if(el("payments-dialog").open){cardBack();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(activeView==="requests"){returnToDiary();return;}
+  if(activeView==="chat"&&navDepth<=0){run(()=>loadCalendar(offlineSnapshot?"":calendarData?.week||"",selectedDate||""));return;}
   if(navDepth>0){history.back();return;}
   if(activeView==="app-settings"){show(account?"profile":settingsReturn);return;}
   if(activeView==="settings")run(()=>openGroup(currentGroup.id));

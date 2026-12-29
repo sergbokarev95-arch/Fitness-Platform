@@ -277,9 +277,6 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     val focus=remember{FocusRequester()}
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         if(offline||!foreground)Spacer(Modifier.height(top))
-        if(offline||!foreground)Row(verticalAlignment=Alignment.CenterVertically){
-            Text(group.name,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-        }
         if(offline||!foreground){
             Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
         }else{
@@ -310,7 +307,6 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             Column(Modifier.align(Alignment.TopCenter).padding(top=top).fillMaxWidth()
                 .onSizeChanged{topPanelHeight=with(density){it.height.toDp()}}
                 .frostedHeader(transcript,LocalTrenGlassTheme.current).padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text(group.name,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
             page?.optJSONObject("pinned")?.let{pinned->
                 Row(Modifier.fillMaxWidth().background(scheme.surface,RoundedCornerShape(14.dp)).padding(horizontal=10.dp),
                     verticalAlignment=Alignment.CenterVertically){

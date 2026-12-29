@@ -104,7 +104,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                 }
             }
         }else{
-            ShellButton("Комплексы тренировок",{templates=true},enabled=!busy&&data!=null)
+            TrenNavigationRow("Комплексы тренировок",{templates=true},enabled=!busy&&data!=null)
             ExerciseInput(query,"Поиск упражнения",!busy){query=it}
             LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=16.dp)){
                 item{

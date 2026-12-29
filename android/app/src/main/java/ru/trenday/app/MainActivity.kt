@@ -387,12 +387,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
         if(selected==1){navigate(0);return}
+        if(selected==2&&history.isEmpty()){selected=0;return}
         if(history.isNotEmpty()){
             selected=history.last()
             history=history.copyOf(history.size-1)
         }
     }
-    BackHandler(settingsOpen||history.isNotEmpty()||selected==1||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
@@ -513,7 +514,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     key(group.id,token){
                         NativeChatPanel(token,group,foreground,isOffline,onReload,
                             Modifier.fillMaxSize().padding(horizontal=TrenDesignTokens.edge.dp),
-                            maxOf(chatIme+6.dp,navigationBottom+12.dp,dockBottom+APPLE_DOCK_HEIGHT_DP.dp+72.dp),listState,top=headerHeight
+                            maxOf(chatIme+6.dp,navigationBottom+8.dp),listState,top=headerHeight
                         ){count,read->
                             chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
                             if(read)chatRefresh++
@@ -587,7 +588,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
                     }else if(selected!=4&&selected!=3&&group==null){
                         item{InfoCard(ink,muted,"Нет групп","Создай группу или прими приглашение.")}
-                        item{ShellButton("Мои группы",{navigate(3)},primary=true)}
+                        item{TrenNavigationRow("Мои группы",{navigate(3)})}
                     }else when(selected){
                         0 -> {
                             val cal=calendar
@@ -643,7 +644,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     }
                                 }else if(!cal.getBoolean("configured")){
                                     item{InfoCard(ink,muted,"Рабочий график","Настрой рабочие дни, время и перерывы.")}
-                                    item{ShellButton("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline,primary=true)}
+                                    item{TrenNavigationRow("Настроить график",{groupSettings=trainerDetail},enabled=trainerDetail!=null&&!busy&&!isOffline)}
                                 }else if(current==null||!current.optBoolean("working")){
                                     if(cal.optString("requestState")=="open")item{Text("Выходной",Modifier.fillMaxWidth(),color=muted,textAlign=TextAlign.Center)}
                                 }else{
@@ -724,7 +725,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
                                     if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=group==null)
                                     if(group?.role=="trainer"){
-                                        ShellButton("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
+                                        TrenNavigationRow("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
                                     }else{
                                         if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
                                     }
@@ -744,15 +745,15 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
                                     if(group?.role=="trainer"){
                                         if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
-                                        ShellButton("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
+                                        TrenNavigationRow("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
                                     }
                                 }
                             }
                             item{
                                 Panel{
                                     Text("Только вымышленные данные",color=muted,fontSize=13.sp)
-                                    ShellButton("Системные объявления",{showAnnouncements=true},enabled=!busy&&!isOffline)
-                                    if(account.canCreateGroup)ShellButton("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
+                                    TrenNavigationRow("Системные объявления",{showAnnouncements=true},enabled=!busy&&!isOffline)
+                                    if(account.canCreateGroup)TrenNavigationRow("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
                                     NativeRecoveryCreateSection(token,foreground,isOffline)
                                     ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                                 }
@@ -770,6 +771,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             .statusBarsPadding()){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
+                if(selected==2&&!settingsOpen){
+                    TrenIconButton(R.drawable.ic_chevron_left,"Назад",{goBack()})
+                    Text(group?.name?:"Чат",Modifier.weight(1f),color=ink,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
+                }else{
                 Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
                     modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
@@ -781,6 +786,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }else {
                     key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
                     SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
+                }
                 }
             }
             GlassDivider(LocalTrenGlassTheme.current)
@@ -854,17 +860,17 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
             }
         }
-        if(!settingsOpen&&group!=null&&chatIme<=0.dp){
+        if(!settingsOpen&&selected!=2&&group!=null){
             Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                    TrenGlassIconButton(onClick={if(selected==2)goBack() else navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
-                        TrenDockGlyph("chat",if(selected==2)accent else MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
+                    TrenGlassIconButton(onClick={navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
+                        TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
                     }
                 }
                 TrenUnreadBadge(activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),Modifier.align(Alignment.TopEnd))
             }
         }
-        if(!settingsOpen)key(dockReset){
+        if(!settingsOpen&&selected!=2)key(dockReset){
             TrenLiquidGlassBottomBar(
                 client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(if(selected==2)history.lastOrNull{it!=2}?:0 else selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)

@@ -103,7 +103,10 @@ import com.kyant.backdrop.catalog.components.*
     shape: Shape = RoundedCornerShape(24.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier.fillMaxWidth().glassCardSurface(theme,backdrop,shape).padding(contentPadding),
+    // Static reading cards are opaque and unframed; preserve optical cards when explicitly requested.
+    val surface = if(backdrop == null) Modifier.clip(shape).background(theme.card)
+        else Modifier.glassCardSurface(theme,backdrop,shape)
+    Column(modifier.fillMaxWidth().then(surface).padding(contentPadding),
         verticalArrangement=Arrangement.spacedBy(spacing),content=content)
 }
 

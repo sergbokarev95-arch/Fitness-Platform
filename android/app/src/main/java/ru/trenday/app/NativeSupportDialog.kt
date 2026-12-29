@@ -100,7 +100,7 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
                 ShellButton("Новое обращение",{creating=true;reset()},enabled=!busy,primary=true)
                 val tickets=data?.optJSONArray("tickets")?.objects().orEmpty()
                 if(tickets.isEmpty()&&!busy&&error==null)SettingsPanel{Text("Обращений пока нет.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                tickets.forEach{t->ShellButton(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty()+" · "+TrenCalendarText.date(t.getString("createdAt").take(10))+(if(t.optInt("unread")>0)" · Новых: "+t.optInt("unread") else ""),{refresh(t.getString("id"))},enabled=!busy)}
+                tickets.forEach{t->TrenNavigationRow(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty()+" · "+TrenCalendarText.date(t.getString("createdAt").take(10))+(if(t.optInt("unread")>0)" · Новых: "+t.optInt("unread") else ""),{refresh(t.getString("id"))},enabled=!busy)}
                 if(data?.optBoolean("hasOlder")==true)Text("Последние 100 обращений.",fontSize=13.sp)
             }
         }
