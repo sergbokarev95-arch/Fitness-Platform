@@ -25,7 +25,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.time.LocalDate
 
-private data class ProgramRow(val id:String,val revision:Int,val name:String,val unit:String,val sets:String,val amount:String,val load:String,val note:String,val rest:String="")
+internal data class ProgramRow(val id:String,val revision:Int,val name:String,val unit:String,val sets:String,val amount:String,val load:String,val note:String,val rest:String="")
 private fun rowOf(x:JSONObject,a:JSONObject=x)=ProgramRow(x.getString("exerciseId"),x.getInt("exerciseRevision"),x.getString("name"),x.getString("unit"),a.optInt("sets").toString(),a.optInt("amount").toString(),if(a.isNull("load"))"" else a.optString("load"),a.optString("note"),x.optString("rest",""))
 private fun amountLabel(unit:String)=when(unit){"seconds"->"Секунд";"minutes"->"Минут";else->"Повторений"}
 private fun programLine(x:JSONObject,unit:String):String{
@@ -306,7 +306,7 @@ private fun WorkoutFields(title:String,rename:(String)->Unit,rows:List<ProgramRo
 }
 
 @Composable
-private fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObject>,close:()->Unit,
+internal fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObject>,close:()->Unit,
                             authFailure:()->Unit,choose:((String,List<ProgramRow>)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var list by remember{mutableStateOf<List<JSONObject>>(emptyList())}
