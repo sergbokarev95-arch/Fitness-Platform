@@ -3018,7 +3018,7 @@ function openSlot(cal,index,free=null,person=null,quick=false){
       button("Анкета",()=>{
         closeDraftEditor();
         run(()=>openPayments(member));
-      });
+      },"navigation-row");
       button("Остаток тренировок",async()=>{
         const editor=draftEditor,notice=label("p","Загружаю баланс…");
         body.replaceChildren(notice);
@@ -3035,10 +3035,10 @@ function openSlot(cal,index,free=null,person=null,quick=false){
           stats.append(label("b","Остаток тренировок: "+units.remainingUnits),label("small","Персональные тренировки оплачиваются отдельно.","hint"));
           notice.after(stats);
         }catch{notice.textContent="Не удалось загрузить баланс.";}
-      });
+      },"navigation-row");
       button("Назад",()=>menu(null));
     }else{
-      for(const m of s.members)button(m.name,()=>menu(m));
+      for(const m of s.members)button(m.name,()=>menu(m),"navigation-row");
       if(cal.attendance?.[s.id]?.editableMembers?.length)button("Посещаемость",()=>{closeDraftEditor();openAttendance(cal,s);});
       if(!published||s.a>Date.now()/60000)button("Изменить всё занятие",()=>{closeDraftEditor();openDraftEditor(cal,index,date);});
     }

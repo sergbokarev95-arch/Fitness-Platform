@@ -7,7 +7,7 @@ internal object TrenDesignTokens {
     const val daySurfaceHover = 0xFFEDEDF1
     const val dayLine = 0xFFD8D8DC
     const val dayText = 0xFF000000
-    const val dayMuted = 0xFF696970
+    const val dayMuted = 0xFF606068
     const val dayAccent = 0xFFD91E25
     const val dayAccentText = 0xFFA8171D
     const val dayOnAccent = 0xFFFFFFFF
@@ -26,6 +26,7 @@ internal object TrenDesignTokens {
     const val dayPaymentPaid = 0xFF13803B
     const val dayPaymentCredit = 0xFFDA7100
     const val dayPaymentUnpaid = 0xFFD91E25
+    const val dayPopupFill = 0xFFE5E5EC
     const val nightBg = 0xFF000000
     const val nightSurface = 0xFF1C1C1E
     const val nightSurfaceHover = 0xFF2C2C2E
@@ -50,6 +51,7 @@ internal object TrenDesignTokens {
     const val nightPaymentPaid = 0xFF57E780
     const val nightPaymentCredit = 0xFFFFA43B
     const val nightPaymentUnpaid = 0xFFFF595E
+    const val nightPopupFill = 0xFF1C1C20
     const val edge = 16
     const val panelRadius = 24
     const val buttonRadius = 14

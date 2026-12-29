@@ -7,16 +7,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +21,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import dev.appleuikit.glass.GlassDivider
 
 /** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
  * Fixed frosted material is independent of the adjustable dock/control blur.
@@ -61,31 +57,17 @@ internal fun TrenPopupDialog(
     containerColor:Color=Color.Unspecified,
     modifier:Modifier=Modifier
 ){
-    val theme=LocalTrenGlassTheme.current
-    val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    MaterialAlertDialog(
-        onDismissRequest=onDismissRequest,properties=properties,shape=capsule,
-        modifier=modifier.popupGlass(),
-        containerColor=Color.Transparent,tonalElevation=0.dp,
-        title={
-            TrenPopupWindowEffects()
-            CompositionLocalProvider(LocalTrenControlBackdrop provides null){
-                Column { title(); GlassDivider(theme,Modifier.padding(top=10.dp)) }
-            }
-        },
-        text=if(text!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){text()}}}else null,
-        confirmButton={CompositionLocalProvider(LocalTrenControlBackdrop provides null){confirmButton()}},
-        dismissButton=if(dismissButton!=null){{CompositionLocalProvider(LocalTrenControlBackdrop provides null){dismissButton()}}}else null
-    )
+    DiaryDialog(onDismissRequest,title,text={if(text!=null)text()},confirmButton={
+        CompositionLocalProvider(LocalTrenDialogConfirmation provides true){confirmButton()}
+    },dismissButton=if(dismissButton!=null){{CompositionLocalProvider(LocalTrenDialogConfirmation provides true){dismissButton()}}}else null,
+        properties=properties)
 }
 
 @Composable
 internal fun Modifier.popupGlass():Modifier {
     val theme=LocalTrenGlassTheme.current
     val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    val fill=if(theme.dark) Color(0xED1C1C20) else Color(0xEDFFFFFF)
-    val rim=if(theme.dark) listOf(Color.White.copy(alpha=.35f),Color.White.copy(alpha=.10f),Color.White.copy(alpha=.24f))
-        else listOf(Color.White,Color(0xFFC1C2C9).copy(alpha=.60f),Color.White)
+    val fill=Color(if(theme.dark)TrenDesignTokens.nightPopupFill else TrenDesignTokens.dayPopupFill).copy(alpha=.95f)
     return shadow(12.dp,capsule,clip=false)
         .background(fill,capsule)
 }
@@ -98,7 +80,7 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
         CompositionLocalProvider(LocalTrenControlBackdrop provides null,LocalTrenGlassTheme provides theme){
             Surface(modifier=Modifier.fillMaxWidth().popupGlass(),color=Color.Transparent,
                 contentColor=theme.text,shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)){
-                Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
             }
         }
     }
@@ -108,7 +90,7 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
 internal fun DiaryDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
     confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,properties:DialogProperties=DialogProperties()){
     CalendarPopup(onDismissRequest,properties){
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=20.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)){title()}
             text()
             confirmButton()

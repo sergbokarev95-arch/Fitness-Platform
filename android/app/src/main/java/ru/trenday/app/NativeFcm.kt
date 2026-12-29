@@ -156,7 +156,7 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
     }
     val configured=state?.optBoolean("configured")==true
     val registered=state?.optBoolean("registered")==true&&NativeFcm.matchesBinding(context,state?.optString("binding"))
-    Text("Серверные push",fontWeight=FontWeight.Bold,fontSize=14.sp)
+    Text("Серверные push",fontWeight=FontWeight.Bold,fontSize=16.sp)
     Text(when{
         offline->"Нет соединения."
         state==null->"Состояние сервера не подтверждено."
@@ -164,6 +164,7 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
         registered->"Устройство зарегистрировано для push."
         else->"Push на этом устройстве выключен."
     },fontSize=13.sp,color=scheme.onSurfaceVariant)
+    TrenActionGroup{
     if(configured){
         ShellButton(if(registered)"Отключить push" else "Включить push",{
             val current=state?:return@ShellButton
@@ -190,5 +191,6 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
         },enabled=foreground&&!offline&&!busy)
     }
     ShellButton("Проверить сервер push",{refresh++},enabled=foreground&&!offline&&!busy)
-    if(note.isNotBlank())Text(note,fontSize=12.sp,color=scheme.onSurfaceVariant)
+    if(note.isNotBlank())Text(note,fontSize=14.sp,color=scheme.onSurfaceVariant)
+    }
 }

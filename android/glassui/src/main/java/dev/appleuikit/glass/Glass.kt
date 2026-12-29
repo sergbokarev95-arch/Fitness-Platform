@@ -191,6 +191,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     contentPadding: PaddingValues = PaddingValues(horizontal=16.dp),
     adaptiveHeight: Boolean = false,
     contentColor: Color = Color.Unspecified,
+    staticFill: Color = Color.Unspecified,
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit
 ) {
@@ -219,7 +220,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
             } else {
                 // Static fallback only: no optical animation or separate moving layers.
                 Row(modifier.clip(CircleShape).background(theme.card).background(
-                    if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else fill)
+                    if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else if(staticFill.isSpecified)staticFill else fill)
                     .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
                     .heightIn(min=minHeight).padding(contentPadding),
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),

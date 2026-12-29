@@ -286,7 +286,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             var destination by remember(entry,member){mutableStateOf<Pair<String,String>?>(null)}
             fun dismiss(){if(!busy){slotMenu=null;personMenu=null;error=null}}
             DiaryDialog(onDismissRequest={dismiss()},title={Text(member?.optString("name")?:if(index<0)"Свободное время" else "Тренировка")},
-                text={Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                text={Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     val displayEnd=if(mode in listOf("extra","personal"))java.time.LocalTime.parse(s.getString("start")).plusMinutes(length.toLong()).toString() else s.getString("end")
                     Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+s.getString("start")+"–"+displayEnd,fontSize=14.sp)
                     when{
@@ -316,8 +316,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             var expanded by remember{mutableStateOf(false)}
                             if(clients.isEmpty())Text("В группе нет доступных клиентов.")
                             else {
-                                ShellButton((chosen?.getString("name")?:"Выбрать клиента")+if(expanded)"  ⌃" else "  ⌄",
-                                    {expanded=!expanded},enabled=!busy)
+                                TrenDisclosureButton(chosen?.getString("name")?:"Выбрать клиента",expanded,{expanded=!expanded},enabled=!busy)
                                 if(expanded)Column(Modifier.fillMaxWidth().heightIn(max=232.dp)
                                     .background(scheme.surfaceVariant,RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState())){
                                     for(p in clients){
@@ -370,8 +369,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             if(!personal||markable)ShellButton("Зарегистрировать оплату",{
                                 dismiss();receipt=member to (if(personal)CardPage.PERSONAL else CardPage.PAY)
                             },enabled=!busy)
-                            TrenNavigationRow("Анкета",{dismiss();onCard(member.getString("id"))},enabled=!busy)
-                            ShellButton("Остаток тренировок",{dismiss();payment=member},enabled=!busy)
+                            TrenNavigationGroup(TrenDestination("Анкета",{dismiss();onCard(member.getString("id"))},!busy),
+                                TrenDestination("Остаток тренировок",{dismiss();payment=member},!busy))
                         }
                         index<0->{
                             if(available.isNotEmpty())ShellButton("Выбрать из заявок",{mode="regular"},enabled=!busy)
@@ -386,7 +385,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             ShellButton("Назначить персональную тренировку",{chosen=null;mode="personal"},enabled=!busy)
                         }
                         else->{
-                            for(p in s.getJSONArray("members").objects())ShellButton(p.getString("name"),{personMenu=p},enabled=!busy)
+                            DiaryGroup(s.getJSONArray("members").objects()){p->
+                                TrenNavigationRow(p.getString("name"),{personMenu=p},enabled=!busy,grouped=true)
+                            }
                             if(markable)ShellButton("Посещаемость",{attendanceId=null;dismiss();attendanceTarget=edit},enabled=!busy)
                             if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
                                 ShellButton("Изменить всё занятие",{dismiss();if(published)amendTarget=edit else target=edit},enabled=!busy,primary=true)

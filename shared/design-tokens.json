@@ -5,7 +5,7 @@
     "surface-hover": "#EDEDF1",
     "line": "#D8D8DC",
     "text": "#000000",
-    "muted": "#696970",
+    "muted": "#606068",
     "accent": "#D91E25",
     "accent-text": "#A8171D",
     "on-accent": "#FFFFFF",
@@ -23,7 +23,8 @@
     "personal-stripe": "#D600DA",
     "payment-paid": "#13803B",
     "payment-credit": "#DA7100",
-    "payment-unpaid": "#D91E25"
+    "payment-unpaid": "#D91E25",
+    "popup-fill": "#E5E5EC"
   },
   "night": {
     "bg": "#000000",
@@ -49,7 +50,8 @@
     "personal-stripe": "#F42AFF",
     "payment-paid": "#57E780",
     "payment-credit": "#FFA43B",
-    "payment-unpaid": "#FF595E"
+    "payment-unpaid": "#FF595E",
+    "popup-fill": "#1C1C20"
   },
   "sizes": {
     "edge": 16,

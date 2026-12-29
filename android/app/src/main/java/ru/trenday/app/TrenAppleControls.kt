@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
@@ -48,6 +49,9 @@ import dev.appleuikit.glass.GlassSegments
 import dev.appleuikit.glass.GlassSlider
 import dev.appleuikit.glass.GlassSwitch
 import kotlin.math.roundToInt
+
+internal val LocalTrenStandaloneAction = compositionLocalOf { false }
+internal val LocalTrenDialogConfirmation = compositionLocalOf { false }
 
 /** A thin adapter to the approved kit button. No second silhouette or motion layer. */
 @Composable
@@ -83,15 +87,16 @@ internal fun TrenGlassAction(
     }
     GlassButton(backdrop=shared?:ownSource,theme=if(glass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
-        contentColor=ink,onClick=onClick,content=content)
+        contentColor=ink,staticFill=if(!glass&&!primary&&!theme.dark&&(theme.popupControls||LocalTrenStandaloneAction.current)) theme.card else Color.Unspecified,onClick=onClick,content=content)
 }
 
 @Composable
 internal fun TrenTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=6.dp),
     content:@Composable RowScope.()->Unit){
-    TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,compact=true,
-        contentPadding=contentPadding,minHeight=TrenDesignTokens.compactActionHeight.dp,content=content)
+    val confirmation=LocalTrenDialogConfirmation.current
+    TrenGlassAction(onClick=onClick,modifier=if(confirmation)modifier.fillMaxWidth() else modifier,enabled=enabled,compact=true,
+        contentPadding=contentPadding,minHeight=if(confirmation)44.dp else TrenDesignTokens.compactActionHeight.dp,content=content)
 }
 
 @Composable
@@ -216,7 +221,7 @@ internal fun TrenFormField(
     val ink=if(enabled)theme.text else theme.muted
     Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(4.dp)){
         if(label!=null)CompositionLocalProvider(LocalContentColor provides if(isError)scheme.error else theme.muted){
-            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=13.sp,lineHeight=18.sp)){label()}
+            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=14.sp,lineHeight=18.sp)){label()}
         }
         androidx.compose.foundation.text.BasicTextField(
             value=value,onValueChange=onValueChange,enabled=enabled,
@@ -239,24 +244,43 @@ internal fun TrenFormField(
 
 /** A page destination, not a centered action capsule. Whole row is tappable. */
 @Composable
-internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null){
+internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null,grouped:Boolean=false){
     val theme=LocalTrenGlassTheme.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.card)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else 18.dp)).background(theme.card)
         .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
-        .heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
+        .heightIn(min=44.dp).padding(horizontal=16.dp,vertical=9.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(label,color=if(enabled)theme.text else theme.muted,fontSize=16.sp)
+            Text(label,color=if(enabled)theme.text else theme.muted,fontSize=17.sp)
             if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
         }
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=theme.muted)
     }
 }
 
+/** Navigation rows share a single solid card; actions never occupy it. */
+internal data class TrenDestination(val label:String,val onClick:()->Unit,val enabled:Boolean=true,val subtitle:String?=null)
+@Composable
+internal fun TrenNavigationGroup(vararg destinations:TrenDestination){
+    DiaryGroup(destinations.toList()){d->TrenNavigationRow(d.label,d.onClick,d.enabled,d.subtitle,grouped=true)}
+}
+@Composable
+internal fun TrenActionGroup(content:@Composable ColumnScope.()->Unit){
+    CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    }
+}
+@Composable
+internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit,enabled:Boolean=true){
+    TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled){
+        Text(label,Modifier.weight(1f),fontSize=17.sp,textAlign=TextAlign.Start)
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp).rotate(if(expanded)-90f else 90f),tint=LocalTrenGlassTheme.current.muted)
+    }
+}
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
     TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
-        Text(label,fontWeight=FontWeight.Medium,fontSize=16.sp,textAlign=TextAlign.Center)
+        Text(label,fontWeight=FontWeight.Medium,fontSize=17.sp,textAlign=TextAlign.Center)
     }
 }
 

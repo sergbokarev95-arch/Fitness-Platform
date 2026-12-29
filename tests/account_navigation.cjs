@@ -442,6 +442,10 @@ function check(view,tab){
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   const groupMarkup=html.slice(html.indexOf('id="group"'),html.indexOf('id="settings"'));
   assert.ok(groupMarkup.includes('id="members"'));
+  assert.match(groupMarkup,/id="members" class="navigation-group"/);
+  assert.match(groupMarkup,/class="action-group"><button id="invite-open"/);
+  const profileMarkup=html.split('id="profile"')[1].split("</section>")[0];
+  assert.match(profileMarkup,/class="navigation-group"[\s\S]*id="announcements-open"[\s\S]*id="support-open"/);
   assert.match(groupMarkup,/id="members"[\s\S]*id="invite-open"[\s\S]*id="group-create-open"[\s\S]*id="group-settings-open"/);
   assert.doesNotMatch(groupMarkup,/exercise-open/);
   assert.doesNotMatch(groupMarkup,/my-payments|group-join-open/);
@@ -753,9 +757,9 @@ function check(view,tab){
   slotMenu.children.find(b=>b.textContent==="Synthetic Client").click();
   assert.ok(slotMenu.children.some(b=>b.textContent==="Перенести тренировку"));
   assert.ok(slotMenu.children.some(b=>b.textContent==="Отменить тренировку"));
-  assert.ok(slotMenu.children.some(b=>b.textContent==="Анкета"));
+  assert.equal(slotMenu.children.find(b=>b.textContent==="Анкета").className,"navigation-row");
   assert.ok(slotMenu.children.some(b=>b.textContent==="Зарегистрировать оплату"));
-  assert.ok(slotMenu.children.some(b=>b.textContent==="Остаток тренировок"));
+  assert.equal(slotMenu.children.find(b=>b.textContent==="Остаток тренировок").className,"navigation-row");
   assert.ok(!slotMenu.children.some(b=>b.textContent==="Попробовать отметку"));
   elements["draft-dialog-cancel"].click();assert.equal(elements["draft-dialog"].open,false);
   vm.runInContext(`

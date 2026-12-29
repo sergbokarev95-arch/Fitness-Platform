@@ -108,7 +108,11 @@ class MainActivity : ComponentActivity() {
             ) else lightColorScheme(background=bg,surface=surface,onSurface=ink,primary=accent,onPrimary=if(dark) Color(TrenDesignTokens.nightBg) else Color(TrenDesignTokens.dayOnAccent),
                 onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
                 secondaryContainer=brand,onSecondaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent),
-                primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent))) {
+                primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)),
+                typography=Typography().let{base->base.copy(
+                    bodyLarge=base.bodyLarge.copy(fontSize=17.sp,lineHeight=21.sp),
+                    bodyMedium=base.bodyMedium.copy(fontSize=15.sp,lineHeight=19.sp),
+                    labelLarge=base.labelLarge.copy(fontSize=16.sp,lineHeight=20.sp))}) {
                 val setTheme:(String)->Unit={mode->
                     themeMode=TrenThemeMode.normalize(mode)
                     prefs.edit().putString("theme_mode",themeMode).apply()
@@ -396,7 +400,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     BackHandler(settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
-        confirmButton={TrenTextButton(onClick={requestGuard=false}){Text("Готово")}})
+        confirmButton={ShellButton("Готово",{requestGuard=false})})
     // Real scene capture: page as one layer, dock as a sibling above it.
     val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
     if(chooseGroup&&(selected==3||selected==4)&&!settingsOpen&&account.groups.size>1){
@@ -543,7 +547,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                     }
                     if(!settingsOpen&&group!=null && selected==1){
-                        item{Text(group.name,color=muted,fontSize=13.sp)}
+                        item{Text(group.name,color=muted,fontSize=15.sp)}
                     }
                     if(settingsOpen){
                         item{
@@ -555,9 +559,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                         item{
-                            Panel{
-                                NativePushSettings(token,dark,foreground,isOffline,onReload)
-                            }
+                            NativePushSettings(token,dark,foreground,isOffline,onReload)
                         }
                         item{
                             Panel{
@@ -705,55 +707,56 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
                                 item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
                                 if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=13.sp)}
-                                items(clients){member->
-                                    Surface(onClick={memberEditor=member},enabled=!busy&&!isOffline,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),
-                                        color=surface,border=BorderStroke(1.dp,line),modifier=Modifier.fillMaxWidth()){
-                                        Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-                                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                                Text(member.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=ink)
-                                                Text(when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->"Клиент"},color=muted,fontSize=13.sp)
-                                            }
-                                            Icon(painterResource(R.drawable.ic_chevron_right),contentDescription="Управление клиентом",tint=muted,modifier=Modifier.size(20.dp))
-                                        }
+                                if(clients.isNotEmpty())item{
+                                    DiaryGroup(clients){member->
+                                        TrenNavigationRow(member.getString("name"),{memberEditor=member},enabled=!busy&&!isOffline,
+                                            subtitle=when(member.getString("status")){"blocked"->"Заблокирован";"removed"->"Исключён";else->"Клиент"},grouped=true)
                                     }
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
                             if(!client)item{
                                 val ready=!busy&&!groupBusy&&!isOffline
-                                Panel{
-                                    if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
-                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=group==null)
-                                    if(group?.role=="trainer"){
-                                        TrenNavigationRow("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
-                                    }else{
-                                        if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
+                                Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+                                    TrenActionGroup{
+                                        if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
+                                        if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=group==null)
+                                        if(group?.role!="trainer"&&!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
                                     }
+                                    if(group?.role=="trainer")TrenNavigationRow("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
                                 }
                             }
                         }
                         else -> {
                             item{
                                 Panel{
-                                    Text(account.name,color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                                    Text(account.name,color=ink,fontSize=18.sp,fontWeight=FontWeight.Bold)
                                     if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
+                                    if(group!=null&&(group.role=="client"||account.groups.size>1))Text(group.name,color=muted,fontSize=14.sp)
+                                }
+                            }
+                            item{
+                                TrenActionGroup{
+                                    EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
                                     if(group?.role=="client"){
-                                        Text(group.name,color=muted,fontSize=14.sp)
                                         if(account.groups.size>1)ShellButton("Сменить группу",{chooseGroup=true},enabled=!busy&&!groupBusy)
                                         if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
-                                    }
-                                    EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
-                                    if(group?.role=="trainer"){
-                                        if(account.groups.size>1)Text(group.name,color=muted,fontSize=13.sp)
-                                        TrenNavigationRow("Справочник упражнений",{showExercises=true},enabled=!busy&&!isOffline)
                                     }
                                 }
                             }
                             item{
-                                Panel{
-                                    Text("Только вымышленные данные",color=muted,fontSize=13.sp)
-                                    TrenNavigationRow("Системные объявления",{showAnnouncements=true},enabled=!busy&&!isOffline)
-                                    if(account.canCreateGroup)TrenNavigationRow("Техническая поддержка",{showSupport=true},enabled=!busy&&!isOffline)
+                                val destinations=buildList<TrenDestination>{
+                                    if(group?.role=="trainer")add(TrenDestination("Справочник упражнений",{showExercises=true},!busy&&!isOffline))
+                                    add(TrenDestination("Системные объявления",{showAnnouncements=true},!busy&&!isOffline))
+                                    if(account.canCreateGroup)add(TrenDestination("Техническая поддержка",{showSupport=true},!busy&&!isOffline))
+                                }
+                                TrenNavigationGroup(*destinations.toTypedArray())
+                            }
+                            item{
+                                Text("Только вымышленные данные",color=muted,fontSize=14.sp,modifier=Modifier.padding(horizontal=16.dp))
+                            }
+                            item{
+                                TrenActionGroup{
                                     NativeRecoveryCreateSection(token,foreground,isOffline)
                                     ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                                 }
@@ -931,7 +934,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 @Composable internal fun Panel(content:@Composable ColumnScope.()->Unit){
     // Reading surfaces remain opaque. The kit's static card fallback avoids recursive capture.
-    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=10.dp,content=content)
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(14.dp),spacing=6.dp,content=content)
 }
 @Composable private fun Modifier.datePill() =
     glassCardSurface(LocalTrenGlassTheme.current,shape=RoundedCornerShape(50)).padding(horizontal=6.dp,vertical=12.dp)

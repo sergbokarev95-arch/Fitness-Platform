@@ -113,8 +113,10 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
     LaunchedEffect(foreground){
         if(foreground)refresh()
     }
-    Text("Это устройство",fontSize=14.sp,fontWeight=FontWeight.Bold)
-    Text(if(enabled)"Системные уведомления разрешены." else "Системные уведомления выключены.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+    Text("Это устройство",fontSize=16.sp,fontWeight=FontWeight.Bold)
+    Text(if(enabled)"Системные уведомления разрешены." else "Системные уведомления выключены.",fontSize=14.sp,color=scheme.onSurfaceVariant)
+    TrenNavigationRow("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
+    TrenActionGroup{
     if(!enabled){
         ShellButton("Разрешить уведомления",{
             note=""
@@ -126,11 +128,11 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
             }
         },enabled=foreground)
     }
-    TrenNavigationRow("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
     ShellButton("Тестовое уведомление",{
         refresh()
         note=if(NativeSystemNotifications.postTest(context))"Локальное уведомление отправлено." else "Проверь системное разрешение и канал тестовых уведомлений."
     },enabled=foreground&&testEnabled)
     if(enabled&&!testEnabled)Text("Канал тестовых уведомлений выключен в системе.",fontSize=12.sp,color=scheme.onSurfaceVariant)
-    if(note.isNotBlank())Text(note,fontSize=12.sp,color=scheme.onSurfaceVariant)
+    if(note.isNotBlank())Text(note,fontSize=14.sp,color=scheme.onSurfaceVariant)
+    }
 }

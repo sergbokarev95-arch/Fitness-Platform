@@ -965,8 +965,8 @@ body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):f
 #chat-messages{padding-top:calc(var(--chat-heading-height,44px) + 8px);scroll-padding-top:var(--chat-heading-height,44px)}
 #requests-week{font-size:18px;line-height:1.35;text-align:center}
 .request-answer-toggle{width:100%;min-height:44px;border:0;border-radius:18px;background:var(--surface);color:var(--text);padding:10px 14px;text-align:left;font-size:15px}
-.request-answer-toggle::after{content:"⌄";float:right;transition:transform .22s}
-.request-answer-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
+.request-answer-toggle::after{content:"";flex:none;width:18px;height:18px;background:var(--muted);mask:url(./icon-chevron-right.svg) center/contain no-repeat;-webkit-mask:url(./icon-chevron-right.svg) center/contain no-repeat;transform:rotate(90deg);transition:transform .22s}
+.request-answer-toggle[aria-expanded=true]::after{transform:rotate(-90deg)}
 .request-answer-clip{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease,visibility 0s .24s;visibility:hidden}
 .request-answer-toggle[aria-expanded=true]+.request-answer-clip{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .24s ease,visibility 0s}
 .request-answer-content{min-height:0;overflow:hidden;display:grid;gap:8px}
@@ -1019,3 +1019,32 @@ button.navigation-row:disabled{opacity:.52}
 
 /* Ordinary reading and form cards are solid, not glass controls. */
 :is(.signed-in,#app-settings,dialog) .form-card{border:0;box-shadow:none}
+
+
+/* Solid navigation groups and independent actions. The dock/optical controls keep their own styles. */
+.navigation-group{display:grid;gap:0;overflow:hidden;border-radius:20px;background:var(--surface)}
+.navigation-group:empty{display:none}
+.navigation-group>button.navigation-row,#members .member-row{border:0;border-radius:0;margin:0;padding:10px 16px;min-height:44px;background:var(--surface);font-size:17px}
+.navigation-group>button:not([hidden])~button:not([hidden]){position:relative}
+.navigation-group>button:not([hidden])~button:not([hidden])::before,
+#draft-dialog-body>.navigation-row+.navigation-row::before{content:"";position:absolute;inset:0 16px auto;height:1px;background:var(--line)}
+#members .role-text strong{font-size:17px}
+#members .role-text small{font-size:14px}
+#members>p{padding:10px 16px}
+.action-group{display:grid;gap:8px}
+.section-note{padding-inline:16px}
+button.navigation-row{font-size:17px;min-height:44px;padding:9px 16px}
+#draft-dialog-body{gap:8px}
+#draft-dialog-body>.navigation-row:has(+.navigation-row){border-radius:18px 18px 0 0;margin-bottom:-8px}
+#draft-dialog-body>.navigation-row+.navigation-row{border-radius:0 0 18px 18px}
+#draft-dialog-body>.navigation-row+.navigation-row:has(+.navigation-row){border-radius:0}
+.request-answer-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:17px}
+.signed-in .form-card{padding:14px;gap:8px}
+.signed-in .view .hint,dialog .hint{font-size:15px;line-height:1.35}
+:is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){font-size:17px;min-height:44px;padding-block:9px}
+dialog.member-dialog{padding:16px;gap:8px}
+:root{--td-popup-fill:color-mix(in srgb,var(--popup-fill) 95%,transparent)}
+:root[data-theme=light]{--td-popup-fill:color-mix(in srgb,var(--popup-fill) 95%,transparent)}
+:root[data-theme=light] :is(dialog,.action-group) :is(.secondary,.danger-button,.text-button):not(.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--surface)}
+:root[data-theme=light] :is(dialog,.action-group) .form-card :is(.secondary,.danger-button,.text-button){background:var(--surface-hover)}
+:root[data-theme=light] #exception-dialog{background:var(--td-popup-fill)}

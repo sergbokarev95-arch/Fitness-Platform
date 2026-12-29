@@ -209,7 +209,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     if(done){
                         Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Bold)
                         TrenNavigationRow("Перейти в дневник",{onDiary(week)},enabled=enabled)
-                        ShellButton(if(expanded)"Свернуть ответы  ⌃" else "Показать ответы · $answered из $total  ⌄",{expanded=!expanded})
+
                     }else if(collection=="not_open"){
                         if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=enabled,primary=true)
                         else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
@@ -236,6 +236,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         },enabled=enabled&&ready,primary=true)
                     }
                 }
+                if(done)TrenDisclosureButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",expanded,{expanded=!expanded})
                 androidx.compose.animation.AnimatedVisibility(visible=collection!="not_open"&&(!done||expanded),
                     enter=expandVertically(expandFrom=Alignment.Top)+fadeIn(),exit=shrinkVertically(shrinkTowards=Alignment.Top)+fadeOut()){
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
