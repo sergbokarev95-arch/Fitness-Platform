@@ -87,7 +87,7 @@ internal fun Modifier.popupGlass():Modifier {
     val rim=if(theme.dark) listOf(Color.White.copy(alpha=.35f),Color.White.copy(alpha=.10f),Color.White.copy(alpha=.24f))
         else listOf(Color.White,Color(0xFFC1C2C9).copy(alpha=.60f),Color.White)
     return shadow(12.dp,capsule,clip=false)
-        .background(fill,capsule).border(1.dp,Brush.linearGradient(rim),capsule)
+        .background(fill,capsule)
 }
 
 @Composable

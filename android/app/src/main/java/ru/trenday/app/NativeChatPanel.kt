@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalView
 import android.view.HapticFeedbackConstants
+import dev.appleuikit.glass.frostedHeader
 import dev.appleuikit.glass.glassSurface
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -68,7 +69,7 @@ private val chatReactions=linkedMapOf("like" to "👍","heart" to "❤️","fire
 
 /** Messages and unsent text live only in this active composition, not in saved state or the offline store. */
 @Composable
-internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,modifier:Modifier,bottom:Dp,scroll:LazyListState,
+internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,modifier:Modifier,bottom:Dp,scroll:LazyListState,top:Dp=0.dp,
     onUnread:(Int,Boolean)->Unit={_,_->}){
     val scheme=MaterialTheme.colorScheme
     val scope=rememberCoroutineScope()
@@ -275,35 +276,19 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     }
     val focus=remember{FocusRequester()}
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
+        if(offline||!foreground)Spacer(Modifier.height(top))
+        if(offline||!foreground)Row(verticalAlignment=Alignment.CenterVertically){
             Text(group.name,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-            TrenIconButton(R.drawable.ic_refresh,"Обновить чат",{scope.launch{load(before)}},!offline&&foreground&&!fetching&&!sending)
         }
         if(offline||!foreground){
             Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
         }else{
-            page?.optJSONObject("pinned")?.let{pinned->
-                Row(Modifier.fillMaxWidth().background(scheme.surface,RoundedCornerShape(14.dp)).padding(horizontal=10.dp),
-                    verticalAlignment=Alignment.CenterVertically){
-                    val id=pinned.getLong("id")
-                    if(pinned.optBoolean("hasPhoto"))ChatImage(token,group.id,id,thumbnails,Modifier.size(42.dp),onOpen={viewPhoto(id)})
-                    Column(Modifier.weight(1f).padding(6.dp)){
-                        Text("Закреплено · "+pinned.optString("author"),fontSize=12.sp,maxLines=1,color=scheme.primary)
-                        Text(pinned.optString("text"),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
-                    if(page?.optBoolean("canModerate")==true)TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,id)}){Text("Открепить")}
-                }
-            }
-            if(page?.optBoolean("hasOlder")==true||before!=0L)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                if(page?.optBoolean("hasOlder")==true&&messages.isNotEmpty())
-                    DraftOption("Ранее",false,fetching||sending){scope.launch{load(messages.first().getLong("id"))}}
-                if(before!=0L)DraftOption("Последние",false,fetching||sending){scope.launch{load(0L)}}
-            }
+            var topPanelHeight by remember{mutableStateOf(40.dp)}
             Box(Modifier.fillMaxWidth().weight(1f)){
               LazyColumn(state=scroll,reverseLayout=true,
                 modifier=Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(transcript) else Modifier)
                     .background(LocalTrenGlassTheme.current.background),
-                contentPadding=PaddingValues(bottom=bottom+barHeight+8.dp,top=6.dp),
+                contentPadding=PaddingValues(bottom=bottom+barHeight+8.dp,top=top+topPanelHeight+6.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.Bottom)){
                 outgoing?.let{line->item(key="sending"){
                     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
@@ -321,6 +306,28 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         onReply={replyId=id;focus.requestFocus()},
                         onReact={react(id,it)},onPin={pinConfirm=it},onRemove={removeId=id},onPhoto={viewPhoto(id)})
                 }
+            }
+            Column(Modifier.align(Alignment.TopCenter).padding(top=top).fillMaxWidth()
+                .onSizeChanged{topPanelHeight=with(density){it.height.toDp()}}
+                .frostedHeader(transcript,LocalTrenGlassTheme.current).padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(group.name,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            page?.optJSONObject("pinned")?.let{pinned->
+                Row(Modifier.fillMaxWidth().background(scheme.surface,RoundedCornerShape(14.dp)).padding(horizontal=10.dp),
+                    verticalAlignment=Alignment.CenterVertically){
+                    val id=pinned.getLong("id")
+                    if(pinned.optBoolean("hasPhoto"))ChatImage(token,group.id,id,thumbnails,Modifier.size(42.dp),onOpen={viewPhoto(id)})
+                    Column(Modifier.weight(1f).padding(6.dp)){
+                        Text("Закреплено · "+pinned.optString("author"),fontSize=12.sp,maxLines=1,color=scheme.primary)
+                        Text(pinned.optString("text"),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    if(page?.optBoolean("canModerate")==true)TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,id)}){Text("Открепить")}
+                }
+            }
+            if(page?.optBoolean("hasOlder")==true||before!=0L)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                if(page?.optBoolean("hasOlder")==true&&messages.isNotEmpty())
+                    DraftOption("Ранее",false,fetching||sending){scope.launch{load(messages.first().getLong("id"))}}
+                if(before!=0L)DraftOption("Последние",false,fetching||sending){scope.launch{load(0L)}}
+            }
             }
             if(page!=null){
                 Column(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).fillMaxWidth()

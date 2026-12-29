@@ -30,7 +30,7 @@
 .section-heading h1{margin-bottom:5px!important}
 .diagnostic-link{display:grid;place-items:center;text-align:center}
 /* Apple UI Kit 0.1.12 web adaptation: 64px bar, 56px lens; browser-specific optics. */
-.dock{position:absolute;z-index:5;--dock-count:4;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
+.dock{position:absolute;z-index:5;--dock-count:3;--dock-height:64px;--dock-inset:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--dock-bottom:max(8px,calc(env(safe-area-inset-bottom) - 12px));bottom:var(--dock-bottom);left:var(--dock-inset);right:var(--dock-inset);height:var(--dock-height);display:grid;grid-template-columns:repeat(var(--dock-count),minmax(0,1fr));gap:0;padding:0;border:0;border-radius:999px;background:transparent;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none}
 .dock-filters{position:absolute;pointer-events:none}
 .dock-glass,.dock-lens{position:absolute;inset:0;border-radius:999px;pointer-events:none}
 .dock-glass{background:linear-gradient(180deg,#ffffff14,#b9b9bd06,#0000000c),rgba(17,17,19,.84);border:.75px solid #ffffff38;box-shadow:0 6px 22px #00000038,inset 0 1px 0 #ffffff32,inset 0 -1px 0 #ffffff13}
@@ -501,8 +501,6 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .chat-typing #chat{--chat-bottom:6px}
 .chat-short .frosted-header{display:none}
 .chat-short #chat-text{max-height:66px}
-#chat-refresh{border-radius:50%;flex:none}
-#chat-refresh:before{content:"";width:23px;height:23px;background:currentColor;mask:url(./icon-refresh.svg) center/contain no-repeat;-webkit-mask:url(./icon-refresh.svg) center/contain no-repeat}
 #chat-form{position:absolute;inset:auto 0 var(--chat-bottom);z-index:2}
 #chat-attachment:not([hidden]){grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:4px 8px}
 #chat-preview{height:52px;width:52px;object-fit:cover;border-radius:12px}
@@ -941,7 +939,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 /* Shared rounded form surfaces, distinct from action capsules. */
 body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),textarea,select){
-  border-radius:var(--td-field-radius);font-size:16px;border:1px solid var(--line);background:var(--surface);color:var(--text);
+  border-radius:var(--td-field-radius);font-size:16px;border:0;background:var(--surface);color:var(--text);
 }
 body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):focus{
   outline:2px solid var(--accent-text);outline-offset:1px;
@@ -952,3 +950,46 @@ body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):f
 .workout-set input{width:100%;min-width:0;padding:10px}
 .workout-timer button{border-radius:var(--td-button-radius)!important}
 .scale-outcome .absence-status{color:var(--danger)!important}
+
+/* Compact form surfaces and persistent floating chat action. */
+.signed-in #chat-open{position:absolute;z-index:6;left:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));bottom:calc(76px + max(8px,env(safe-area-inset-bottom) - 12px));width:52px;height:52px;border-radius:50%;display:grid;place-items:center;overflow:visible}
+#chat-open svg{width:26px;height:26px;pointer-events:none}
+#chat-dock-badge{position:absolute;right:0;top:0}
+#chat-open[aria-pressed=true]{color:var(--accent-text)}
+:root[data-dock-platform=android] .signed-in #chat-open{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}
+.signed-in:not(.app-settings-open) .content-inner{padding-bottom:calc(152px + max(8px,env(safe-area-inset-bottom) - 12px))}
+.chat-typing #chat-open{display:none!important}
+#chat{--chat-bottom:calc(140px + max(8px,env(safe-area-inset-bottom) - 12px))}
+.chat-typing #chat{--chat-bottom:6px}
+.chat-top{position:absolute;inset:0 0 auto;z-index:3;display:grid;gap:6px;padding:8px 0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#chat-messages{padding-top:calc(var(--chat-heading-height,44px) + 8px);scroll-padding-top:var(--chat-heading-height,44px)}
+#requests-week{font-size:18px;line-height:1.35;text-align:center}
+.request-answer-toggle{width:100%;min-height:44px;border:0;border-radius:18px;background:var(--surface);color:var(--text);padding:10px 14px;text-align:left;font-size:15px}
+.request-answer-toggle::after{content:"⌄";float:right;transition:transform .22s}
+.request-answer-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
+.request-answer-clip{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease,visibility 0s .24s;visibility:hidden}
+.request-answer-toggle[aria-expanded=true]+.request-answer-clip{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .24s ease,visibility 0s}
+.request-answer-content{min-height:0;overflow:hidden;display:grid;gap:8px}
+.request-answer-content>.form-card:first-child{margin-top:8px}
+@media(prefers-reduced-motion:reduce){.request-answer-clip,.request-answer-toggle::after{transition:none}}
+body .form-card label{margin-bottom:0;line-height:1.35}
+body :is(.form-card,.profile-page,#payments-body,#group-create-dialog,#invite-dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select,textarea){min-height:var(--td-field-height);padding:8px 12px;border:0;line-height:1.3}
+body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select,textarea){background:var(--bg)}
+#month-dialog[open]{position:fixed;inset:0;margin:0 auto;width:min(100%,720px);height:100%;max-height:100%;padding:calc(10px + env(safe-area-inset-top)) 16px calc(10px + env(safe-area-inset-bottom));overflow:hidden}
+#month-dialog .section-heading button,#month-close{border:0;border-radius:999px;box-shadow:none;background:var(--surface);min-height:44px}
+#month-title{min-width:0;font-size:17px}
+#month-dialog #journal-wrap{flex:0 1 auto;min-height:0}
+
+/* Static actions are solid; the dock, floating actions and overlay controls retain glass. */
+:is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.text-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){
+  border:0;box-shadow:none;background:var(--surface-hover);min-height:var(--td-glass-control-height);font-weight:500;
+}
+:is(.signed-in,#app-settings,dialog) .primary:not(.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--accent);color:var(--on-accent)}
+:is(.signed-in,#app-settings,dialog) .text-button{min-height:var(--td-compact-action-height);font-size:14px}
+:is(.signed-in,#app-settings,dialog) .danger-button{color:var(--danger)}
+
+.signed-in .content-scroll:has(#chat:not([hidden])){position:relative}
+.signed-in .content-scroll:has(#chat:not([hidden]))>.frosted-header{position:absolute;inset:0 0 auto;z-index:5}
+.signed-in .content-inner:has(#chat:not([hidden])){padding-top:0}
+#chat .chat-top{top:var(--chat-brand-height,60px)}
+#chat-messages{padding-top:calc(var(--chat-brand-height,60px) + var(--chat-heading-height,44px) + 8px);scroll-padding-top:calc(var(--chat-brand-height,60px) + var(--chat-heading-height,44px))}

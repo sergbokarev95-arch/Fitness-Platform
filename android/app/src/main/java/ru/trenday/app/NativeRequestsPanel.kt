@@ -1,6 +1,10 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -178,7 +182,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             val trainer=data.getString("role")=="trainer"
             if(diaryDate==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
-                Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
             if(!trainer&&diaryDate==null){
@@ -205,7 +209,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     if(done){
                         Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Bold)
                         ShellButton("Перейти в дневник",{onDiary(week)},enabled=enabled,primary=true)
-                        ShellButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",{expanded=!expanded})
+                        ShellButton(if(expanded)"Свернуть ответы  ⌃" else "Показать ответы · $answered из $total  ⌄",{expanded=!expanded})
                     }else if(collection=="not_open"){
                         if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=enabled,primary=true)
                         else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
@@ -232,7 +236,10 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         },enabled=enabled&&ready,primary=true)
                     }
                 }
-                if(collection!="not_open"&&(!done||expanded))for(client in clients.sortedBy{it.optBoolean("excluded")||it.optJSONObject("response")!=null}){
+                androidx.compose.animation.AnimatedVisibility(visible=collection!="not_open"&&(!done||expanded),
+                    enter=expandVertically(expandFrom=Alignment.Top)+fadeIn(),exit=shrinkVertically(shrinkTowards=Alignment.Top)+fadeOut()){
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    for(client in clients.sortedBy{it.optBoolean("excluded")||it.optJSONObject("response")!=null}){
                     val id=client.getString("id")
                     val response=client.optJSONObject("response")
                     val excluded=client.optBoolean("excluded")
@@ -255,6 +262,8 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                                 mutate(null){withContext(Dispatchers.IO){NativeApi.excludeRequest(token,groupId,weekText,id,!excluded)}}
                             },enabled=enabled)
                         }
+                    }
+                }
                     }
                 }
                 if(clients.isEmpty())Text("В группе пока нет клиентов.",color=scheme.onSurfaceVariant)

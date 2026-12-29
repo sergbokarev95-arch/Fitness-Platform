@@ -167,17 +167,17 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
     val scheme=MaterialTheme.colorScheme
     fun back(){if(year)year=false else dismiss()}
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Column(Modifier.fillMaxSize().background(scheme.background).systemBarsPadding().padding(horizontal=16.dp)){
+        Column(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp)){
             Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                 TrenTextButton({if(year)year=false else year=true}){
                     Icon(painterResource(R.drawable.ic_chevron_left),null,Modifier.size(16.dp))
                     Text(if(year)month.caption() else month.year.toString())
                 }
                 Spacer(Modifier.weight(1f))
-                if(!year)TrenTextButton({journal=initial}){Text("Журнал · "+journalDate(initial.toString()))}
+                if(!year)TrenTextButton({journal=initial}){Text("Журнал")}
                 TrenTextButton(dismiss){Text("Готово")}
             }
-            androidx.compose.animation.Crossfade(targetState=year,label="calendar"){mini->
+            androidx.compose.animation.Crossfade(targetState=year,modifier=Modifier.weight(1f).fillMaxWidth(),label="calendar"){mini->
                 if(mini){
                     LazyColumn(state=rememberLazyListState(month.year-2000)){
                         items(100){offset->
@@ -197,10 +197,10 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                             }
                         }
                     }
-                }else Column{
+                }else Column(Modifier.fillMaxSize()){
                     Row{repeat(7){i->Text(TrenCalendarText.shortDay(LocalDate.of(2024,1,1).plusDays(i.toLong())),
                         Modifier.weight(1f),fontSize=12.sp,textAlign=TextAlign.Center,color=scheme.onSurfaceVariant)}}
-                    LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    LazyColumn(state=state,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         items(1200){offset->
                             val m=first.plusMonths(offset.toLong())
                             var retry by remember{mutableIntStateOf(0)}

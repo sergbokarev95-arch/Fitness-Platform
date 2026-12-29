@@ -217,7 +217,6 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
                 // Static fallback only: no optical animation or separate moving layers.
                 Row(modifier.clip(CircleShape).background(theme.card).background(
                     if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else fill)
-                    .border(1.dp,theme.muted.copy(alpha=.18f),CircleShape)
                     .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
                     .heightIn(min=minHeight).padding(contentPadding),
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),

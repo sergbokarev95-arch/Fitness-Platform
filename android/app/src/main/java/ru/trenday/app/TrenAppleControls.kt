@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -56,6 +57,7 @@ internal fun TrenGlassAction(
     primary:Boolean=false,
     danger:Boolean=false,
     compact:Boolean=false,
+    glass:Boolean=false,
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=8.dp),
     minHeight:Dp=TrenDesignTokens.glassControlHeight.dp,
     content:@Composable RowScope.()->Unit
@@ -78,7 +80,7 @@ internal fun TrenGlassAction(
         compact -> scheme.primary
         else -> theme.text
     }
-    GlassButton(backdrop=shared?:ownSource,theme=theme,modifier=modifier,style=style,
+    GlassButton(backdrop=shared?:ownSource,theme=if(glass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
         contentColor=ink,onClick=onClick,content=content)
 }
@@ -88,12 +90,12 @@ internal fun TrenTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=6.dp),
     content:@Composable RowScope.()->Unit){
     TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,compact=true,
-        contentPadding=contentPadding,minHeight=40.dp,content=content)
+        contentPadding=contentPadding,minHeight=TrenDesignTokens.compactActionHeight.dp,content=content)
 }
 
 @Composable
 internal fun TrenGlassIconButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,content:@Composable RowScope.()->Unit){
-    TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,contentPadding=PaddingValues(0.dp),
+    TrenGlassAction(onClick=onClick,modifier=modifier,enabled=enabled,glass=true,contentPadding=PaddingValues(0.dp),
         minHeight=TrenDesignTokens.iconHit.dp,content=content)
 }
 
@@ -210,20 +212,34 @@ internal fun TrenFormField(
 ){
     val theme=LocalTrenGlassTheme.current
     val scheme=MaterialTheme.colorScheme
-    OutlinedTextField(value,onValueChange,modifier,enabled=enabled,label=label,placeholder=placeholder,
-        singleLine=singleLine,minLines=minLines,maxLines=maxLines,isError=isError,shape=shape,
-        keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
-        colors=OutlinedTextFieldDefaults.colors(
-            focusedContainerColor=theme.card,unfocusedContainerColor=theme.card,
-            disabledContainerColor=theme.card,focusedBorderColor=scheme.primary,
-            unfocusedBorderColor=scheme.outline.copy(alpha=.35f),disabledBorderColor=Color.Transparent,
-            focusedLabelColor=scheme.primary,unfocusedLabelColor=theme.muted))
+    val ink=if(enabled)theme.text else theme.muted
+    Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(4.dp)){
+        if(label!=null)CompositionLocalProvider(LocalContentColor provides if(isError)scheme.error else theme.muted){
+            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=13.sp,lineHeight=18.sp)){label()}
+        }
+        androidx.compose.foundation.text.BasicTextField(
+            value=value,onValueChange=onValueChange,enabled=enabled,
+            singleLine=singleLine,minLines=minLines,maxLines=maxLines,
+            keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
+            textStyle=LocalTextStyle.current.copy(fontSize=16.sp,color=ink),
+            cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
+            modifier=Modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
+            decorationBox={inner->
+                Box(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
+                    .background(Color(if(theme.dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.dayBg),shape)
+                    .padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
+                    if(value.isEmpty()&&placeholder!=null)CompositionLocalProvider(LocalContentColor provides theme.muted){placeholder()}
+                    inner()
+                }
+            }
+        )
+    }
 }
 
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
     TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
-        Text(label,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
+        Text(label,fontWeight=FontWeight.Medium,fontSize=16.sp,textAlign=TextAlign.Center)
     }
 }
 

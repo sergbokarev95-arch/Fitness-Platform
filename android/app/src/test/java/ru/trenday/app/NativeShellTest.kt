@@ -5,9 +5,9 @@ import org.junit.Test
 
 class NativeShellTest {
     @Test fun onlyClientGroupTabChanges(){
-        assertEquals(listOf("Дневник","Чат","Анкета","Профиль"),TrenLiquidDockTabs.forRole(true).map{it.label})
-        assertEquals("Группа",TrenLiquidDockTabs.forRole(false)[2].label)
-        assertEquals(3,TrenLiquidDockTabs.screenForDock(2))
+        assertEquals(listOf("Дневник","Анкета","Профиль"),TrenLiquidDockTabs.forRole(true).map{it.label})
+        assertEquals("Группа",TrenLiquidDockTabs.forRole(false)[1].label)
+        assertEquals(3,TrenLiquidDockTabs.screenForDock(1))
     }
     @Test fun opticsAndMotionMatchAcceptedDock(){
         assertEquals(56f,TrenLiquidDockTabs.dockHeightDp,0f)
@@ -19,8 +19,8 @@ class NativeShellTest {
         assertEquals(1.27f,TrenLiquidDockMotion.peakScaleForTap(1f,false),.001f)
         assertEquals(36f,TrenLiquidDockOptics.bar.refractionAmountDp,0f)
         assertEquals(18f,TrenLiquidDockOptics.selection.refractionAmountDp,0f)
-        assertEquals(listOf("calendar","chat","group","profile"),TrenLiquidDockTabs.items.map{it.glyph})
-        assertEquals(3,TrenLiquidDockTabs.destinationForDrag(4.5f))
+        assertEquals(listOf("calendar","group","profile"),TrenLiquidDockTabs.items.map{it.glyph})
+        assertEquals(2,TrenLiquidDockTabs.destinationForDrag(4.5f))
         assertEquals(0,TrenLiquidDockTabs.destinationForDrag(-2f))
         assertEquals(2,TrenLiquidDockTabs.destinationForDrag(1.6f))
     }

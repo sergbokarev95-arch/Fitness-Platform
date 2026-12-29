@@ -14,7 +14,8 @@ let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
 if (invite) history.replaceState(null,"",location.pathname);
 let newToken = "", workSettings = null, groupTariff = null, groupProfile = null, removeGroupLogo = false;
 let settingsReturn="login";
-const ROOT_TABS=new Set(["dashboard","calendar","chat","group","profile"]);
+const ROOT_TABS=new Set(["dashboard","calendar","group","profile"]);
+let lastDockTab="calendar";
 const NAV_VERSION = 1;
 let activeView="loading", navReady=false, restoring=false, navDepth=0, activeRoute=null;
 let startupBusy=false, offlineSnapshot=null, offlineChecking=false;
@@ -54,6 +55,9 @@ function updateShell(){
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
   el("app-dock").hidden=!signed||appSettings;
+  el("chat-open").hidden=!signed||appSettings||!currentGroup;
+  el("chat-open").disabled=busy;
+  el("chat-open").setAttribute("aria-pressed",String(activeView==="chat"));
   const client=signed&&currentGroup?.role==="client";
   const label=client?"Анкета":"Группа";
   el("group-label").textContent=label;
@@ -104,7 +108,8 @@ function updateShell(){
   el("calendar-archive-open").hidden=!calendarData||currentGroup?.role==="trainer";el("calendar-archive-open").disabled=Boolean(offlineSnapshot);
   el("requests-archive-open").hidden=!requestData||requestData.role==="trainer";el("requests-archive-open").disabled=Boolean(offlineSnapshot)||requestDirty;
   for(const id of ["requests-prev","requests-next","requests-refresh","requests-archive-open"])el(id).disabled=Boolean(offlineSnapshot)||requestDirty;
-  const tab=["settings","work","group"].includes(activeView)?"group":["exception","requests"].includes(activeView)?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
+  const tab=activeView==="chat"?lastDockTab:["settings","work","group"].includes(activeView)?"group":["exception","requests"].includes(activeView)?"calendar":activeView==="dashboard"?"group":activeView==="join"?"profile":activeView;
+  if(activeView!=="chat"&&["calendar","group","profile"].includes(tab))lastDockTab=tab;
   for(const b of document.querySelectorAll("[data-dock]")){
     b.disabled=!currentGroup&&["calendar","chat"].includes(b.dataset.dock);
     if(b.dataset.dock===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
@@ -3644,8 +3649,12 @@ function renderRequests(){
     if(data.draft){
       el("requests-state").textContent=data.publication?.state==="published"?"Неделя утверждена":"Расписание составлено";
       body.append(actionButton("Перейти в дневник",diary,"primary"));
-      container=label("details","","request-details");
-      container.append(label("summary","Ответы · "+answered+" из "+total));body.append(container);
+      const section=label("div","","request-details"),content=label("div","","request-answer-clip");
+      container=label("div","","request-answer-content");
+      const button=label("button","Показать ответы · "+answered+" из "+total,"request-answer-toggle");button.type="button";button.setAttribute("aria-expanded","false");
+      let expanded=false;
+      button.addEventListener("click",()=>{expanded=!expanded;button.setAttribute("aria-expanded",String(expanded));button.textContent=expanded?"Свернуть ответы":"Показать ответы · "+answered+" из "+total;content.inert=!expanded;});
+      content.inert=true;content.append(container);section.append(button,content);body.append(section);
     }else{
       const progress=label("div","","form-card"),percent=total?Math.round(answered*100/total):0;
       const track=label("div","","request-track"),fill=label("div","");
@@ -3757,8 +3766,7 @@ function renderChatUnread(){
   const total=Object.values(chatUnread).reduce((a,b)=>a+b,0);
   const badge=el("chat-dock-badge");
   badge.hidden=!total;badge.textContent=total?badgeValue(total):"";
-  for(const tab of document.querySelectorAll("[data-dock]"))if(tab.dataset.dock==="chat")
-    tab.setAttribute("aria-label",total?"Чат: "+total+" непрочитанных сообщений":"Чат");
+  el("chat-open").setAttribute("aria-label",total?"Чат: "+total+" непрочитанных сообщений":"Чат");
   for(const node of document.querySelectorAll("[data-chat-group]")){
     const count=chatUnread[node.dataset.chatGroup]||0;
     node.hidden=!count;node.textContent=count?badgeValue(count):"";
@@ -3904,6 +3912,10 @@ function sizeChat(){
   document.body.style.setProperty("--chat-height",height+"px");
   document.body.style.setProperty("--chat-top",top+"px");
   el("chat").style.setProperty("--composer-height",el("chat-form").offsetHeight+"px");
+  const topPanel=el("chat").querySelector(".chat-top");
+  if(topPanel)el("chat").style.setProperty("--chat-heading-height",(topPanel.offsetHeight||0)+"px");
+  const brandPanel=el("content-scroll").querySelector(".frosted-header");
+  el("chat").style.setProperty("--chat-brand-height",(brandPanel?.offsetHeight||0)+"px");
   if(bottom)list.scrollTop=list.scrollHeight;
 }
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(sizeChat).observe(el("chat-form"));
@@ -4159,7 +4171,7 @@ function renderChat(){
   el("chat-form").hidden=local||!data;
   el("chat-older").hidden=!data?.hasOlder;
   el("chat-latest").hidden=!chatBefore||local;
-  el("chat-refresh").disabled=local;
+
   const list=el("chat-messages");
   const atBottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
   list.replaceChildren();
@@ -4258,7 +4270,7 @@ el("chat-form").addEventListener("submit",event=>{
 });
 el("chat-older").addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&chatPage?.hasOlder&&chatPage.messages.length)run(()=>loadChat(chatPage.messages[0].id,false));});
 el("chat-latest").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(0,false));});
-el("chat-refresh").addEventListener("click",()=>{if(!busy&&!offlineSnapshot)run(()=>loadChat(chatBefore,false));});
+
 async function chatPoll(){
   if(!navReady||busy||offlineSnapshot||document.visibilityState==="hidden"||activeView!=="chat"||!currentGroup)return;
   busy=true;
@@ -4387,6 +4399,12 @@ function returnToDiary(button){
   if(diaryParent&&navDepth>0){history.back();return;}
   run(()=>loadCalendar(offlineSnapshot?"":calendarData?.week||requestData?.week||"",selectedDate||""),button);
 }
+el("chat-open").addEventListener("click",async()=>{
+  if(busy||!account||!currentGroup||!mayLeaveRequests())return;
+  hapticTick();
+  if(activeView==="chat"){appBack();return;}
+  await run(()=>loadChat(),el("chat-open"));
+});
 document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
   if(busy||!account||!mayLeaveRequests())return;
   const tab=b.dataset.dock;

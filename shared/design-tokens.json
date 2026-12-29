@@ -27,9 +27,9 @@
   },
   "night": {
     "bg": "#000000",
-    "surface": "#202020",
-    "surface-hover": "#303030",
-    "line": "#393939",
+    "surface": "#1C1C1E",
+    "surface-hover": "#2C2C2E",
+    "line": "#38383A",
     "text": "#FFFFFF",
     "muted": "#A1A1A6",
     "accent": "#D91E25",
@@ -76,6 +76,8 @@
     "glass-switch-thumb-height": 24,
     "glass-popup-radius": 26,
     "glass-segment-height": 44,
-    "diary-hour": 60
+    "diary-hour": 60,
+    "field-height": 44,
+    "compact-action-height": 32
   }
 }

@@ -512,8 +512,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(selected==2&&!settingsOpen&&group!=null){
                     key(group.id,token){
                         NativeChatPanel(token,group,foreground,isOffline,onReload,
-                            Modifier.fillMaxSize().padding(top=headerHeight).padding(horizontal=TrenDesignTokens.edge.dp),
-                            maxOf(chatIme+6.dp,navigationBottom+12.dp,dockBottom+APPLE_DOCK_HEIGHT_DP.dp+12.dp),listState
+                            Modifier.fillMaxSize().padding(horizontal=TrenDesignTokens.edge.dp),
+                            maxOf(chatIme+6.dp,navigationBottom+12.dp,dockBottom+APPLE_DOCK_HEIGHT_DP.dp+72.dp),listState,top=headerHeight
                         ){count,read->
                             chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
                             if(read)chatRefresh++
@@ -531,7 +531,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                     } else Modifier),
                     contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(gridEdge==0.dp)0.dp else 14.dp),
-                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(diaryVisible&&!client)68.dp else 0.dp)),
+                        bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(!settingsOpen&&group!=null)68.dp else 0.dp)),
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ){
                     if(settingsOpen||selected !in listOf(0,2)||group==null)item{
@@ -854,9 +854,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
             }
         }
+        if(!settingsOpen&&group!=null&&chatIme<=0.dp){
+            Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
+                CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
+                    TrenGlassIconButton(onClick={if(selected==2)goBack() else navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
+                        TrenDockGlyph("chat",if(selected==2)accent else MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
+                    }
+                }
+                TrenUnreadBadge(activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),Modifier.align(Alignment.TopEnd))
+            }
+        }
         if(!settingsOpen)key(dockReset){
             TrenLiquidGlassBottomBar(
-                client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(if(selected==2)history.lastOrNull{it!=2}?:0 else selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
                 onSelect={index->

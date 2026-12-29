@@ -24,7 +24,7 @@ class Element {
   closest(){return this;}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-const dock=["calendar","chat","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
+const dock=["calendar","group","profile"].map(tab=>{const b=new Element();b.dataset.dock=tab;return b;});
 const body=new Element(), docHandlers={}, winHandlers={};
 const doc={body,documentElement:new Element(),getElementById:id=>{assert.ok(elements[id],"missing id "+id);return elements[id];},
   createElement:()=>new Element(),createDocumentFragment:()=>new Element(),createTextNode:text=>({textContent:text}),querySelector:()=>new Element(),querySelectorAll:s=>s==="[data-dock]"?dock:[],
@@ -431,7 +431,7 @@ function check(view,tab){
   assert.equal(archiveBody.children.length,0);
   await vm.runInContext("loadRequests()",context);await settled();
   req.role="trainer";delete req.response;delete req.days;req.clients=[];
-  dock[2].click();await settled();check("group","group");
+  dock[1].click();await settled();check("group","group");
   assert.equal(elements["header-back"].hidden,true);
   assert.equal(historyContent.children.length,0); // no history retained after leaving the view
   const groupMarkup=html.slice(html.indexOf('id="group"'),html.indexOf('id="settings"'));
@@ -518,7 +518,7 @@ function check(view,tab){
   await vm.runInContext("autoSync()",context);check("calendar","calendar");
   assert.equal(elements["content-scroll"].scrollTop,123);
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
-  dock[3].click();await settled();check("profile","profile");
+  dock[2].click();await settled();check("profile","profile");
   assert.equal(elements["exercise-open"].hidden,false);
   vm.runInContext('exercisePage={data:{exercises:[{id:"sample",name:"Test",custom:true,category:"legs",unit:"kg",revision:1,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];
@@ -560,7 +560,7 @@ function check(view,tab){
   supportUnavailable=false;
   await vm.runInContext("notificationPoll()",context);await settled();
   assert.equal(elements["support-open"].textContent,"Техническая поддержка · 2");
-  dock[1].click();await settled();check("chat","chat");
+  elements["chat-open"].click();await settled();check("chat","profile");
   assert.equal(elements["chat-dock-badge"].hidden,true);
   assert.equal(elements["chat-messages"].children[0].children[1].textContent,"<test>");
   // Safari scrolls while the on-screen keyboard reduces the visual viewport.
@@ -637,7 +637,7 @@ function check(view,tab){
   assert.equal(elements["chat-pinned"].children.length,3);
   vm.runInContext('renderChatPin(null)',context);
   assert.equal(elements["chat-pinned"].hidden,true);
-  assert.equal(elements["header-back"].hidden,true);
+  assert.equal(elements["header-back"].hidden,false);
   assert.equal(saved?.entries.g1.chat,undefined);
   elements["notifications-open"].click();await settled();
   assert.equal(elements["notifications-dialog"].open,true);
@@ -994,7 +994,7 @@ function check(view,tab){
   dock[0].click();await settled();check("calendar","calendar");
   assert.equal(vm.runInContext("selectedDate",context),calendar.today);
   const offlineCalls=callCount;
-  dock[1].click();await settled();check("chat","chat");
+  elements["chat-open"].click();await settled();check("chat","calendar");
   assert.equal(elements["chat-form"].hidden,true);
   assert.match(elements["chat-messages"].children[0].textContent,/после восстановления/);
   assert.equal(callCount,offlineCalls);
