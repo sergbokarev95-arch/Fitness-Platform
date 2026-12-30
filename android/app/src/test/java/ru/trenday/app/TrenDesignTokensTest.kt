@@ -29,7 +29,9 @@ class TrenDesignTokensTest {
         assertEquals(28,TrenDesignTokens.glassSwitchHeight)
         assertEquals(40,TrenDesignTokens.glassSwitchThumbWidth)
         assertEquals(24,TrenDesignTokens.glassSwitchThumbHeight)
-        assertEquals(26,TrenDesignTokens.glassPopupRadius)
+        assertEquals(28,TrenDesignTokens.glassPopupRadius)
+        assertEquals(24,TrenDesignTokens.glassPopupBlur)
+        assertEquals(16,TrenDesignTokens.glassPopupEdge)
         assertEquals(44,TrenDesignTokens.glassSegmentHeight)
         assertEquals(40,TrenDesignTokens.glassLensDepth)
     }
