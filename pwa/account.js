@@ -541,7 +541,20 @@ async function openWorkoutCard(index,member,key="home"){
 function renderWorkoutIndex(p){
   if(!workoutCurrent(p))return;
   const body=el("workouts-body"),d=p.data;body.replaceChildren();
-  const calendar=label("div","","form-card workout-month"),head=label("div","","workout-month-head"),[y,m]=p.month.split("-").map(Number);
+  if(p.trainer){
+    const date=new Date(p.selected+"T00:00:00Z");
+    const hero=label("div","","workout-date-hero"),meta=label("div","","workout-date-meta");
+    const weekday=new Intl.DateTimeFormat("ru-RU",{weekday:"long",timeZone:"UTC"}).format(date);
+    const monthYear=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(date).replace(/^\d+\s+/,"");
+    meta.append(label("span",weekday),label("small",monthYear));
+    hero.append(label("strong",String(date.getUTCDate())),meta);body.append(hero);
+    if(d.clients?.length){
+      const picker=label("details","","workout-client-picker"),summary=label("summary","Выбрать клиента"),list=label("div","","navigation-group");
+      for(const row of d.clients)list.append(navigationRow(row.name,()=>openWorkoutCard(p,{id:row.clientId,name:row.name})));
+      picker.append(summary,list);body.append(picker);
+    }
+  }
+  const calendar=label("div","","form-card workout-month"+(p.trainer?" workout-month-trainer":"")),head=label("div","","workout-month-head"),[y,m]=p.month.split("-").map(Number);
   const title=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(y,m-1,1)));
   function arrow(delta,caption){
     const b=actionButton("",()=>loadWorkouts(workoutMonthShift(p.month,delta)),"icon-button");
@@ -562,7 +575,7 @@ function renderWorkoutIndex(p){
     b.append(label("span",String(n),"workout-date-number"),dots);grid.append(b);
   }
   const legend=label("div","","workout-legend");legend.append(label("span","● Состоялась","workout-done-text"),label("span","● Не завершена","workout-pending-text"));
-  calendar.append(grid,legend);body.append(calendar,label("h3",numericDate(p.selected)));
+  calendar.append(grid,legend);body.append(calendar);if(!p.trainer)body.append(label("h3",numericDate(p.selected)));
   if(p.trainer){
     const rows=d.days[p.selected]||[],group=label("div","","navigation-group");
     for(const row of rows){
@@ -570,11 +583,6 @@ function renderWorkoutIndex(p){
       const b=navigationRow("",()=>openWorkoutCard(p,{id:row.clientId,name}));const text=label("span","","workout-member");text.append(label("strong",name),label("small",[detail,status].filter(Boolean).join(" · "),row.completed?"workout-done-text":"workout-pending-text"));b.append(text);group.append(b);
     }
     if(!rows.length)body.append(label("p","На этот день тренировок нет.","hint"));else body.append(group);
-    if(d.clients?.length){
-      const picker=label("details","","form-card"),summary=label("summary","Выбрать клиента"),list=label("div","","navigation-group");
-      for(const row of d.clients)list.append(navigationRow(row.name,()=>openWorkoutCard(p,{id:row.clientId,name:row.name})));
-      picker.append(summary,list);body.append(picker);
-    }
   }else{
     trainingLinks(body,key=>openWorkoutCard(p,null,key));
     const actual=label("div","","field");body.append(actual);

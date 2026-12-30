@@ -230,10 +230,23 @@ function check(view,tab){
   check("calendar","calendar");
   dock[1].click();await settled();check("workouts","workouts");
   assert.equal(history.state.day,"2026-12-14");
-  const workoutGrid=elements["workouts-body"].children[0].children[1];
+  const workoutBody=elements["workouts-body"];
+  assert.equal(workoutBody.children[0].className,"workout-date-hero");
+  assert.equal(workoutBody.children[0].children[0].textContent,"14");
+  assert.match(workoutBody.children[0].children[1].children[1].textContent,/декабря 2026/);
+  assert.equal(workoutBody.children[1].children[0].textContent,"Выбрать клиента");
+  assert.equal(workoutBody.children[1].children[1].children.length,1);
+  const workoutGrid=workoutBody.children[2].children[1];
   assert.ok(workoutGrid.children.some(e=>e.attrs["aria-label"]==="14.12.2026 · состоялась"));
   const pendingDay=workoutGrid.children.find(e=>e.attrs["aria-label"]==="15.12.2026 · не завершена");
   assert.ok(pendingDay);pendingDay.click();await settled();assert.equal(history.state.day,"2026-12-15");
+  assert.equal(workoutBody.children[0].children[0].textContent,"15");
+  workoutBody.children[2].children[1].children.find(e=>e.attrs["aria-label"]==="31.12.2026").click();await settled();
+  assert.equal(workoutBody.children[0].children[0].textContent,"31");
+  assert.equal(workoutBody.children.at(-1).textContent,"На этот день тренировок нет.");
+  workoutBody.children[2].children[0].children[2].click();await settled();
+  assert.equal(workoutBody.children[0].children[0].textContent,"1");
+  assert.match(workoutBody.children[0].children[1].children[1].textContent,/января 2027/);
   dock[0].click();await settled();check("calendar","calendar");
   {
     const page=vm.runInContext('paymentPage={gid:"g1",uid:"u1",trainer:true,member:{id:"u2"},path:"/groups/g1/payments",data:{paymentsBefore:"2",events:[{revision:2}]}}',context);

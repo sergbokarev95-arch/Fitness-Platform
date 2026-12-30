@@ -80,6 +80,7 @@
     "glass-segment-height": 44,
     "diary-hour": 60,
     "field-height": 44,
-    "compact-action-height": 32
+    "compact-action-height": 32,
+    "workout-date-hero": 80
   }
 }

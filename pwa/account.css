@@ -1076,3 +1076,19 @@ dialog.member-dialog{padding:16px;gap:8px}
 .signed-in #group-settings-open{left:0;right:0;margin-inline:auto;width:max-content;max-width:calc(100% - 164px);padding:0 18px;font-size:16px;font-weight:500;white-space:nowrap}
 .group-floating[hidden]{display:none!important}
 :root[data-dock-platform=android] .signed-in .group-floating{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}
+
+
+/* Trainer calendar: selected day is the sole display-size value. */
+.workout-date-hero{display:flex;align-items:center;gap:12px;min-width:0}
+.workout-date-hero>strong{font-size:var(--td-workout-date-hero);font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.045em}
+.workout-date-meta{display:grid;min-width:0;gap:3px}
+.workout-date-meta>span{font-size:18px;font-weight:500;text-transform:capitalize;white-space:nowrap}
+.workout-date-meta>small{font-size:14px;color:var(--muted);white-space:nowrap}
+.workout-client-picker{background:var(--surface);border-radius:24px;min-width:0}
+.workout-client-picker>summary{list-style:none;display:grid;place-items:center;min-height:44px;padding:8px 12px;cursor:pointer;font-size:17px;font-weight:500;text-align:center}
+.workout-client-picker>summary::-webkit-details-marker{display:none}
+.workout-client-picker[open]>summary{border-bottom:1px solid var(--line)}
+.workout-client-picker>.navigation-group{border-radius:0 0 24px 24px}
+.signed-in .workout-month-trainer{padding:10px;gap:5px}
+.workout-month-trainer .workout-month-head strong{font-size:16px;white-space:nowrap}
+.workout-month-trainer .workout-day[aria-pressed=true] .workout-date-number{background:var(--surface-hover);color:var(--accent-text);font-weight:600}

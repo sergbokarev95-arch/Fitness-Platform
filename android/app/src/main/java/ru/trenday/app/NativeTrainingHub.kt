@@ -57,10 +57,30 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         val visible=YearMonth.parse(d.getString("month"))
         val days=d.getJSONObject("days")
         val today=d.getString("today")
+        val day=selected?.toString()?:today
+        if(!client){
+            val date=LocalDate.parse(day)
+            val locale=Locale.forLanguageTag("ru-RU")
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Text(date.dayOfMonth.toString(),fontSize=TrenDesignTokens.workoutDateHero.sp,lineHeight=TrenDesignTokens.workoutDateHero.sp,
+                    fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Text(date.format(DateTimeFormatter.ofPattern("EEEE",locale)).replaceFirstChar{it.uppercase()},
+                        fontSize=18.sp,fontWeight=FontWeight.Medium,maxLines=1)
+                    Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy",locale)).substringAfter(' '),
+                        fontSize=14.sp,color=scheme.onSurfaceVariant,maxLines=1)
+                }
+            }
+            if((d.optJSONArray("clients")?.length()?:0)>0){
+                CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+                    ShellButton("Выбрать клиента",{chooseClient=true})
+                }
+            }
+        }
         Panel{
             Row(verticalAlignment=Alignment.CenterVertically){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{month=visible.minusMonths(1);data=null})
-                Text(visible.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(visible.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},Modifier.weight(1f),fontSize=if(client)19.sp else 16.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{month=visible.plusMonths(1);data=null})
             }
             Row{listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{Text(it,Modifier.weight(1f),fontSize=12.sp,color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
@@ -76,8 +96,8 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                             val done=rows.any{it.optBoolean("completed")}
                             val pending=rows.any{!it.optBoolean("completed")}
                             Column(Modifier.weight(1f).height(44.dp).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally){
-                                Box(Modifier.size(30.dp).background(if(selected==day)scheme.primary else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
-                                    Text(n.toString(),fontSize=16.sp,color=if(selected==day)Color.White else if(day.toString()==today)scheme.primary else scheme.onSurface)
+                                Box(Modifier.size(30.dp).background(if(selected==day)if(client)scheme.primary else scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
+                                    Text(n.toString(),fontSize=16.sp,color=if(selected==day&&client)Color.White else if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
                                 }
                                 Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
                                     if(done)Box(Modifier.size(6.dp).background(green,CircleShape))
@@ -92,8 +112,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                 Text("● Состоялась",color=green,fontSize=13.sp);Text("● Не завершена",color=orange,fontSize=13.sp)
             }
         }
-        val day=selected?.toString()?:today
-        Text(TrenCalendarText.day(LocalDate.parse(day)),fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+        if(client)Text(TrenCalendarText.day(LocalDate.parse(day)),fontWeight=FontWeight.SemiBold,fontSize=18.sp)
         if(client){
             key(day){NativePaymentsDialog(token,gid,null,"Тренировки",foreground,{},onAuthFailure,inline=true,trainingOnly=true,trainingDay=day)}
             key(day){ClientTrainingPlan(token,gid,onAuthFailure,day){refresh++}}
@@ -107,7 +126,6 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
             }
         }
         if(!client&&(d.optJSONArray("clients")?.length()?:0)>0){
-            ShellButton("Выбрать клиента",{chooseClient=true})
             if(chooseClient)DiaryDialog({chooseClient=false},title={Text("Выбрать клиента")},text={
                 DiaryGroup(d.getJSONArray("clients").objects()){row->TrenNavigationRow(row.getString("name"),{chooseClient=false;member=row},grouped=true)}
             },confirmButton={ShellButton("Закрыть",{chooseClient=false})})
