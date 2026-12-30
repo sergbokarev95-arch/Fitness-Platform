@@ -4132,8 +4132,8 @@ function chatActions(row,m){
     menu.showModal();hapticTick();
     const rect=row.getBoundingClientRect?.();
     if(rect){
-      menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+"px";
-      menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))+"px";
+      menu.style.left=Math.max(16,Math.min(rect.left,innerWidth-menu.offsetWidth-16))+"px";
+      menu.style.top=Math.max(16,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-16))+"px";
     }
   }
   row.tabIndex=0;

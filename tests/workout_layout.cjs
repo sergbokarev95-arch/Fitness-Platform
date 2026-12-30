@@ -60,10 +60,17 @@ function checkLayout({w,h,theme,month,lastDay}){
  check(q(".workout-client-picker").open&&pick.scrollWidth<=pick.clientWidth+1&&rect(pick).height>=48,"picker overflow");
  pick.click();check(window.opened==="u2","picker action");
  for(const id of ["app-confirm-dialog","draft-dialog","group-action-menu","exception-dialog","month-dialog","payments-dialog","chat-menu"]){
-   const dialog=el(id);dialog.showModal();
+   // These dialogs belong to their own active views, not the workout view.
+   // Render their actual parent view before opening, and measure after entry motion.
+   const parentIds=id==="group-action-menu"?["group","trainer-tools"]:id==="chat-menu"?["chat"]:[];
+   for(const parent of parentIds)el(parent).hidden=false;
+   const dialog=el(id);
+   if(id==="chat-menu")dialog.replaceChildren(label("button","Ответить"),label("button","Закрепить"),label("button","Удалить"));
+   dialog.showModal();
+   for(const animation of dialog.getAnimations())animation.finish();
    const b=rect(dialog),style=getComputedStyle(dialog);
-   check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset");
-   check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset");
+   check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
+   check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);
    check(style.borderRadius==="28px",id+" popup radius "+style.borderRadius);
    check(style.backdropFilter.includes("blur(24px)"),id+" popup blur "+style.backdropFilter);
    check(style.backdropFilter.includes("saturate(1.2)"),id+" popup saturation "+style.backdropFilter);
@@ -74,6 +81,7 @@ function checkLayout({w,h,theme,month,lastDay}){
      check(primary.backgroundColor==="rgb(217, 30, 37)"&&primary.backdropFilter==="none","popup primary solid");
    }
    dialog.close();
+   for(const parent of parentIds)el(parent).hidden=true;
  }
 
  return fail;

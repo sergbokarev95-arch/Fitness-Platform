@@ -550,7 +550,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #chat-attach{--glyph:url(./icon-paperclip.svg);color:var(--text);border:none;background:transparent}
 #chat-send{--glyph:url(./icon-send.svg);background:var(--accent);color:var(--on-accent)}
 #chat-menu{color:var(--text);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:22px;max-width:calc(100vw - 16px)}
-#chat-menu{padding:6px;width:244px;position:fixed;inset:auto;margin:0;box-shadow:none}
+#chat-menu{padding:6px;width:244px;position:fixed;inset:16px auto auto 16px;margin:0;box-shadow:none}
 #chat-menu::backdrop{background:#00000029}
 #chat-menu>button:after,.photo-control:before{content:"";width:21px;height:21px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
 #chat-menu>button:after{float:right}
