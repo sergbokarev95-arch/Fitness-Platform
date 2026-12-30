@@ -720,15 +720,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             if(dataError!=null)item{Text(dataError.orEmpty(),color=MaterialTheme.colorScheme.error)}
-                            if(!client)item{
+                            if(!client&&group==null)item{
                                 val ready=!busy&&!groupBusy&&!isOffline
-                                Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
-                                    TrenActionGroup{
-                                        if(group?.role=="trainer")ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=ready,primary=true)
-                                        if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=group==null)
-                                        if(group?.role!="trainer"&&!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
-                                    }
-                                    if(group?.role=="trainer")TrenNavigationRow("Настройки группы",{groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null)
+                                TrenActionGroup{
+                                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=ready,primary=true)
+                                    else ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=ready)
                                 }
                             }
                         }
@@ -878,6 +874,24 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 TrenUnreadBadge(activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),Modifier.align(Alignment.TopEnd))
             }
         }
+        if(!settingsOpen&&selected==3&&group?.role=="trainer"){
+            val ready=!busy&&!groupBusy&&!isOffline
+            val bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp
+            CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom)){
+                    TrenGlassAction(onClick={groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null,
+                        modifier=Modifier.height(52.dp),glass=true,minHeight=52.dp,contentPadding=PaddingValues(horizontal=18.dp)){
+                        Text("Настроить",fontSize=16.sp)
+                    }
+                }
+                Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=bottom)){
+                    TrenGlassIconButton(onClick={openGroupAction("menu")},enabled=ready,
+                        modifier=Modifier.size(52.dp).semantics{contentDescription="Действия группы"}){
+                        Icon(painterResource(R.drawable.ic_exercise_add),contentDescription=null,modifier=Modifier.size(26.dp))
+                    }
+                }
+            }
+        }
         if(!settingsOpen&&selected!=2)key(dockReset){
             TrenLiquidGlassBottomBar(
                 client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(if(selected==2)history.lastOrNull{it!=2}?:0 else selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
@@ -905,8 +919,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         MemberTargets(memberDrag,listState,headerHeight,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)
         }
         groupAction?.takeUnless{isOffline}?.let{action->
-            if(action=="invite"){
-                group?.let{g->key(g.id){NativeInvitationDialog(backdrop,token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
+            if(action=="menu"){
+                if(group?.role=="trainer")GroupGlassPopup(backdrop,"Действия группы",{groupAction=null}){
+                    ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
+                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy)
+                    ShellButton("Отмена",{groupAction=null})
+                }
+            }else if(action=="invite"){
+                group?.takeIf{it.role=="trainer"}?.let{g->key(g.id){NativeInvitationDialog(backdrop,token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
             }else GroupActionDialog(backdrop,action,groupBusy,groupError,{if(!groupBusy)groupAction=null},{changeGroup(action,it)})
         }
         memberEditor?.takeUnless{isOffline}?.let{member->

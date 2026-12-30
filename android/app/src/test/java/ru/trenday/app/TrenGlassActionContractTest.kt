@@ -43,6 +43,21 @@ class TrenGlassActionContractTest {
         assertTrue(lens.contains("if(lightDay) Color(0xFFE6E6EB)"))
     }
 
+    @Test fun trainerGroupFloatingActionsUseApprovedControls(){
+        val shell=source("android/app/src/main/java/ru/trenday/app/MainActivity.kt")
+        val floating=shell.substringAfter("if(!settingsOpen&&selected==3&&group?.role==\"trainer\"){").substringBefore("if(!settingsOpen&&selected!=2)key(dockReset)")
+        assertTrue(floating.contains("Alignment.BottomCenter"))
+        assertTrue(floating.contains("Alignment.BottomEnd"))
+        assertTrue(floating.contains("TrenGlassAction(onClick={groupSettings=trainerDetail}"))
+        assertTrue(floating.contains("glass=true"))
+        assertTrue(floating.contains("TrenGlassIconButton(onClick={openGroupAction(\"menu\")}"))
+        val menu=shell.substringAfter("if(action==\"menu\"){").substringBefore("else if(action==\"invite\")")
+        assertTrue(menu.contains("GroupGlassPopup(backdrop,"))
+        assertTrue(menu.contains("openGroupAction(\"invite\")"))
+        assertTrue(menu.contains("if(account.canCreateGroup)"))
+        assertTrue(menu.contains("openGroupAction(\"create\")"))
+    }
+
     @Test fun groupActionsUseTheKitWithoutDividers() {
         val dir = "android/app/src/main/java/ru/trenday/app/"
         val actions = source(dir+"NativeGroupActions.kt")

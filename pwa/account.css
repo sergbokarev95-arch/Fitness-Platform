@@ -576,7 +576,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #members .role-text{min-width:0;display:grid;gap:4px}
 #members .role-text small,#members .td-icon,#exercise-group{color:var(--muted)}
 #members .td-icon{width:20px;height:20px}
-#group-actions{display:grid;gap:10px}
+#group-action-menu[open]{display:grid;gap:10px}
+#group-action-menu h2{margin:0 0 4px;font-size:20px}
 #invite-dialog[open],#group-create-dialog[open]{display:grid;gap:12px;overflow-wrap:anywhere}
 #invite-dialog .field,#group-create-dialog .field{margin:0}
 #invite-note:empty,#group-create-note:empty{display:none}
@@ -1067,3 +1068,11 @@ dialog.member-dialog{padding:16px;gap:8px}
 .workout-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
 .workout-member{display:grid;gap:3px;text-align:left}.workout-member small{font-size:13px;font-weight:400}
 @media(max-width:350px){.dock-item[data-dock=workouts]{font-size:10px}}
+
+/* Trainer group actions sit on the same baseline as the existing chat FAB. */
+.signed-in .group-floating{position:absolute;z-index:6;bottom:calc(76px + max(8px,env(safe-area-inset-bottom) - 12px));height:52px;border-radius:999px;display:grid;place-items:center;backdrop-filter:blur(var(--td-glass-blur,0px)) saturate(140%);-webkit-backdrop-filter:blur(var(--td-glass-blur,0px)) saturate(140%)}
+.signed-in #group-add-open{right:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));width:52px;padding:0}
+#group-add-open svg{width:26px;height:26px;pointer-events:none}
+.signed-in #group-settings-open{left:0;right:0;margin-inline:auto;width:max-content;max-width:calc(100% - 164px);padding:0 18px;font-size:16px;font-weight:500;white-space:nowrap}
+.group-floating[hidden]{display:none!important}
+:root[data-dock-platform=android] .signed-in .group-floating{bottom:calc(76px + max(3px,env(safe-area-inset-bottom,0px)))}

@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")){
+if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")||!el("group-action-menu")||!el("group-add-open")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -91,7 +91,10 @@ function updateShell(){
   el("group-join-open").hidden=el("join-open").hidden||currentGroup?.role!=="client";
   el("group-switch").hidden=groups.length<2;
   el("group-create-open").hidden=!trainer||!account?.canCreateGroup;
-  for(const id of ["group-create-open","group-settings-open","invite-open"])el(id).disabled=Boolean(offlineSnapshot);
+  const groupActionsVisible=Boolean(trainer&&activeView==="group");
+  for(const id of ["group-add-open","group-settings-open"]){el(id).hidden=!groupActionsVisible;el(id).disabled=busy||Boolean(offlineSnapshot);}
+  for(const id of ["group-create-open","invite-open"])el(id).disabled=busy||Boolean(offlineSnapshot);
+  if(!groupActionsVisible||offlineSnapshot)closeGroupActionMenu();
   el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){endMemberMove();closeWeekArchive();closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
@@ -459,7 +462,7 @@ async function openGroup(id, preserve=false, render=true) {
   currentGroup=result.group;workSettings=result.workSettings||null;groupTariff=result.tariff||null;groupProfile=local?null:result.profile||null;renderGroupProfile();el("group-title").textContent=currentGroup.role==="client"?"Анкета":currentGroup.name;
   el("group-role").hidden=currentGroup.role==="trainer";
   el("group-role").textContent=currentGroup.name;
-  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("group-actions").hidden=currentGroup.role==="client";el("exercise-open").disabled=Boolean(local);
+  el("trainer-tools").hidden=currentGroup.role!=="trainer";el("exercise-open").disabled=Boolean(local);
   if(!preserve){newToken="";el("new-invite").hidden=true;el("invite-output").value="";}
   el("members").replaceChildren();el("active-invites").replaceChildren();
   const clients=(result.members||[]).filter(m=>m.role==="client"&&m.id!==account?.id);
@@ -646,20 +649,38 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function clearInviteOutput(){
   newToken="";el("new-invite").hidden=true;el("invite-output").value="";el("invite-note").textContent="";
 }
+function closeGroupActionMenu(){
+  if(el("group-action-menu").open)el("group-action-menu").close();
+  el("group-add-open").setAttribute("aria-expanded","false");
+}
 function closeGroupActions(){
+  closeGroupActionMenu();
   for(const id of ["invite-dialog","group-create-dialog"])if(el(id).open)el(id).close();
   clearInviteOutput();el("group-create-name").value="";el("group-create-note").textContent="";
 }
+function canUseGroupActions(){return !busy&&!offlineSnapshot&&activeView==="group"&&currentGroup?.role==="trainer";}
+el("group-add-open").addEventListener("click",()=>{
+  if(!canUseGroupActions()||el("group-action-menu").open)return;
+  hapticTick();el("group-action-menu").showModal();el("group-add-open").setAttribute("aria-expanded","true");
+});
+el("group-action-close").addEventListener("click",closeGroupActionMenu);
+el("group-action-menu").addEventListener("close",()=>el("group-add-open").setAttribute("aria-expanded","false"));
+el("group-action-menu").addEventListener("click",e=>{if(e.target===el("group-action-menu"))closeGroupActionMenu();});
+el("group-settings-open").addEventListener("click",()=>{
+  if(!canUseGroupActions())return;
+  hapticTick();openSettings();
+});
 el("invite-open").addEventListener("click",()=>{
-  if(busy||offlineSnapshot||currentGroup?.role!=="trainer")return;
+  if(!canUseGroupActions())return;
+  closeGroupActionMenu();
   el("invite-heading").textContent=currentGroup.name;
   el("invite-dialog").showModal();
 });
 el("invite-dialog").addEventListener("close",clearInviteOutput);
 el("invite-close").addEventListener("click",closeGroupActions);
 el("group-create-open").addEventListener("click",()=>{
-  if(busy||offlineSnapshot||!account?.canCreateGroup||currentGroup?.role!=="trainer")return;
-  el("group-create-note").textContent="";el("group-create-dialog").showModal();
+  if(!canUseGroupActions()||!account?.canCreateGroup)return;
+  closeGroupActionMenu();el("group-create-note").textContent="";el("group-create-dialog").showModal();
 });
 el("group-create-close").addEventListener("click",closeGroupActions);
 async function createGroup(data,form){
@@ -4389,7 +4410,7 @@ async function autoSync(){
   if(activeView==="calendar"&&requestDirty&&!offlineSnapshot)return;
   if(offlineSnapshot){await retryOffline();return;}
   if(!navReady||busy||document.visibilityState==="hidden"||!account||!currentGroup||
-     !(["calendar","group"].includes(activeView)||activeView==="workouts"&&workoutIndex?.trainer&&!workoutIndex.dirty||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||attendanceEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
+     !(["calendar","group"].includes(activeView)||activeView==="workouts"&&workoutIndex?.trainer&&!workoutIndex.dirty||activeView==="requests"&&requestData?.role==="trainer"&&requestData.state==="open"&&!requestDirty)||el("group-picker").open||el("group-action-menu").open||el("invite-dialog").open||el("group-create-dialog").open||el("member-dialog").open||el("payments-dialog").open||el("exercise-dialog").open||movingMember||lensDrag||draftEditor||attendanceEditor||publicationHistory||weekArchive||el("exception-dialog").open||el("month-dialog").open)return;
   const id=currentGroup.id,view=activeView;
   busy=true;
   try{
@@ -4523,6 +4544,7 @@ function appBack(){
   if(el("name-dialog").open){if(!busy)el("name-dialog").close();return;}
   if(el("payment-picker").open){el("payment-picker").close();return;}
   if(el("group-picker").open){el("group-picker").close();return;}
+  if(el("group-action-menu").open){closeGroupActionMenu();return;}
   if(el("invite-dialog").open||el("group-create-dialog").open){closeGroupActions();return;}
   if(el("chat-photo-view").open){closeChatPhoto();return;}
   if(el("chat-menu").open){el("chat-menu").close();return;}
@@ -4549,6 +4571,7 @@ function appBack(){
 el("header-back").addEventListener("click",appBack);
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
+  if(el("group-action-menu").open){if(activeRoute)history.pushState(activeRoute,"");closeGroupActionMenu();return;}
   if(paymentPage&&el("payments-dialog").open){
     if(activeRoute)history.pushState(activeRoute,"");
     if(el("payment-picker").open)el("payment-picker").close();
