@@ -167,7 +167,8 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
     val scheme=MaterialTheme.colorScheme
     fun back(){if(year)year=false else dismiss()}
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Column(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp)){
+        TrenPopupWindowEffects()
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(TrenDesignTokens.glassPopupEdge.dp).popupGlass().padding(horizontal=8.dp)){
             Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                 TrenTextButton({if(year)year=false else year=true}){
                     Icon(painterResource(R.drawable.ic_chevron_left),null,Modifier.size(16.dp))

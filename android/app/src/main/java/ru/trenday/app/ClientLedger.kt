@@ -44,7 +44,7 @@ internal fun Figures(vararg fields:Pair<String,String>){
         Row(verticalAlignment=Alignment.CenterVertically){
             fields.forEachIndexed{i,(label,value)->
                 if(i>0)VerticalDivider(Modifier.height(36.dp),color=LocalTrenGlassTheme.current.separator)
-                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                Column(Modifier.weight(1f).padding(horizontal=8.dp),horizontalAlignment=Alignment.Start){
                     val match=Regex("^(.+?)(\\s+(?:₽|мин|ч|кг|занятие|занятия|занятий))$").matchEntire(value)
                     val number=match?.groupValues?.get(1)?:value
                     val hero=fields.size==1&&number.length<=5&&number.any{it.isDigit()}
@@ -60,9 +60,9 @@ internal fun Figures(vararg fields:Pair<String,String>){
                     }
                     Text(metric,fontWeight=FontWeight.Medium,
                         fontSize=if(hero)TrenDesignTokens.typeDisplay.sp else TrenDesignTokens.typeHeading.sp,
-                        lineHeight=if(hero)80.sp else 28.sp,textAlign=TextAlign.Center,
+                        lineHeight=if(hero)80.sp else 28.sp,textAlign=TextAlign.Start,
                         style=androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings=if(hero)"pnum" else "tnum",letterSpacing=0.sp))
-                    Text(label,fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(label,fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Start,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

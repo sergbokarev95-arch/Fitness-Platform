@@ -26,7 +26,7 @@ internal object TrenDesignTokens {
     const val dayPaymentPaid = 0xFF13803B
     const val dayPaymentCredit = 0xFFDA7100
     const val dayPaymentUnpaid = 0xFFD91E25
-    const val dayPopupFill = 0xFFE5E5EC
+    const val dayPopupFill = 0xFFFFFFFF
     const val nightBg = 0xFF000000
     const val nightSurface = 0xFF1C1C1E
     const val nightSurfaceHover = 0xFF2C2C2E
@@ -51,7 +51,7 @@ internal object TrenDesignTokens {
     const val nightPaymentPaid = 0xFF57E780
     const val nightPaymentCredit = 0xFFFFA43B
     const val nightPaymentUnpaid = 0xFFFF595E
-    const val nightPopupFill = 0xFF1C1C20
+    const val nightPopupFill = 0xFF101012
     const val edge = 16
     const val panelRadius = 24
     const val buttonRadius = 14
@@ -74,7 +74,7 @@ internal object TrenDesignTokens {
     const val glassSwitchHeight = 28
     const val glassSwitchThumbWidth = 40
     const val glassSwitchThumbHeight = 24
-    const val glassPopupRadius = 26
+    const val glassPopupRadius = 28
     const val glassSegmentHeight = 44
     const val diaryHour = 60
     const val fieldHeight = 44
@@ -86,4 +86,6 @@ internal object TrenDesignTokens {
     const val typeHeading = 22
     const val typeBody = 17
     const val typeCaption = 14
+    const val glassPopupEdge = 16
+    const val glassPopupBlur = 24
 }

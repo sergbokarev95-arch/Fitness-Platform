@@ -318,7 +318,12 @@ function check(view,tab){
     assert.ok(first.children.some(e=>e.textContent==="Заполнить анкету один раз"));
     assert.ok(!first.children.some(e=>e.textContent?.includes("Назначить персональный формат")));
     first.children.find(e=>e.textContent==="Первоначальный вес, кг (необязательно)").children[0].value="75.5";
-    first.children.find(e=>e.textContent==="Заполнить анкету один раз").click();await settled();
+    first.children.find(e=>e.textContent==="Заполнить анкету один раз").click();await Promise.resolve();
+    assert.equal(elements["app-confirm-dialog"].open,true);
+    elements["app-confirm-no"].click();await settled();
+    assert.equal(cardPayload.action,"card_profile");
+    first.children.find(e=>e.textContent==="Заполнить анкету один раз").click();await Promise.resolve();
+    assert.equal(elements["app-confirm-dialog"].open,true);elements["app-confirm-yes"].click();await settled();
     assert.equal(cardPayload.action,"card_initial");assert.equal(cardPayload.initialWeightKg,75.5);assert.ok(!("clientId" in cardPayload));
 
   }
@@ -346,11 +351,11 @@ function check(view,tab){
     const panel=elements["client-request"];
     const pick=()=>panel.children.find(c=>c.className==="request-slots").children[0].click();
     pick();elements["week-days"].children[1].click();pick();
-    assert.equal(context.mayLeaveRequests(),false);
+    assert.equal(await context.mayLeaveRequests(),false);
     panel.children.find(c=>c.textContent==="Отправить заявку").click();await settled();
     assert.equal(req.response.revision,1);
     assert.deepEqual(Object.keys(req.response.selections),[days[0].date,days[1].date]);
-    assert.ok(context.mayLeaveRequests());
+    assert.ok(await context.mayLeaveRequests());
     pick();panel.children.find(c=>c.textContent==="Сохранить изменения").click();await settled();
     assert.equal(req.response.revision,2);
     req.state="closed";await context.loadCalendar();

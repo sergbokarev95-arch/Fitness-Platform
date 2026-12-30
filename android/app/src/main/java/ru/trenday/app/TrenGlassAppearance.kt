@@ -2,6 +2,7 @@ package ru.trenday.app
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.appleuikit.glass.GlassTheme
 
@@ -17,7 +18,9 @@ internal object TrenGlassAppearance {
             card=Color(if(dark)TrenDesignTokens.nightSurface else TrenDesignTokens.daySurface),
             text=Color(if(dark)TrenDesignTokens.nightText else TrenDesignTokens.dayText),
             muted=Color(if(dark)TrenDesignTokens.nightMuted else TrenDesignTokens.dayMuted),
-            separator=Color(if(dark)TrenDesignTokens.nightLine else TrenDesignTokens.dayLine))
+            separator=Color(if(dark)TrenDesignTokens.nightLine else TrenDesignTokens.dayLine),
+            popupBlur=TrenDesignTokens.glassPopupBlur.dp,popupEdge=TrenDesignTokens.glassPopupEdge.dp,
+            popupRadius=TrenDesignTokens.glassPopupRadius.dp,popupFill=Color(if(dark)TrenDesignTokens.nightPopupFill else TrenDesignTokens.dayPopupFill))
 }
 
 internal val LocalTrenGlassTheme = staticCompositionLocalOf {

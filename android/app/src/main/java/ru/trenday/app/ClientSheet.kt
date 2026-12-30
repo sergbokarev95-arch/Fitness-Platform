@@ -86,15 +86,15 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
             }
         }
     }
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top=10.dp)){
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(TrenDesignTokens.glassPopupEdge.dp)){
         Surface(modifier=Modifier.fillMaxSize().graphicsLayer{
                 translationY=if(nested)0f else size.height*entry+position
                 translationX=if(nested)position+(size.width-position)*slide.value else 0f
             }
-            .then(modifier).then(if(nested)Modifier else Modifier.nestedScroll(scroll))
+            .then(modifier).popupGlass().then(if(nested)Modifier else Modifier.nestedScroll(scroll))
             .draggable(rememberDraggableState{pull=(pull+it).coerceAtLeast(0f)},if(nested)Orientation.Horizontal else Orientation.Vertical,
                 enabled=enabled&&!exiting,onDragStopped={finish(it)}),
-            shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
+            shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp),color=androidx.compose.ui.graphics.Color.Transparent){
             Column{
                 Box(Modifier.fillMaxWidth().height(20.dp),contentAlignment=Alignment.Center){
                     if(!nested)Box(Modifier.size(42.dp,4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.32f),RoundedCornerShape(50)))

@@ -300,8 +300,8 @@ async function checkConnection(){
     el("app-connection").textContent="Сервер доступен · API "+version.version;
   }catch{el("app-connection").textContent="Не удалось подтвердить связь с сервером";}
 }
-el("theme").addEventListener("click",()=>{
-  if(!navReady||busy||!mayLeaveRequests())return;
+el("theme").addEventListener("click",async()=>{
+  if(!navReady||busy||!await mayLeaveRequests())return;
   settingsReturn=activeView;refreshSettingsZone();show("app-settings");checkConnection();
 });
 el("app-settings-done").addEventListener("click",()=>{
@@ -494,14 +494,29 @@ function clientPlan(day){
   body.replaceChildren(navigationRow("Тренировка",()=>loadWorkouts(day.slice(0,7),day)));
 }
 function workoutCurrent(p){return workoutIndex===p&&activeView==="workouts"&&account?.id===p.uid&&currentGroup?.id===p.gid&&!offlineSnapshot;}
-function workoutCanLeave(){return !workoutIndex?.dirty||window.confirm("Выйти без сохранения результатов?");}
+let pendingConfirmation=null;
+function finishConfirmation(accepted){
+  const resolve=pendingConfirmation;pendingConfirmation=null;
+  if(el("app-confirm-dialog").open)el("app-confirm-dialog").close();
+  resolve?.(accepted);
+}
+function confirmNotice(title){
+  if(pendingConfirmation)return Promise.resolve(false);
+  el("app-confirm-title").textContent=title;
+  return new Promise(resolve=>{pendingConfirmation=resolve;el("app-confirm-dialog").showModal();});
+}
+el("app-confirm-yes").addEventListener("click",()=>finishConfirmation(true));
+el("app-confirm-no").addEventListener("click",()=>finishConfirmation(false));
+el("app-confirm-dialog").addEventListener("cancel",e=>{e.preventDefault();finishConfirmation(false);});
+el("app-confirm-dialog").addEventListener("close",()=>{if(!el("app-confirm-dialog").open&&pendingConfirmation)finishConfirmation(false);});
+async function workoutCanLeave(){return !workoutIndex?.dirty||await confirmNotice("Выйти без сохранения результатов?");}
 function workoutMonthShift(month,delta){
   const [y,m]=month.split("-").map(Number),date=new Date(Date.UTC(y,m-1+delta,1));
   return date.toISOString().slice(0,7);
 }
 async function loadWorkouts(month="",day=""){
   if(!account||!currentGroup)return;
-  if(activeView==="workouts"&&!workoutCanLeave())return;
+  if(activeView==="workouts"&&!await workoutCanLeave())return;
   const p={gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer",month,selected:day,dirty:false};
   workoutIndex=p;show("workouts");
   const body=el("workouts-body");
@@ -568,7 +583,7 @@ function renderWorkoutIndex(p){
   for(let i=0;i<offset;i++)grid.append(label("span",""));
   for(let n=1;n<=total;n++){
     const day=p.month+"-"+String(n).padStart(2,"0"),rows=d.days[day]||[],done=rows.some(r=>r.completed),pending=rows.some(r=>!r.completed);
-    const b=actionButton("",()=>{if(day===p.selected||!workoutCanLeave())return;p.selected=day;p.dirty=false;persistRoute("workouts",true);renderWorkoutIndex(p);},"workout-day",true);
+    const b=actionButton("",async()=>{if(day===p.selected||!await workoutCanLeave())return;p.selected=day;p.dirty=false;persistRoute("workouts",true);renderWorkoutIndex(p);},"workout-day",true);
     b.setAttribute("aria-label",numericDate(day)+(done?" · состоялась":"")+(pending?" · не завершена":""));
     b.setAttribute("aria-pressed",String(day===p.selected));b.dataset.today=String(day===d.today);
     const dots=label("span","","workout-day-dots");
@@ -609,12 +624,12 @@ async function loadWorkoutDay(p,body){
     },()=>{p.dirty=true;});
   }catch(error){if(current())body.replaceChildren(actionButton("Повторить загрузку",()=>loadWorkoutDay(p,body)));}
 }
-document.addEventListener("click",event=>{
+document.addEventListener("click",async event=>{
   if(event.target.closest?.(".theme-picker button"))hapticTick();
   const button=event.target.closest("[data-go]");if(!button||busy)return;
   message();const target=button.dataset.go;
   if(offlineSnapshot&&!["dashboard","group","calendar","calendar-back","requests"].includes(target))return;
-  if(!mayLeaveRequests())return;
+  if(!await mayLeaveRequests())return;
   if(target==="trainer"||target==="client")registration(target);
   else if(target==="dashboard"&&account)run(refreshMe,button);
   else if(target==="group"&&currentGroup)run(()=>openGroup(currentGroup.id),button);
@@ -909,10 +924,11 @@ async function supportDetail(p,id){
   p.detail=next;p.creating=false;p.pending=null;renderSupport();
   const seen=await api("/support/"+encodeURIComponent(id)+"/seen",{revision:next.ticket.revision});if(supportPage===p)supportBadge(seen.unread);
 }
-function supportBack(){
+async function supportBack(){
   const p=supportPage;if(busy)return;
   if(!p?.creating&&!p?.detail){closeSupport();return;}
-  if(p.pending&&!window.confirm("Результат отправки не подтверждён. Вернуться к списку?"))return;
+  if(p.pending&&!await confirmNotice("Результат отправки не подтверждён. Вернуться к списку?"))return;
+  if(supportPage!==p||busy)return;
   p.creating=false;p.detail=null;p.pending=null;renderSupport();run(()=>supportList(p));
 }
 function renderSupport(){
@@ -1026,13 +1042,14 @@ async function cardNavigate(p,screen){
   }
   p.screen=screen;renderPayments();
 }
-function cardBack(){
+async function cardBack(){
   const p=paymentPage;
   if(!p||busy)return;
   if(p.screen==="home"){closePayments();return;}
-  if((p.editing||p.dirty||progressPage?.editing||(programPage&&programPage.mode!=="view"))&&!window.confirm("Выйти без сохранения изменений?"))return;
+  if((p.editing||p.dirty||progressPage?.editing||(programPage&&programPage.mode!=="view"))&&!await confirmNotice("Выйти без сохранения изменений?"))return;
+  if(paymentPage!==p||busy)return;
   if(p.pending){
-    if(window.confirm("Результат операции неизвестен. Закрыть карточку и проверить историю перед повтором?"))closePayments();
+    if(await confirmNotice("Результат операции неизвестен. Закрыть карточку и проверить историю перед повтором?")&&paymentPage===p)closePayments();
     return;
   }
   if(p.entry!=="home"){closePayments();return;}
@@ -1220,7 +1237,7 @@ function renderClientCard(p,body){
     }
     body.append(actionButton(initial?"Заполнить анкету один раз":"Сохранить анкету",async()=>{
       if(p.pending)throw Error("Сначала проверь результат предыдущей оплаты.");
-      if(initial&&!window.confirm("Сохранить первоначальную анкету? Дальше её ведёт тренер."))return;
+      if(initial&&!await confirmNotice("Сохранить первоначальную анкету? Дальше её ведёт тренер."))return;
       const weight=initialWeight.value.trim()===""?null:Number(initialWeight.value);
       if(weight!==null&&(!Number.isFinite(weight)||weight<1||weight>500))throw Error("Проверь вес в килограммах.");
       const next=await api(p.path,{action:initial?"card_initial":"card_profile",...(initial?{}:{clientId:p.member.id}),revision:profile.revision,goal:goal.value,experience:experience.value,preferredDays:[...chosen].sort((a,b)=>a-b),fullName:"",age:optionalInt(age,1,120),heightCm:optionalInt(height,30,250),initialWeightKg:weight,monthlyGoal:monthlyGoal.value.trim(),...preferredTimes()});
@@ -1992,9 +2009,9 @@ function clearGroupStatus(){el("group-settings-status").textContent="";}
 el("settings").addEventListener("input",clearGroupStatus);
 el("settings").addEventListener("change",clearGroupStatus);
 el("settings").addEventListener("submit",clearGroupStatus,true);
-el("group-settings-done").addEventListener("click",()=>{
+el("group-settings-done").addEventListener("click",async()=>{
   if(busy||!currentGroup||activeView!=="settings")return;
-  if(groupSettingsChanged()&&!window.confirm("Выйти без сохранения изменений?"))return;
+  if(groupSettingsChanged()&&!await confirmNotice("Выйти без сохранения изменений?"))return;
   const depth=activeRoute?.groupDepth;
   if(Number.isInteger(depth)&&depth>=0&&depth<navDepth){
     if(navDepth-depth===1)history.back();else history.go(depth-navDepth);
@@ -2303,7 +2320,7 @@ async function diaryRequests(cal,local){
   readResponse(data?.week===cal.week&&data.role==="client"?data:null);
 }
 async function loadCalendar(week="",selected=""){
-  if(requestDirty&&activeView==="calendar"&&!offlineSnapshot&&!offlineChecking&&!mayLeaveRequests())return;
+  if(requestDirty&&activeView==="calendar"&&!offlineSnapshot&&!offlineChecking&&!await mayLeaveRequests())return;
   closeWeekArchive();closePublicationHistory();
   const local=offlineSnapshot&&!offlineChecking;
   const data=local?offlineSnapshot.entries[currentGroup?.id]?.calendar?.data:await api("/groups/"+currentGroup.id+"/calendar?attendance=true"+(week?"&week="+encodeURIComponent(week):""));
@@ -3112,7 +3129,7 @@ function openSlot(cal,index,free=null,person=null,quick=false){
           save.disabled=true;
           button("Назад",()=>menu(member));
         });
-        button("Отменить тренировку",()=>{if(window.confirm("Отменить занятие только для "+member.name+" без списания?"))submit("cancel",member.id);},"danger-button");
+        button("Отменить тренировку",async()=>{if(await confirmNotice("Отменить занятие только для "+member.name+" без списания?"))submit("cancel",member.id);},"danger-button");
       }
       const action=s.trainingType==="regular"?"Посещение и списание":"Посещение";
       if(cal.attendance?.[s.id]?.editableMembers?.includes(member.id))button(action,()=>{closeDraftEditor();openAttendance(cal,s,member.id);},"primary");
@@ -4104,12 +4121,12 @@ function chatActions(row,m){
     action(menu,"Ответить",()=>replyChat(m));
     if(data.canModerate){
       const pinned=data.pinned?.id===m.id;
-      action(menu,pinned?"Открепить":"Закрепить",btn=>{
-        if(window.confirm(pinned?"Открепить сообщение?":data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))
+      action(menu,pinned?"Открепить":"Закрепить",async btn=>{
+        if(await confirmNotice(pinned?"Открепить сообщение?":data.pinned?"Заменить закреплённое сообщение?":"Закрепить сообщение для всей группы?"))
           run(()=>chatMutation("pin",{id:pinned?null:m.id,expectedId:data.pinned?.id??null}),btn);
       },"pin");
-      action(menu,"Удалить",btn=>{
-        if(window.confirm("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
+      action(menu,"Удалить",async btn=>{
+        if(await confirmNotice("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
       },"remove");
     }
     menu.showModal();hapticTick();
@@ -4273,7 +4290,7 @@ function renderChatPin(data){
   if(pin.hasPhoto)box.append(photoButton(pin.id));
   if(data.canModerate){
     const unpin=label("button","Открепить","text-button");unpin.type="button";
-    unpin.addEventListener("click",()=>{if(!busy&&!offlineSnapshot&&window.confirm("Открепить сообщение?"))run(()=>chatMutation("pin",{id:null,expectedId:pin.id}),unpin);});box.append(unpin);
+    unpin.addEventListener("click",async()=>{if(!busy&&!offlineSnapshot&&await confirmNotice("Открепить сообщение?"))run(()=>chatMutation("pin",{id:null,expectedId:pin.id}),unpin);});box.append(unpin);
   }
 }
 function chatReceipt(state){
@@ -4467,8 +4484,8 @@ document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){endMemberMove();closeMonth();if(healthPage)closePayments();closeWeekArchive();closePublicationHistory();closeRequestHistory();chatWaitController?.abort();chatWaitController=null;closeNotifications();setNotificationCount(0);setChatUnread({});return;}
   (async()=>{if(activeView==="chat"&&!offlineSnapshot)await chatPoll();else await autoSync();await notificationPoll();})();
 });
-function mayLeaveRequests(){
-  if(activeView==="workouts"&&!workoutCanLeave())return false;
+async function mayLeaveRequests(){
+  if(activeView==="workouts"&&!await workoutCanLeave())return false;
   if(activeView==="workouts"&&workoutIndex)workoutIndex.dirty=false;
   if((activeView==="requests"||activeView==="calendar")&&requestDirty){reqNote("Сначала сохрани заявку или отмени изменения.",true);if(activeView==="calendar")el("client-feedback").scrollIntoView?.({block:"nearest"});return false;}
   return true;
@@ -4523,19 +4540,19 @@ el("diary-requests-open").addEventListener("click",()=>{
   run(()=>loadRequests(offlineSnapshot?"":calendarData?.week||""),el("diary-requests-open"));
 });
 let dockDiaryReturn=false;
-function returnToDiary(button){
-  if(busy||!mayLeaveRequests()||!currentGroup)return;
+async function returnToDiary(button){
+  if(busy||!await mayLeaveRequests()||!currentGroup)return;
   if(diaryParent&&navDepth>0){history.back();return;}
   run(()=>loadCalendar(offlineSnapshot?"":calendarData?.week||requestData?.week||"",selectedDate||""),button);
 }
 el("chat-open").addEventListener("click",async()=>{
-  if(busy||!account||!currentGroup||!mayLeaveRequests())return;
+  if(busy||!account||!currentGroup||!await mayLeaveRequests())return;
   hapticTick();
   if(activeView==="chat")return;
   await run(()=>loadChat(),el("chat-open"));
 });
 document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
-  if(busy||!account||!mayLeaveRequests())return;
+  if(busy||!account||!await mayLeaveRequests())return;
   const tab=b.dataset.dock;
   if(b.disabled)return;
   hapticTick();
@@ -4558,7 +4575,8 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
   globalThis.TrenDayDock?.beginNavigation?.(tab);
   try{await run(action,b);}finally{globalThis.TrenDayDock?.finishNavigation?.();}
 }));
-function appBack(){
+async function appBack(){
+  if(el("app-confirm-dialog").open){finishConfirmation(false);return;}
   if(el("name-dialog").open){if(!busy)el("name-dialog").close();return;}
   if(el("payment-picker").open){el("payment-picker").close();return;}
   if(el("group-picker").open){el("group-picker").close();return;}
@@ -4566,7 +4584,7 @@ function appBack(){
   if(el("invite-dialog").open||el("group-create-dialog").open){closeGroupActions();return;}
   if(el("chat-photo-view").open){closeChatPhoto();return;}
   if(el("chat-menu").open){el("chat-menu").close();return;}
-  if(busy||!mayLeaveRequests())return;
+  if(busy||!await mayLeaveRequests())return;
   if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
@@ -4589,6 +4607,7 @@ function appBack(){
 el("header-back").addEventListener("click",appBack);
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
+  if(el("app-confirm-dialog").open){if(activeRoute)history.pushState(activeRoute,"");finishConfirmation(false);return;}
   if(el("group-action-menu").open){if(activeRoute)history.pushState(activeRoute,"");closeGroupActionMenu();return;}
   if(paymentPage&&el("payments-dialog").open){
     if(activeRoute)history.pushState(activeRoute,"");
@@ -4597,7 +4616,7 @@ window.addEventListener("popstate",async event=>{
     else cardBack();
     return;
   }
-  if(busy||!mayLeaveRequests()){
+  if(busy||!await mayLeaveRequests()){
     if(activeRoute)history.pushState(activeRoute,"");
     return;
   }

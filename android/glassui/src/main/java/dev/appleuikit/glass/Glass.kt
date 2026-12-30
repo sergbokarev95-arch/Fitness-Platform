@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
@@ -38,6 +40,8 @@ import com.kyant.backdrop.catalog.components.*
     val text:Color=if(dark)Color.White else Color.Black,
     val muted:Color=if(dark)Color(0xFFA1A1A6) else Color(0xFF696970),
     val popupControls:Boolean=false,
+    val popupBlur:Dp=24.dp, val popupEdge:Dp=16.dp, val popupRadius:Dp=28.dp,
+    val popupFill:Color=if(dark)Color(0xFF101012) else Color.White,
     val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC)
 ) {
     val tint get() = if (dark) Color(0xFF17171A).copy(alpha=.56f) else Color.White.copy(alpha=.55f)
@@ -195,7 +199,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit
 ) {
-    val primary=androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.20f)
+    val primary=if(theme.popupControls)theme.accent else androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.20f)
     val cancelText=if(theme.dark) Color(0xFFFF7770) else Color(0xFFC52D29)
     val fill=when(style){
         GlassButtonStyle.Neutral -> if(theme.dark) Color.White.copy(alpha=.09f) else Color.Black.copy(alpha=.045f)
@@ -210,7 +214,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val ink=if(enabled)foreground else theme.text.copy(alpha=.38f)
     CompositionLocalProvider(LocalContentColor provides ink) {
         ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=ink)) {
-            if(enabled && theme.useOptics()) {
+            if(enabled && theme.useOptics() && !(theme.popupControls && style==GlassButtonStyle.Primary)) {
                 LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,
                     tint=if(style==GlassButtonStyle.Primary) primary else Color.Unspecified,
                     tintOpacity=.94f,castShadow=!theme.popupControls,
@@ -234,13 +238,23 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
  * Fixed frosted material for menus and dialogs. Blur/depth sliders do not affect it.
  * The master glass switch still enables the opaque accessibility/performance fallback.
  */
-@Composable fun Modifier.frostedPopupSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = RoundedCornerShape(26.dp)): Modifier {
-    val tint=if(theme.dark) Color(0xFF16161A).copy(alpha=.64f) else Color.White.copy(alpha=.47f)
-    return if(theme.useOptics()) this.drawBackdrop(
+@Composable fun Modifier.frostedPopupSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = RoundedCornerShape(theme.popupRadius)): Modifier {
+    val tint=theme.popupFill.copy(alpha=if(theme.dark).84f else .88f)
+    val raised=this.shadow(12.dp,shape,clip=false)
+    return (if(theme.useOptics()) raised.drawBackdrop(
         backdrop=backdrop,shape={shape},
-        effects={ vibrancy(); blur(26.dp.toPx()); lens(12.dp.toPx(),10.dp.toPx()) },
+        effects={ vibrancy(); blur(theme.popupBlur.toPx()) },
+        highlight={Highlight.Default.copy(alpha=0f)},shadow={Shadow(alpha=0f)},
         onDrawSurface={ drawRect(tint) }
-    ) else this.shadow(8.dp,shape).background(theme.card,shape)
+    ) else raised.background(theme.popupFill,shape)).popupTopRim(theme)
+}
+
+/** A single quiet highlight at the top, not an outlined card. */
+fun Modifier.popupTopRim(theme:GlassTheme):Modifier=drawWithContent{
+    drawContent()
+    val edge=theme.popupRadius.toPx().coerceAtMost(size.width/2)
+    drawLine(Color.White.copy(alpha=if(theme.dark).30f else .95f),
+        Offset(edge,0.5.dp.toPx()),Offset(size.width-edge,0.5.dp.toPx()),strokeWidth=1.dp.toPx())
 }
 
 /**
@@ -257,12 +271,12 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val popupBackdrop=rememberLayerBackdrop()
     val fixedTheme=theme.copy(blur=6f,depth=12f,popupControls=true)
     Box(modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.42f))
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.16f))
             .clickable(interactionSource=null,indication=null,onClick=onDismiss))
-        Box(Modifier.safeDrawingPadding().imePadding().padding(horizontal=32.dp,vertical=12.dp).widthIn(max=420.dp).fillMaxWidth()
+        Box(Modifier.safeDrawingPadding().imePadding().padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth()
             .pointerInput(Unit){ detectTapGestures { } }) {
             Box(Modifier.matchParentSize().layerBackdrop(popupBackdrop).frostedPopupSurface(backdrop,fixedTheme))
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 content(popupBackdrop)
             }
         }

@@ -288,8 +288,8 @@ input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disa
 /* 0.0.71: one glass material for all action buttons, including header,
    calendar arrows, dialogs, destructive actions and long system labels.
    Native range input keeps its full hit area and continuous browser dragging. */
-:root{--td-action-fill:#ffffff12;--td-action-rim:#ffffff35;--td-action-glint:#ffffff24;--td-action-shadow:#00000025;--td-popup-fill:#1c1c20ee}
-:root[data-theme=light]{--td-action-fill:#77798312;--td-action-rim:#8a8b962e;--td-action-glint:#ffffffec;--td-action-shadow:#00000013;--td-popup-fill:#ffffffed}
+:root{--td-action-fill:#ffffff12;--td-action-rim:#ffffff35;--td-action-glint:#ffffff24;--td-action-shadow:#00000025;--td-popup-fill:var(--popup-fill)}
+:root[data-theme=light]{--td-action-fill:#77798312;--td-action-rim:#8a8b962e;--td-action-glint:#ffffffec;--td-action-shadow:#00000013;--td-popup-fill:var(--popup-fill)}
 :is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.icon-button,.text-button,.back),
 :is(.top,.account-top) .icon-button{
   border-radius:999px;
@@ -320,7 +320,7 @@ dialog,.member-dialog,#recovery-create-dialog{
   background:var(--td-popup-fill);color:var(--text);border-radius:var(--td-glass-popup-radius);
   border:1px solid var(--td-action-rim);
   box-shadow:0 12px 40px #0005,inset 0 1px 1px var(--td-action-glint);
-  -webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);
+  -webkit-backdrop-filter:blur(var(--td-glass-popup-blur));backdrop-filter:blur(var(--td-glass-popup-blur));
 }
 dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#recovery-create-dialog::backdrop{background:#0005}
 #app-settings #app-glass-blur{touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -409,8 +409,8 @@ dialog::backdrop,.member-dialog::backdrop,#recovery-reset-dialog::backdrop,#reco
 
 /* The day editor uses one frosted surface, independent of dock blur. */
 #exception-dialog{width:min(calc(100% - 64px),420px);padding:20px;background:#16161acc;
-  -webkit-backdrop-filter:blur(26px) saturate(145%);backdrop-filter:blur(26px) saturate(145%)}
-#exception-dialog::backdrop{background:#0000003d;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  -webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(145%);backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(145%)}
+#exception-dialog::backdrop{background:#00000029}
 :root[data-theme=light] #exception-dialog{background:#ffffffbf;border-color:#ffffffce}
 #exception-dialog .section-heading{padding:0;margin:0;border:0}
 #exception-dialog .section-heading h2{font-size:var(--td-type-heading);font-weight:500;margin:0}
@@ -551,7 +551,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #chat-send{--glyph:url(./icon-send.svg);background:var(--accent);color:var(--on-accent)}
 #chat-menu{color:var(--text);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:22px;max-width:calc(100vw - 16px)}
 #chat-menu{padding:6px;width:244px;position:fixed;inset:auto;margin:0;box-shadow:none}
-#chat-menu::backdrop{background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#chat-menu::backdrop{background:#00000029}
 #chat-menu>button:after,.photo-control:before{content:"";width:21px;height:21px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
 #chat-menu>button:after{float:right}
 #chat-menu>button{--glyph:var(--chat-reply)}
@@ -1044,8 +1044,8 @@ button.navigation-row{font-size:var(--td-type-body);min-height:44px;padding:9px 
 .signed-in .view .hint,dialog .hint{font-size:var(--td-type-body);line-height:1.35}
 :is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){font-size:var(--td-type-body);min-height:44px;padding-block:9px}
 dialog.member-dialog{padding:16px;gap:8px}
-:root{--td-popup-fill:color-mix(in srgb,var(--popup-fill) 95%,transparent)}
-:root[data-theme=light]{--td-popup-fill:color-mix(in srgb,var(--popup-fill) 95%,transparent)}
+:root{--td-popup-fill:var(--popup-fill)}
+:root[data-theme=light]{--td-popup-fill:var(--popup-fill)}
 :root[data-theme=light] :is(dialog,.action-group) :is(.secondary,.danger-button,.text-button):not(.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--surface)}
 :root[data-theme=light] :is(dialog,.action-group) .form-card :is(.secondary,.danger-button,.text-button){background:var(--surface-hover)}
 :root[data-theme=light] #exception-dialog{background:var(--td-popup-fill)}
@@ -1141,3 +1141,40 @@ dialog.member-dialog{padding:16px;gap:8px}
 .signed-in :is(.primary,.secondary,.danger-button){font-size:var(--td-type-body)}
 .workout-date-meta>span{font-size:var(--td-type-heading)}
 .signed-in .view :is(h1,h2,h3){font-size:var(--td-type-heading)}
+
+
+/* Shared popup material. Full-screen navigation pages and photo viewer are not popups. */
+:root{--td-popup-glint:#ffffff4d;--td-popup-shadow:0 12px 32px #00000038;--td-popup-fill:var(--popup-fill)}
+:root[data-theme=light]{--td-popup-glint:#fffffff2;--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--td-popup-fill:#101012d6}
+  :root[data-theme=light]{--td-popup-fill:#ffffffe0}
+}
+:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog,#month-dialog,#chat-menu,#exception-dialog){
+  box-sizing:border-box;max-width:calc(100% - 2 * var(--td-glass-popup-edge));max-height:calc(100dvh - 2 * var(--td-glass-popup-edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border:0;border-top:1px solid var(--td-popup-glint);border-radius:var(--td-glass-popup-radius);
+  background:var(--td-popup-fill);color:var(--text);box-shadow:var(--td-popup-shadow);
+  -webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);
+  backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);
+}
+:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog,#month-dialog,#chat-menu,#exception-dialog)::backdrop{
+  background:#00000029;-webkit-backdrop-filter:none;backdrop-filter:none
+}
+:root :is(#payments-dialog,#month-dialog)[open]{
+  inset:calc(var(--td-glass-popup-edge) + env(safe-area-inset-top)) 0 calc(var(--td-glass-popup-edge) + env(safe-area-inset-bottom));
+  margin:auto;width:min(720px,calc(100% - 2 * var(--td-glass-popup-edge)));height:auto;
+  padding:0 16px 16px;
+}
+:root #month-dialog[open]{padding:16px 8px;display:flex}
+:root #payments-dialog .card-top{background:var(--popup-fill)}
+:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog) .primary{
+  background:var(--accent);color:var(--on-accent);backdrop-filter:none;-webkit-backdrop-filter:none
+}
+:root .ledger-figures{text-align:left;padding-inline:8px}
+:root .ledger-figures>div{padding-inline:8px}
+@media(prefers-reduced-transparency:reduce){:root,:root[data-theme=light]{--td-popup-fill:var(--popup-fill)}}
+
+:root :is(.member-dialog:not(.profile-page),#recovery-create-dialog,#exception-dialog){width:min(420px,calc(100% - 2 * var(--td-glass-popup-edge)))}
+
+#app-confirm-dialog[open]{display:grid;gap:8px;padding:16px}
+#app-confirm-title{margin:0 0 8px;overflow-wrap:anywhere;font-size:var(--td-type-heading)}

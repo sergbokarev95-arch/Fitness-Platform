@@ -59,6 +59,23 @@ function checkLayout({w,h,theme,month,lastDay}){
  const pick=q(".workout-client-picker button");
  check(q(".workout-client-picker").open&&pick.scrollWidth<=pick.clientWidth+1&&rect(pick).height>=48,"picker overflow");
  pick.click();check(window.opened==="u2","picker action");
+ for(const id of ["app-confirm-dialog","draft-dialog","group-action-menu","exception-dialog","month-dialog","payments-dialog","chat-menu"]){
+   const dialog=el(id);dialog.showModal();
+   const b=rect(dialog),style=getComputedStyle(dialog);
+   check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset");
+   check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset");
+   check(style.borderRadius==="28px",id+" popup radius "+style.borderRadius);
+   check(style.backdropFilter.includes("blur(24px)"),id+" popup blur "+style.backdropFilter);
+   check(style.backdropFilter.includes("saturate(1.2)"),id+" popup saturation "+style.backdropFilter);
+   check(style.backgroundColor.startsWith("rgba("),id+" translucent material "+style.backgroundColor);
+   check(dialog.scrollWidth<=dialog.clientWidth+1,id+" popup overflow");
+   if(id==="app-confirm-dialog"){
+     const primary=getComputedStyle(el("app-confirm-yes"));
+     check(primary.backgroundColor==="rgb(217, 30, 37)"&&primary.backdropFilter==="none","popup primary solid");
+   }
+   dialog.close();
+ }
+
  return fail;
 }
 `;

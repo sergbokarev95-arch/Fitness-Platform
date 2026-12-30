@@ -24,7 +24,7 @@
     "payment-paid": "#13803B",
     "payment-credit": "#DA7100",
     "payment-unpaid": "#D91E25",
-    "popup-fill": "#E5E5EC"
+    "popup-fill": "#FFFFFF"
   },
   "night": {
     "bg": "#000000",
@@ -51,7 +51,7 @@
     "payment-paid": "#57E780",
     "payment-credit": "#FFA43B",
     "payment-unpaid": "#FF595E",
-    "popup-fill": "#1C1C20"
+    "popup-fill": "#101012"
   },
   "sizes": {
     "edge": 16,
@@ -76,7 +76,7 @@
     "glass-switch-height": 28,
     "glass-switch-thumb-width": 40,
     "glass-switch-thumb-height": 24,
-    "glass-popup-radius": 26,
+    "glass-popup-radius": 28,
     "glass-segment-height": 44,
     "diary-hour": 60,
     "field-height": 44,
@@ -87,6 +87,8 @@
     "type-display": 72,
     "type-heading": 22,
     "type-body": 17,
-    "type-caption": 14
+    "type-caption": 14,
+    "glass-popup-edge": 16,
+    "glass-popup-blur": 24
   }
 }

@@ -25,7 +25,7 @@ class TrenGlassActionContractTest {
 
     @Test fun opticalBranchUsesOriginalKitPrimitiveAndNoExternalPaint() {
         val kit = source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
-        val action = kit.substringAfter("if(enabled && theme.useOptics()) {").substringBefore("} else {")
+        val action = kit.substringAfter("if(enabled && theme.useOptics() && !(theme.popupControls && style==GlassButtonStyle.Primary)) {").substringBefore("} else {")
         assertTrue(action.contains("LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,"))
         for (forbidden in listOf(".border(", ".background(", ".shadow(", ".graphicsLayer", "Box(")) {
             assertFalse(action.contains(forbidden))
