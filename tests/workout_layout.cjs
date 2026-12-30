@@ -35,6 +35,8 @@ function checkLayout({w,h,theme,month,lastDay}){
    if(!["#chat-open",".top .brand"].includes(s))check(near(b.right,w-24),s+" right "+b.right);
  }
  check(rect(q(".workout-client-picker summary")).bottom<rect(q("#chat-open")).top,"main action covered");
+ check(near(rect(q("#theme")).right,w-24),"header right margin");
+ const scroll=el("content-scroll");if(scroll.scrollHeight>scroll.clientHeight){scroll.scrollTop=8;check(scroll.scrollTop>0,"vertical scrolling disabled");scroll.scrollTop=0;}
  for(const e of all(".top .icon-button,.workout-month-head .icon-button,.workout-day,.workout-client-picker summary,#workouts-body button.navigation-row,#app-dock button,#chat-open")){
    if(rect(e).height>0)check(rect(e).height>=47.9,"button below 48: "+e.className+" "+rect(e).height);
  }

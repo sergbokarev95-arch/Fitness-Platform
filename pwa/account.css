@@ -1126,3 +1126,8 @@ dialog.member-dialog{padding:16px;gap:8px}
 .workout-grid-screen #workouts-body>.secondary{min-height:var(--td-workout-control-height)}
 .workout-grid-screen #app-dock .dock-item{gap:8px;padding:8px 0}
 .workout-grid-screen #app-dock .dock-item svg{width:24px;height:24px}
+
+/* Classic scrollbars must not steal 15px from the right grid margin.
+   Touch, wheel, keyboard and programmatic scrolling remain native. */
+.signed-in.workout-grid-screen .content-scroll{scrollbar-width:none}
+.signed-in.workout-grid-screen .content-scroll::-webkit-scrollbar{display:none}
