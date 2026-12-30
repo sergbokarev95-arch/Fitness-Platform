@@ -428,11 +428,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val dockBottom=TrenShellLayout.dockBottomDp(navigationBottom.value,tappableBottom.value).dp
     val safeSides=WindowInsets.safeDrawing.asPaddingValues()
     val direction=LocalLayoutDirection.current
-    val dockSide=TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp
+    val workoutGrid=!settingsOpen&&selected==5&&group?.role=="trainer"
+    val dockSide=maxOf(TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp,
+        if(workoutGrid)TrenDesignTokens.workoutEdge.dp else 0.dp)
     val density=LocalDensity.current
     val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headerHeight by remember{mutableStateOf(initialHeight)}
-    val gridEdge=if(diaryVisible&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
+    val gridEdge=if(workoutGrid)dockSide else if(diaryVisible&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
     val pinDiary=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=500
     val diaryControls:@Composable (JSONObject)->Unit={cal->
         val days=cal.getJSONArray("days").objects()
@@ -537,9 +539,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                     } else Modifier),
-                    contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(gridEdge==0.dp)0.dp else 14.dp),
+                    contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(workoutGrid)24.dp else if(gridEdge==0.dp)0.dp else 14.dp),
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(!settingsOpen&&group!=null)68.dp else 0.dp)),
-                    verticalArrangement=Arrangement.spacedBy(9.dp)
+                    verticalArrangement=Arrangement.spacedBy(if(workoutGrid)16.dp else 9.dp)
                 ){
                     if(settingsOpen||selected !in listOf(0,2)||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -773,8 +775,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             .frostedHeader(backdrop,LocalTrenGlassTheme.current)
             .pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}
             .statusBarsPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().padding(horizontal=if(workoutGrid)dockSide else TrenDesignTokens.edge.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(if(workoutGrid)8.dp else 9.dp),verticalAlignment=Alignment.CenterVertically){
                 if(selected==2&&!settingsOpen){
                     TrenIconButton(R.drawable.ic_chevron_left,"Назад",{goBack()})
                     Text(group?.name?:"Чат",Modifier.weight(1f),color=ink,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
@@ -788,8 +790,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(settingsOpen){
                     TrenIconButton(R.drawable.ic_card_close,"Закрыть настройки",{settingsOpen=false})
                 }else {
-                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh){chatUnread=it}}
-                    SettingsIcon{if(mayLeaveRequests())settingsOpen=true}
+                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh,hitSize=if(workoutGrid)48.dp else 44.dp){chatUnread=it}}
+                    SettingsIcon(hitSize=if(workoutGrid)48.dp else TrenDesignTokens.iconHit.dp){if(mayLeaveRequests())settingsOpen=true}
                 }
                 }
             }
@@ -865,7 +867,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
         if(!settingsOpen&&selected!=2&&group!=null){
-            Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
+            Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+(if(workoutGrid)16.dp else 12.dp))){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
                     TrenGlassIconButton(onClick={navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
                         TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
@@ -951,8 +953,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 
 // Small shared components: no default purple Material selection or pill-shaped profile buttons.
-@Composable internal fun SettingsIcon(onClick:()->Unit){
-    TrenIconButton(R.drawable.ic_settings,"Настройки приложения",onClick)
+@Composable internal fun SettingsIcon(hitSize:androidx.compose.ui.unit.Dp=TrenDesignTokens.iconHit.dp,onClick:()->Unit){
+    TrenIconButton(R.drawable.ic_settings,"Настройки приложения",onClick,hitSize=hitSize)
 }
 @Composable private fun ShellIcon(symbol:String,label:String,onClick:()->Unit){
     TrenIconButton(if(symbol=="‹") R.drawable.ic_chevron_left else R.drawable.ic_chevron_right,label,onClick)

@@ -51,7 +51,7 @@ internal object NotificationText {
 /** Live inbox across active memberships. No persistence of notification text or badges. */
 @Composable
 internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Boolean,onAuthFailure:()->Unit,
-    chatRefresh:Int=0,onChatUnread:(Map<String,Int>)->Unit={}){
+    chatRefresh:Int=0,hitSize:androidx.compose.ui.unit.Dp=44.dp,onChatUnread:(Map<String,Int>)->Unit={}){
     val scheme=MaterialTheme.colorScheme
     val scope=rememberCoroutineScope()
     var open by remember(token){mutableStateOf(false)}
@@ -94,7 +94,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
             delay(15000)
         }
     }
-    Box(contentAlignment=Alignment.Center,modifier=Modifier.size(44.dp)){
+    Box(contentAlignment=Alignment.Center,modifier=Modifier.size(hitSize)){
         TrenGlassIconButton(onClick={if(!offline){page=null;before=0L;open=true}},enabled=!offline,
             modifier=Modifier.fillMaxSize().semantics{contentDescription=if(count>0)"Уведомления: $count непрочитанных" else "Уведомления"}){
             TrenDockGlyph("bell",if(offline)scheme.onSurfaceVariant.copy(alpha=.45f) else scheme.onSurface,Modifier.size(24.dp))

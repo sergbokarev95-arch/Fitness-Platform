@@ -57,6 +57,7 @@ function updateShell(){
   document.body.classList.toggle("app-settings-open",appSettings);
   const chatScreen=signed&&activeView==="chat";
   document.body.classList.toggle("chat-screen",chatScreen);
+  document.body.classList.toggle("workout-grid-screen",signed&&activeView==="workouts"&&currentGroup?.role==="trainer");
   el("app-dock").hidden=!signed||appSettings||chatScreen;
   el("chat-open").hidden=!signed||appSettings||chatScreen||!currentGroup;
   el("chat-group").hidden=!chatScreen;
@@ -579,8 +580,13 @@ function renderWorkoutIndex(p){
   if(p.trainer){
     const rows=d.days[p.selected]||[],group=label("div","","navigation-group");
     for(const row of rows){
-      const name=row.name,detail=(row.times||[]).map(t=>t.start+"–"+t.end).join(" · "),status=row.completed?"Состоялась":row.absent?"Пропуск":"Не завершена";
-      const b=navigationRow("",()=>openWorkoutCard(p,{id:row.clientId,name}));const text=label("span","","workout-member");text.append(label("strong",name),label("small",[detail,status].filter(Boolean).join(" · "),row.completed?"workout-done-text":"workout-pending-text"));b.append(text);group.append(b);
+      const name=row.name,times=(row.times||[]).map(t=>t.start+"–"+t.end),status=row.completed?"Состоялась":row.absent?"Пропуск":"Не завершена";
+      const b=navigationRow("",()=>openWorkoutCard(p,{id:row.clientId,name}));
+      const text=label("span","","workout-member"),details=label("span","","workout-member-details"),values=label("span","","workout-member-times");
+      details.append(label("small",status,row.completed?"workout-done-text":"workout-pending-text"));
+      for(const value of times)values.append(label("small",value));
+      if(times.length)details.append(values);
+      text.append(label("strong",name),details);b.append(text);group.append(b);
     }
     if(!rows.length)body.append(label("p","На этот день тренировок нет.","hint"));else body.append(group);
   }else{

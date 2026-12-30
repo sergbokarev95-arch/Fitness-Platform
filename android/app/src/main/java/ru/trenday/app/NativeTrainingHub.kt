@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import dev.appleuikit.glass.GlassCard
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +48,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         }catch(e:CancellationException){throw e}
         catch(e:Exception){data=null;error=true;if((e as? NativeFailure)?.status==401)onAuthFailure()}
     }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(if(client)10.dp else 24.dp)){
         if(offline){Text("Тренировки доступны после подключения к интернету.");return@Column}
         val d=data
         if(d==null){
@@ -58,13 +59,13 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         val days=d.getJSONObject("days")
         val today=d.getString("today")
         val day=selected?.toString()?:today
-        if(!client){
+        if(!client)Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
             val date=LocalDate.parse(day)
             val locale=Locale.forLanguageTag("ru-RU")
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
                 Text(date.dayOfMonth.toString(),fontSize=TrenDesignTokens.workoutDateHero.sp,lineHeight=TrenDesignTokens.workoutDateHero.sp,
                     fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false)
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(date.format(DateTimeFormatter.ofPattern("EEEE",locale)).replaceFirstChar{it.uppercase()},
                         fontSize=18.sp,fontWeight=FontWeight.Medium,maxLines=1)
                     Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy",locale)).substringAfter(' '),
@@ -77,11 +78,12 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                 }
             }
         }
-        Panel{
-            Row(verticalAlignment=Alignment.CenterVertically){
-                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{month=visible.minusMonths(1);data=null})
+        val dayHit=if(client)44.dp else TrenDesignTokens.workoutControlHeight.dp
+        GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(if(client)14.dp else 8.dp),spacing=if(client)6.dp else TrenDesignTokens.workoutUnit.dp){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
+                TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{month=visible.minusMonths(1);data=null},hitSize=dayHit)
                 Text(visible.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},Modifier.weight(1f),fontSize=if(client)19.sp else 16.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1)
-                TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{month=visible.plusMonths(1);data=null})
+                TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{month=visible.plusMonths(1);data=null},hitSize=dayHit)
             }
             Row{listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{Text(it,Modifier.weight(1f),fontSize=12.sp,color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
             val offset=visible.atDay(1).dayOfWeek.value-1
@@ -89,26 +91,26 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                 Row{
                     repeat(7){i->
                         val n=r*7+i-offset+1
-                        if(n !in 1..visible.lengthOfMonth())Spacer(Modifier.weight(1f).height(44.dp))
+                        if(n !in 1..visible.lengthOfMonth())Spacer(Modifier.weight(1f).height(dayHit))
                         else{
                             val day=visible.atDay(n)
                             val rows=days.optJSONArray(day.toString())?.objects().orEmpty()
                             val done=rows.any{it.optBoolean("completed")}
                             val pending=rows.any{!it.optBoolean("completed")}
-                            Column(Modifier.weight(1f).height(44.dp).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally){
-                                Box(Modifier.size(30.dp).background(if(selected==day)if(client)scheme.primary else scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
+                            Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
+                                Box(Modifier.size(if(client)30.dp else 32.dp).background(if(selected==day)if(client)scheme.primary else scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
                                     Text(n.toString(),fontSize=16.sp,color=if(selected==day&&client)Color.White else if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
                                 }
-                                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                                    if(done)Box(Modifier.size(6.dp).background(green,CircleShape))
-                                    if(pending)Box(Modifier.size(6.dp).background(orange,CircleShape))
+                                Row(Modifier.height(if(client)6.dp else 8.dp),horizontalArrangement=Arrangement.spacedBy(if(client)3.dp else 8.dp)){
+                                    if(done)Box(Modifier.size(if(client)6.dp else 8.dp).background(green,CircleShape))
+                                    if(pending)Box(Modifier.size(if(client)6.dp else 8.dp).background(orange,CircleShape))
                                 }
                             }
                         }
                     }
                 }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(if(client)12.dp else 8.dp)){
                 Text("● Состоялась",color=green,fontSize=13.sp);Text("● Не завершена",color=orange,fontSize=13.sp)
             }
         }
@@ -120,14 +122,14 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
             val rows=days.optJSONArray(day)?.objects().orEmpty()
             if(rows.isEmpty())Text("На этот день тренировок нет.",color=scheme.onSurfaceVariant)
             else DiaryGroup(rows){row->
-                val times=row.getJSONArray("times").objects().joinToString(" · "){it.getString("start")+"–"+it.getString("end")}
+                val times=row.getJSONArray("times").objects().map{it.getString("start")+"–"+it.getString("end")}
                 val status=if(row.optBoolean("completed"))"Состоялась" else if(row.optBoolean("absent"))"Пропуск" else "Не завершена"
-                TrenNavigationRow(row.getString("name"),{member=row},subtitle=listOf(times,status).filter{it.isNotBlank()}.joinToString(" · "),grouped=true)
+                TrenNavigationRow(row.getString("name"),{member=row},subtitle=status,grouped=true,gridAligned=true,trailingValues=times)
             }
         }
         if(!client&&(d.optJSONArray("clients")?.length()?:0)>0){
             if(chooseClient)DiaryDialog({chooseClient=false},title={Text("Выбрать клиента")},text={
-                DiaryGroup(d.getJSONArray("clients").objects()){row->TrenNavigationRow(row.getString("name"),{chooseClient=false;member=row},grouped=true)}
+                DiaryGroup(d.getJSONArray("clients").objects()){row->TrenNavigationRow(row.getString("name"),{chooseClient=false;member=row},grouped=true,gridAligned=true)}
             },confirmButton={ShellButton("Закрыть",{chooseClient=false})})
         }
         member?.let{row->

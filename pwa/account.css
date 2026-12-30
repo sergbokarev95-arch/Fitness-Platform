@@ -1092,3 +1092,37 @@ dialog.member-dialog{padding:16px;gap:8px}
 .signed-in .workout-month-trainer{padding:10px;gap:5px}
 .workout-month-trainer .workout-month-head strong{font-size:16px;white-space:nowrap}
 .workout-month-trainer .workout-day[aria-pressed=true] .workout-date-number{background:var(--surface-hover);color:var(--accent-text);font-weight:600}
+
+
+/* Eight-unit spacing is scoped to the trainer's training index and its shell. */
+.signed-in.workout-grid-screen .shell{--edge:var(--td-workout-edge);--content-gap:24px}
+.signed-in.workout-grid-screen .top{gap:8px;padding-bottom:8px}
+.signed-in.workout-grid-screen .top .icon-button,
+.signed-in.workout-grid-screen .workout-month-head .icon-button{width:var(--td-workout-control-height);height:var(--td-workout-control-height);min-height:var(--td-workout-control-height);flex:none;padding:0}
+.signed-in.workout-grid-screen .dock{--dock-inset:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right))}
+.signed-in.workout-grid-screen #chat-open{left:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right));bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px))}
+:root[data-dock-platform=android] .signed-in.workout-grid-screen #chat-open{bottom:calc(80px + max(3px,env(safe-area-inset-bottom,0px)))}
+.workout-grid-screen #workouts{gap:16px}
+.signed-in.workout-grid-screen #workouts h1{margin:0}
+.workout-grid-screen #workouts-body{gap:16px}
+.workout-grid-screen .workout-date-hero{gap:16px}
+.workout-grid-screen .workout-date-meta{gap:var(--td-workout-unit)}
+.workout-grid-screen .workout-client-picker>summary{min-height:var(--td-workout-control-height);box-sizing:border-box;padding:8px 16px}
+.signed-in.workout-grid-screen .workout-month-trainer{padding:8px;gap:8px;margin-top:8px}
+.workout-grid-screen .workout-month-grid{gap:8px 0}
+.workout-grid-screen .workout-month-grid>small{min-height:16px}
+.workout-grid-screen .workout-month-grid .workout-day{min-height:var(--td-workout-control-height);gap:8px;justify-content:flex-start}
+.workout-grid-screen .workout-date-number{width:32px;height:32px}
+.workout-grid-screen .workout-day-dots{gap:8px;height:8px}
+.workout-grid-screen .workout-day-dots i{width:8px;height:8px}
+.workout-grid-screen .workout-legend{gap:8px}
+.workout-grid-screen #workouts-body>.navigation-group,.workout-grid-screen #workouts-body>.hint{margin-top:8px}
+.workout-grid-screen #workouts-body .navigation-group>button.navigation-row{min-height:var(--td-workout-control-height);padding:8px 16px;gap:8px;overflow-wrap:anywhere;white-space:normal}
+.workout-grid-screen .workout-member{min-width:0;flex:1;gap:8px}
+.workout-grid-screen .workout-member-details{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start}
+.workout-grid-screen .workout-member-times{display:grid;gap:8px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+.workout-grid-screen .workout-member-times small{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.workout-grid-screen #workouts-body>.secondary{min-height:var(--td-workout-control-height)}
+.workout-grid-screen #app-dock .dock-item{gap:8px;padding:8px 0}
+.workout-grid-screen #app-dock .dock-item svg{width:24px;height:24px}

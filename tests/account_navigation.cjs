@@ -1081,5 +1081,6 @@ function check(view,tab){
   assert.equal(elements["startup-screen"].hidden,true);
   assert.equal(saved,null);
   console.log("App navigation, startup and offline recovery: OK");
+  if(process.env.CI)require("node:child_process").execFileSync(process.execPath,["tests/workout_layout.cjs"],{stdio:"inherit"});
 })().catch(err=>{console.error(err);process.exitCode=1;});
 

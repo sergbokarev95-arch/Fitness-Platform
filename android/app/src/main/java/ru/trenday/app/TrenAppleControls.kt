@@ -106,8 +106,8 @@ internal fun TrenGlassIconButton(onClick:()->Unit,modifier:Modifier=Modifier,ena
 }
 
 @Composable
-internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:Boolean=true){
-    TrenGlassIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(TrenDesignTokens.iconHit.dp)
+internal fun TrenIconButton(drawable:Int,label:String,onClick:()->Unit,enabled:Boolean=true,hitSize:Dp=TrenDesignTokens.iconHit.dp){
+    TrenGlassIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(hitSize)
         .semantics{contentDescription=label}){
         Icon(painterResource(drawable),contentDescription=null,
             tint=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .38f),modifier=Modifier.size(TrenDesignTokens.iconSize.dp))
@@ -244,15 +244,22 @@ internal fun TrenFormField(
 
 /** A page destination, not a centered action capsule. Whole row is tappable. */
 @Composable
-internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null,grouped:Boolean=false){
+internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null,grouped:Boolean=false,gridAligned:Boolean=false,trailingValues:List<String> = emptyList()){
     val theme=LocalTrenGlassTheme.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else 18.dp)).background(theme.card)
         .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
-        .heightIn(min=44.dp).padding(horizontal=16.dp,vertical=9.dp),
-        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+        .heightIn(min=if(gridAligned)48.dp else 44.dp).padding(horizontal=16.dp,vertical=if(gridAligned)8.dp else 9.dp),
+        horizontalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 12.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 3.dp)){
             Text(label,color=if(enabled)theme.text else theme.muted,fontSize=17.sp)
-            if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
+            if(trailingValues.isNotEmpty()){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(subtitle.orEmpty(),Modifier.weight(1f),color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
+                    Column(horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        trailingValues.forEach{Text(it,color=theme.muted,fontSize=13.sp,lineHeight=18.sp,textAlign=TextAlign.End,softWrap=false)}
+                    }
+                }
+            }else if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
         }
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=theme.muted)
     }
