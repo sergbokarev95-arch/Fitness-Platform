@@ -120,24 +120,24 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
     val scroll=rememberScrollState()
     LaunchedEffect(before){scroll.scrollTo(0)}
     DiaryDialog(onDismissRequest={close()},
-        title={Text("Уведомления",fontWeight=FontWeight.Bold)},
+        title={Text("Уведомления",fontWeight=FontWeight.Medium)},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
-                if(count>0)Text("Непрочитанных: $count",fontSize=14.sp,color=scheme.onSurfaceVariant)
+                if(count>0)Text("Непрочитанных: $count",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 if(page?.optBoolean("hasOlder")==true&&rows.isNotEmpty())
                     ShellButton("Ранее",{before=rows.last().getLong("id")},enabled=!loading&&!marking)
                 Column(Modifier.fillMaxWidth().heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    if(page==null)Text(if(loading)"Загрузка…" else error?:"Уведомления недоступны.",fontSize=14.sp,color=scheme.onSurfaceVariant)
-                    else if(rows.isEmpty())Text("Пока нет уведомлений.",fontSize=14.sp,color=scheme.onSurfaceVariant)
+                    if(page==null)Text(if(loading)"Загрузка…" else error?:"Уведомления недоступны.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                    else if(rows.isEmpty())Text("Пока нет уведомлений.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                     for(n in rows){
                         val (title,body)=NotificationText.display(n)
                         Surface(shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),color=scheme.surface,
                             border=BorderStroke(1.dp,if(n.optBoolean("read"))scheme.outline else scheme.primary),modifier=Modifier.fillMaxWidth()){
                             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                Text(title,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                                Text(body,fontSize=13.sp)
+                                Text(title,fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium)
+                                Text(body,fontSize=TrenDesignTokens.typeCaption.sp)
                                 val time=runCatching{OffsetDateTime.parse(n.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))}.getOrDefault("")
-                                Text(n.optString("groupName")+" · "+time,fontSize=11.sp,color=scheme.onSurfaceVariant)
+                                Text(n.optString("groupName")+" · "+time,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -151,7 +151,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 if(before==0L&&rows.isNotEmpty()){
                     ShellButton("Очистить уведомления",{clearThrough=rows.first().getLong("id")},enabled=!loading&&!marking,danger=true)
                 }
-                error?.let{Text(it,color=scheme.error,fontSize=12.sp)}
+                error?.let{Text(it,color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
             }
         },
         confirmButton={ShellButton("Готово",{close()},primary=true)})

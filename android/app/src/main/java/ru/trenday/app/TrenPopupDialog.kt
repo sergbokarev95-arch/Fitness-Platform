@@ -91,7 +91,7 @@ internal fun DiaryDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,te
     confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,properties:DialogProperties=DialogProperties()){
     CalendarPopup(onDismissRequest,properties){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=20.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)){title()}
+            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Medium)){title()}
             text()
             confirmButton()
             dismissButton?.invoke()

@@ -60,18 +60,18 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
         ClientSheet(!busy||data==null,{close()},nested=true,guarded=dirty){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->
                     val active=d.optBoolean("consent")
                     val revision=d.optInt("revision")
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text("Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.",fontSize=13.sp)
+                        Text("Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.",fontSize=TrenDesignTokens.typeCaption.sp)
                         if(trainer&&!active)Text("Клиент ещё не предоставил согласие или отозвал его.")
                         else if(!trainer&&active){
                             healthFields.forEach{(key,title)->Text(title,fontWeight=FontWeight.Medium);Text(d.optJSONObject("fields")?.optString(key).orEmpty().ifEmpty{"Не указано"})}
-                            Text("Анкета заполнена. Изменения вносит тренер.",fontSize=13.sp)
+                            Text("Анкета заполнена. Изменения вносит тренер.",fontSize=TrenDesignTokens.typeCaption.sp)
                             ShellButton("Отозвать согласие",{confirmation=JSONObject().put("action","revoke").put("revision",revision)},enabled=!busy,danger=true)
                         }else{
                             val fields=remember(revision){mutableStateMapOf<String,String>().apply{healthFields.keys.forEach{put(it,d.optJSONObject("fields")?.optString(it).orEmpty())}}}
@@ -79,7 +79,7 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
                             healthFields.forEach{(key,title)->TrenFormField(fields[key].orEmpty(),{if(it.length<=200){fields[key]=it;dirty=true}},label={Text(title+" (необязательно)")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
                                 capitalization=androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                                 minLines=1,maxLines=4,enabled=!busy,modifier=Modifier.fillMaxWidth())}
-                            if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it;dirty=true},enabled=!busy);Text(consentText,fontSize=13.sp)}
+                            if(!trainer)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it;dirty=true},enabled=!busy);Text(consentText,fontSize=TrenDesignTokens.typeCaption.sp)}
                             ShellButton(if(trainer)"Сохранить изменения" else "Сохранить анкету и согласие",{
                                 val body=JSONObject().put("action",if(trainer)"update" else "submit").put("revision",revision).put("fields",JSONObject(fields.mapValues{it.value.trim()}))
                                 if(trainer){body.put("clientId",clientId);send(body)}

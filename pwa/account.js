@@ -1677,7 +1677,11 @@ function lessons(n){
 function figures(...fields){
   const box=label("div","","ledger-figures");
   for(const [name,value] of fields){
-    const col=label("div","");col.append(label("strong",String(value)),label("small",name));box.append(col);
+    const col=label("div",""), raw=String(value), match=raw.match(/^(.+?)(\s+(?:₽|мин|ч|кг|занятие|занятия|занятий))$/u);
+    const number=match?match[1]:raw;
+    const metric=label("strong",number,fields.length===1&&number.length<=5&&/\d/.test(number)?"metric-display":"");
+    if(match)metric.append(label("span",match[2],"metric-unit"));
+    col.append(metric,label("small",name));box.append(col);
   }
   return box;
 }

@@ -84,7 +84,7 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
     }
     val h=start.substringBefore(':').toIntOrNull()?:0
     val m=start.substringAfter(':').toIntOrNull()?:0
-    Text("Дата и время начала",fontSize=14.sp,color=LocalTrenGlassTheme.current.muted)
+    Text("Дата и время начала",fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
         Box(Modifier.fillMaxWidth().height(44.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.07f),RoundedCornerShape(14.dp)))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -104,8 +104,8 @@ internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boo
     var open by remember{mutableStateOf(false)}
     TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(label,Modifier.weight(1f),fontSize=14.sp)
-            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=MaterialTheme.colorScheme.primary,fontSize=15.sp)
+            Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp)
+            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=MaterialTheme.colorScheme.primary,fontSize=TrenDesignTokens.typeBody.sp)
         }
     }
     if(!open||!enabled)return

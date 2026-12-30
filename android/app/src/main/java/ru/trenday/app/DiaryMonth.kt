@@ -69,7 +69,7 @@ private fun JournalDay(events:List<JSONObject>){
         val visits=people.count{it.optString("status")=="present"}
         val absent=people.count{it.optString("status")=="absent"}
         val charged=people.count{it.optBoolean("charged")}
-        Text("Посетили $visits · Пропустили $absent · Списано $charged",color=color.onSurfaceVariant,fontSize=13.sp,lineHeight=18.sp)
+        Text("Посетили $visits · Пропустили $absent · Списано $charged",color=color.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)
     }
     for(e in sessions){
         val state=e.optString("state")
@@ -85,15 +85,15 @@ private fun JournalDay(events:List<JSONObject>){
             else->""
         }
         GlassDivider(theme,Modifier.padding(vertical=5.dp))
-        Text(e.getString("start")+" – "+e.getString("end"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-        Text(kind+suffix,color=if(state=="cancelled")color.error else color.onSurfaceVariant,fontSize=13.sp,lineHeight=17.sp)
+        Text(e.getString("start")+" – "+e.getString("end"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+        Text(kind+suffix,color=if(state=="cancelled")color.error else color.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=17.sp)
         e.optJSONObject("previous")?.let{old->
-            Text("Перенос с "+journalDate(old.getString("date"))+", "+old.getString("start"),fontSize=13.sp,color=color.onSurfaceVariant)
+            Text("Перенос с "+journalDate(old.getString("date"))+", "+old.getString("start"),fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant)
         }
         for(person in e.getJSONArray("people").objects()){
             val detail=journalStatus(e,person)
-            Text(person.getString("name"),fontWeight=FontWeight.Medium,fontSize=15.sp)
-            if(detail.isNotEmpty())Text(detail,fontSize=13.sp,lineHeight=18.sp,color=when(person.optString("status")){
+            Text(person.getString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+            if(detail.isNotEmpty())Text(detail,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,color=when(person.optString("status")){
                 "present"->green
                 "absent"->color.error
                 else->color.onSurfaceVariant
@@ -102,11 +102,11 @@ private fun JournalDay(events:List<JSONObject>){
     }
     if(payments.isNotEmpty()){
         GlassDivider(theme,Modifier.padding(vertical=5.dp))
-        Text("Оплаты за день · "+journalMoney(payments.sumOf{it.getLong("amountMinor")}),color=green,fontWeight=FontWeight.Bold)
+        Text("Оплаты за день · "+journalMoney(payments.sumOf{it.getLong("amountMinor")}),color=green,fontWeight=FontWeight.Medium)
         for(p in payments){
             val kind=if(p.optString("category")=="personal")"Персональные" else "Обычные · занятий "+p.optInt("units")
             Text(p.getString("name")+" · "+journalMoney(p.getLong("amountMinor")),fontWeight=FontWeight.Medium)
-            Text(kind,fontSize=13.sp,color=color.onSurfaceVariant)
+            Text(kind,fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant)
         }
     }
 }
@@ -120,7 +120,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
     val dark=LocalTrenGlassTheme.current.dark
     val offset=month.atDay(1).dayOfWeek.value-1
     val accent=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
-    Text(month.caption(),fontSize=if(mini)12.sp else 26.sp,fontWeight=FontWeight.Bold,
+    Text(month.caption(),fontSize=if(mini)TrenDesignTokens.typeCaption.sp else TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,
         color=if(mini&&today.startsWith(month.toString()))scheme.primary else scheme.onSurface)
     repeat(if(mini)6 else (offset+month.lengthOfMonth()+6)/7){r->
         if(!mini)GlassDivider(LocalTrenGlassTheme.current)
@@ -130,15 +130,15 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                 val d=if(n in 1..month.lengthOfMonth())month.atDay(n) else null
                 val action=if(d==null||mini)Modifier else Modifier.semantics{contentDescription=TrenCalendarText.day(d)}
                     .combinedClickable(onClick={choose(d)},onLongClickLabel="Журнал дня",onLongClick={inspect(d)})
-                Box(Modifier.weight(1f).height(if(mini)16.dp else 60.dp).then(action),contentAlignment=Alignment.Center){
+                Box(Modifier.weight(1f).height(if(mini)24.dp else 60.dp).then(action),contentAlignment=Alignment.Center){
                     if(d!=null){
                         val current=d.toString()==today
                         val selected=!mini&&d==date
                         Column(horizontalAlignment=Alignment.CenterHorizontally){
-                            Box(Modifier.size(if(mini)15.dp else 33.dp).background(when{
+                            Box(Modifier.size(if(mini)20.dp else 33.dp).background(when{
                                 current->accent;selected->scheme.onSurface;else->Color.Transparent
                             },CircleShape),contentAlignment=Alignment.Center){
-                                Text(n.toString(),fontSize=if(mini)9.sp else 17.sp,lineHeight=if(mini)11.sp else 20.sp,
+                                Text(n.toString(),fontSize=if(mini)TrenDesignTokens.typeCaption.sp else TrenDesignTokens.typeBody.sp,lineHeight=if(mini)18.sp else 20.sp,
                                     color=when{current->Color.White;selected->scheme.surface;i>=5->scheme.onSurfaceVariant;else->scheme.onSurface})
                             }
                             if(!mini)Row(Modifier.height(9.dp),verticalAlignment=Alignment.CenterVertically){
@@ -183,11 +183,11 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                         items(100){offset->
                             val y=2000+offset
                             Text(y.toString(),Modifier.fillMaxWidth().padding(vertical=14.dp),textAlign=TextAlign.Center,
-                                color=if(today.startsWith(y.toString()))scheme.primary else scheme.onSurface,fontSize=28.sp,fontWeight=FontWeight.Bold)
-                            repeat(4){r->
+                                color=if(today.startsWith(y.toString()))scheme.primary else scheme.onSurface,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium)
+                            repeat(6){r->
                                 Row(Modifier.padding(bottom=18.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                                    repeat(3){c->
-                                        val m=YearMonth.of(y,r*3+c+1)
+                                    repeat(2){c->
+                                        val m=YearMonth.of(y,r*2+c+1)
                                         Column(Modifier.weight(1f).clickable{
                                             scope.launch{state.scrollToItem(offset*12+m.monthValue-1)}
                                             year=false
@@ -199,7 +199,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                     }
                 }else Column(Modifier.fillMaxSize()){
                     Row{repeat(7){i->Text(TrenCalendarText.shortDay(LocalDate.of(2024,1,1).plusDays(i.toLong())),
-                        Modifier.weight(1f),fontSize=12.sp,textAlign=TextAlign.Center,color=scheme.onSurfaceVariant)}}
+                        Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Center,color=scheme.onSurfaceVariant)}}
                     LazyColumn(state=state,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         items(1200){offset->
                             val m=first.plusMonths(offset.toLong())
@@ -226,7 +226,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                 val week=date.minusDays(date.dayOfWeek.value-1L)
                 CalendarPopup({journal=null}){
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Text(TrenCalendarText.day(date),fontWeight=FontWeight.Bold)
+                        Text(TrenCalendarText.day(date),fontWeight=FontWeight.Medium)
                         val days=cache[YearMonth.from(date)]
                         val events=days?.optJSONArray(date.toString())?.objects().orEmpty()
                         if(days==null)Text("Открой месяц для загрузки записей")

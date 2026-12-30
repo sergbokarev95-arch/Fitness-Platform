@@ -74,26 +74,26 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
             if(creating||current!=null){
                 val t=current?.getJSONObject("ticket")
                 if(t!=null){
-                    Text(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty(),fontWeight=FontWeight.Bold)
-                    current.optJSONObject("diagnostics")?.let{d->Text("Диагностика: "+d.optString("platform")+" · "+d.optString("version")+" · "+supportIssues[d.optString("issue")],fontSize=13.sp)}
-                    if(current.optBoolean("hasOlder"))Text("Последние 200 событий.",fontSize=13.sp)
+                    Text(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty(),fontWeight=FontWeight.Medium)
+                    current.optJSONObject("diagnostics")?.let{d->Text("Диагностика: "+d.optString("platform")+" · "+d.optString("version")+" · "+supportIssues[d.optString("issue")],fontSize=TrenDesignTokens.typeCaption.sp)}
+                    if(current.optBoolean("hasOlder"))Text("Последние 200 событий.",fontSize=TrenDesignTokens.typeCaption.sp)
                     current.getJSONArray("events").objects().forEach{e->
-                        Text(if(e.getString("actor")=="trainer")"Ты" else "Поддержка",fontWeight=FontWeight.SemiBold)
+                        Text(if(e.getString("actor")=="trainer")"Ты" else "Поддержка",fontWeight=FontWeight.Medium)
                         Text(if(e.getString("kind")=="status")supportStatuses[e.getString("status")].orEmpty() else e.getString("body"))
-                        Text(TrenCalendarText.date(e.getString("createdAt").take(10))+" · "+e.getString("createdAt").drop(11).take(5),fontSize=12.sp)
+                        Text(TrenCalendarText.date(e.getString("createdAt").take(10))+" · "+e.getString("createdAt").drop(11).take(5),fontSize=TrenDesignTokens.typeCaption.sp)
                         HorizontalDivider()
                     }
                 }
                 if(t?.optString("status")!="closed"){
                     if(creating)CardChoice("Категория",supportCategories,category,!busy){category=it}
                     if(creating){
-                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(diagnostics,{diagnostics=it},enabled=!busy);Text("Приложить диагностику",fontSize=13.sp)}
-                        Text("Только Android, версия "+BuildConfig.VERSION_NAME+" и выбранный тип проблемы.",fontSize=13.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(diagnostics,{diagnostics=it},enabled=!busy);Text("Приложить диагностику",fontSize=TrenDesignTokens.typeCaption.sp)}
+                        Text("Только Android, версия "+BuildConfig.VERSION_NAME+" и выбранный тип проблемы.",fontSize=TrenDesignTokens.typeCaption.sp)
                         if(diagnostics)CardChoice("Тип проблемы",supportIssues,issue,!busy){issue=it}
                     }
                     TrenFormField(message,{if(it.length<=1000)message=it},label={Text("Техническая проблема")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=3)
-                    Text("Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.",fontSize=13.sp)
-                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirmed,{confirmed=it},enabled=!busy);Text("Подтверждаю отсутствие чужих личных данных",fontSize=13.sp)}
+                    Text("Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.",fontSize=TrenDesignTokens.typeCaption.sp)
+                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirmed,{confirmed=it},enabled=!busy);Text("Подтверждаю отсутствие чужих личных данных",fontSize=TrenDesignTokens.typeCaption.sp)}
                     ShellButton("Отправить",{send()},enabled=!busy&&confirmed&&message.isNotBlank(),primary=true)
                 }
             }else{
@@ -101,7 +101,7 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
                 val tickets=data?.optJSONArray("tickets")?.objects().orEmpty()
                 if(tickets.isEmpty()&&!busy&&error==null)SettingsPanel{Text("Обращений пока нет.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 tickets.forEach{t->TrenNavigationRow(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty()+" · "+TrenCalendarText.date(t.getString("createdAt").take(10))+(if(t.optInt("unread")>0)" · Новых: "+t.optInt("unread") else ""),{refresh(t.getString("id"))},enabled=!busy)}
-                if(data?.optBoolean("hasOlder")==true)Text("Последние 100 обращений.",fontSize=13.sp)
+                if(data?.optBoolean("hasOlder")==true)Text("Последние 100 обращений.",fontSize=TrenDesignTokens.typeCaption.sp)
             }
         }
     }

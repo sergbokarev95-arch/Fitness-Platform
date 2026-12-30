@@ -95,7 +95,7 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
         Box(Modifier.fillMaxWidth().height((span*scale+24).dp).padding(vertical=12.dp)){
             for(t in workTicks(start,end,kotlin.math.ceil(19f/scale).toInt())){
                 Row(Modifier.fillMaxWidth().offset(y=((t-start)*scale-10).dp).height(20.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(clockLabel(t),Modifier.width(48.dp).padding(start=5.dp),fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,color=scheme.onSurface.copy(alpha=.69f))
+                    Text(clockLabel(t),Modifier.width(48.dp).padding(start=5.dp),fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,color=scheme.onSurface.copy(alpha=.69f))
                     Box(Modifier.weight(1f).height(1.dp).background(scheme.onSurface.copy(alpha=.11f)))
                 }
             }
@@ -115,14 +115,14 @@ internal fun DayScale(cal:JSONObject,day:JSONObject,events:List<IndexedValue<JSO
             if(today&&current in start..end)Row(Modifier.fillMaxWidth().offset(y=((current-start)*scale-9).dp),verticalAlignment=Alignment.CenterVertically){
                 val red=Color(if(dark)TrenDesignTokens.nightAccent else TrenDesignTokens.dayAccent)
                 Text(now.toLocalTime().toString().take(5),Modifier.background(red,RoundedCornerShape(50)).padding(horizontal=5.dp),
-                    fontWeight=FontWeight.Bold,color=Color.White,fontSize=11.sp,lineHeight=18.sp)
+                    fontWeight=FontWeight.Medium,color=Color.White,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)
                 Box(Modifier.weight(1f).height(1.dp).background(red))
             }
         }
     }
     val exceptions=outside.filter{it.index>=0}
     if(exceptions.isNotEmpty())Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Text("Занятия вне текущего графика",color=scheme.onSurfaceVariant,fontSize=13.sp)
+        Text("Занятия вне текущего графика",color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp)
         for(entry in exceptions)Box(Modifier.fillMaxWidth().height(maxOf(64f,(31f+19f*diaryOutcomes(cal,entry.value).size)*textScale).dp)){content(entry)}
     }
 }

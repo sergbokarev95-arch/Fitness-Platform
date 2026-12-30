@@ -59,12 +59,12 @@ fun TrenLiquidGlassBottomBar(
 @Composable
 internal fun TrenUnreadBadge(count:Int,modifier:Modifier=Modifier,description:String="$count непрочитанных сообщений"){
     if(count<=0)return
-    val diameter=when{count>99->24.dp;count>9->20.dp;else->18.dp}
-    val font=with(androidx.compose.ui.platform.LocalDensity.current){10.dp.toSp()}
+    val diameter=when{count>99->32.dp;count>9->26.dp;else->24.dp}
+    val font=TrenDesignTokens.typeCaption.sp
     Box(modifier.size(diameter).background(Color(TrenDesignTokens.dayAccent),androidx.compose.foundation.shape.CircleShape)
         .semantics{contentDescription=description},contentAlignment=Alignment.Center){
         Text(if(count>99)"99+" else count.toString(),color=Color(TrenDesignTokens.dayOnAccent),
-            fontSize=font,lineHeight=font,fontWeight=FontWeight.Bold,maxLines=1,softWrap=false,
+            fontSize=font,lineHeight=font,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,
             style=androidx.compose.ui.text.TextStyle(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)))
     }
 }

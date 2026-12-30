@@ -236,7 +236,7 @@ internal fun LiquidSegments(
 
 @Composable
 private fun SegmentText(label: String, theme: GlassTheme) {
-    Text(label, color = theme.text, fontSize = 14.sp,
+    Text(label, color = theme.text, fontSize=14.sp,
         fontWeight = FontWeight.Medium, maxLines = 1)
 }
 

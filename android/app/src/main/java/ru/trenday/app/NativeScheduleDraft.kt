@@ -19,7 +19,7 @@ internal fun RowScope.DraftOption(label:String,chosen:Boolean,busy:Boolean,onCli
         color=if(chosen)scheme.primaryContainer else scheme.surfaceVariant,
         modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{selected=chosen}){
         Box(Modifier.padding(10.dp),contentAlignment=Alignment.Center){
-            Text(label,color=if(chosen)scheme.onPrimaryContainer else scheme.onSurface,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            Text(label,color=if(chosen)scheme.onPrimaryContainer else scheme.onSurface,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeCaption.sp)
         }
     }
 }

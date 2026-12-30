@@ -175,8 +175,8 @@ internal fun NativeSessionGate(
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
             Image(painterResource(R.drawable.ic_trenday),null,Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
             Row(Modifier.weight(1f)){
-                Text("Tren",fontSize=23.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold,color=theme.text)
-                Text("Day",fontSize=23.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold,color=theme.accent)
+                Text("Tren",fontSize=TrenDesignTokens.typeHeading.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Medium,color=theme.text)
+                Text("Day",fontSize=TrenDesignTokens.typeHeading.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Medium,color=theme.accent)
             }
             SettingsIcon{focus.clearFocus();appearanceOpen=true}
         }
@@ -187,9 +187,9 @@ internal fun NativeSessionGate(
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     if(kind!=null)TrenIconButton(R.drawable.ic_chevron_left,"Назад ко входу",::cancelRegistration,!busy)
                     Text(when(kind){"trainer"->"Аккаунт тренера";"client"->"Аккаунт клиента";else->"Вход"},
-                        fontSize=if(kind==null)28.sp else 22.sp,fontWeight=FontWeight.Bold)
+                        fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium)
                 }
-                if(kind!=null)Text("Укажи фамилию и имя. Пароль должен содержать от 12 до 128 символов.",fontSize=14.sp,color=theme.muted)
+                if(kind!=null)Text("Укажи фамилию и имя. Пароль должен содержать от 12 до 128 символов.",fontSize=TrenDesignTokens.typeCaption.sp,color=theme.muted)
                 AccessFields{
                     if(kind!=null)AccessField("ФИО",name,!busy,first=true){name=it}
                     AccessField("Почта",email,!busy,first=kind==null,type=KeyboardType.Email){email=it}
@@ -224,12 +224,12 @@ internal fun NativeSessionGate(
                             finally{busy=false}
                         }
                     })
-                message?.let{Text(it,color=theme.text,fontSize=14.sp)}
+                message?.let{Text(it,color=theme.text,fontSize=TrenDesignTokens.typeCaption.sp)}
                 if(kind==null){
                     Text("Забыли пароль?",Modifier.align(Alignment.CenterHorizontally).clickable(enabled=!busy){
                         focus.clearFocus();recoveryOpen=true
-                    }.padding(horizontal=16.dp,vertical=12.dp),fontWeight=FontWeight.Medium,color=theme.text,fontSize=15.sp)
-                    Text("Регистрация",Modifier.padding(start=6.dp),color=theme.muted,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+                    }.padding(horizontal=16.dp,vertical=12.dp),fontWeight=FontWeight.Medium,color=theme.text,fontSize=TrenDesignTokens.typeBody.sp)
+                    Text("Регистрация",Modifier.padding(start=6.dp),color=theme.muted,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                     GlassCard(theme,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
                         AccessRole(R.drawable.ic_card_profile,"Я клиент","Вступить по приглашению",!busy){
                             registration="client";message=null;password=""
@@ -241,7 +241,7 @@ internal fun NativeSessionGate(
                     }
                 }
                 Text("Закрытый тест · "+BuildConfig.VERSION_NAME+"\nИспользуй вымышленное имя, почту .test и тестовый пароль.",
-                    Modifier.padding(horizontal=6.dp,vertical=4.dp),fontSize=13.sp,lineHeight=18.sp,color=theme.muted)
+                    Modifier.padding(horizontal=6.dp,vertical=4.dp),fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,color=theme.muted)
             }
         }
     }
@@ -254,8 +254,8 @@ private fun AccessRole(icon:Int,title:String,detail:String,enabled:Boolean,open:
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         Icon(painterResource(icon),null,Modifier.size(23.dp),tint=theme.muted)
         Column(Modifier.weight(1f)){
-            Text(title,fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=theme.text)
-            Text(detail,fontSize=13.sp,color=theme.muted)
+            Text(title,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,color=theme.text)
+            Text(detail,fontSize=TrenDesignTokens.typeCaption.sp,color=theme.muted)
         }
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp),tint=theme.muted)
     }

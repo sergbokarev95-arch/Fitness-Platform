@@ -41,13 +41,13 @@ private fun RequestCard(content:@Composable ColumnScope.()->Unit){
 @Composable
 private fun RequestSummary(response:JSONObject?){
     val muted=MaterialTheme.colorScheme.onSurfaceVariant
-    if(response==null){Text("Не ответил",color=muted,fontSize=13.sp);return}
-    if(response.getBoolean("noTraining")){Text("Не тренируется на этой неделе",color=muted,fontSize=13.sp);return}
+    if(response==null){Text("Не ответил",color=muted,fontSize=TrenDesignTokens.typeCaption.sp);return}
+    if(response.getBoolean("noTraining")){Text("Не тренируется на этой неделе",color=muted,fontSize=TrenDesignTokens.typeCaption.sp);return}
     val selections=response.getJSONObject("selections")
-    Text(trainingLabel(response.getString("trainingType"))+" · "+selections.length()+" дн.",color=muted,fontSize=13.sp)
+    Text(trainingLabel(response.getString("trainingType"))+" · "+selections.length()+" дн.",color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
     selections.keys().asSequence().sorted().forEach{date->
         val times=selections.getJSONArray(date)
-        Text(TrenCalendarText.day(LocalDate.parse(date))+": "+(0 until times.length()).joinToString(", "){times.getString(it)},fontSize=14.sp)
+        Text(TrenCalendarText.day(LocalDate.parse(date))+": "+(0 until times.length()).joinToString(", "){times.getString(it)},fontSize=TrenDesignTokens.typeCaption.sp)
     }
 }
 
@@ -79,17 +79,17 @@ private fun RequestHistory(token:String,groupId:String,week:LocalDate,clientId:S
         ShellButton(if(page!=null)"Скрыть историю" else "История заявки",{
             if(page!=null){page=null;cursor=null;error=null}else load(null)
         },enabled=enabled&&!loading)
-        if(loading)Text("Загрузка истории…",fontSize=13.sp)
-        error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+        if(loading)Text("Загрузка истории…",fontSize=TrenDesignTokens.typeCaption.sp)
+        error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
         page?.let{data->
             val items=data.getJSONArray("items").objects()
-            if(items.isEmpty())Text("История пуста.",fontSize=13.sp)
+            if(items.isEmpty())Text("История пуста.",fontSize=TrenDesignTokens.typeCaption.sp)
             val zone=data.optString("timezone")
             items.forEach{item->
                 Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    Text("Версия "+item.getInt("revision"),fontWeight=FontWeight.SemiBold)
+                    Text("Версия "+item.getInt("revision"),fontWeight=FontWeight.Medium)
                     val stamp=runCatching{OffsetDateTime.parse(item.getString("submittedAt")).atZoneSameInstant(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))+" · "+zone}.getOrDefault(item.getString("submittedAt"))
-                    Text(stamp,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stamp,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     RequestSummary(item)
                 }
             }
@@ -182,7 +182,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             val trainer=data.getString("role")=="trainer"
             if(diaryDate==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{load(week.minusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
-                Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                Text(TrenCalendarText.week(week),modifier=Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{load(week.plusWeeks(1))},enabled=!state.busy&&!offline&&!state.dirty)
             }
             if(!trainer&&diaryDate==null){
@@ -207,24 +207,24 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 if(state.error!=null)ShellButton("Обновить",{load()},enabled=enabled)
                 RequestCard{
                     if(done){
-                        Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Bold)
+                        Text(if(data.optJSONObject("publication")?.optString("state")=="published")"Неделя утверждена" else "Расписание составлено",fontWeight=FontWeight.Medium)
                         TrenNavigationRow("Перейти в дневник",{onDiary(week)},enabled=enabled)
 
                     }else if(collection=="not_open"){
                         if(data.optBoolean("canOpen"))ShellButton("Открыть сбор заявок",{mutate("Сбор открыт."){withContext(Dispatchers.IO){NativeApi.changeCollection(token,groupId,weekText,true)}}},enabled=enabled,primary=true)
-                        else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=13.sp)
+                        else Text(if(data.optBoolean("configured"))"Выбери текущую или будущую неделю." else "Сначала настрой рабочий график.",fontSize=TrenDesignTokens.typeCaption.sp)
                     }else{
                         val fraction=if(total==0)0f else answered.toFloat()/total
                         Row(Modifier.fillMaxWidth()){
-                            Text("Ответили $answered из $total",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                            Text("${(fraction*100).toInt()}%",fontWeight=FontWeight.Bold)
+                            Text("Ответили $answered из $total",Modifier.weight(1f),fontWeight=FontWeight.Medium)
+                            Text("${(fraction*100).toInt()}%",fontWeight=FontWeight.Medium)
                         }
                         Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(scheme.onSurface.copy(alpha=0.09f))){
                             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(green))
                         }
                         val ready=collection=="closed"||answered==total
-                        if(!ready)Text("Дождись ответа или исключи клиента из этой недели.",fontSize=13.sp,color=scheme.onSurfaceVariant)
-                        else Text("Проверь расписание в дневнике перед утверждением.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        if(!ready)Text("Дождись ответа или исключи клиента из этой недели.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                        else Text("Проверь расписание в дневнике перед утверждением.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                         ShellButton("Составить расписание",{
                             mutate(null,week){
                                 val body=JSONObject().put("week",weekText).put("revision",0).put("capacity",3)
@@ -246,10 +246,10 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     val excluded=client.optBoolean("excluded")
                     RequestCard{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Text(client.getString("name"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                            Text(client.getString("name"),Modifier.weight(1f),fontWeight=FontWeight.Medium)
                             if(!excluded)Box(Modifier.size(10.dp).background(if(response!=null)green else scheme.error,androidx.compose.foundation.shape.CircleShape))
                         }
-                        if(excluded)Text("Исключён из этой недели",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        if(excluded)Text("Исключён из этой недели",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                         else RequestSummary(response)
                         if(collection=="open"&&response==null){
                             val previous=client.optString("reminderId")
@@ -274,12 +274,12 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     data.optJSONObject("response")?.let{RequestSummary(it);RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 }
             }else{
-                if(diaryDate==null)Text("Заявка на неделю",fontSize=19.sp,fontWeight=FontWeight.Bold)
-                Text(trainingLabel(data.getString("trainingType"))+" тренировка · "+data.getInt("duration")+" мин",fontWeight=FontWeight.SemiBold)
-                Text("Несколько вариантов в день — одна тренировка. Время группы · ${data.optString("timezone")}",color=scheme.onSurfaceVariant,fontSize=13.sp)
+                if(diaryDate==null)Text("Заявка на неделю",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
+                Text(trainingLabel(data.getString("trainingType"))+" тренировка · "+data.getInt("duration")+" мин",fontWeight=FontWeight.Medium)
+                Text("Несколько вариантов в день — одна тренировка. Время группы · ${data.optString("timezone")}",color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp)
                 RequestCard{
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Text("Не тренируюсь на этой неделе",modifier=Modifier.weight(1f),fontSize=14.sp)
+                        Text("Не тренируюсь на этой неделе",modifier=Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp)
                         TrenSwitch(state.draft.skip,dark,{state.draft=state.draft.copy(skip=it)},enabled=!state.busy&&!offline,label="Не тренируюсь на этой неделе")
                     }
                 }
@@ -294,9 +294,9 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                                 color=if(chosen)brand else scheme.surface,shape=RoundedCornerShape(11.dp),
                                 border=BorderStroke(1.dp,if(chosen)brand else scheme.outline)){
                                 Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                    Text(TrenCalendarText.shortDay(local),fontSize=12.sp,color=if(chosen)onBrand else scheme.onSurfaceVariant)
-                                    Text(local.dayOfMonth.toString(),fontWeight=FontWeight.Bold,fontSize=19.sp,color=if(chosen)onBrand else scheme.onSurface)
-                                    Text(if(state.draft.choices[date].orEmpty().isNotEmpty())"✓" else " ",fontSize=11.sp,color=if(chosen)onBrand else scheme.primary)
+                                    Text(TrenCalendarText.shortDay(local),fontSize=TrenDesignTokens.typeCaption.sp,color=if(chosen)onBrand else scheme.onSurfaceVariant)
+                                    Text(local.dayOfMonth.toString(),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,color=if(chosen)onBrand else scheme.onSurface)
+                                    Text(if(state.draft.choices[date].orEmpty().isNotEmpty())"✓" else " ",fontSize=TrenDesignTokens.typeCaption.sp,color=if(chosen)onBrand else scheme.primary)
                                 }
                             }
                         }
@@ -307,7 +307,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         val available=current.getJSONArray("slots").objects().map{it.getString("start")}.toSet()
                         val selected=state.draft.choices[date].orEmpty()
                         val all=(available+selected).sorted()
-                        Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.SemiBold)
+                        Text(TrenCalendarText.day(LocalDate.parse(date)),fontWeight=FontWeight.Medium)
                         if(all.isEmpty())Text("Нет доступных вариантов.",color=scheme.onSurfaceVariant)
                         all.chunked(4).forEach{row->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -320,8 +320,8 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                                         border=BorderStroke(1.dp,if(outdated)scheme.error else if(checked)brand else scheme.outline),
                                         shape=RoundedCornerShape(TrenDesignTokens.buttonRadius.dp)){
                                         Column(Modifier.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                            Text(time,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=if(outdated)scheme.error else if(checked)onBrand else scheme.onSurface)
-                                            if(outdated)Text("Убрать",fontSize=10.sp,color=scheme.error)
+                                            Text(time,fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium,color=if(outdated)scheme.error else if(checked)onBrand else scheme.onSurface)
+                                            if(outdated)Text("Убрать",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.error)
                                         }
                                     }
                                 }
@@ -329,11 +329,11 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                             }
                         }
                     }
-                    Text("Выбрано дней: "+state.draft.choices.count{it.value.isNotEmpty()},color=scheme.onSurfaceVariant,fontSize=13.sp)
+                    Text("Выбрано дней: "+state.draft.choices.count{it.value.isNotEmpty()},color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp)
                 }
                 if(diaryDate==null&&!state.dirty)data.optJSONObject("response")?.let{RequestHistory(token,groupId,week,null,it.getInt("revision"),!offline&&!state.busy,foreground,onAuthFailure)}
                 val existing=data.optJSONObject("response")!=null
-                if(existing||state.dirty)Text(if(state.dirty)"Есть несохранённые изменения." else "Заявка отправлена. Можно изменить до закрытия сбора.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                if(existing||state.dirty)Text(if(state.dirty)"Есть несохранённые изменения." else "Заявка отправлена. Можно изменить до закрытия сбора.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 if(state.dirty)ShellButton(if(existing)"Сохранить изменения" else "Отправить заявку",{
                     val body=state.draft.body(weekText)
                     mutate("Заявка сохранена.") {
@@ -347,8 +347,8 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
             }
         }
         if(state.busy)ClientLoading(true)
-        state.error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
-        state.note?.let{Text(it,color=scheme.primary,fontSize=13.sp)}
+        state.error?.let{Text(it,color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
+        state.note?.let{Text(it,color=scheme.primary,fontSize=TrenDesignTokens.typeCaption.sp)}
     }
 }
 

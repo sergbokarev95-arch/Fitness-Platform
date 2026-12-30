@@ -45,7 +45,7 @@ internal fun GroupGlassPopup(backdrop:LayerBackdrop,title:String,onDismiss:()->U
         val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
         CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed,
             LocalContentColor provides theme.text){
-            Text(title,fontWeight=FontWeight.SemiBold,fontSize=20.sp)
+            Text(title,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
             content()
         }
     }
@@ -55,7 +55,7 @@ internal fun GroupGlassPopup(backdrop:LayerBackdrop,title:String,onDismiss:()->U
 private fun GroupPopupField(value:String,label:String,enabled:Boolean,onChange:((String)->Unit)?=null){
     val theme=LocalTrenGlassTheme.current
     GlassCard(theme,contentPadding=PaddingValues(horizontal=14.dp,vertical=12.dp),spacing=4.dp,shape=RoundedCornerShape(16.dp)){
-        Text(label,fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         BasicTextField(value=value,onValueChange={onChange?.invoke(it)},enabled=enabled,readOnly=onChange==null,
             singleLine=onChange!=null,modifier=Modifier.fillMaxWidth().heightIn(min=24.dp),
             cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),
@@ -70,7 +70,7 @@ internal fun GroupActionDialog(backdrop:LayerBackdrop,action:String,busy:Boolean
     val valid=if(create)value.trim().length in 1..80 else NativeApi.validToken(value.trim())
     GroupGlassPopup(backdrop,if(create)"Создать группу" else "Вступить в группу",{if(!busy)onDismiss()}){
         GroupPopupField(value,if(create)"Название группы" else "Код приглашения",!busy){value=it}
-        if(!create)Text("Введи одноразовый код от тренера.",fontSize=13.sp)
+        if(!create)Text("Введи одноразовый код от тренера.",fontSize=TrenDesignTokens.typeCaption.sp)
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         ShellButton(if(create)"Создать" else "Вступить",{onSave(value.trim())},enabled=valid&&!busy,primary=true)
@@ -124,8 +124,8 @@ internal fun NativeInvitationDialog(backdrop:LayerBackdrop,token:String,groupId:
         return
     }
     GroupGlassPopup(backdrop,"Приглашения",{if(!busy)onDismiss()}){
-        Text(groupName,fontWeight=FontWeight.SemiBold)
-        Text("Одноразовый код действует 7 дней. Передай его клиенту.",fontSize=13.sp)
+        Text(groupName,fontWeight=FontWeight.Medium)
+        Text("Одноразовый код действует 7 дней. Передай его клиенту.",fontSize=TrenDesignTokens.typeCaption.sp)
         ShellButton("Создать приглашение",{mutate{
             val created=withContext(Dispatchers.IO){NativeApi.makeInvitation(token,groupId)}
             check(NativeApi.validToken(created.getString("token")))
@@ -147,10 +147,10 @@ internal fun NativeInvitationDialog(backdrop:LayerBackdrop,token:String,groupId:
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let{Text(it,color=MaterialTheme.colorScheme.error);ShellButton("Обновить список",{mutate{}},enabled=!busy)}
-        Text("Активные приглашения",fontWeight=FontWeight.SemiBold)
-        if(!busy&&active.isEmpty())Text("Нет активных приглашений.",fontSize=13.sp)
+        Text("Активные приглашения",fontWeight=FontWeight.Medium)
+        if(!busy&&active.isEmpty())Text("Нет активных приглашений.",fontSize=TrenDesignTokens.typeCaption.sp)
         active.forEach{inv->
-            Text("До "+inv.getString("expiresAt").substringBefore("T"),fontSize=13.sp)
+            Text("До "+inv.getString("expiresAt").substringBefore("T"),fontSize=TrenDesignTokens.typeCaption.sp)
             ShellButton("Отозвать",{revokeId=inv.getString("id")},enabled=!busy,danger=true)
         }
         ShellButton("Готово",onDismiss,enabled=!busy)

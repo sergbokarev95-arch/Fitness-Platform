@@ -212,7 +212,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                 Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
                     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",close,rootActive)
-                        Text(if(clientId==null)title else if(trainingOnly)"Тренировки" else CardPage.HOME.title,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(if(clientId==null)title else if(trainingOnly)"Тренировки" else CardPage.HOME.title,Modifier.weight(1f),fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive&&!busy)
                         else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }
@@ -231,7 +231,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,sectionActive)
-                    Text(page.title,fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
+                    Text(page.title,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
                     Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
                 val scroll=key(page,editing){rememberScrollState()}
@@ -280,7 +280,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             if(ledger.before.isNotEmpty())ShellButton("Показать более ранние операции",{older(ledger)},enabled=!busy&&pending==null)
                         }
                         if(screen==CardPage.PAY&&clientId!=null){
-                            Text(current.optJSONObject("card")?.optString("name")?.ifBlank{title}?:title,fontWeight=FontWeight.Bold)
+                            Text(current.optJSONObject("card")?.optString("name")?.ifBlank{title}?:title,fontWeight=FontWeight.Medium)
                             if(tariff!=null){
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
@@ -296,7 +296,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         if(screen==CardPage.PERSONAL)current.optJSONObject("personal")?.let{personal->
                             val personalPrice=tariff?.optLong("personalPriceMinor")?:0L
                             Figures("Оплачено отдельно" to rub(personal.optLong("paidMinor")))
-                            Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=13.sp)
+                            Text("Не расходуют абонемент. Оплата привязана к завершённому занятию.",fontSize=TrenDesignTokens.typeCaption.sp)
                             if(clientId!=null&&personalPrice>0)PaymentDateWheel(personalPaidOn,"Дата персональной оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){personalPaidOn=it}
                             if(clientId!=null&&personalPrice<=0)Text("Настрой персональный тариф группы.")
                             LedgerHeading("Завершённые тренировки")

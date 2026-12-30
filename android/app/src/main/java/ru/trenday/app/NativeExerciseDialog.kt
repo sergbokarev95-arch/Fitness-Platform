@@ -121,7 +121,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                         query.isNotBlank()||category.isNotEmpty()->"Ничего не найдено"
                         archived->"Архив пуст"
                         else->"Нет упражнений"
-                    },Modifier.padding(horizontal=8.dp,vertical=12.dp),fontSize=14.sp,color=scheme.onSurfaceVariant)
+                    },Modifier.padding(horizontal=8.dp,vertical=12.dp),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 }
                 items(rows,key={it.getString("id")}){item->
                     val custom=item.optBoolean("custom")
@@ -132,8 +132,8 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                             Row(Modifier.fillMaxWidth().then(if(custom)Modifier.clickable(enabled=!busy){editing=item;error=null} else Modifier)
                                 .padding(horizontal=16.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Text(item.optString("name"),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                                    Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                                    Text(item.optString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+                                    Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                                 }
                                 if(custom)Icon(painterResource(R.drawable.ic_chevron_right),"Изменить",Modifier.size(18.dp),tint=scheme.onSurfaceVariant)
                             }

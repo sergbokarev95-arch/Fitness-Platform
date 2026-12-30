@@ -23,12 +23,12 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
     val scheme=MaterialTheme.colorScheme
     DiaryDialog(onDismissRequest=onDismiss,title={Text("Посещаемость")},text={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(TrenCalendarText.date(session.getString("date"))+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=13.sp,color=scheme.onSurfaceVariant)
+            Text(TrenCalendarText.date(session.getString("date"))+" · "+session.getString("start")+" — "+session.getString("end"),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
             for(person in session.getJSONArray("members").objects()){
                 val id=person.getString("id")
                 if(focusId!=null&&id!=focusId)continue
-                Text(person.getString("name"),fontWeight=FontWeight.SemiBold)
-                if(id !in members)Text(attendanceLabel(old.optString(id))+" · участник больше не в группе",fontSize=12.sp)
+                Text(person.getString("name"),fontWeight=FontWeight.Medium)
+                if(id !in members)Text(attendanceLabel(old.optString(id))+" · участник больше не в группе",fontSize=TrenDesignTokens.typeCaption.sp)
                 else {
                     val choices=if(regular) listOf(
                         Triple("Пришёл · списать занятие","present",true),
@@ -45,10 +45,10 @@ internal fun NativeAttendanceDialog(session:JSONObject,marks:JSONObject,busy:Boo
                         },enabled=!busy,primary=active)
                     }
                     if(marks.optJSONObject("charges")?.optBoolean(id)==true&&charges[id]!=true)
-                        Text("После сохранения занятие вернётся на баланс.",fontSize=13.sp)
+                        Text("После сохранения занятие вернётся на баланс.",fontSize=TrenDesignTokens.typeCaption.sp)
                 }
             }
-            Text(if(regular)"Можно списать занятие сейчас или вернуться к нему позже. Оплата регистрируется отдельно в дневнике." else "Персональная оплата ведётся отдельно. Абонемент не расходуется.",fontSize=12.sp,color=scheme.onSurfaceVariant)
+            Text(if(regular)"Можно списать занятие сейчас или вернуться к нему позже. Оплата регистрируется отдельно в дневнике." else "Персональная оплата ведётся отдельно. Абонемент не расходуется.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
             error?.let{Text(it,color=scheme.error)}
         }
     },confirmButton={ShellButton("Сохранить",{onSave(JSONObject(selected),JSONObject(charges))},enabled=!busy&&members.isNotEmpty(),primary=true)},

@@ -197,7 +197,7 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
                                 }
                             })
                         .padding(horizontal=4.dp,vertical=6.dp),contentAlignment=Alignment.Center){
-                        Text(label,color=theme.text.copy(alpha=if(enabled)1f else .55f),fontSize=14.sp,
+                        Text(label,color=theme.text.copy(alpha=if(enabled)1f else .55f),fontSize=TrenDesignTokens.typeCaption.sp,
                             fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
                     }
                 }
@@ -221,13 +221,13 @@ internal fun TrenFormField(
     val ink=if(enabled)theme.text else theme.muted
     Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(4.dp)){
         if(label!=null)CompositionLocalProvider(LocalContentColor provides if(isError)scheme.error else theme.muted){
-            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=14.sp,lineHeight=18.sp)){label()}
+            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)){label()}
         }
         androidx.compose.foundation.text.BasicTextField(
             value=value,onValueChange=onValueChange,enabled=enabled,
             singleLine=singleLine,minLines=minLines,maxLines=maxLines,
             keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
-            textStyle=LocalTextStyle.current.copy(fontSize=16.sp,color=ink),
+            textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,color=ink),
             cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
             modifier=Modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
             decorationBox={inner->
@@ -251,15 +251,15 @@ internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=tru
         .heightIn(min=if(gridAligned)48.dp else 44.dp).padding(horizontal=16.dp,vertical=if(gridAligned)8.dp else 9.dp),
         horizontalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 12.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 3.dp)){
-            Text(label,color=if(enabled)theme.text else theme.muted,fontSize=17.sp)
+            Text(label,color=if(enabled)theme.text else theme.muted,fontSize=TrenDesignTokens.typeBody.sp)
             if(trailingValues.isNotEmpty()){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(subtitle.orEmpty(),Modifier.weight(1f),color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
+                    Text(subtitle.orEmpty(),Modifier.weight(1f),color=theme.muted,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)
                     Column(horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        trailingValues.forEach{Text(it,color=theme.muted,fontSize=13.sp,lineHeight=18.sp,textAlign=TextAlign.End,softWrap=false)}
+                        trailingValues.forEach{Text(it,color=theme.muted,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,textAlign=TextAlign.End,softWrap=false)}
                     }
                 }
-            }else if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=13.sp,lineHeight=18.sp)
+            }else if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)
         }
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=theme.muted)
     }
@@ -280,14 +280,14 @@ internal fun TrenActionGroup(content:@Composable ColumnScope.()->Unit){
 @Composable
 internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit,enabled:Boolean=true){
     TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled){
-        Text(label,Modifier.weight(1f),fontSize=17.sp,textAlign=TextAlign.Start)
+        Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Start)
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp).rotate(if(expanded)-90f else 90f),tint=LocalTrenGlassTheme.current.muted)
     }
 }
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
     TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
-        Text(label,fontWeight=FontWeight.Medium,fontSize=17.sp,textAlign=TextAlign.Center)
+        Text(label,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Center)
     }
 }
 
@@ -311,7 +311,7 @@ internal fun TrenThemePicker(mode:String,dark:Boolean,onChange:(String)->Unit){
         }
         Text(if(mode=="system")"Как в системе · "+(if(dark)"ночной" else "дневной")
             else if(dark)"Ночной режим" else "Дневной режим",
-            fontSize=12.sp,color=scheme.onSurfaceVariant)
+            fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }
 }
 
@@ -331,7 +331,7 @@ internal fun TrenGlassBlurSetting(blur:Int,onChange:(Int)->Unit){
     val backdrop=LocalTrenControlBackdrop.current
     val theme=LocalTrenGlassTheme.current
     val ownSource=rememberLayerBackdrop()
-    Text("Размытие: $value dp",fontSize=14.sp,fontWeight=FontWeight.Medium)
+    Text("Размытие: $value dp",fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium)
     if(theme.enabled && Build.VERSION.SDK_INT>=33){
         Box(Modifier.fillMaxWidth().semantics{
             contentDescription="Размытие стекла"

@@ -109,10 +109,20 @@ class MainActivity : ComponentActivity() {
                 onBackground=ink,onSurfaceVariant=muted,outline=line,surfaceVariant=soft,error=danger,
                 secondaryContainer=brand,onSecondaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent),
                 primaryContainer=brand,onPrimaryContainer=Color(if(dark)TrenDesignTokens.nightOnAccent else TrenDesignTokens.dayOnAccent)),
-                typography=Typography().let{base->base.copy(
-                    bodyLarge=base.bodyLarge.copy(fontSize=17.sp,lineHeight=21.sp),
-                    bodyMedium=base.bodyMedium.copy(fontSize=15.sp,lineHeight=19.sp),
-                    labelLarge=base.labelLarge.copy(fontSize=16.sp,lineHeight=20.sp))}) {
+                typography=run{
+                    fun type(size:Int,height:Int,weight:FontWeight)=androidx.compose.ui.text.TextStyle(
+                        fontFamily=androidx.compose.ui.text.font.FontFamily.SansSerif,fontSize=size.sp,lineHeight=height.sp,
+                        fontWeight=weight,fontFeatureSettings="tnum")
+                    val display=type(TrenDesignTokens.typeDisplay,80,FontWeight.Medium).copy(fontFeatureSettings="pnum")
+                    val heading=type(TrenDesignTokens.typeHeading,28,FontWeight.Medium)
+                    val body=type(TrenDesignTokens.typeBody,24,FontWeight.Normal)
+                    val caption=type(TrenDesignTokens.typeCaption,20,FontWeight.Normal)
+                    Typography(displayLarge=display,displayMedium=display,displaySmall=display,
+                        headlineLarge=heading,headlineMedium=heading,headlineSmall=heading,
+                        titleLarge=heading,titleMedium=heading,titleSmall=heading,
+                        bodyLarge=body,bodyMedium=body,bodySmall=caption,
+                        labelLarge=body.copy(fontWeight=FontWeight.Medium),labelMedium=body,labelSmall=caption)
+                }) {
                 val setTheme:(String)->Unit={mode->
                     themeMode=TrenThemeMode.normalize(mode)
                     prefs.edit().putString("theme_mode",themeMode).apply()
@@ -407,11 +417,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val memberDrag=remember(group?.id,dayIndex,selected,foreground,isOffline,settingsOpen,calendar?.optString("week"),calendar?.optJSONObject("draft")?.optInt("revision"),calendar?.optJSONObject("publication")?.optString("state")){MemberDrag()}
     if(chooseGroup&&(selected==3||selected==4)&&!settingsOpen&&account.groups.size>1){
         CalendarPopup(onClose={chooseGroup=false}){
-            Text("Мои группы",color=ink,fontWeight=FontWeight.Bold,fontSize=20.sp)
+            Text("Мои группы",color=ink,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
             androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=360.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 items(account.groups){g->
                     TrenGlassAction(onClick={chooseGroup=false;groupId=g.id},modifier=Modifier.fillMaxWidth(),primary=g.id==group?.id){
-                        Text(g.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                        Text(g.name,Modifier.weight(1f),fontWeight=FontWeight.Medium)
                         val unread=activeChatUnread[g.id]?:0
                         if(unread>0)TrenUnreadBadge(unread,Modifier.padding(start=8.dp))
                     }
@@ -452,7 +462,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.minusWeeks(1)}},enabled=!isOffline)
                 TrenTextButton({if(mayLeaveRequests()){opened=true}},Modifier.weight(1f),enabled=!isOffline){
-                    Text(range,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                    Text(range,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
                     Icon(painterResource(R.drawable.ic_chevron_right),"Открыть месяц",Modifier.size(16.dp))
                 }
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.plusWeeks(1)}},enabled=!isOffline)
@@ -474,8 +484,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     .aspectRatio(1f)
                                     .semantics{contentDescription=TrenCalendarText.day(date) + ", " + totals[i].text + if(client&&dots[i] in listOf(DiaryDot.SAVED,DiaryDot.OUTSTANDING))", выбрано время" else if(dots[i]==DiaryDot.OUTSTANDING)", есть неотмеченные участники" else ""},
                                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                    Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=10.sp,lineHeight=12.sp,maxLines=1)
-                                    Text(date.dayOfMonth.toString(),color=tint,fontSize=15.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                                    Text(TrenCalendarText.shortDay(date),color=if(!lens&&i<5)muted else tint,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=12.sp,maxLines=1)
+                                    Text(date.dayOfMonth.toString(),color=tint,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,maxLines=1)
                                     // Reserve the same space in every circle, including the refracted copy.
                                     val dot=when(dots[i]){
                                         DiaryDot.SAVED -> Color(0xFF21C568)
@@ -496,11 +506,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(current!=null&&total!=null&&(!client||clientCollectionOpen||total.count>0)){
             Row(Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 Text(if(clientCollectionOpen&&total.count==0)"Заявка на неделю" else total.text,
-                    color=ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
+                    color=ink,fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Start,modifier=Modifier.weight(1f))
                 if(cal.getString("role")=="trainer"&&cal.getBoolean("configured")){
                     val closed=!current.optBoolean("working")
                     if(cal.optString("requestState")!="open"){
-                        Text(if(pending!=null)"Сохраняю…" else "Выходной",fontSize=14.sp)
+                        Text(if(pending!=null)"Сохраняю…" else "Выходной",fontSize=TrenDesignTokens.typeCaption.sp)
                         TrenSwitch(pending?:closed,dark,{off->
                             val body=JSONObject().put("date",current.getString("date"))
                             if(off)body.put("closed",true) else body.put("reopen",true)
@@ -547,16 +557,16 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             if(!settingsOpen&&selected==1)TrenIconButton(R.drawable.ic_chevron_left,"Назад в дневник",{goBack()})
                             Text(if(settingsOpen)"Настройки" else if(selected==3&&client)"Анкета" else if(selected==3&&group!=null)group.name else TrenLiquidDockTabs.titleForScreen(selected),
-                                color=ink,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                                color=ink,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
                         }
                     }
                     if(!settingsOpen&&group!=null && selected==1){
-                        item{Text(group.name,color=muted,fontSize=15.sp)}
+                        item{Text(group.name,color=muted,fontSize=TrenDesignTokens.typeBody.sp)}
                     }
                     if(settingsOpen){
                         item{
                             Panel{
-                                Text("Оформление",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("Оформление",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                                 TrenThemePicker(themeMode,dark,onTheme)
                                 GlassDivider(LocalTrenGlassTheme.current)
                                 TrenGlassBlurSetting(glassBlur,onGlassBlur)
@@ -567,27 +577,27 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         item{
                             Panel{
-                                Text("Синхронизация",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("Синхронизация",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                                 Text("Данные обновляются автоматически при открытии календаря или группы и во время просмотра.",
-                                    color=muted,fontSize=13.sp)
+                                    color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                 calendar?.optString("timezone")?.takeIf{it.isNotBlank()}?.let{zone->
-                                    Text("Часовой пояс группы",fontSize=13.sp,color=muted)
-                                    Text(zone,fontSize=14.sp,color=ink)
+                                    Text("Часовой пояс группы",fontSize=TrenDesignTokens.typeCaption.sp,color=muted)
+                                    Text(zone,fontSize=TrenDesignTokens.typeCaption.sp,color=ink)
                                 }
                                 ShellButton("Обновить данные",{onReload();dataRefresh++},enabled=!busy&&!syncing)
                                 if(syncing||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                                dataError?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
-                                sessionMessage?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+                                dataError?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
+                                sessionMessage?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
                             }
                         }
                         item{
                             Panel{
-                                Text("Диагностика",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("Диагностика",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                                 Text(when(val state=connection){
                                     ProbeStatus.Loading->"Проверка соединения…"
                                     is ProbeStatus.Online->"Сервер доступен · API "+state.version
                                     ProbeStatus.Offline->"Не удалось подтвердить связь с сервером"
-                                },color=muted,fontSize=13.sp)
+                                },color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
@@ -600,7 +610,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             val cal=calendar
                             if(cal==null){
                                 item{InfoCard(ink,muted,"Календарь",if(isOffline)"Нет сохранённого календаря. Обнови при подключении." else dataError?:"Загрузка календаря…")}
-                                if(dataError!=null)item{Text("Проверка соединения и ручная синхронизация — в настройках.",color=muted,fontSize=12.sp)}
+                                if(dataError!=null)item{Text("Проверка соединения и ручная синхронизация — в настройках.",color=muted,fontSize=TrenDesignTokens.typeCaption.sp)}
                             }else{
                                 val days=cal.getJSONArray("days").objects()
                                 val current=days.getOrNull(dayIndex.coerceAtLeast(0))
@@ -642,7 +652,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                     if(sessions.isNotEmpty()){
                                         val date=requireNotNull(current).getString("date")
                                         val zone=cal.getString("timezone")
-                                        if(showDiaryZone(date,zone))item{Text("Часовой пояс · "+zone,fontSize=13.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
+                                        if(showDiaryZone(date,zone))item{Text("Часовой пояс · "+zone,fontSize=TrenDesignTokens.typeCaption.sp,color=muted,modifier=Modifier.padding(start=TrenDesignTokens.edge.dp))}
                                         item{DiaryGroup(sessions){NativePublishedSessionCard(it)}}
                                         if(!isOffline&&group?.role=="client"&&sessions.any{!it.optBoolean("cancelled")}){
                                             item{TrenNavigationRow("Тренировка",{trainingDay=date;navigate(5)})}
@@ -660,19 +670,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                         val names=slot.optJSONArray("requests")?.objects().orEmpty()
                                         val editable=!editBusy&&!isOffline&&cal.optString("requestState")!="open"
                                         val action=Modifier.fillMaxSize().clickable(enabled=editable){openBreak(current,slot)}
-                                        if(index==-2)EventBlock("break",action){Text("Перерыв · "+slot.getString("start")+" – "+slot.getString("end"),color=it,fontSize=13.sp)}
-                                        else if(names.isNotEmpty())EventBlock("regular",action){Text(slot.getString("start")+" · Заявок: "+names.size+" · "+names.joinToString(", "){p->p.optString("name")},color=it,fontSize=13.sp,lineHeight=16.sp)}
+                                        if(index==-2)EventBlock("break",action){Text("Перерыв · "+slot.getString("start")+" – "+slot.getString("end"),color=it,fontSize=TrenDesignTokens.typeCaption.sp)}
+                                        else if(names.isNotEmpty())EventBlock("regular",action){Text(slot.getString("start")+" · Заявок: "+names.size+" · "+names.joinToString(", "){p->p.optString("name")},color=it,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp)}
                                         else Box(action)
                                     }}
                                 }
                                 val conflicts=current?.optJSONArray("unavailableRequests")?.objects().orEmpty()
                                 if(pending==null&&current?.optBoolean("working")==true&&conflicts.isNotEmpty()&&draft==null){
-                                    item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)}
+                                    item{Text("Заявки вне графика",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.Medium)}
                                     items(conflicts){request->Text(request.getString("start")+" · "+request.getString("name"),color=ink)}
                                 }
                                 if(pending==null&&current?.optBoolean("working")==true&&cal.getString("role")=="trainer"&&cal.getBoolean("configured")&&draft==null)item{
                                     Text("Заявки — альтернативы, не утверждённые тренировки. "+cal.getInt("duration")+" мин · шаг "+cal.getInt("step")+" мин.",
-                                        color=muted,fontSize=12.sp)
+                                        color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                 }
                             }
                         }
@@ -695,7 +705,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 }
                             }
                             if(group?.role=="client"){
-                                item{Text(group.name,color=muted,fontSize=15.sp)}
+                                item{Text(group.name,color=muted,fontSize=TrenDesignTokens.typeBody.sp)}
                                 if(!isOffline)item(key="overview-${group.id}"){key(token){
                                     NativePaymentsDialog(token,group.id,null,"Анкета",foreground,onDismiss={},onAuthFailure=onReload,inline=true)
                                 }}
@@ -708,12 +718,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                             if(busy||groupBusy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}
-                            if(isOffline&&!client)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=13.sp)}
+                            if(isOffline&&!client)item{Text("Сведения об участниках обновятся после подключения.",color=muted,fontSize=TrenDesignTokens.typeCaption.sp)}
                             val d=trainerDetail
                             if(group?.role=="trainer"&&d!=null){
                                 val clients=NativeUiRules.clients(d.optJSONArray("members")?.objects().orEmpty(),account.id)
-                                item{Text("Клиенты",fontWeight=FontWeight.SemiBold,color=ink)}
-                                if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=13.sp)}
+                                item{Text("Клиенты",fontWeight=FontWeight.Medium,color=ink)}
+                                if(clients.isEmpty())item{Text("Пока нет клиентов.",color=muted,fontSize=TrenDesignTokens.typeCaption.sp)}
                                 if(clients.isNotEmpty())item{
                                     DiaryGroup(clients){member->
                                         TrenNavigationRow(member.getString("name"),{memberEditor=member},enabled=!busy&&!isOffline,
@@ -733,9 +743,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         else -> {
                             item{
                                 Panel{
-                                    Text(account.name,color=ink,fontSize=18.sp,fontWeight=FontWeight.Bold)
-                                    if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=15.sp)
-                                    if(group!=null&&(group.role=="client"||account.groups.size>1))Text(group.name,color=muted,fontSize=14.sp)
+                                    Text(account.name,color=ink,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
+                                    if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=TrenDesignTokens.typeBody.sp)
+                                    if(group!=null&&(group.role=="client"||account.groups.size>1))Text(group.name,color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                 }
                             }
                             item{
@@ -756,7 +766,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 TrenNavigationGroup(*destinations.toTypedArray())
                             }
                             item{
-                                Text("Только вымышленные данные",color=muted,fontSize=14.sp,modifier=Modifier.padding(horizontal=16.dp))
+                                Text("Только вымышленные данные",color=muted,fontSize=TrenDesignTokens.typeCaption.sp,modifier=Modifier.padding(horizontal=16.dp))
                             }
                             item{
                                 TrenActionGroup{
@@ -779,13 +789,13 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 horizontalArrangement=Arrangement.spacedBy(if(workoutGrid)8.dp else 9.dp),verticalAlignment=Alignment.CenterVertically){
                 if(selected==2&&!settingsOpen){
                     TrenIconButton(R.drawable.ic_chevron_left,"Назад",{goBack()})
-                    Text(group?.name?:"Чат",Modifier.weight(1f),color=ink,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
+                    Text(group?.name?:"Чат",Modifier.weight(1f),color=ink,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,maxLines=2)
                 }else{
                 Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
                     modifier=Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
-                    Text("Tren",color=ink,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
-                    Text("Day",color=accent,fontWeight=FontWeight.Bold,fontSize=23.sp,letterSpacing=(-.6).sp,maxLines=1)
+                    Text("Tren",color=ink,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp,letterSpacing=(-.6).sp,maxLines=1)
+                    Text("Day",color=accent,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp,letterSpacing=(-.6).sp,maxLines=1)
                 }
                 if(settingsOpen){
                     TrenIconButton(R.drawable.ic_card_close,"Закрыть настройки",{settingsOpen=false})
@@ -802,10 +812,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     modifier=Modifier.fillMaxWidth().padding(horizontal=TrenDesignTokens.edge.dp,vertical=6.dp)){
                     Row(Modifier.padding(start=12.dp,end=4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
-                            Text("Нет соединения",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),fontSize=11.sp,color=muted)
+                            Text("Нет соединения",fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium)
+                            if(at>0)Text("Сохранено: "+java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),fontSize=TrenDesignTokens.typeCaption.sp,color=muted)
                         }
-                        TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=13.sp)}
+                        TrenTextButton(onClick=onReload,enabled=!busy){Text(if(busy)"Проверяем…" else "Обновить",fontSize=TrenDesignTokens.typeCaption.sp)}
                     }
                 }
             }
@@ -883,7 +893,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom)){
                     TrenGlassAction(onClick={groupSettings=trainerDetail},enabled=ready&&trainerDetail!=null,
                         modifier=Modifier.height(52.dp),glass=true,minHeight=52.dp,contentPadding=PaddingValues(horizontal=18.dp)){
-                        Text("Настроить",fontSize=16.sp)
+                        Text("Настроить",fontSize=TrenDesignTokens.typeBody.sp)
                     }
                 }
                 Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=bottom)){
@@ -947,8 +957,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 
 @Composable private fun InfoCard(ink:Color,muted:Color,title:String,body:String){
     GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=6.dp){
-        Text(title,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-        Text(body,color=muted,fontSize=14.sp)
+        Text(title,color=ink,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+        Text(body,color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
     }
 }
 
@@ -991,8 +1001,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     GlassPopup(backdrop,theme,onDismiss={if(!busy)onDismiss()},modifier=Modifier.semantics{paneTitle="Перерывы"}){ popup ->
         val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
         CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed){
-            Text(if(index>=0)"Изменить перерыв" else "Добавить перерыв",color=theme.text,fontWeight=FontWeight.SemiBold,fontSize=20.sp)
-            Text(TrenCalendarText.day(LocalDate.parse(date)).replaceFirstChar{it.uppercase()},color=theme.text,fontSize=16.sp)
+            Text(if(index>=0)"Изменить перерыв" else "Добавить перерыв",color=theme.text,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
+            Text(TrenCalendarText.day(LocalDate.parse(date)).replaceFirstChar{it.uppercase()},color=theme.text,fontSize=TrenDesignTokens.typeBody.sp)
                     intervals.forEachIndexed{index,pair->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             TimeWheelField(pair.first,{v->intervals=intervals.mapIndexed{i,p->if(i==index)v to p.second else p}},"С",!busy,Modifier.weight(1f))
@@ -1008,10 +1018,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     val breaks=org.json.JSONArray()
                     (untouched+intervals).forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
                     onSave(JSONObject().put("date",date).put("closed",false).put("replaceBreaks",true).put("breaks",breaks))
-                }){Text(if(intervals.isEmpty())"Подтвердить удаление" else "Сохранить",fontSize=16.sp,fontWeight=FontWeight.SemiBold)}
+                }){Text(if(intervals.isEmpty())"Подтвердить удаление" else "Сохранить",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)}
             GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
                 style=GlassButtonStyle.Cancel,enabled=!busy,onClick=onDismiss){
-                Text("Отмена",fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                Text("Отмена",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
             }
         }
     }
@@ -1030,7 +1040,7 @@ private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:(
     DiaryDialog(onDismissRequest=::close,title={Text("ФИО")},text={
         TrenFormField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
             singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))
-        Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=14.sp)
+        Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=TrenDesignTokens.typeCaption.sp)
         problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     },confirmButton={
         ShellButton("Сохранить",{

@@ -42,7 +42,7 @@ internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boole
                         if(nested)TrenIconButton(R.drawable.ic_chevron_left,"Назад",back,!busy)
                         else TrenIconButton(R.drawable.ic_card_close,"Закрыть",back,!busy)
                         Text(title,Modifier.weight(1f).padding(horizontal=6.dp),textAlign=TextAlign.Center,
-                            fontWeight=FontWeight.Bold,fontSize=18.sp,lineHeight=21.sp)
+                            fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=21.sp)
                         if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)
                         else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }

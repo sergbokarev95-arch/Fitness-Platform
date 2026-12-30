@@ -63,13 +63,13 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
             val date=LocalDate.parse(day)
             val locale=Locale.forLanguageTag("ru-RU")
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
-                Text(date.dayOfMonth.toString(),fontSize=TrenDesignTokens.workoutDateHero.sp,lineHeight=TrenDesignTokens.workoutDateHero.sp,
-                    fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false)
+                Text(date.dayOfMonth.toString(),fontSize=TrenDesignTokens.typeDisplay.sp,lineHeight=TrenDesignTokens.typeDisplay.sp,
+                    fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,style=androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings="pnum",letterSpacing=0.sp))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(date.format(DateTimeFormatter.ofPattern("EEEE",locale)).replaceFirstChar{it.uppercase()},
-                        fontSize=18.sp,fontWeight=FontWeight.Medium,maxLines=1)
+                        fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,maxLines=1)
                     Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy",locale)).substringAfter(' '),
-                        fontSize=14.sp,color=scheme.onSurfaceVariant,maxLines=1)
+                        fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant,maxLines=1)
                 }
             }
             if((d.optJSONArray("clients")?.length()?:0)>0){
@@ -82,10 +82,10 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(if(client)14.dp else 8.dp),spacing=if(client)6.dp else TrenDesignTokens.workoutUnit.dp){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{month=visible.minusMonths(1);data=null},hitSize=dayHit)
-                Text(visible.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},Modifier.weight(1f),fontSize=if(client)19.sp else 16.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1)
+                Text(visible.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()},Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1)
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующий месяц",{month=visible.plusMonths(1);data=null},hitSize=dayHit)
             }
-            Row{listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{Text(it,Modifier.weight(1f),fontSize=12.sp,color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
+            Row{listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{Text(it,Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
             val offset=visible.atDay(1).dayOfWeek.value-1
             repeat((offset+visible.lengthOfMonth()+6)/7){r->
                 Row{
@@ -99,7 +99,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                             val pending=rows.any{!it.optBoolean("completed")}
                             Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
                                 Box(Modifier.size(if(client)30.dp else 32.dp).background(if(selected==day)if(client)scheme.primary else scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
-                                    Text(n.toString(),fontSize=16.sp,color=if(selected==day&&client)Color.White else if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
+                                    Text(n.toString(),fontSize=TrenDesignTokens.typeBody.sp,color=if(selected==day&&client)Color.White else if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
                                 }
                                 Row(Modifier.height(if(client)6.dp else 8.dp),horizontalArrangement=Arrangement.spacedBy(if(client)3.dp else 8.dp)){
                                     if(done)Box(Modifier.size(if(client)6.dp else 8.dp).background(green,CircleShape))
@@ -111,10 +111,10 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                 }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(if(client)12.dp else 8.dp)){
-                Text("● Состоялась",color=green,fontSize=13.sp);Text("● Не завершена",color=orange,fontSize=13.sp)
+                Text("● Состоялась",color=green,fontSize=TrenDesignTokens.typeCaption.sp);Text("● Не завершена",color=orange,fontSize=TrenDesignTokens.typeCaption.sp)
             }
         }
-        if(client)Text(TrenCalendarText.day(LocalDate.parse(day)),fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+        if(client)Text(TrenCalendarText.day(LocalDate.parse(day)),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
         if(client){
             key(day){NativePaymentsDialog(token,gid,null,"Тренировки",foreground,{},onAuthFailure,inline=true,trainingOnly=true,trainingDay=day)}
             key(day){ClientTrainingPlan(token,gid,onAuthFailure,day){refresh++}}

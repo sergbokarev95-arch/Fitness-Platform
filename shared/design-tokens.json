@@ -81,9 +81,12 @@
     "diary-hour": 60,
     "field-height": 44,
     "compact-action-height": 32,
-    "workout-date-hero": 80,
     "workout-edge": 24,
     "workout-unit": 8,
-    "workout-control-height": 48
+    "workout-control-height": 48,
+    "type-display": 72,
+    "type-heading": 22,
+    "type-body": 17,
+    "type-caption": 14
   }
 }

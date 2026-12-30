@@ -24,9 +24,9 @@ internal fun TrenStartupScreen(error:String?=null,onRetry:(()->Unit)?=null,onLog
             Image(painterResource(R.drawable.ic_trenday),contentDescription=null,
                 modifier=Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)))
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Tren",color=MaterialTheme.colorScheme.onBackground,fontSize=28.sp,fontWeight=FontWeight.Bold,
+                Text("Tren",color=MaterialTheme.colorScheme.onBackground,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,
                     letterSpacing=(-.8).sp)
-                Text("Day",color=MaterialTheme.colorScheme.primary,fontSize=28.sp,fontWeight=FontWeight.Bold,
+                Text("Day",color=MaterialTheme.colorScheme.primary,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,
                     letterSpacing=(-.8).sp)
             }
             if(error==null){
@@ -34,8 +34,8 @@ internal fun TrenStartupScreen(error:String?=null,onRetry:(()->Unit)?=null,onLog
                 CircularProgressIndicator(modifier=Modifier.size(22.dp),color=MaterialTheme.colorScheme.primary,
                     strokeWidth=2.dp,trackColor=MaterialTheme.colorScheme.surfaceVariant)
             }else{
-                Text("Не удалось подключиться",fontSize=18.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                Text(error,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=14.sp,textAlign=TextAlign.Center)
+                Text("Не удалось подключиться",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
+                Text(error,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Center)
                 if(onRetry!=null)ShellButton("Повторить",onRetry,primary=true)
                 if(onLogout!=null)ShellButton("Выйти из аккаунта",onLogout,danger=true)
             }

@@ -278,7 +278,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         if(offline||!foreground)Spacer(Modifier.height(top))
         if(offline||!foreground){
-            Text("Чат доступен после восстановления соединения.",fontSize=14.sp,color=scheme.onSurfaceVariant)
+            Text("Чат доступен после восстановления соединения.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
         }else{
             var topPanelHeight by remember{mutableStateOf(40.dp)}
             Box(Modifier.fillMaxWidth().weight(1f)){
@@ -295,7 +295,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         }
                     }
                 }}
-                if(messages.isEmpty()&&outgoing==null)item{Text(if(page!=null)"Пока нет сообщений." else if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=14.sp)}
+                if(messages.isEmpty()&&outgoing==null)item{Text(if(page!=null)"Пока нет сообщений." else if(fetching)"Загрузка…" else "Чат пока недоступен.",color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeCaption.sp)}
                 items(messages.asReversed(),key={it.getLong("id")}){m->
                     val id=m.getLong("id")
                     MessageBubble(m,page?.optJSONObject("receipts")?.optString(id.toString()).orEmpty(),token,group.id,thumbnails,page?.optBoolean("canModerate")==true,page?.optJSONObject("pinned")?.optLong("id"),
@@ -313,8 +313,8 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                     val id=pinned.getLong("id")
                     if(pinned.optBoolean("hasPhoto"))ChatImage(token,group.id,id,thumbnails,Modifier.size(42.dp),onOpen={viewPhoto(id)})
                     Column(Modifier.weight(1f).padding(6.dp)){
-                        Text("Закреплено · "+pinned.optString("author"),fontSize=12.sp,maxLines=1,color=scheme.primary)
-                        Text(pinned.optString("text"),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text("Закреплено · "+pinned.optString("author"),fontSize=TrenDesignTokens.typeCaption.sp,maxLines=1,color=scheme.primary)
+                        Text(pinned.optString("text"),fontSize=TrenDesignTokens.typeCaption.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(page?.optBoolean("canModerate")==true)TrenTextButton(enabled=!sending&&!fetching,onClick={pinConfirm=Pair(null,id)}){Text("Открепить")}
                 }
@@ -332,23 +332,23 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                     verticalArrangement=Arrangement.spacedBy(3.dp)){
                     if(photoUri!=null)Row(Modifier.padding(start=10.dp),verticalAlignment=Alignment.CenterVertically){
                         preview?.let{Image(it.asImageBitmap(),"Прикреплённое фото",Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)}
-                            ?:Text("Подготовка фото…",fontSize=13.sp)
+                            ?:Text("Подготовка фото…",fontSize=TrenDesignTokens.typeCaption.sp)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick={photoUri=null;photoPending=null;preview=null},enabled=!sending){Text("Убрать")}
                     }
                     messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
                         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=10.dp)){
                             Box(Modifier.weight(1f)){ChatQuote(q)}
-                            TextButton(onClick={replyId=null},enabled=!sending){Text("×",fontSize=23.sp)}
+                            TextButton(onClick={replyId=null},enabled=!sending){Text("×",fontSize=TrenDesignTokens.typeHeading.sp)}
                         }
                     }
                     Row(verticalAlignment=Alignment.CenterVertically){
                         TrenIconButton(R.drawable.ic_paperclip,"Прикрепить фото",{picking=true;photoPicker.launch("image/*")},!sending&&!fetching)
                         Box(Modifier.weight(1f).padding(horizontal=8.dp,vertical=6.dp)){
-                            if(text.isEmpty())Text("Сообщение",color=scheme.onSurfaceVariant,fontSize=16.sp)
+                            if(text.isEmpty())Text("Сообщение",color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeBody.sp)
                             BasicTextField(value=text,keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),onValueChange={if(it.length<=1000)text=it},maxLines=4,
                                 enabled=!sending,modifier=Modifier.fillMaxWidth().focusRequester(focus),
-                                cursorBrush=SolidColor(scheme.primary),textStyle=LocalTextStyle.current.copy(color=scheme.onSurface,fontSize=16.sp))
+                                cursorBrush=SolidColor(scheme.primary),textStyle=LocalTextStyle.current.copy(color=scheme.onSurface,fontSize=TrenDesignTokens.typeBody.sp))
                         }
                         ChatSend(!sending&&!fetching&&(if(photoUri!=null)photoPending!=null else text.isNotBlank()),::send)
                     }
@@ -356,7 +356,7 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
             }
             }
         }
-        error?.let{Text(it,color=scheme.error,fontSize=13.sp)}
+        error?.let{Text(it,color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
     }
     photoBitmap?.takeUnless{offline||!foreground}?.let{bitmap->
         ChatPhotoViewer(bitmap.first,bitmap.second,::closePhoto)
@@ -392,10 +392,10 @@ private fun ChatQuote(q:JSONObject){
         .height(IntrinsicSize.Min)){
         Box(Modifier.fillMaxHeight().width(3.dp).background(scheme.primary))
         Column(Modifier.padding(horizontal=8.dp,vertical=4.dp)){
-            if(available)Text(q.optString("author"),fontSize=13.sp,fontWeight=FontWeight.SemiBold,
+            if(available)Text(q.optString("author"),fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium,
                 color=scheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(if(available)q.optString("text").ifBlank{"Фото"} else "Сообщение недоступно",
-                fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=scheme.onSurface)
+                fontSize=TrenDesignTokens.typeCaption.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=scheme.onSurface)
         }
     }
 }
@@ -451,24 +451,24 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
             Column(Modifier.offset{androidx.compose.ui.unit.IntOffset(shift.toInt(),0)}.then(gestures)
                 .background(if(mine)scheme.primary.copy(alpha=.11f).compositeOver(scheme.surface) else scheme.surface,shape)
                 .padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(m.optString("author"),fontSize=13.sp,lineHeight=16.sp,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                Text(m.optString("author"),fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp,color=scheme.primary,fontWeight=FontWeight.Medium)
                 if(!removed)m.optJSONObject("replyTo")?.let{ChatQuote(it)}
                 if(!removed&&m.optBoolean("hasPhoto")){
                     ChatImage(token,gid,id,cache,Modifier.widthIn(max=244.dp).fillMaxWidth().height(170.dp),onPhoto,{if(canAct)showMenu()})
                 }
                 if(removed||!m.optBoolean("hasPhoto")||m.optString("text")!="Фотография")
-                    Text(if(removed)"Сообщение удалено" else m.optString("text"),fontSize=16.sp,lineHeight=20.sp,
+                    Text(if(removed)"Сообщение удалено" else m.optString("text"),fontSize=TrenDesignTokens.typeBody.sp,lineHeight=20.sp,
                         color=if(removed)scheme.onSurfaceVariant else scheme.onSurface)
                 if(!removed)for(batch in reactions.chunked(3))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     for(r in batch){
                         val kind=r.optString("kind")
-                        Text(chatReactions[kind].orEmpty()+" "+r.optInt("count"),fontSize=13.sp,
+                        Text(chatReactions[kind].orEmpty()+" "+r.optInt("count"),fontSize=TrenDesignTokens.typeCaption.sp,
                             modifier=Modifier.background(scheme.primary.copy(alpha=if(chosen==kind).19f else .07f),RoundedCornerShape(16.dp))
                                 .clickable(enabled=enabled){onReact(if(chosen==kind)null else kind)}.padding(horizontal=8.dp,vertical=4.dp))
                     }
                 }
                 Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
-                    Text(time,fontSize=11.sp,lineHeight=13.sp,color=scheme.onSurfaceVariant)
+                    Text(time,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=13.sp,color=scheme.onSurfaceVariant)
                     if(mine&&!removed){Spacer(Modifier.width(4.dp));ChatReceipt(receipt)}
                 }
             }
@@ -481,7 +481,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                             for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)
                                 .background(scheme.primary.copy(alpha=if(kind==chosen).15f else 0f),RoundedCornerShape(22.dp))
                                 .clickable(enabled=enabled){menu=false;onReact(if(kind==chosen)null else kind)},contentAlignment=Alignment.Center){
-                                Text(emoji,fontSize=23.sp)
+                                Text(emoji,fontSize=TrenDesignTokens.typeHeading.sp)
                             }
                         }
                         @Composable fun action(label:String,icon:Int,danger:Boolean=false,go:()->Unit){
@@ -489,7 +489,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                             val tint=if(danger)scheme.error else scheme.onSurface
                             Row(Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.padding(13.dp),
                                 verticalAlignment=Alignment.CenterVertically){
-                                Text(label,Modifier.weight(1f),color=tint,fontSize=16.sp)
+                                Text(label,Modifier.weight(1f),color=tint,fontSize=TrenDesignTokens.typeBody.sp)
                                 Icon(painterResource(icon),null,Modifier.size(21.dp),tint=tint)
                             }
                         }
@@ -519,7 +519,7 @@ private fun ChatImage(token:String,gid:String,id:Long,cache:android.util.LruCach
     Box(modifier.clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
         .then(if(onHold==null)Modifier.clickable(onClick=onOpen) else Modifier.combinedClickable(hapticFeedbackEnabled=false,onLongClick=onHold,onClick=onOpen)),contentAlignment=Alignment.Center){
         bitmap?.let{Image(it.asImageBitmap(),"Фото",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
-            ?:Text(if(failed)"Фото недоступно" else "…",fontSize=13.sp)
+            ?:Text(if(failed)"Фото недоступно" else "…",fontSize=TrenDesignTokens.typeCaption.sp)
     }
 }
 

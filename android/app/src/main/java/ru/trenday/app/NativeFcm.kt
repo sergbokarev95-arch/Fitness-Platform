@@ -156,14 +156,14 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
     }
     val configured=state?.optBoolean("configured")==true
     val registered=state?.optBoolean("registered")==true&&NativeFcm.matchesBinding(context,state?.optString("binding"))
-    Text("Серверные push",fontWeight=FontWeight.Bold,fontSize=16.sp)
+    Text("Серверные push",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
     Text(when{
         offline->"Нет соединения."
         state==null->"Состояние сервера не подтверждено."
         !configured->"Firebase ещё не настроен на сервере."
         registered->"Устройство зарегистрировано для push."
         else->"Push на этом устройстве выключен."
-    },fontSize=13.sp,color=scheme.onSurfaceVariant)
+    },fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     TrenActionGroup{
     if(configured){
         ShellButton(if(registered)"Отключить push" else "Включить push",{
@@ -191,6 +191,6 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
         },enabled=foreground&&!offline&&!busy)
     }
     ShellButton("Проверить сервер push",{refresh++},enabled=foreground&&!offline&&!busy)
-    if(note.isNotBlank())Text(note,fontSize=14.sp,color=scheme.onSurfaceVariant)
+    if(note.isNotBlank())Text(note,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }
 }

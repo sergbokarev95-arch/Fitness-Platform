@@ -41,16 +41,16 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
     val editable=loaded&&!busy&&foreground&&!offline
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
     Panel{
-    Text("Уведомления",fontWeight=FontWeight.Bold,fontSize=16.sp)
-    Text("Категории push для всех устройств. История в приложении сохраняется.",fontSize=14.sp,color=scheme.onSurfaceVariant)
+    Text("Уведомления",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+    Text("Категории push для всех устройств. История в приложении сохраняется.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
     Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Чат",modifier=Modifier.weight(1f),fontSize=16.sp)
+        Text("Чат",modifier=Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
         TrenSwitch(chat,dark,{chat=it},enabled=editable,label="Чат")
     }
     dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
     Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Расписание и заявки",modifier=Modifier.weight(1f),fontSize=16.sp)
+        Text("Расписание и заявки",modifier=Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
         TrenSwitch(schedule,dark,{schedule=it},enabled=editable,label="Расписание и заявки")
     }
     }
@@ -69,7 +69,7 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
         }
     },enabled=editable)
     if(!loaded&&!busy&&!offline)ShellButton("Повторить",{retry++},enabled=foreground)
-    if(note.isNotBlank())Text(note,fontSize=14.sp,color=scheme.onSurfaceVariant)
+    if(note.isNotBlank())Text(note,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }
     NativeSystemNotificationSettings(foreground)
     NativeFcmSettings(token,foreground,offline,onReload)

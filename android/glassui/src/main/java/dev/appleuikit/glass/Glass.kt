@@ -137,7 +137,7 @@ import com.kyant.backdrop.catalog.components.*
 }
 
 @Composable fun GlassSearch(value: String, onChange:(String)->Unit, backdrop:LayerBackdrop, theme:GlassTheme, modifier:Modifier=Modifier) {
-    BasicTextField(value=value,onValueChange=onChange,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp),cursorBrush=SolidColor(theme.accent),
+    BasicTextField(value=value,onValueChange=onChange,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
         modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=10.dp),
         decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
@@ -169,9 +169,9 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     style: GlassButtonStyle = GlassButtonStyle.Neutral,
     onClick: () -> Unit
 ) {
-    val weight=if(style==GlassButtonStyle.Neutral) FontWeight.Medium else FontWeight.SemiBold
+    val weight=if(style==GlassButtonStyle.Neutral) FontWeight.Medium else FontWeight.Medium
     GlassButton(backdrop=backdrop,theme=theme,modifier=modifier,style=style,onClick=onClick) {
-        Text(text,fontSize=16.sp,fontWeight=weight)
+        Text(text,fontSize=17.sp,fontWeight=weight)
     }
 }
 
@@ -312,7 +312,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
                 LiquidBottomTab(onClick={select(i)}) {
                     // The moving lens tints the independent recording, not the resting row.
                     CompositionLocalProvider(LocalContentColor provides theme.text){icons[i]()}
-                    Text(label,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=theme.text,maxLines=1)
+                    Text(label,fontSize=14.sp,letterSpacing=(-0.3).sp,fontWeight=FontWeight.Medium,color=theme.text,maxLines=1)
                 }
             }
         }
@@ -322,7 +322,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
                 Column(Modifier.weight(1f).fillMaxHeight().clickable(role=Role.Tab){select(i)},
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     CompositionLocalProvider(LocalContentColor provides if(i==selected)theme.accent else theme.text){icons[i]()}
-                    Text(label,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=if(i==selected)theme.accent else theme.text,maxLines=1)
+                    Text(label,fontSize=14.sp,letterSpacing=(-0.3).sp,fontWeight=FontWeight.Medium,color=if(i==selected)theme.accent else theme.text,maxLines=1)
                 }
             }
         }

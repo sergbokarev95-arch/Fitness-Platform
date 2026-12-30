@@ -77,8 +77,8 @@ internal fun NativeGroupProfileSummary(profile:JSONObject){
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 if(logo.isNotBlank())NativeGroupLogoView(logo)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    if(gym.isNotBlank())Text(gym,fontWeight=FontWeight.SemiBold)
-                    if(address.isNotBlank())Text(address,fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(gym.isNotBlank())Text(gym,fontWeight=FontWeight.Medium)
+                    if(address.isNotBlank())Text(address,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

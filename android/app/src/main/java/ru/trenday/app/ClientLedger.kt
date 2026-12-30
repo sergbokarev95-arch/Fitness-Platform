@@ -35,7 +35,7 @@ internal fun lessons(n:Long):String {
 
 @Composable
 internal fun LedgerHeading(label:String){
-    Text(label,Modifier.padding(start=6.dp,top=6.dp),fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(label,Modifier.padding(start=6.dp,top=6.dp),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -45,8 +45,24 @@ internal fun Figures(vararg fields:Pair<String,String>){
             fields.forEachIndexed{i,(label,value)->
                 if(i>0)VerticalDivider(Modifier.height(36.dp),color=LocalTrenGlassTheme.current.separator)
                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(value,fontWeight=FontWeight.Bold,fontSize=23.sp,textAlign=TextAlign.Center)
-                    Text(label,fontSize=13.sp,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    val match=Regex("^(.+?)(\\s+(?:₽|мин|ч|кг|занятие|занятия|занятий))$").matchEntire(value)
+                    val number=match?.groupValues?.get(1)?:value
+                    val hero=fields.size==1&&number.length<=5&&number.any{it.isDigit()}
+                    val unitColor=MaterialTheme.colorScheme.onSurfaceVariant
+                    val metric=androidx.compose.ui.text.buildAnnotatedString{
+                        append(number)
+                        match?.groupValues?.get(2)?.let{unit->
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize=TrenDesignTokens.typeCaption.sp,
+                                color=unitColor,fontWeight=FontWeight.Normal))
+                            append(unit)
+                            pop()
+                        }
+                    }
+                    Text(metric,fontWeight=FontWeight.Medium,
+                        fontSize=if(hero)TrenDesignTokens.typeDisplay.sp else TrenDesignTokens.typeHeading.sp,
+                        lineHeight=if(hero)80.sp else 28.sp,textAlign=TextAlign.Center,
+                        style=androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings=if(hero)"pnum" else "tnum",letterSpacing=0.sp))
+                    Text(label,fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -60,8 +76,8 @@ private fun Values(rows:List<Pair<String,String>>){
         rows.forEachIndexed{i,(label,value)->
             if(i>0)GlassDivider(theme,Modifier.padding(start=16.dp))
             Row(Modifier.fillMaxWidth().padding(16.dp,13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(label,Modifier.weight(1f),fontSize=15.sp)
-                Text(value,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+                Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
+                Text(value,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
             }
         }
     }
@@ -92,9 +108,9 @@ internal fun AttendanceStats(data:JSONObject){
                 "Без списания" to (count("unchargedPresent").toString() to count("unchargedAbsent").toString())).forEachIndexed{i,(title,values)->
                 if(i>0)GlassDivider(LocalTrenGlassTheme.current)
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(title,Modifier.weight(1.15f),fontSize=14.sp)
+                    Text(title,Modifier.weight(1.15f),fontSize=TrenDesignTokens.typeCaption.sp)
                     for(value in listOf(values.first,values.second))Text(value,Modifier.weight(1f),textAlign=TextAlign.Center,
-                        fontSize=if(i==0)12.sp else 16.sp,fontWeight=if(i==0)FontWeight.Normal else FontWeight.SemiBold)
+                        fontSize=if(i==0)TrenDesignTokens.typeCaption.sp else TrenDesignTokens.typeBody.sp,fontWeight=if(i==0)FontWeight.Normal else FontWeight.Medium)
                 }
             }
         }
@@ -128,7 +144,7 @@ internal fun ClientBalance(data:JSONObject){
             if(prepaid>0)add("Без срока действия" to prepaid.toString())
             if(active>0)add("По абонементу" to active.toString())
         })
-        if(active>0)Text("Остаток абонемента сгорает после последнего дня действия.",fontSize=13.sp)
+        if(active>0)Text("Остаток абонемента сгорает после последнего дня действия.",fontSize=TrenDesignTokens.typeCaption.sp)
     }
     val personal=data.optJSONObject("personal")?.optLong("paidMinor")?:0L
     if(personal>0){LedgerHeading("Персональные тренировки");Values(listOf("Оплачено отдельно" to rub(personal)))}
@@ -140,10 +156,10 @@ private fun LedgerItem(title:String,subtitle:String,value:String,details:@Compos
     Row(Modifier.fillMaxWidth().semantics{stateDescription=if(open)"Развёрнуто" else "Свёрнуто"}.clickable{open=!open}.padding(14.dp,14.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f)){
-            Text(title,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
-            Text(subtitle,fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+            Text(subtitle,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(value,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+        Text(value,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(14.dp).rotate(if(open)90f else 0f),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if(open)Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=details)
@@ -185,7 +201,7 @@ internal fun ClientHistory(data:JSONObject,items:List<JSONObject>,payments:Boole
                     LedgerItem(whenText,"$mark · $verb",if(debit)"−1" else "+1"){
                         val local=e.optString("operationLocal")
                         val stamp=if(local.isNotBlank())TrenCalendarText.date(local.take(10))+" "+local.drop(11)+" · "+e.optString("timezone") else deviceStamp(e)
-                        Text("$verb 1 занятие · $stamp",fontSize=14.sp)
+                        Text("$verb 1 занятие · $stamp",fontSize=TrenDesignTokens.typeCaption.sp)
                     }
                 }
             }
@@ -206,7 +222,7 @@ internal fun PersonalLedger(items:List<JSONObject>,history:Boolean,actions:@Comp
                 val time=TrenCalendarText.date(e.getString("date"))+" · "+e.getString("start")
                 LedgerItem(time,status,if(paid||history)rub(e.getLong("amountMinor")) else "—"){
                     if(history)Text(if(paid)"Дата оплаты "+TrenCalendarText.date(e.getString("paidOn")) else "Отменено "+deviceStamp(e))
-                    else Text("Время группы · "+e.optString("timezone"),fontSize=13.sp)
+                    else Text("Время группы · "+e.optString("timezone"),fontSize=TrenDesignTokens.typeCaption.sp)
                     actions(e)
                 }
             }
@@ -251,10 +267,10 @@ internal fun TrainingHistory(history:List<JSONObject>){
                 val time=TrenCalendarText.date(s.getString("date"))+" · "+s.getString("start")+"–"+s.getString("end")
                 Column(Modifier.fillMaxWidth().padding(14.dp,13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text(time,Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                        Text(trainingStatus(s),fontSize=13.sp,color=color,fontWeight=FontWeight.Medium)
+                        Text(time,Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium)
+                        Text(trainingStatus(s),fontSize=TrenDesignTokens.typeCaption.sp,color=color,fontWeight=FontWeight.Medium)
                     }
-                    Text(listOf(kind,trainingDebit(s)).filter{it.isNotEmpty()}.joinToString(" · "),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                    Text(listOf(kind,trainingDebit(s)).filter{it.isNotEmpty()}.joinToString(" · "),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 }
             }
         }

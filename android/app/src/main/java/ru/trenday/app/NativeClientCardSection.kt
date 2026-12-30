@@ -54,12 +54,12 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
         val personal=page==CardPage.PROFILE
         if(editing&&(trainer||initial)){
             if(personal||initial){
-                Text(card.getString("name"),fontWeight=FontWeight.SemiBold)
+                Text(card.getString("name"),fontWeight=FontWeight.Medium)
                 TrenFormField(age,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})age=it},label={Text("Возраст, лет (необязательно)")},enabled=enabled,singleLine=true,isError=!ageValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 TrenFormField(height,{if(it.length<=3&&it.all{ch->ch in '0'..'9'})height=it},label={Text("Рост, см (необязательно)")},enabled=enabled,singleLine=true,isError=!heightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                if(!ageValid||!heightValid)Text("Возраст: 1–120 лет, рост: 30–250 см.",color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)
                 TrenFormField(weight,{if(it.length<=8)weight=it},label={Text("Первоначальный вес, кг (необязательно)")},enabled=enabled,singleLine=true,isError=!weightValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                Text("История веса записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=13.sp)
+                Text("История веса записывается в разделе замеров; медицинские данные здесь не вводятся.",fontSize=TrenDesignTokens.typeCaption.sp)
             }
             if(!personal||initial){
                 CardChoice("Цель тренировок",goals,goal,enabled){goal=it}
@@ -67,8 +67,8 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
                 TrenFormField(monthlyGoal,{if(it.length<=240)monthlyGoal=it},label={Text("Цель на ближайший месяц (необязательно)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 TrenFormField(preferredStart,{if(it.length<=5)preferredStart=it},label={Text("Предпочтительное время с (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 TrenFormField(preferredEnd,{if(it.length<=5)preferredEnd=it},label={Text("Предпочтительное время до (ЧЧ:ММ)")},enabled=enabled,singleLine=true,isError=!timesValid,modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                if(!timesValid)Text("Укажи оба времени, начало раньше конца, или оставь оба пустыми.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-                Text("Время по часовому поясу группы, справочно. Не заменяет недельную заявку.",fontSize=13.sp)
+                if(!timesValid)Text("Укажи оба времени, начало раньше конца, или оставь оба пустыми.",color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)
+                Text("Время по часовому поясу группы, справочно. Не заменяет недельную заявку.",fontSize=TrenDesignTokens.typeCaption.sp)
                 Text("Предпочтительные дни",fontWeight=FontWeight.Medium)
                 dayNames.chunked(4).forEachIndexed{row,labels->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -124,20 +124,20 @@ internal fun CardChoice(title:String,options:Map<String,String>,value:String,ena
 @Composable
 private fun ProfileBlock(title:String,vararg rows:Pair<String,String?>){
     val scheme=MaterialTheme.colorScheme
-    Text(title,Modifier.padding(start=6.dp,top=6.dp),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=scheme.onSurfaceVariant)
+    Text(title,Modifier.padding(start=6.dp,top=6.dp),fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,color=scheme.onSurfaceVariant)
     GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(vertical=3.dp),spacing=0.dp){
         rows.forEachIndexed{index,(key,value)->
             if(index>0)dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(start=16.dp))
             val line=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=14.dp)
             if(value!=null&&value.length>24){
                 Column(line,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                    Text(key,fontSize=14.sp,color=scheme.onSurfaceVariant)
-                    Text(value,fontSize=16.sp)
+                    Text(key,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                    Text(value,fontSize=TrenDesignTokens.typeBody.sp)
                 }
             }else Row(line,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(key,fontSize=16.sp)
+                Text(key,fontSize=TrenDesignTokens.typeBody.sp)
                 Text(value?.takeIf{it.isNotBlank()}?:"—",Modifier.weight(1f),textAlign=TextAlign.End,
-                    color=scheme.onSurfaceVariant,fontSize=15.sp)
+                    color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeBody.sp)
             }
         }
     }

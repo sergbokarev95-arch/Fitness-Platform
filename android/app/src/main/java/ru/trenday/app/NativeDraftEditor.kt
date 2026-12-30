@@ -217,7 +217,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(!published&&review!=null&&!ready){
             val remaining=review.getJSONArray("required").length()-review.getJSONArray("saved").length()
-            Text("Проверь дни с красной точкой · осталось $remaining",fontSize=13.sp,color=scheme.onSurfaceVariant)
+            Text("Проверь дни с красной точкой · осталось $remaining",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
         }
         val source=if(published)calendar.optJSONArray("publishedSessions")?:draft.getJSONArray("sessions") else draft.getJSONArray("sessions")
         val rows=source.objects().withIndex().filter{it.value.getString("date")==date}
@@ -247,12 +247,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                         val total=balance.optLong("purchasedUnits")
                         val visits=balance.optLong("chargedPresent")
                         val missed=balance.optLong("chargedAbsent")
-                        Text("Посещено из оплаченных · за всё время",fontSize=14.sp,color=scheme.onSurfaceVariant)
-                        Text("$visits/$total",fontSize=34.sp,fontWeight=FontWeight.Bold)
+                        Text("Посещено из оплаченных · за всё время",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                        Text("$visits/$total",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium)
                         if(total>0&&visits==total)Text("Все занятия выполнены",color=scheme.primary)
                         if(missed>0)Text("Пропусков со списанием: $missed")
-                        Text("Остаток тренировок: "+balance.getLong("remainingUnits"),fontWeight=FontWeight.SemiBold)
-                        Text("Персональные тренировки оплачиваются отдельно.",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        Text("Остаток тренировок: "+balance.getLong("remainingUnits"),fontWeight=FontWeight.Medium)
+                        Text("Персональные тренировки оплачиваются отдельно.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                     }
                 }
             },confirmButton={ShellButton("Готово",{payment=null},primary=true)})
@@ -288,7 +288,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             DiaryDialog(onDismissRequest={dismiss()},title={Text(member?.optString("name")?:if(index<0)"Свободное время" else "Тренировка")},
                 text={Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     val displayEnd=if(mode in listOf("extra","personal"))java.time.LocalTime.parse(s.getString("start")).plusMinutes(length.toLong()).toString() else s.getString("end")
-                    Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+s.getString("start")+"–"+displayEnd,fontSize=14.sp)
+                    Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+s.getString("start")+"–"+displayEnd,fontSize=TrenDesignTokens.typeCaption.sp)
                     when{
                         mode=="regular"->{
                             val limit=draft.getInt("capacity")
@@ -324,12 +324,12 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                         Column(Modifier.fillMaxWidth().clickable(enabled=!busy){chosen=p;expanded=false}
                                             .padding(horizontal=16.dp,vertical=12.dp)){
                                             Text(p.getString("name"),fontWeight=FontWeight.Medium)
-                                            if(other.isNotEmpty())Text("Уже есть занятие в "+other.joinToString(", "){it.value.getString("start")},fontSize=13.sp,color=scheme.onSurfaceVariant)
+                                            if(other.isNotEmpty())Text("Уже есть занятие в "+other.joinToString(", "){it.value.getString("start")},fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                                         }
                                     }
                                 }
                             }
-                            Text(if(regular)"Обычная тренировка без заявки. Списать занятие можно после тренировки." else if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=13.sp)
+                            Text(if(regular)"Обычная тренировка без заявки. Списать занятие можно после тренировки." else if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=TrenDesignTokens.typeCaption.sp)
                             ShellButton("Сохранить",{chosen?.let{submit(if(regular)"addRegular" else "addPersonal",it.getString("id"))}},enabled=!busy&&chosen!=null,primary=true)
                         }
                         mode=="cancel"&&member!=null->{
@@ -343,14 +343,14 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             ScheduleWheels(calendar,d,t,{destination=it to t},{destination=d to it})
                             val joining=source.objects().firstOrNull{it!==s&&it.getString("date")==d&&it.getString("start")==t}
                             if(joining!=null&&joining.optString("trainingType")=="regular"&&s.optString("trainingType")=="regular")
-                                Text("Вместе с "+sessionNames(joining),fontSize=14.sp)
+                                Text("Вместе с "+sessionNames(joining),fontSize=TrenDesignTokens.typeCaption.sp)
                             ShellButton("Сохранить перенос",{submit("move",id,d,t)},enabled=!busy&&(d!=date||t!=s.getString("start")),primary=true)
                         }
                         member!=null->{
                             paymentMark(calendar,s,member.getString("id"))?.let{mark->
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     PaymentDot(mark)
-                                    Text(mark.label,fontSize=14.sp)
+                                    Text(mark.label,fontSize=TrenDesignTokens.typeCaption.sp)
                                 }
                             }
                             if(!published||s.optLong("a")>System.currentTimeMillis()/60000){
@@ -364,7 +364,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                 marks!=null->"Участник больше не в группе."
                                 s.optLong("b")<=System.currentTimeMillis()/60000->"Обнови дневник для отметки посещения."
                                 else->"$action — "+TrenCalendarText.day(LocalDate.parse(date))+" после "+s.getString("end")
-                            },fontSize=14.sp,color=scheme.onSurfaceVariant)
+                            },fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                             val personal=s.optString("trainingType")=="personal"
                             if(!personal||markable)ShellButton("Зарегистрировать оплату",{
                                 dismiss();receipt=member to (if(personal)CardPage.PERSONAL else CardPage.PAY)
@@ -429,7 +429,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             val active=!busy&&!offline
             if(index==-2){
                 EventBlock("break",Modifier.clickable(enabled=active&&calendar.optString("requestState")!="open"){onBreak(s)}){
-                    Text("Перерыв · "+range,color=it,fontSize=13.sp,lineHeight=16.sp)
+                    Text("Перерыв · "+range,color=it,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp)
                 }
                 return@DayScale
             }
@@ -465,30 +465,30 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                         outcomes.forEachIndexed{i,(name,status)->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                 PaymentDot(paymentMark(calendar,s,people[i].getString("id")))
-                                Text(name,Modifier.weight(1f).padding(end=4.dp),color=ink,fontWeight=FontWeight.Bold,
-                                    fontSize=13.sp,lineHeight=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                Text(status.ifEmpty{"Не отмечено"},color=if(status.startsWith("Пропуск"))MaterialTheme.colorScheme.error else ink,fontSize=12.sp,lineHeight=18.sp,maxLines=1)
+                                Text(name,Modifier.weight(1f).padding(end=4.dp),color=ink,fontWeight=FontWeight.Medium,
+                                    fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(status.ifEmpty{"Не отмечено"},color=if(status.startsWith("Пропуск"))MaterialTheme.colorScheme.error else ink,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,maxLines=1)
                             }
                         }
                     }
                 }else if(people.any{paymentMark(calendar,s,it.getString("id"))!=null}){
                     Row(Modifier.fillMaxWidth().weight(1f),verticalAlignment=Alignment.CenterVertically){
                         people.forEachIndexed{i,person->
-                            if(i>0)Text(" - ",color=ink,fontSize=14.sp)
+                            if(i>0)Text(" - ",color=ink,fontSize=TrenDesignTokens.typeCaption.sp)
                             Row(Modifier.weight(1f,fill=false),verticalAlignment=Alignment.CenterVertically){
                                 PaymentDot(paymentMark(calendar,s,person.getString("id")))
-                                Text(person.getString("name"),color=ink,fontWeight=FontWeight.Bold,
-                                    fontSize=14.sp,lineHeight=16.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(person.getString("name"),color=ink,fontWeight=FontWeight.Medium,
+                                    fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }else if(people.isNotEmpty())Text(sessionNames(s),Modifier.fillMaxWidth().weight(1f).wrapContentHeight(),
-                    color=ink,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=16.sp,maxLines=2,
+                    color=ink,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp,maxLines=2,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
                     if(people.isNotEmpty())Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_lesson_clock),null,Modifier.size(13.dp),tint=ink)
                     Text(range+when{kind=="window"->" · Моя тренировка";kind=="personal"->" · Персональная";else->""},
-                        color=ink,fontSize=12.sp,lineHeight=15.sp,maxLines=1)
+                        color=ink,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=15.sp,maxLines=1)
                 }
             }
         }
@@ -513,19 +513,19 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                     shape=RoundedCornerShape(18.dp),color=scheme.surfaceVariant){
                     Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text(item.getString("name"),fontWeight=FontWeight.SemiBold)
-                            Text(subtitle,fontSize=14.sp,color=scheme.onSurfaceVariant)
+                            Text(item.getString("name"),fontWeight=FontWeight.Medium)
+                            Text(subtitle,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                             if(choices.isEmpty()&&date>=calendar.getString("today"))
-                                Text(item.optString("reason","Нет свободного времени"),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                                Text(item.optString("reason","Нет свободного времени"),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                         }
-                        if(enabled)Text(action,color=scheme.primary,fontWeight=FontWeight.SemiBold)
+                        if(enabled)Text(action,color=scheme.primary,fontWeight=FontWeight.Medium)
                     }
                 }
                 if(waitingId==id){
                     fun closeBooking(){if(!busy){waitingId=null;error=null}}
                     var selected by remember(item){mutableStateOf(choices.firstOrNull()?.getString("start"))}
                     DiaryDialog(onDismissRequest=::closeBooking,title={Text(item.getString("name"))},text={
-                        Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+subtitle,fontSize=14.sp)
+                        Text(TrenCalendarText.day(LocalDate.parse(date))+" · "+subtitle,fontSize=TrenDesignTokens.typeCaption.sp)
                         if(previous.isNotEmpty()&&choices.none{it.getString("start")==previous})
                             Text("Время $previous недоступно. Выбери другое.",color=scheme.onSurfaceVariant)
                         val times=item.getJSONArray("times")
@@ -556,7 +556,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         val missing=draft.getJSONArray("unassigned").objects().filter{!published&&it.getString("date")==date}
         if(missing.isNotEmpty()){
             val past=date<calendar.getString("today")
-            Text(if(past||published)"Без записи" else "Ожидают назначения",fontWeight=FontWeight.SemiBold)
+            Text(if(past||published)"Без записи" else "Ожидают назначения",fontWeight=FontWeight.Medium)
             for(v in missing){
                 val id=v.getString("id")
                 val times=v.getJSONArray("times").let{a->(0 until a.length()).joinToString(", "){a.getString(it)}}
@@ -574,25 +574,25 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                     shape=RoundedCornerShape(16.dp),color=scheme.surfaceVariant){
                     Row(Modifier.padding(horizontal=14.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            Text(v.getString("name"),fontSize=16.sp,fontWeight=FontWeight.SemiBold)
-                            Text(times,fontSize=14.sp,color=scheme.onSurfaceVariant)
+                            Text(v.getString("name"),fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
+                            Text(times,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                         }
-                        Text(if(offline)"Офлайн" else if(reason==null)"Назначить" else "Подробнее",fontSize=14.sp,color=scheme.error)
+                        Text(if(offline)"Офлайн" else if(reason==null)"Назначить" else "Подробнее",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.error)
                     }
                 }
                 if(waitingId==id){
                     fun closeWaiting(){if(!busy){waitingId=null;error=null}}
                     CalendarPopup({closeWaiting()}){
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                            Text(v.getString("name"),fontWeight=FontWeight.SemiBold,fontSize=20.sp)
-                            Text(TrenCalendarText.day(LocalDate.parse(date)),fontSize=15.sp,color=scheme.onSurfaceVariant)
-                            Text(reason?:"Выбери время из заявки",fontSize=16.sp)
+                            Text(v.getString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
+                            Text(TrenCalendarText.day(LocalDate.parse(date)),fontSize=TrenDesignTokens.typeBody.sp,color=scheme.onSurfaceVariant)
+                            Text(reason?:"Выбери время из заявки",fontSize=TrenDesignTokens.typeBody.sp)
                             if(!past&&!published){
                                 var selected by remember(id){mutableStateOf<String?>(null)}
                                 for(option in options){
                                     val start=option.getString("start")
                                     val label=waitingLabel(option,draft)
-                                    if(option.has("reason"))Text(label,color=scheme.onSurfaceVariant,fontSize=15.sp)
+                                    if(option.has("reason"))Text(label,color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeBody.sp)
                                     else ShellButton(label,{selected=start},enabled=!busy,primary=selected==start)
                                 }
                                 val chosen=options.firstOrNull{it.getString("start")==selected&&!it.has("reason")}
@@ -609,9 +609,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
             }
         }
         if(draft.getJSONArray("missingWindows").let{a->(0 until a.length()).any{a.getString(it)==date}})
-            Text("Личное окно не распределено.",color=scheme.error,fontSize=13.sp)
+            Text("Личное окно не распределено.",color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)
         if(!published&&ready)ShellButton("Утвердить неделю",{error=null;publicationTarget=calendar},enabled=!offline&&!busy,primary=true)
-        if(waitingId==null&&slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=13.sp)
+        if(waitingId==null&&slotMenu==null&&error!=null&&target==null&&publicationTarget==null&&amendTarget==null&&moveTarget==null&&attendanceTarget==null)Text(error.orEmpty(),color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)
     }
     publicationTarget?.takeUnless{offline}?.let{confirmed->
         val withdrawing=confirmed.optJSONObject("publication")?.optString("state")=="published"
@@ -619,10 +619,10 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
         fun dismissWeek(){if(!busy){publicationTarget=null;error=null}}
         CalendarPopup({dismissWeek()}){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text(prompt.title,fontWeight=FontWeight.SemiBold,fontSize=20.sp,lineHeight=24.sp)
-                Text(TrenCalendarText.week(LocalDate.parse(confirmed.getString("week"))),color=scheme.onSurfaceVariant,fontSize=15.sp)
-                Text(prompt.message,fontSize=16.sp,lineHeight=21.sp)
-                if(prompt.warning.isNotEmpty())Text(prompt.warning,color=scheme.error,fontSize=15.sp,lineHeight=20.sp)
+                Text(prompt.title,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp,lineHeight=24.sp)
+                Text(TrenCalendarText.week(LocalDate.parse(confirmed.getString("week"))),color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeBody.sp)
+                Text(prompt.message,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=21.sp)
+                if(prompt.warning.isNotEmpty())Text(prompt.warning,color=scheme.error,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=20.sp)
                 error?.let{Text(it,color=scheme.error)}
                 ShellButton(if(busy)"Сохранение…" else prompt.action,{changePublication(confirmed,withdrawing)},enabled=!busy,primary=true)
                 ShellButton("Отмена",{dismissWeek()},enabled=!busy,danger=true)
@@ -654,8 +654,8 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(if(paid)"Оплата записана. Занятие ещё не списано." else "На дату тренировки нет оплаченных занятий.")
                     Text(TrenCalendarText.day(LocalDate.parse(session.getString("date")))+" · "+session.getString("start")+" · "+attendanceLabel(status))
-                    if(pending.saved)Text("Другие отметки сохранены.",fontSize=13.sp)
-                    if(pending.choices.size>1)Text("Клиентов без доступных занятий: "+pending.choices.size,fontSize=13.sp)
+                    if(pending.saved)Text("Другие отметки сохранены.",fontSize=TrenDesignTokens.typeCaption.sp)
+                    if(pending.choices.size>1)Text("Клиентов без доступных занятий: "+pending.choices.size,fontSize=TrenDesignTokens.typeCaption.sp)
                     if(paid)ShellButton("Списать занятие",{resolve(true)},enabled=!busy,primary=true)
                     else ShellButton("Зарегистрировать оплату",{paying=true},enabled=!busy,primary=true)
                     ShellButton("Отметить без списания",{resolve(false)},enabled=!busy)
@@ -733,7 +733,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                     Text(original?.getString("start").orEmpty()+" · "+originalMembers.joinToString(", "){it.getString("name")})
                     ShellButton("Назад",{regroup=""},enabled=!busy,danger=true)
                     if(regroup=="swap"){
-                        Text("Поменять местами с",fontWeight=FontWeight.SemiBold)
+                        Text("Поменять местами с",fontWeight=FontWeight.Medium)
                         if(swapTargets.isEmpty())Text("Нет тренировок, которые можно поменять местами.")
                         for((i,session) in swapTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{swapTarget=i},enabled=!busy,primary=swapTarget==i)
                         val selectedTarget=swapTargets.firstOrNull{it.index==swapTarget}?.value
@@ -742,13 +742,13 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                             Text(selectedTarget.getString("start")+" → "+original.getString("start")+" · "+sessionNames(selectedTarget))
                         }
                     }else if(regroup=="merge"){
-                        Text("Объединить с",fontWeight=FontWeight.SemiBold)
+                        Text("Объединить с",fontWeight=FontWeight.Medium)
                         if(mergeTargets.isEmpty())Text("Нет подходящих тренировок для объединения.")
                         for((i,session) in mergeTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{mergeTarget=i},enabled=!busy,primary=mergeTarget==i)
                     }else{
-                        Text("Отделить участника",fontWeight=FontWeight.SemiBold)
+                        Text("Отделить участника",fontWeight=FontWeight.Medium)
                         for(person in originalMembers)ShellButton(person.getString("name"),{splitMember=person.getString("id");splitStart=""},enabled=!busy,primary=splitMember==person.getString("id"))
-                        Text("Новое время",fontWeight=FontWeight.SemiBold)
+                        Text("Новое время",fontWeight=FontWeight.Medium)
                         if(splitMember.isNotEmpty()&&splitSlots.isEmpty())Text("Нет свободного времени, выбранного участником.")
                         for(row in splitSlots.chunked(3))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             row.forEach{s->val time=s.getString("start");DraftOption(time,time==splitStart,busy){splitStart=time}}
@@ -765,7 +765,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                 }
                 if((day.optJSONArray("windowSlots")?.length()?:0)>0)ShellButton("Личное окно тренера",{kind="window";selected=emptySet()},enabled=!busy,primary=kind=="window")
                 if(kind!="window"){
-                    Text("Участники · до "+limit,fontWeight=FontWeight.SemiBold)
+                    Text("Участники · до "+limit,fontWeight=FontWeight.Medium)
                     for(person in candidates){
                         val id=person.getString("id")
                         ShellButton(person.getString("name"),{
@@ -785,7 +785,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                     ShellButton("Отмена удаления",{remove=false},enabled=!busy,danger=true)
                 }
                 }
-                error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+                error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
             }
         },
         confirmButton={
@@ -854,9 +854,9 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
             if(replacing){
                 Text(TrenCalendarText.date(original.getString("date"))+" · "+original.getString("start")+" — "+original.getString("end"))
                 ShellButton("Назад",{replacing=false},enabled=!busy,danger=true)
-                Text("Кого заменить",fontWeight=FontWeight.SemiBold)
+                Text("Кого заменить",fontWeight=FontWeight.Medium)
                 for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,primary=removedMember==person.getString("id"))
-                Text("Новый участник",fontWeight=FontWeight.SemiBold)
+                Text("Новый участник",fontWeight=FontWeight.Medium)
                 if(candidates.isEmpty())Text("Нет подходящих активных клиентов.")
                 for(person in candidates){
                     val id=person.getString("id")
@@ -877,7 +877,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
                 ShellButton("Назад",{cancel=false},enabled=!busy,danger=true)
             }
             }
-            error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
+            error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
         }},confirmButton={
             if(replacing)ShellButton("Подтвердить замену",enabled=replacementValid&&!busy,primary=true,onClick={
                 onSave(body("replaceMember").put("removedMemberId",removedMember).put("newMemberId",newMember).put("confirmOutsideRequest",confirmOutside))
@@ -893,20 +893,20 @@ internal fun NativePublishedSessionCard(session:JSONObject){
     Surface(color=scheme.surface,modifier=Modifier.fillMaxWidth()){
         Row(Modifier.padding(horizontal=TrenDesignTokens.edge.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.widthIn(min=48.dp)){
-                Text(session.getString("start"),fontWeight=FontWeight.Bold,fontSize=15.sp)
-                Text(session.getString("end"),fontSize=12.sp,color=scheme.onSurfaceVariant)
+                Text(session.getString("start"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+                Text(session.getString("end"),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=13.sp,color=scheme.onSurfaceVariant)
-                if(session.optBoolean("cancelled"))Text("Отменено",fontSize=13.sp,color=scheme.error)
-                else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+TrenCalendarText.date(old.getString("date"))+" · "+old.getString("start"),fontSize=12.sp,color=scheme.onSurfaceVariant)}
+                Text(if(session.getString("trainingType")=="personal")"Персональная тренировка" else "Тренировка",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeCaption.sp)
+                if(partners.isNotEmpty())Text("Вместе с: "+partners.joinToString(", "),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                if(session.optBoolean("cancelled"))Text("Отменено",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.error)
+                else session.optJSONObject("previous")?.let{old->Text("Перенесено: "+TrenCalendarText.date(old.getString("date"))+" · "+old.getString("start"),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)}
                 session.optString("attendanceStatus").takeIf{it.isNotBlank()||session.has("paidMinor")}?.let{status->
-                    if(status.isNotBlank())Text(attendanceLabel(status),fontSize=13.sp,color=scheme.onSurfaceVariant)
+                    if(status.isNotBlank())Text(attendanceLabel(status),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                     if(session.has("paidMinor")){
                         val label=if(session.optString("trainingType")=="personal")"Оплачено" else "Оплачено (расчётно)"
-                        Text("$label · "+rub(session.getLong("paidMinor")).replace(' ','\u00a0'),fontWeight=FontWeight.Medium,fontSize=14.sp)
-                    }else if(status=="present")Text(if(session.optString("trainingType")=="personal")"Оплата не отмечена" else "Без списания",fontSize=13.sp,color=scheme.onSurfaceVariant)
+                        Text("$label · "+rub(session.getLong("paidMinor")).replace(' ','\u00a0'),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeCaption.sp)
+                    }else if(status=="present")Text(if(session.optString("trainingType")=="personal")"Оплата не отмечена" else "Без списания",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 }
             }
 
@@ -999,7 +999,7 @@ internal fun waitingEdit(week:String,draft:JSONObject,date:String,id:String,opti
     Row(Modifier.fillMaxWidth().background(amber.copy(alpha=if(dark).15f else .09f))
         .clickable(enabled=enabled,onClickLabel="Изменить перерыв",onClick=onOpen)
         .padding(horizontal=TrenDesignTokens.edge.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(interval.getString("start")+"  –  "+interval.getString("end"),Modifier.weight(1f),fontSize=16.sp,color=amber)
-        Text(if(enabled)"Перерыв  ›" else "Перерыв",fontSize=14.sp,color=amber,fontWeight=FontWeight.SemiBold)
+        Text(interval.getString("start")+"  –  "+interval.getString("end"),Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,color=amber)
+        Text(if(enabled)"Перерыв  ›" else "Перерыв",fontSize=TrenDesignTokens.typeCaption.sp,color=amber,fontWeight=FontWeight.Medium)
     }
 }

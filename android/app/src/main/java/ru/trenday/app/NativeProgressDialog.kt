@@ -64,7 +64,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false)){
         ClientSheet(!busy||data==null,{close()},nested=true,guarded=editing){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=22.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Прогресс",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -75,7 +75,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                             measurementLabels.forEach{(key,title)->
                                 TrenFormField(fields[key].orEmpty(),{if(it.length<=12)fields=fields+(key to it)},label={Text(title)},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                             }
-                            Text("Неизмеренные показатели оставь пустыми. Данные за дату заменяются.",fontSize=13.sp)
+                            Text("Неизмеренные показатели оставь пустыми. Данные за дату заменяются.",fontSize=TrenDesignTokens.typeCaption.sp)
                             ShellButton("Сохранить замеры",{save()},enabled=!busy,primary=true)
                             ShellButton("Отмена",{editing=false;error=null},enabled=!busy)
                         }else{
@@ -85,7 +85,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                                 fields=measurementLabels.keys.associateWith{if(values.has(it))values.optString(it) else ""};editing=true;error=null
                             },enabled=!busy,primary=true)
                             HorizontalDivider()
-                            Text("Динамика замеров",fontWeight=FontWeight.Bold)
+                            Text("Динамика замеров",fontWeight=FontWeight.Medium)
                             Box{
                                 ShellButton(measurementLabels[metric].orEmpty(),{metricsOpen=true},enabled=!busy)
                                 if(metricsOpen)DiaryDialog(onDismissRequest={metricsOpen=false},title={Text("Показатель")},
@@ -94,9 +94,9 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                             }
                             val points=d.getJSONArray("measurements").objects().mapNotNull{row->val v=row.getJSONObject("values");if(v.has(metric))ProgressPoint(row.getString("date"),v.getDouble(metric)) else null}.reversed()
                             ProgressGraph(points,if(metric=="weight")"кг" else "см")
-                            if(d.optBoolean("hasOlderMeasurements"))Text("Последние 100 дат замеров.",fontSize=12.sp)
+                            if(d.optBoolean("hasOlderMeasurements"))Text("Последние 100 дат замеров.",fontSize=TrenDesignTokens.typeCaption.sp)
                             HorizontalDivider()
-                            Text("Рабочие веса",fontWeight=FontWeight.Bold)
+                            Text("Рабочие веса",fontWeight=FontWeight.Medium)
                             val works=d.getJSONArray("workloads").objects()
                             if(works.isEmpty())Text("Нет записанных фактических нагрузок.")
                             else{
@@ -109,9 +109,9 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                                         confirmButton={ShellButton("Отмена",{workloadOpen=false})})
                                 }
                                 ProgressGraph(s.getJSONArray("points").objects().map{ProgressPoint(it.getString("date"),it.getDouble("value"))},if(s.getString("unit")=="kg")"кг" else "ед. тренажёра")
-                                Text("Максимальная фактическая нагрузка за дату. Версии упражнения и единицы не смешиваются.",fontSize=13.sp)
+                                Text("Максимальная фактическая нагрузка за дату. Версии упражнения и единицы не смешиваются.",fontSize=TrenDesignTokens.typeCaption.sp)
                             }
-                            if(d.optBoolean("hasOlderWorkouts"))Text("Последние 100 дат с записью выполнения.",fontSize=12.sp)
+                            if(d.optBoolean("hasOlderWorkouts"))Text("Последние 100 дат с записью выполнения.",fontSize=TrenDesignTokens.typeCaption.sp)
                         }
                     }
                 }
@@ -129,15 +129,15 @@ private fun ProgressGraph(points:List<ProgressPoint>,unit:String){
     val duration=(LocalDate.parse(points.last().date).toEpochDay()-start).coerceAtLeast(1)
     val color=MaterialTheme.colorScheme.primary
     var showValues by remember(points){mutableStateOf(false)}
-    Text("Последнее: "+points.last().value+" "+unit,fontWeight=FontWeight.SemiBold)
-    Text("Мин. "+low+" · Макс. "+high,fontSize=13.sp)
+    Text("Последнее: "+points.last().value+" "+unit,fontWeight=FontWeight.Medium)
+    Text("Мин. "+low+" · Макс. "+high,fontSize=TrenDesignTokens.typeCaption.sp)
     Canvas(Modifier.fillMaxWidth().height(150.dp)){
         val pad=12.dp.toPx()
         val coords=points.map{p->Offset(pad+((LocalDate.parse(p.date).toEpochDay()-start).toDouble()/duration).toFloat()*(size.width-2*pad),size.height-pad-((p.value-low)/span).toFloat()*(size.height-2*pad))}
         coords.zipWithNext().forEach{(a,b)->drawLine(color,a,b,strokeWidth=2.dp.toPx())}
         coords.forEach{drawCircle(color,3.dp.toPx(),it)}
     }
-    Text(TrenCalendarText.date(points.first().date)+" — "+TrenCalendarText.date(points.last().date),fontSize=12.sp)
+    Text(TrenCalendarText.date(points.first().date)+" — "+TrenCalendarText.date(points.last().date),fontSize=TrenDesignTokens.typeCaption.sp)
     ShellButton(if(showValues)"Скрыть значения" else "Значения по датам",{showValues=!showValues})
-    if(showValues)points.asReversed().forEach{Text(TrenCalendarText.date(it.date)+" · "+it.value+" "+unit,fontSize=13.sp)}
+    if(showValues)points.asReversed().forEach{Text(TrenCalendarText.date(it.date)+" · "+it.value+" "+unit,fontSize=TrenDesignTokens.typeCaption.sp)}
 }

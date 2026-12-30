@@ -44,6 +44,11 @@ function checkLayout({w,h,theme,month,lastDay}){
    for(const e of all(s))check(e.scrollWidth<=e.clientWidth+1,s+" overflow "+e.scrollWidth+"/"+e.clientWidth);
  }
  check(q(".workout-date-hero>strong").textContent===String(Number(lastDay)),"selected date changed");
+ const heroStyle=getComputedStyle(q(".workout-date-hero>strong"));
+ check(heroStyle.fontSize==="72px"&&heroStyle.fontWeight==="500","hero typography");
+ check(heroStyle.fontVariantNumeric==="proportional-nums","hero numeric style");
+ check(all(".workout-day").every(e=>["14px","17px"].includes(getComputedStyle(e).fontSize)),"calendar typography");
+
  check(all(".workout-member-times")[0].textContent===values.join(""),"time values changed");
  const timeRight=all(".workout-member-times").map(e=>rect(e).right);
  check(timeRight.every(v=>near(v,timeRight[0])),"time column not aligned");

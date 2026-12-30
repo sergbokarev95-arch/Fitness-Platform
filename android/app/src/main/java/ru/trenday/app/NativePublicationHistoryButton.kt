@@ -79,19 +79,19 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
     val color=MaterialTheme.colorScheme
     val current=detail
     CalendarPopup(onClose){
-        Text(if(trainer)"Изменения за неделю" else "История расписания",fontSize=20.sp,fontWeight=FontWeight.SemiBold)
+        Text(if(trainer)"Изменения за неделю" else "История расписания",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         key(current,before){
             LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false),verticalArrangement=Arrangement.spacedBy(16.dp)){
-                item { Text(TrenCalendarText.week(week),fontSize=14.sp,color=color.onSurfaceVariant) }
+                item { Text(TrenCalendarText.week(week),fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant) }
                 error?.let{message->item{Text(message,color=color.error);ShellButton("Повторить",{load()},enabled=!busy)}}
                 if(current!=null){
                     item {
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                             val event=current.getJSONObject("event")
-                            Text(eventTitle(event),fontWeight=FontWeight.Bold)
-                            Text(eventTime(event),fontSize=13.sp,color=color.onSurfaceVariant)
-                            Text(if(event.optString("operation")=="withdrawn")"Расписание до возврата в черновик." else "Расписание на момент изменения",fontSize=13.sp)
+                            Text(eventTitle(event),fontWeight=FontWeight.Medium)
+                            Text(eventTime(event),fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant)
+                            Text(if(event.optString("operation")=="withdrawn")"Расписание до возврата в черновик." else "Расписание на момент изменения",fontSize=TrenDesignTokens.typeCaption.sp)
                         }
                     }
                     val sessions=(current.getJSONArray("sessions").objects()+current.getJSONArray("cancelledSessions").objects())
@@ -99,13 +99,13 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                     if(sessions.isEmpty())item{Text("Нет назначенных тренировок.")}
                     items(sessions){s->
                         Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            Text(TrenCalendarText.day(LocalDate.parse(s.getString("date")))+" · "+s.getString("start")+"–"+s.getString("end"),fontWeight=FontWeight.SemiBold)
+                            Text(TrenCalendarText.day(LocalDate.parse(s.getString("date")))+" · "+s.getString("start")+"–"+s.getString("end"),fontWeight=FontWeight.Medium)
                             val kind=when(s.getString("trainingType")){"window"->"Личная тренировка тренера";"personal"->"Персональная";else->"Обычная"}
-                            Text(kind+(if(s.optBoolean("cancelled"))" · Отменено" else ""),fontSize=13.sp)
+                            Text(kind+(if(s.optBoolean("cancelled"))" · Отменено" else ""),fontSize=TrenDesignTokens.typeCaption.sp)
                             val names=s.optJSONArray(if(trainer)"members" else "partners")
-                            if(names!=null&&names.length()>0)Text((if(trainer)"" else "Вместе с: ")+(0 until names.length()).joinToString(", "){names.getString(it)},fontSize=13.sp)
-                            s.optJSONObject("previous")?.let{p->Text("Перенесено: "+TrenCalendarText.date(p.optString("date"))+" · "+p.optString("start"),fontSize=12.sp)}
-                            if(!current.isNull("affectedSessionId")&&s.getString("id")==current.optString("affectedSessionId"))Text("Изменённая тренировка",color=color.primary,fontSize=12.sp)
+                            if(names!=null&&names.length()>0)Text((if(trainer)"" else "Вместе с: ")+(0 until names.length()).joinToString(", "){names.getString(it)},fontSize=TrenDesignTokens.typeCaption.sp)
+                            s.optJSONObject("previous")?.let{p->Text("Перенесено: "+TrenCalendarText.date(p.optString("date"))+" · "+p.optString("start"),fontSize=TrenDesignTokens.typeCaption.sp)}
+                            if(!current.isNull("affectedSessionId")&&s.getString("id")==current.optString("affectedSessionId"))Text("Изменённая тренировка",color=color.primary,fontSize=TrenDesignTokens.typeCaption.sp)
                         }
                     }
                 }else page?.let{p->
@@ -113,9 +113,9 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                     if(events.isEmpty())item{Text("За неделю изменений нет.")}
                     items(events){event->
                         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                            Text(eventTitle(event),fontWeight=FontWeight.SemiBold)
+                            Text(eventTitle(event),fontWeight=FontWeight.Medium)
                             val revision=event.getInt("revision")
-                            Text(eventTime(event),fontSize=13.sp,color=color.onSurfaceVariant)
+                            Text(eventTime(event),fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant)
                             ShellButton("Посмотреть расписание",{load(revision=revision)},enabled=!busy)
                         }
                     }

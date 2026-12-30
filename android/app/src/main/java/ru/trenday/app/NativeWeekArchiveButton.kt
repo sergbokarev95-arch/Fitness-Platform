@@ -58,7 +58,7 @@ private fun NativeWeekArchiveDialog(token:String,groupId:String,kind:String,sele
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let{Text(it,color=color.error,fontSize=13.sp);ShellButton("Повторить",{load()},enabled=!loading)}
+                error?.let{Text(it,color=color.error,fontSize=TrenDesignTokens.typeCaption.sp);ShellButton("Повторить",{load()},enabled=!loading)}
                 page?.let{data->
                     val weeks=data.getJSONArray("items").objects().map{LocalDate.parse(it.getString("week"))}
                     if(weeks.isEmpty())Text("Нет недель с сохранёнными данными.")

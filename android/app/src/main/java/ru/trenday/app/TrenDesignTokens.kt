@@ -79,8 +79,11 @@ internal object TrenDesignTokens {
     const val diaryHour = 60
     const val fieldHeight = 44
     const val compactActionHeight = 32
-    const val workoutDateHero = 80
     const val workoutEdge = 24
     const val workoutUnit = 8
     const val workoutControlHeight = 48
+    const val typeDisplay = 72
+    const val typeHeading = 22
+    const val typeBody = 17
+    const val typeCaption = 14
 }

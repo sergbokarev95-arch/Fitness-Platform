@@ -83,7 +83,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false)){
         ClientSheet(!busy||data==null,{close()},nested=true,guarded=mode!="view"){navigate->
             Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 val scroll=key(mode){rememberScrollState()}
@@ -98,15 +98,15 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                             if(historyOpen)DiaryDialog(onDismissRequest={historyOpen=false},title={Text("Даты тренировок")},
                                 text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},primary=day==d.getString("date"))}},
                                 confirmButton={ShellButton("Отмена",{historyOpen=false})})
-                            if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=12.sp)
-                            if(d.optString("title").isNotBlank())Text(d.getString("title"),fontWeight=FontWeight.Bold,fontSize=20.sp)
+                            if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=TrenDesignTokens.typeCaption.sp)
+                            if(d.optString("title").isNotBlank())Text(d.getString("title"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
                             if(plan.isEmpty())Text("На эту дату программа не составлена.")
                             plan.forEachIndexed{i,x->
-                                Text(x.getString("name"),fontWeight=FontWeight.SemiBold)
+                                Text(x.getString("name"),fontWeight=FontWeight.Medium)
                                 Text("План: "+programLine(x,x.getString("unit")))
-                                if(x.optInt("rest")>0)Text("Отдых · "+clock(x.getInt("rest")),fontSize=13.sp)
-                                x.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=13.sp)}
-                                actual?.optJSONObject(i)?.let{a->Text("Факт: "+(a.optJSONArray("setDetails")?.objects()?.joinToString(" / "){programLine(JSONObject(it.toString()).put("sets",1),x.getString("unit"))}?.ifBlank{"Не выполнено"}?:programLine(a,x.getString("unit"))));a.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=13.sp)}}
+                                if(x.optInt("rest")>0)Text("Отдых · "+clock(x.getInt("rest")),fontSize=TrenDesignTokens.typeCaption.sp)
+                                x.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=TrenDesignTokens.typeCaption.sp)}
+                                actual?.optJSONObject(i)?.let{a->Text("Факт: "+(a.optJSONArray("setDetails")?.objects()?.joinToString(" / "){programLine(JSONObject(it.toString()).put("sets",1),x.getString("unit"))}?.ifBlank{"Не выполнено"}?:programLine(a,x.getString("unit"))));a.optString("note").takeIf{it.isNotBlank()}?.let{Text(it,fontSize=TrenDesignTokens.typeCaption.sp)}}
                             }
                             if(clientId!=null){
                                 if(actual==null&&d.isNull("startedAt"))TrenNavigationRow("Выбрать комплекс",{templates=true},enabled=!busy)
@@ -131,9 +131,9 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                             SharedWorkout(token,groupId,d,{data=it},onAuthFailure)
                             ShellButton("Назад",{mode="view"},enabled=!busy)
                         }else{
-                            Text(if(mode=="plan")"План тренировки" else "Фактическое выполнение",fontWeight=FontWeight.Bold)
-                            if(mode=="actual")Text("Ноль подходов — не выполнено. План не меняется.",fontSize=13.sp)
-                            if(mode=="plan")Text("Изменения относятся только к этой дате и клиенту.",fontSize=13.sp)
+                            Text(if(mode=="plan")"План тренировки" else "Фактическое выполнение",fontWeight=FontWeight.Medium)
+                            if(mode=="actual")Text("Ноль подходов — не выполнено. План не меняется.",fontSize=TrenDesignTokens.typeCaption.sp)
+                            if(mode=="plan")Text("Изменения относятся только к этой дате и клиенту.",fontSize=TrenDesignTokens.typeCaption.sp)
                             WorkoutFields(title,{title=it},rows,{rows=it},d.getJSONArray("exercises").objects(),mode=="plan",busy)
                             ShellButton("Сохранить",{save()},enabled=!busy&&rows.isNotEmpty(),primary=true)
                             ShellButton("Отмена",{mode="view";rows=emptyList();error=null},enabled=!busy)
@@ -233,9 +233,9 @@ private fun SharedWorkout(token:String,groupId:String,d:JSONObject,accept:(JSONO
         }
     }
     Panel{
-        Text(d.optString("title").ifBlank{"Тренировка"},fontWeight=FontWeight.Bold,fontSize=21.sp)
+        Text(d.optString("title").ifBlank{"Тренировка"},fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
         Text("Упражнений: "+plan.size+" · Подходов по плану: "+plan.sumOf{it.getInt("sets")})
-        if(started!=null)Text((if(active)"Тренировка идёт · " else "Длительность · ")+clock((((finished?:now)-started)/1000).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()),fontWeight=FontWeight.Bold)
+        if(started!=null)Text((if(active)"Тренировка идёт · " else "Длительность · ")+clock((((finished?:now)-started)/1000).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()),fontWeight=FontWeight.Medium)
         if(editable&&started==null)ShellButton("Начать тренировку",{send("start")},enabled=!busy,primary=true)
     }
     val state=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -244,7 +244,7 @@ private fun SharedWorkout(token:String,groupId:String,d:JSONObject,accept:(JSONO
             val open=expanded==i
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{expanded=if(open)-1 else i},verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text("${i+1}. "+row.getString("name"),fontWeight=FontWeight.Bold)
+                    Text("${i+1}. "+row.getString("name"),fontWeight=FontWeight.Medium)
                     Text("План: "+programLine(row,row.getString("unit")),color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),if(open)"Свернуть" else "Подробнее",Modifier.size(20.dp).rotate(if(open)90f else 0f))
@@ -259,7 +259,7 @@ private fun SharedWorkout(token:String,groupId:String,d:JSONObject,accept:(JSONO
                 val sets=draft[i]
                 sets.forEachIndexed{n,set->
                     fun update(next:ActualSet)=change(i,sets.toMutableList().apply{this[n]=next})
-                    Text("Подход ${n+1}",fontWeight=FontWeight.SemiBold)
+                    Text("Подход ${n+1}",fontWeight=FontWeight.Medium)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Box(Modifier.weight(1f)){ProgramNumber(amountLabel(row.getString("unit")),set.amount,editable&&!busy){update(set.copy(amount=it))}}
                         if(row.getString("unit") in listOf("kg","machine"))Box(Modifier.weight(1f)){
@@ -294,7 +294,7 @@ private fun WorkoutTimer(label:String,seconds:Int){
             kotlinx.coroutines.delay(200)
         }
     }
-    Text(label+" · "+(if(left==0)"Время вышло" else clock(left)),fontWeight=FontWeight.SemiBold)
+    Text(label+" · "+(if(left==0)"Время вышло" else clock(left)),fontWeight=FontWeight.Medium)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         TrenGlassAction(modifier=Modifier.weight(1f),onClick={
             if(end>0)end=0L else{
@@ -315,7 +315,7 @@ private fun WorkoutFields(title:String,rename:(String)->Unit,rows:List<ProgramRo
         fun change(next:ProgramRow)=setRows(rows.toMutableList().apply{set(i,next)})
         fun move(to:Int)=setRows(rows.toMutableList().apply{add(to,removeAt(i))})
         Panel{
-            Text("${i+1}. "+row.name,fontWeight=FontWeight.SemiBold,fontSize=17.sp)
+            Text("${i+1}. "+row.name,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Box(Modifier.weight(1f)){ProgramNumber("Подходы",row.sets,!busy){change(row.copy(sets=it))}}
                 Box(Modifier.weight(1f)){ProgramNumber(amountLabel(row.unit),row.amount,!busy){change(row.copy(amount=it))}}
@@ -419,10 +419,10 @@ internal fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObje
                     val summary="Упражнений: "+copy.size+" · Подходов: "+copy.sumOf{it.sets.toInt()}+"\n"+copy.joinToString(" · "){it.name}
                     if(choose==null){
                         TrenNavigationRow(name,{error="";title=name;rows=copy;editing=template},enabled=!busy,subtitle=summary)
-                        if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                        if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)
                     }else Panel{
-                        Text(name,fontWeight=FontWeight.Bold,fontSize=18.sp)
-                        Text(summary,fontSize=13.sp)
+                        Text(name,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+                        Text(summary,fontSize=TrenDesignTokens.typeCaption.sp)
                         if(stale)Text("В справочнике замени изменённые или архивные упражнения.",color=MaterialTheme.colorScheme.error)
                         ShellButton("Выбрать",{choose(name,copy)},enabled=!busy&&!stale)
                     }

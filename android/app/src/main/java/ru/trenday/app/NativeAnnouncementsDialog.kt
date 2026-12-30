@@ -44,9 +44,9 @@ internal fun NativeAnnouncementsDialog(token:String,onDismiss:()->Unit,onAuthFai
             if(data!=null&&rows.isEmpty())SettingsPanel{Text("Активных объявлений нет.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
             rows.forEach{a->
                 SettingsPanel{
-                    Text(a.getString("title"),fontWeight=FontWeight.Bold)
+                    Text(a.getString("title"),fontWeight=FontWeight.Medium)
                     Text(a.getString("body"))
-                    Text(TrenCalendarText.date(a.getString("createdAt").take(10)),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(TrenCalendarText.date(a.getString("createdAt").take(10)),fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
