@@ -14,8 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
@@ -246,15 +244,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
         effects={ vibrancy(); blur(theme.popupBlur.toPx()) },
         highlight={Highlight.Default.copy(alpha=0f)},shadow={Shadow(alpha=0f)},
         onDrawSurface={ drawRect(tint) }
-    ) else raised.background(theme.popupFill,shape)).popupTopRim(theme)
-}
-
-/** A single quiet highlight at the top, not an outlined card. */
-fun Modifier.popupTopRim(theme:GlassTheme):Modifier=drawWithContent{
-    drawContent()
-    val edge=theme.popupRadius.toPx().coerceAtMost(size.width/2)
-    drawLine(Color.White.copy(alpha=if(theme.dark).30f else .95f),
-        Offset(edge,0.5.dp.toPx()),Offset(size.width-edge,0.5.dp.toPx()),strokeWidth=1.dp.toPx())
+    ) else raised.background(theme.popupFill,shape)).clip(shape)
 }
 
 /**

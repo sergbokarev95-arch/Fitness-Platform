@@ -1144,15 +1144,15 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 
 /* Shared popup material. Full-screen navigation pages and photo viewer are not popups. */
-:root{--td-popup-glint:#ffffff4d;--td-popup-shadow:0 12px 32px #00000038;--td-popup-fill:var(--popup-fill)}
-:root[data-theme=light]{--td-popup-glint:#fffffff2;--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
+:root{--td-popup-shadow:0 12px 32px #00000038;--td-popup-fill:var(--popup-fill)}
+:root[data-theme=light]{--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :root{--td-popup-fill:#101012d6}
   :root[data-theme=light]{--td-popup-fill:#ffffffca}
 }
 :root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){
   box-sizing:border-box;max-width:calc(100% - 2 * var(--td-glass-popup-edge));max-height:calc(100dvh - 2 * var(--td-glass-popup-edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  border:0;border-top:1px solid var(--td-popup-glint);border-radius:var(--td-glass-popup-radius);
+  border:0;border-radius:var(--td-glass-popup-radius);
   background:var(--td-popup-fill);color:var(--text);box-shadow:var(--td-popup-shadow);
   -webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);
   backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);

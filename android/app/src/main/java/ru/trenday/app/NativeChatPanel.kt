@@ -474,8 +474,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
             }
             if(menu&&!removed)Dialog(onDismissRequest={menu=false}){
                 TrenPopupWindowEffects()
-                Surface(modifier=Modifier.popupGlass(),shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp),
-                    color=androidx.compose.ui.graphics.Color.Transparent){
+                Box(Modifier.popupGlass()){
                     Column(Modifier.width(242.dp).verticalScroll(rememberScrollState()).padding(6.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)

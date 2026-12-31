@@ -6,26 +6,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.window.Dialog
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import dev.appleuikit.glass.popupTopRim
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -101,6 +102,7 @@ private fun Modifier.popupEntrance(progress:Animatable<Float, androidx.compose.a
         transformOrigin=origin
         scaleX=.12f+.88f*progress.value;scaleY=scaleX
         alpha=progress.value
+        compositingStrategy=CompositingStrategy.ModulateAlpha
     }
 }
 
@@ -130,9 +132,21 @@ internal fun Modifier.popupGlass():Modifier {
     val view=LocalView.current
     val blurAvailable=Build.VERSION.SDK_INT>=31 &&
         (view.parent as? DialogWindowProvider)?.window?.windowManager?.isCrossWindowBlurEnabled==true
-    val fill=theme.popupFill.copy(alpha=if(!blurAvailable)1f else if(theme.dark).84f else .79f)
-    return shadow(12.dp,capsule,clip=false)
-        .background(fill,capsule).clip(capsule).popupTopRim(theme)
+    val fill=theme.popupFill.copy(alpha=if(!blurAvailable)1f else if(theme.dark).84f else .88f)
+    // Keep the translucent panel and its shadow in a single canvas pass. A
+    // hardware elevation layer plus a transparent Material Surface can leave
+    // rectangular compositing artifacts on some Android renderers.
+    return drawBehind {
+        val radius=TrenDesignTokens.glassPopupRadius.dp.toPx()
+        // The soft shadow is outside the card, not a second backing surface.
+        for(step in 6 downTo 1){
+            val spread=step*1.5.dp.toPx()
+            drawRoundRect(Color.Black.copy(alpha=.025f),Offset(-spread,-spread),
+                Size(size.width+2*spread,size.height+2*spread),
+                CornerRadius(radius+spread),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx()))
+        }
+        drawRoundRect(fill,cornerRadius=CornerRadius(radius))
+    }.clip(capsule)
 }
 
 internal val LocalTrenPopupExit=compositionLocalOf<((()->Unit)->Unit)?>{null}
@@ -152,9 +166,10 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
         securePolicy=properties.securePolicy,usePlatformDefaultWidth=false,decorFitsSystemWindows=properties.decorFitsSystemWindows)){
         TrenPopupWindowEffects()
         CompositionLocalProvider(LocalTrenControlBackdrop provides null,LocalTrenGlassTheme provides theme,LocalTrenPopupExit provides exit){
-            Surface(modifier=Modifier.padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth().popupEntrance(progress).capturePopupAnchor().popupGlass(),color=Color.Transparent,
-                contentColor=theme.text,shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)){
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+            CompositionLocalProvider(LocalContentColor provides theme.text){
+                Column(Modifier.padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth()
+                    .popupEntrance(progress).capturePopupAnchor().popupGlass().padding(16.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
             }
         }
     }

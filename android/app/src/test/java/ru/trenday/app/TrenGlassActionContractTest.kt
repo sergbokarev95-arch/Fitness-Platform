@@ -32,6 +32,19 @@ class TrenGlassActionContractTest {
         }
     }
 
+    @Test fun modalGlassHasNoRectangularBackingOrDetachedTopLine(){
+        val popup=source("android/app/src/main/java/ru/trenday/app/TrenPopupDialog.kt")
+        val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
+        val material=popup.substringAfter("internal fun Modifier.popupGlass()").substringBefore("internal val LocalTrenPopupExit")
+        assertTrue(material.contains("drawRoundRect(fill"))
+        assertTrue(material.contains(".clip(capsule)"))
+        assertFalse(material.contains(".shadow("))
+        assertFalse(popup.substringAfter("internal fun CalendarPopup(").substringBefore("internal fun DiaryDialog(").contains("Surface("))
+        assertFalse(popup.contains("popupTopRim"))
+        assertFalse(kit.contains("popupTopRim"))
+        assertFalse(source("pwa/account.css").contains("--td-popup-glint"))
+    }
+
     @Test fun dayEditorUsesOnePopupLayerAndStackedKitActions() {
         val editor = source("android/app/src/main/java/ru/trenday/app/MainActivity.kt").substringAfter("private fun DayExceptionDialog(")
         assertTrue(editor.contains("GlassPopup(backdrop,theme"))
