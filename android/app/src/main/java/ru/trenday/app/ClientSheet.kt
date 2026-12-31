@@ -34,31 +34,28 @@ internal fun ClientLoading(busy:Boolean){
 
 /** The dialog owns its security policy and decides whether leaving needs confirmation. */
 @Composable
-internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifier,nested:Boolean=false,guarded:Boolean=false,content:@Composable (()->Unit)->Unit){
-    TrenPopupWindowEffects()
+internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifier,nested:Boolean=false,guarded:Boolean=false,fullPage:Boolean=false,content:@Composable (()->Unit)->Unit){
+    TrenPopupWindowEffects(blur=false,dim=if(fullPage)0f else .16f)
     val threshold=with(LocalDensity.current){88.dp.toPx()}
     val active by rememberUpdatedState(enabled)
     val leave=rememberUpdatedState(close)
-    var entered by remember{mutableStateOf(false)}
     var pull by remember(nested){mutableFloatStateOf(0f)}
     var exiting by remember(nested){mutableStateOf(false)}
-    val slide=remember(nested){androidx.compose.animation.core.Animatable(if(nested)1f else 0f)}
+    val slide=remember(nested){androidx.compose.animation.core.Animatable(1f)}
     val navigate:()->Unit={
         if(active&&!exiting){
-            if(nested&&!guarded)exiting=true else {pull=0f;close()}
+            if(!guarded)exiting=true else {pull=0f;close()}
         }
     }
     androidx.activity.compose.BackHandler(enabled=enabled,onBack=navigate)
     LaunchedEffect(nested,exiting){
         if(exiting){
-            slide.animateTo(1f,tween(185))
+            slide.animateTo(1f,tween(220))
             if(active)leave.value()
             exiting=false
         }else slide.animateTo(0f,tween(220))
     }
-    LaunchedEffect(Unit){entered=true}
     LaunchedEffect(enabled){if(!enabled){pull=0f;exiting=false}}
-    val entry by animateFloatAsState(if(entered)0f else 1f,tween(270),label="sheet entry")
     val position by key(nested){animateFloatAsState(pull,if(pull>0f)tween(0) else tween(175),label="sheet return")}
     val latestNavigation by rememberUpdatedState(navigate)
     fun finish(speed:Float){
@@ -86,18 +83,18 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
             }
         }
     }
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(TrenDesignTokens.glassPopupEdge.dp)){
+    Box(Modifier.fillMaxSize().then(if(fullPage)Modifier else Modifier.statusBarsPadding().padding(top=10.dp))){
         Surface(modifier=Modifier.fillMaxSize().graphicsLayer{
-                translationY=if(nested)0f else size.height*entry+position
+                translationY=if(nested)0f else position+(size.height-position)*slide.value
                 translationX=if(nested)position+(size.width-position)*slide.value else 0f
             }
-            .then(modifier).popupGlass().then(if(nested)Modifier else Modifier.nestedScroll(scroll))
+            .then(modifier).then(if(nested)Modifier else Modifier.nestedScroll(scroll))
             .draggable(rememberDraggableState{pull=(pull+it).coerceAtLeast(0f)},if(nested)Orientation.Horizontal else Orientation.Vertical,
                 enabled=enabled&&!exiting,onDragStopped={finish(it)}),
-            shape=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp),color=androidx.compose.ui.graphics.Color.Transparent){
+            shape=if(fullPage) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
             Column{
-                Box(Modifier.fillMaxWidth().height(20.dp),contentAlignment=Alignment.Center){
-                    if(!nested)Box(Modifier.size(42.dp,4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.32f),RoundedCornerShape(50)))
+                if(!fullPage&&!nested)Box(Modifier.fillMaxWidth().height(20.dp),contentAlignment=Alignment.Center){
+                    Box(Modifier.size(42.dp,4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.32f),RoundedCornerShape(50)))
                 }
                 content(navigate)
             }

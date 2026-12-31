@@ -67,20 +67,30 @@ function checkLayout({w,h,theme,month,lastDay}){
    const dialog=el(id);
    if(id==="chat-menu")dialog.replaceChildren(label("button","Ответить"),label("button","Закрепить"),label("button","Удалить"));
    dialog.showModal();
+   getComputedStyle(dialog).transform;
    for(const animation of dialog.getAnimations())animation.finish();
    const b=rect(dialog),style=getComputedStyle(dialog);
-   check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
-   check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);
-   check(style.borderRadius==="28px",id+" popup radius "+style.borderRadius);
-   check(style.backdropFilter.includes("blur(24px)"),id+" popup blur "+style.backdropFilter);
-   check(style.backdropFilter.includes("saturate(1.2)"),id+" popup saturation "+style.backdropFilter);
-   check(style.backgroundColor.startsWith("rgba("),id+" translucent material "+style.backgroundColor);
+   if(id==="month-dialog"||id==="payments-dialog"){
+     check(b.left<1&&b.right>w-1,id+" full width");
+     check(b.bottom>h-1,id+" bottom edge");
+     check(style.backdropFilter==="none",id+" solid material");
+     check(style.borderTopLeftRadius===(id==="month-dialog"?"0px":"28px"),id+" radius");
+   }else{
+     check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
+     check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);
+     check(style.borderRadius==="28px",id+" popup radius "+style.borderRadius);
+     check(style.backdropFilter.includes("blur(24px)"),id+" popup blur "+style.backdropFilter);
+     check(style.backdropFilter.includes("saturate(1.2)"),id+" popup saturation "+style.backdropFilter);
+     check(style.backgroundColor.startsWith("rgba("),id+" translucent material "+style.backgroundColor);
+   }
    check(dialog.scrollWidth<=dialog.clientWidth+1,id+" popup overflow");
    if(id==="app-confirm-dialog"){
      const primary=getComputedStyle(el("app-confirm-yes"));
      check(primary.backgroundColor==="rgb(217, 30, 37)"&&primary.backdropFilter==="none","popup primary solid");
    }
    dialog.close();
+   getComputedStyle(dialog).transform;
+   for(const animation of dialog.getAnimations())animation.finish();
    for(const parent of parentIds)el(parent).hidden=true;
  }
 

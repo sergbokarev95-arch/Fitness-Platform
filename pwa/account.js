@@ -8,6 +8,23 @@ if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat"
 // Safari may apply :focus-visible to the first control in a touch-opened dialog.
 document.addEventListener("pointerdown",()=>{document.body.dataset.pointer="true";},true);
 document.addEventListener("keydown",()=>{delete document.body.dataset.pointer;},true);
+// Keep the opening control's position for both directions of popup motion.
+let overlayAnchor=null;
+document.addEventListener("pointerdown",e=>{
+  const target=e.target?.closest?.("button,a,summary,[role=button]"),r=target?.getBoundingClientRect?.();
+  overlayAnchor=r?{x:r.left+r.width/2,y:r.top+r.height/2,time:Date.now()}:null;
+},true);
+function openOverlay(dialog){
+  const anchor=overlayAnchor&&Date.now()-overlayAnchor.time<1800?overlayAnchor:null;
+  dialog.showModal();
+  if(!dialog.style?.setProperty)return;
+  const r=dialog.getBoundingClientRect?.();
+  if(!r)return;
+  const x=anchor?anchor.x-(r.left+r.width/2)+dialog.offsetWidth/2:dialog.offsetWidth/2;
+  const y=anchor?anchor.y-(r.top+r.height/2)+dialog.offsetHeight/2:dialog.offsetHeight/2;
+  dialog.style.setProperty("--popup-origin-x",x+"px");
+  dialog.style.setProperty("--popup-origin-y",y+"px");
+}
 const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","workouts","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
 let invite = new URLSearchParams(location.hash.slice(1)).get("join") || "";
@@ -384,7 +401,7 @@ function navigationRow(text,fn,local=false){return actionButton(text,fn,"navigat
 
 el("edit-name").addEventListener("click",()=>{
   if(!account||offlineSnapshot||busy)return;
-  el("my-name").value=account.name;el("name-note").textContent="";el("name-dialog").showModal();
+  el("my-name").value=account.name;el("name-note").textContent="";openOverlay(el("name-dialog"));
 });
 el("cancel-name").addEventListener("click",()=>{if(!busy)el("name-dialog").close();});
 el("name-dialog").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
@@ -503,7 +520,7 @@ function finishConfirmation(accepted){
 function confirmNotice(title){
   if(pendingConfirmation)return Promise.resolve(false);
   el("app-confirm-title").textContent=title;
-  return new Promise(resolve=>{pendingConfirmation=resolve;el("app-confirm-dialog").showModal();});
+  return new Promise(resolve=>{pendingConfirmation=resolve;openOverlay(el("app-confirm-dialog"));});
 }
 el("app-confirm-yes").addEventListener("click",()=>finishConfirmation(true));
 el("app-confirm-no").addEventListener("click",()=>finishConfirmation(false));
@@ -551,7 +568,7 @@ async function openWorkoutCard(index,member,key="home"){
   paymentPage=p;
   try{
     if(key==="home")renderPayments();else await cardNavigate(p,key);
-    if(paymentPage===p)el("payments-dialog").showModal();
+    if(paymentPage===p)openOverlay(el("payments-dialog"));
   }finally{if(paymentPage===p&&!el("payments-dialog").open)closePayments();}
 }
 function renderWorkoutIndex(p){
@@ -652,8 +669,8 @@ for(const key of ["create","reset"]){
   el("recovery-"+key+"-close").addEventListener("click",closeRecovery);
   el("recovery-"+key+"-dialog").addEventListener("cancel",e=>{e.preventDefault();closeRecovery();});
 }
-el("recovery-create-open").addEventListener("click",()=>{if(!account||busy||offlineSnapshot)return;closeRecovery();el("recovery-create-dialog").showModal();});
-el("recovery-reset-open").addEventListener("click",()=>{if(busy)return;closeRecovery();el("recovery-email").value=el("login-email").value;el("recovery-reset-dialog").showModal();});
+el("recovery-create-open").addEventListener("click",()=>{if(!account||busy||offlineSnapshot)return;closeRecovery();openOverlay(el("recovery-create-dialog"));});
+el("recovery-reset-open").addEventListener("click",()=>{if(busy)return;closeRecovery();el("recovery-email").value=el("login-email").value;openOverlay(el("recovery-reset-dialog"));});
 el("recovery-create-form").addEventListener("submit",e=>{
   e.preventDefault();if(busy||!account||offlineSnapshot)return;
   const uid=account.id,dialog=el("recovery-create-dialog"),password=el("recovery-current").value;el("recovery-current").value="";
@@ -690,7 +707,7 @@ function closeGroupActions(){
 function canUseGroupActions(){return !busy&&!offlineSnapshot&&activeView==="group"&&currentGroup?.role==="trainer";}
 el("group-add-open").addEventListener("click",()=>{
   if(!canUseGroupActions()||el("group-action-menu").open)return;
-  hapticTick();el("group-action-menu").showModal();el("group-add-open").setAttribute("aria-expanded","true");
+  hapticTick();openOverlay(el("group-action-menu"));el("group-add-open").setAttribute("aria-expanded","true");
 });
 el("group-action-close").addEventListener("click",closeGroupActionMenu);
 el("group-action-menu").addEventListener("close",()=>el("group-add-open").setAttribute("aria-expanded","false"));
@@ -703,13 +720,13 @@ el("invite-open").addEventListener("click",()=>{
   if(!canUseGroupActions())return;
   closeGroupActionMenu();
   el("invite-heading").textContent=currentGroup.name;
-  el("invite-dialog").showModal();
+  openOverlay(el("invite-dialog"));
 });
 el("invite-dialog").addEventListener("close",clearInviteOutput);
 el("invite-close").addEventListener("click",closeGroupActions);
 el("group-create-open").addEventListener("click",()=>{
   if(!canUseGroupActions()||!account?.canCreateGroup)return;
-  closeGroupActionMenu();el("group-create-note").textContent="";el("group-create-dialog").showModal();
+  closeGroupActionMenu();el("group-create-note").textContent="";openOverlay(el("group-create-dialog"));
 });
 el("group-create-close").addEventListener("click",closeGroupActions);
 async function createGroup(data,form){
@@ -750,7 +767,7 @@ function memberDialog(m) {
       el("member-dialog-note").textContent=description;actions.replaceChildren();
       actions.append(actionButton("Подтвердить",async()=>{await api("/groups/"+currentGroup.id+"/members/"+m.id+"/status",{action});dialog.close();closePayments();await openGroup(currentGroup.id);message("Статус изменён.");},action==="unblock"?"primary":"danger-button"));
     });actions.append(button);
-  }dialog.showModal();
+  }openOverlay(dialog);
 }
 el("member-cancel").addEventListener("click",()=>{if(!busy)el("member-dialog").close();});
 const exerciseCategories={legs:"Ноги",glutes:"Ягодицы",back:"Спина",chest:"Грудь",shoulders:"Плечи",arms:"Руки",core:"Кор",cardio:"Кардио",mobility:"Мобильность",other:"Другое"};
@@ -766,7 +783,7 @@ async function openExercises(){
   const data=await api(path);
   if(currentGroup?.id!==gid||account?.id!==uid||offlineSnapshot)return;
   exercisePage={gid,uid,path,data,query:"",category:"",archive:false,editing:null};
-  renderExercises();el("exercise-dialog").showModal();
+  renderExercises();openOverlay(el("exercise-dialog"));
 }
 function profileHeading(key,title,nested){
   const dialog=el(key+"-dialog");
@@ -788,7 +805,7 @@ function profileChoice(title,options,value,change){
       dialog.append(option);
     }
     const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
-    dialog.append(cancel);dialog.showModal();dialog.scrollTop=0;
+    dialog.append(cancel);openOverlay(dialog);dialog.scrollTop=0;
   };
   return button;
 }
@@ -875,7 +892,7 @@ function chooseGroup(forExercises){
     const badge=label("span","","group-chat-badge");badge.dataset.chatGroup=g.id;
     button.append(badge);options.append(button);
   }
-  renderChatUnread();dialog.showModal();
+  renderChatUnread();openOverlay(dialog);
 }
 el("group-picker-close").addEventListener("click",()=>el("group-picker").close());
 for(const id of ["group-switch","profile-switch"])el(id).addEventListener("click",()=>chooseGroup(false));
@@ -895,7 +912,7 @@ async function openAnnouncements(){
   for(const a of result.announcements){const card=label("div","","form-card");card.append(label("strong",a.title),label("p",a.body),label("p",new Date(a.createdAt).toLocaleString("ru-RU"),"hint"));body.append(card);}
   if(!result.announcements.length)body.append(label("p","Активных объявлений нет."));
   el("announcements-note").textContent="";
-  if(!el("announcements-dialog").open)el("announcements-dialog").showModal();
+  if(!el("announcements-dialog").open)openOverlay(el("announcements-dialog"));
 }
 el("announcements-open").addEventListener("click",()=>run(openAnnouncements,el("announcements-open")));
 el("announcements-close").addEventListener("click",()=>{if(!busy)closeAnnouncements();});
@@ -913,7 +930,7 @@ function closeSupport(){
 async function openSupport(){
   if(!account?.canCreateGroup||offlineSnapshot)return;
   const uid=account.id,data=await api("/support");if(account?.id!==uid||offlineSnapshot)return;
-  supportBadge(data.unread);supportPage={uid,data,detail:null,creating:false,pending:null};renderSupport();el("support-dialog").showModal();
+  supportBadge(data.unread);supportPage={uid,data,detail:null,creating:false,pending:null};renderSupport();openOverlay(el("support-dialog"));
 }
 async function supportList(p){
   const next=await api("/support");if(supportPage!==p)return;
@@ -1003,7 +1020,7 @@ async function openPayments(member=null,entry="home",fromAttendance=null){
   if(fromAttendance&&attendanceEditor!==fromAttendance)return;
   paymentPage={gid,uid,trainer,member,path,data,pending:null,entry,screen:entry,editing:false,fromAttendance};
   el("payments-note").textContent="";
-  renderPayments();el("payments-dialog").showModal();
+  renderPayments();openOverlay(el("payments-dialog"));
 }
 function paymentMoney(minor){return (minor/100).toLocaleString("ru-RU",{minimumFractionDigits:minor%100?2:0,maximumFractionDigits:2})+" ₽";}
 const cardGoals=[["","Не указана"],["strength","Сила"],["fitness","Общая физическая форма"],["endurance","Выносливость"],["mobility","Подвижность"],["other","Другая"]];
@@ -1099,7 +1116,7 @@ async function openCardSection(home,key){
   paymentPage=p;
   try{
     await cardNavigate(p,key);
-    if(paymentPage===p&&p.screen===key)el("payments-dialog").showModal();
+    if(paymentPage===p&&p.screen===key)openOverlay(el("payments-dialog"));
   }finally{
     if(paymentPage===p&&!el("payments-dialog").open)closePayments();
   }
@@ -1206,7 +1223,7 @@ function renderClientCard(p,body){
           dialog.append(item);
         }
         const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
-        dialog.append(cancel);dialog.showModal();
+        dialog.append(cancel);openOverlay(dialog);
       });
       return button;
     }
@@ -1254,7 +1271,7 @@ function renderClientCard(p,body){
       no.onclick=()=>dialog.close();
       dialog.setAttribute("aria-label","Изменить формат");
       dialog.replaceChildren(label("strong","Изменить формат?"),label("p","Изменятся будущие заявки. Опубликованные занятия не изменятся."),yes,no);
-      await new Promise(resolve=>{dialog.addEventListener("close",resolve,{once:true});dialog.showModal();});
+      await new Promise(resolve=>{dialog.addEventListener("close",resolve,{once:true});openOverlay(dialog);});
       if(!confirmed||paymentPage!==p)return;
       await api("/groups/"+p.gid+"/members/"+p.member.id+"/training-type",{trainingType:c.trainingType==="personal"?"regular":"personal"});
       const next=await api(p.path+"?clientId="+encodeURIComponent(p.member.id));
@@ -1465,7 +1482,7 @@ function workoutPicker(e,render){
     dialog.close();render();
   };
   dialog.setAttribute("aria-label","Упражнения");dialog.replaceChildren(search,category,list,add,cancel);
-  results();dialog.showModal();
+  results();openOverlay(dialog);
 }
 function workoutFields(e,body,render){
   const title=document.createElement("input");title.value=e.title;title.placeholder="Название тренировки";title.maxLength=80;
@@ -1777,7 +1794,7 @@ function confirmAction(title,description,action="Подтвердить"){
   let confirmed=false;
   yes.onclick=()=>{confirmed=true;dialog.close();};no.onclick=()=>dialog.close();
   dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title),label("p",description),yes,no);
-  return new Promise(resolve=>{dialog.addEventListener("close",()=>resolve(confirmed),{once:true});dialog.showModal();});
+  return new Promise(resolve=>{dialog.addEventListener("close",()=>resolve(confirmed),{once:true});openOverlay(dialog);});
 }
 function renderAttendanceStats(body,data){
   const months=data.attendanceMonths||[],summary=label("div","","attendance-summary");
@@ -1807,7 +1824,7 @@ function renderAttendanceStats(body,data){
         const option=label("button",name,period.textContent===name?"primary":"secondary");
         option.addEventListener("click",()=>{show(i);dialog.close();});dialog.append(option);
       });
-      const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();dialog.append(cancel);dialog.showModal();
+      const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();dialog.append(cancel);openOverlay(dialog);
     });
     body.append(period);
   }
@@ -1891,7 +1908,7 @@ function paymentDateField(title,today,allowFuture=false,initial=allowFuture?"":t
       button.dispatchEvent(new Event("input",{bubbles:true}));dialog.close();
     });
     cancel.addEventListener("click",()=>dialog.close());
-    dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title),row,done,cancel);dialog.showModal();
+    dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title),row,done,cancel);openOverlay(dialog);
     year.range(maxYear+(allowFuture?100:0),y);month.range(12,m);day.range(31,d);sync();
   });
   return button;
@@ -2278,7 +2295,7 @@ async function openMonth(date){
   el("calendar-history-open").textContent=p.trainer?"Изменения за неделю":"История расписания";
   el("calendar-archive-open").hidden=p.trainer;
   el("month-grid").replaceChildren();el("month-detail").textContent="Загрузка…";
-  if(!el("month-dialog").open)el("month-dialog").showModal();
+  if(!el("month-dialog").open)openOverlay(el("month-dialog"));
   const result=await api("/groups/"+encodeURIComponent(p.gid)+"/calendar/month?month="+date.slice(0,7)+"&journal=true");
   if(monthState!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
   p.days=result.days;renderMonth(p);
@@ -2368,7 +2385,7 @@ async function openWeekArchive(kind){
   if(!data)return;
   closeWeekArchive();
   const p={gid:currentGroup.id,uid:account.id,kind,selected:data.week};
-  weekArchive=p;el("week-archive-dialog").showModal();await archivePage(p);
+  weekArchive=p;openOverlay(el("week-archive-dialog"));await archivePage(p);
 }
 el("calendar-archive-open").addEventListener("click",()=>run(()=>openWeekArchive("calendar"),el("calendar-archive-open")));
 el("requests-archive-open").addEventListener("click",()=>run(()=>openWeekArchive("requests"),el("requests-archive-open")));
@@ -2430,7 +2447,7 @@ async function openPublicationHistory(week=calendarData?.week){
   closePublicationHistory();
   const p={gid:currentGroup.id,uid:account.id,week,trainer:calendarData.role==="trainer",before:null};
   el("publication-history-title").textContent=p.trainer?"Изменения за неделю":"История расписания";
-  publicationHistory=p;el("publication-history-dialog").showModal();await publicationHistoryPage(p);
+  publicationHistory=p;openOverlay(el("publication-history-dialog"));await publicationHistoryPage(p);
 }
 el("calendar-history-open").addEventListener("click",()=>run(()=>openPublicationHistory(monthState?mondayOf(monthState.date):calendarData.week),el("calendar-history-open")));
 el("publication-history-close").addEventListener("click",()=>{if(!busy)closePublicationHistory();});
@@ -2473,7 +2490,7 @@ function bookingCard(cal,visit){
       const op=current?{operation:"move",sessionId:visit.currentId,manualTime:true}:{operation:"book",cancelledId:visit.cancelledId};
       submitDraftEditor({...op,memberId:visit.id,date:visit.date,start:selected});
     });
-    body.append(list,save);el("draft-dialog").showModal();
+    body.append(list,save);openOverlay(el("draft-dialog"));
   });
   return card;
 }
@@ -2522,7 +2539,7 @@ function waitingCard(cal,day,visit,published){
       });
       save.className="primary";save.disabled=true;save.hidden=Boolean(reason);
     }
-    el("draft-dialog").showModal();
+    openOverlay(el("draft-dialog"));
   });
   return card;
 }
@@ -2677,7 +2694,7 @@ function dropLesson(cal,index,start){
   if(dst&&src.trainingType!=="window"&&dst.trainingType!=="window"&&spanOf(dst)===spanOf(src))
     action("Поменять местами",published?{operation:"swap",sessionId:src.id,targetId:dst.id}:{operation:"swap",index,targetIndex});
   if(!choices)body.append(label("p","Выбери другое время. Эти занятия нельзя объединить или поменять местами."));
-  el("draft-dialog").showModal();
+  openOverlay(el("draft-dialog"));
 }
 function diaryTop(){
   const brand=document.querySelector(".frosted-header").getBoundingClientRect().bottom;
@@ -2893,7 +2910,7 @@ function confirmWeek(cal,withdraw){
     windows?"Не назначено личных тренировок тренера: "+windows+".":""].filter(Boolean).join(" ");
   warning.hidden=!warning.textContent;
   el("week-confirm-save").textContent=withdraw?"Вернуть в черновик":empty?"Утвердить без тренировок":"Утвердить неделю";
-  dialog.showModal();
+  openOverlay(dialog);
 }
 el("week-confirm").addEventListener("close",()=>{pendingWeek=null;});
 el("week-confirm-cancel").addEventListener("click",()=>{pendingWeek=null;el("week-confirm").close();});
@@ -2948,7 +2965,7 @@ function openAttendance(cal,session,focus=null){
   attendanceEditor={cal,session,marks,focus,groupId:currentGroup.id,uid:account.id,statuses:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,marks.statuses[id]||"unmarked"])),charges:Object.fromEntries(marks.editableMembers.filter(id=>!focus||focus===id).map(id=>[id,Boolean(marks.charges?.[id])]))};
   el("draft-dialog-title").textContent="Посещаемость";
   el("draft-dialog-note").textContent="";
-  renderAttendance();el("draft-dialog").showModal();
+  renderAttendance();openOverlay(el("draft-dialog"));
 }
 function renderAttendance(){
   const e=attendanceEditor;if(!e)return;
@@ -3172,7 +3189,7 @@ function openSlot(cal,index,free=null,person=null,quick=false){
     }
     if(free&&!member)button("Добавить перерыв",()=>{closeDraftEditor();openException();addBreak(el("exception-breaks"),s);});
   }
-  menu(person);el("draft-dialog").showModal();
+  menu(person);openOverlay(el("draft-dialog"));
 }
 function openDraftEditor(cal,index,date,moveOnly=false){
   if(offlineSnapshot||busy||draftEditor||attendanceEditor)return;
@@ -3183,7 +3200,7 @@ function openDraftEditor(cal,index,date,moveOnly=false){
   draftEditor={cal,index,published,original,moveOnly,date:original?.date||date,kind:original?.trainingType||"regular",start:moveOnly?"":original?.start||"",members:new Set(original?.members.map(m=>m.id)||[]),remove:false};
   el("draft-dialog-title").textContent=moveOnly?"Перенос тренировки":published?"Изменить тренировку":index<0?"Добавить тренировку":"Изменить тренировку";
   el("draft-dialog-note").textContent="";
-  renderDraftEditor();el("draft-dialog").showModal();
+  renderDraftEditor();openOverlay(el("draft-dialog"));
 }
 // Candidate filtering is only a UI aid; the existing revisioned server endpoints
 // make the final decision (UTC, DST, cross-group conflicts and personal windows).
@@ -3610,7 +3627,7 @@ function openException(){
   el("schedule-options").replaceChildren();el("day-error").textContent="";
   el("schedule-edit").hidden=!calendarData.draft&&calendarData.requestState!=="closed";
   el("exception-form").hidden=false;
-  toggleException();el("exception").hidden=false;el("exception-dialog").showModal();
+  toggleException();el("exception").hidden=false;openOverlay(el("exception-dialog"));
 }
 el("exception-cancel").addEventListener("click",()=>{if(!busy)el("exception-dialog").close();});
 el("schedule-edit").addEventListener("click",()=>{
@@ -3774,8 +3791,8 @@ function renderRequests(){
     const monday=mondayOf(new Date().toLocaleDateString("sv-SE",{timeZone:data.timezone}));
     const weeks=label("div","","request-weeks");
     ["Эта неделя","Следующая"].forEach((caption,i)=>{
-      const week=shiftDay(monday,i*7),button=actionButton(caption,()=>loadRequests(week));
-      button.disabled=Boolean(offlineSnapshot)||week===data.week;weeks.append(button);
+      const week=shiftDay(monday,i*7),selected=week===data.week,button=actionButton(caption,()=>{if(!selected)return loadRequests(week);});
+      button.setAttribute("aria-pressed",String(selected));button.disabled=Boolean(offlineSnapshot);weeks.append(button);
     });
     body.append(weeks);
     if(data.state==="not_open"){
@@ -4007,7 +4024,7 @@ async function notificationPoll(){
 el("notifications-open").addEventListener("click",()=>{
   if(busy||offlineSnapshot||!account)return;
   notificationsPage=null;notificationBefore=0;renderNotifications();
-  el("notifications-dialog").showModal();run(()=>loadNotifications());
+  openOverlay(el("notifications-dialog"));run(()=>loadNotifications());
 });
 el("notifications-close").addEventListener("click",closeNotifications);
 el("notifications-dialog").addEventListener("close",()=>{notificationsPage=null;notificationBefore=0;el("notifications-list").replaceChildren();});
@@ -4129,7 +4146,7 @@ function chatActions(row,m){
         if(await confirmNotice("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
       },"remove");
     }
-    menu.showModal();hapticTick();
+    openOverlay(menu);hapticTick();
     const rect=row.getBoundingClientRect?.();
     if(rect){
       menu.style.left=Math.max(16,Math.min(rect.left,innerWidth-menu.offsetWidth-16))+"px";
@@ -4212,7 +4229,7 @@ async function viewChatPhoto(mid){
       catch(error){if(error.name!=="AbortError")status.textContent="Не удалось поделиться. Сохраните фото на устройство.";}
     }));
   }
-  box.append(img,close,controls,status);box.hidden=false;chatPhotoId=mid;box.showModal();
+  box.append(img,close,controls,status);box.hidden=false;chatPhotoId=mid;openOverlay(box);
 }
 function photoButton(mid){
   const gid=currentGroup.id,uid=account.id;
@@ -4585,6 +4602,7 @@ async function appBack(){
   if(el("chat-photo-view").open){closeChatPhoto();return;}
   if(el("chat-menu").open){el("chat-menu").close();return;}
   if(busy||!await mayLeaveRequests())return;
+  if(el("month-dialog").open){closeMonth();return;}
   if(el("week-archive-dialog").open){closeWeekArchive();return;}
   if(el("publication-history-dialog").open){closePublicationHistory();return;}
   if(el("notifications-dialog").open){closeNotifications();return;}
@@ -4605,6 +4623,17 @@ async function appBack(){
   else if(activeView==="join")dashboard();
 }
 el("header-back").addEventListener("click",appBack);
+// Edge swipe is limited to right-entering pages; the sheet owns its own gestures.
+let pageSwipe=null;
+document.addEventListener("touchstart",e=>{
+  const page=e.target?.closest?.("dialog.profile-page[open],#month-dialog[open]");
+  const t=e.touches?.[0];
+  pageSwipe=page&&t&&e.touches.length===1&&t.clientX<=32?{x:t.clientX,y:t.clientY,page}:null;
+},{passive:true});
+document.addEventListener("touchend",e=>{
+  const start=pageSwipe;pageSwipe=null;const t=e.changedTouches?.[0];
+  if(start&&t&&start.page.open&&t.clientX-start.x>80&&t.clientX-start.x>1.5*Math.abs(t.clientY-start.y))void appBack();
+},{passive:true});
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
   if(el("app-confirm-dialog").open){if(activeRoute)history.pushState(activeRoute,"");finishConfirmation(false);return;}
@@ -4644,7 +4673,7 @@ window.addEventListener("popstate",async event=>{
 {
   let edge=null;
   document.addEventListener("touchstart",e=>{
-    if(e.touches.length!==1||busy||paymentPage||navigator.standalone!==true||navDepth<=0||el("member-dialog").open||e.target.closest("input,textarea,select,#app-dock")){edge=null;return;}
+    if(e.touches.length!==1||busy||paymentPage||navigator.standalone!==true||navDepth<=0||pageSwipe||el("member-dialog").open||e.target.closest("input,textarea,select,#app-dock")){edge=null;return;}
     const t=e.touches[0];edge=t.clientX<=24?{x:t.clientX,y:t.clientY,claimed:false}:null;
   },{passive:true});
   document.addEventListener("touchmove",e=>{

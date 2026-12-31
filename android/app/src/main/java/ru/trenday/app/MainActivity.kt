@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(LocalTrenGlassTheme provides TrenGlassAppearance.theme(dark,glassBlur,brand)){
-                    Surface(Modifier.fillMaxSize(),color=bg){
+                    Surface(Modifier.fillMaxSize().capturePopupAnchor(),color=bg){
                         NativeSessionGate(dark,themeMode,setTheme,foreground){account,token,reload,logout,busy,message,offline->
                             key(account.id){
                                 NativeShell(dark,bg,surface,ink,muted,accent,themeMode,setTheme,glassBlur,setBlur,foreground,
@@ -461,9 +461,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             val range=focus.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).replaceFirstChar{it.uppercase()}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.minusWeeks(1)}},enabled=!isOffline)
-                TrenTextButton({if(mayLeaveRequests()){opened=true}},Modifier.weight(1f),enabled=!isOffline){
-                    Text(range,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
-                    Icon(painterResource(R.drawable.ic_chevron_right),"Открыть месяц",Modifier.size(16.dp))
+                CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+                    TrenGlassAction({if(mayLeaveRequests()){opened=true}},Modifier.weight(1f),enabled=!isOffline){
+                        Text(range,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
+                        Icon(painterResource(R.drawable.ic_chevron_right),"Открыть месяц",Modifier.size(16.dp))
+                    }
                 }
                 TrenIconButton(R.drawable.ic_chevron_right,"Следующая неделя",{if(mayLeaveRequests()){dayIndex=-1;requestedWeek=first.plusWeeks(1)}},enabled=!isOffline)
             }

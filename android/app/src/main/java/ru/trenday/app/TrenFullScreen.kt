@@ -36,11 +36,11 @@ internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boole
             }
         }
         CompositionLocalProvider(LocalTrenControlBackdrop provides null){
-            Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()){
+            ClientSheet(!busy,back,nested=true,fullPage=true){navigate->
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)){
                     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                        if(nested)TrenIconButton(R.drawable.ic_chevron_left,"Назад",back,!busy)
-                        else TrenIconButton(R.drawable.ic_card_close,"Закрыть",back,!busy)
+                        if(nested)TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy)
+                        else TrenIconButton(R.drawable.ic_card_close,"Закрыть",navigate,!busy)
                         Text(title,Modifier.weight(1f).padding(horizontal=6.dp),textAlign=TextAlign.Center,
                             fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=21.sp)
                         if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)

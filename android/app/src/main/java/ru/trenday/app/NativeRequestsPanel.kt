@@ -200,7 +200,10 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     for(i in 0..1){
                         val target=monday.plusWeeks(i.toLong())
                         Box(Modifier.weight(1f)){
-                            ShellButton(if(i==0)"Эта неделя" else "Следующая",{load(target)},enabled=enabled&&target!=week)
+                            val selected=target==week
+                            CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+                                ShellButton(if(i==0)"Эта неделя" else "Следующая",{if(!selected)load(target)},enabled=enabled,primary=selected)
+                            }
                         }
                     }
                 }
@@ -236,7 +239,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                         },enabled=enabled&&ready,primary=true)
                     }
                 }
-                if(done)TrenDisclosureButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",expanded,{expanded=!expanded})
+                if(done)CompositionLocalProvider(LocalTrenStandaloneAction provides true){TrenDisclosureButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",expanded,{expanded=!expanded})}
                 androidx.compose.animation.AnimatedVisibility(visible=collection!="not_open"&&(!done||expanded),
                     enter=expandVertically(expandFrom=Alignment.Top)+fadeIn(),exit=shrinkVertically(shrinkTowards=Alignment.Top)+fadeOut()){
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){

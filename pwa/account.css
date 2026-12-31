@@ -1148,25 +1148,18 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root[data-theme=light]{--td-popup-glint:#fffffff2;--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :root{--td-popup-fill:#101012d6}
-  :root[data-theme=light]{--td-popup-fill:#ffffffe0}
+  :root[data-theme=light]{--td-popup-fill:#ffffffca}
 }
-:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog,#month-dialog,#chat-menu,#exception-dialog){
+:root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){
   box-sizing:border-box;max-width:calc(100% - 2 * var(--td-glass-popup-edge));max-height:calc(100dvh - 2 * var(--td-glass-popup-edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   border:0;border-top:1px solid var(--td-popup-glint);border-radius:var(--td-glass-popup-radius);
   background:var(--td-popup-fill);color:var(--text);box-shadow:var(--td-popup-shadow);
   -webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);
   backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);
 }
-:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog,#month-dialog,#chat-menu,#exception-dialog)::backdrop{
+:root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view))::backdrop{
   background:#00000029;-webkit-backdrop-filter:none;backdrop-filter:none
 }
-:root :is(#payments-dialog,#month-dialog)[open]{
-  inset:calc(var(--td-glass-popup-edge) + env(safe-area-inset-top)) 0 calc(var(--td-glass-popup-edge) + env(safe-area-inset-bottom));
-  margin:auto;width:min(720px,calc(100% - 2 * var(--td-glass-popup-edge)));height:auto;
-  padding:0 16px 16px;
-}
-:root #month-dialog[open]{padding:16px 8px;display:flex}
-:root #payments-dialog .card-top{background:var(--popup-fill)}
 :root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog) .primary{
   background:var(--accent);color:var(--on-accent);backdrop-filter:none;-webkit-backdrop-filter:none
 }
@@ -1178,3 +1171,47 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 #app-confirm-dialog[open]{display:grid;gap:8px;padding:16px}
 #app-confirm-title{margin:0 0 8px;overflow-wrap:anywhere;font-size:var(--td-type-heading)}
+
+/* Motion and material are separate: only small overlays use translucent glass. */
+:root #week-label{background:var(--surface);color:var(--text);border:0;box-shadow:none}
+:root #requests .request-weeks button,
+:root #requests .request-answer-toggle{background:var(--surface);color:var(--text);border:0;min-height:48px}
+:root #requests .request-weeks button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+:root #requests .request-weeks button:disabled{opacity:.55}
+:root #requests .request-details{gap:8px}
+:root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){
+  transform-origin:var(--popup-origin-x,50%) var(--popup-origin-y,50%);
+  transform:scale(.10);opacity:0;animation:none;
+  transition:transform .22s cubic-bezier(.2,.7,.25,1),opacity .18s,display .22s allow-discrete,overlay .22s allow-discrete;
+}
+:root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view))[open]{transform:none;opacity:1}
+:root #payments-dialog{
+  --card-edge:max(16px,calc((100vw - 600px)/2));
+  position:fixed;inset:auto 0 0;margin:0 auto;width:100%;height:calc(100dvh - max(28px,env(safe-area-inset-top) + 10px));
+  max-width:none;max-height:none;padding:0 var(--card-edge) calc(18px + env(safe-area-inset-bottom));border:0;
+  border-radius:28px 28px 0 0;background:var(--bg);box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  transform:translateY(100%);animation:none;
+  transition:transform .24s cubic-bezier(.2,.7,.25,1),display .24s allow-discrete,overlay .24s allow-discrete;
+}
+:root #payments-dialog[open]{inset:auto 0 0;margin:0 auto;width:100%;height:calc(100dvh - max(28px,env(safe-area-inset-top) + 10px));padding:0 var(--card-edge) calc(18px + env(safe-area-inset-bottom));transform:none}
+:root #payments-dialog .card-top{background:var(--bg)}
+:root :is(dialog.profile-page,#month-dialog){
+  position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-height:none;max-width:none;
+  border:0;border-radius:0;background:var(--bg);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  transform:translateX(100%);animation:none;
+  transition:transform .24s cubic-bezier(.2,.7,.25,1),display .24s allow-discrete,overlay .24s allow-discrete;
+}
+:root #month-dialog[open]{inset:0;margin:0;width:100%;height:100dvh;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));transform:none}
+:root dialog.profile-page[open]{transform:none}
+:root :is(dialog.profile-page,#month-dialog)::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+@starting-style{
+  :root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view))[open]{transform:scale(.10);opacity:0}
+  :root #payments-dialog[open]{transform:translateY(100%)}
+  :root :is(dialog.profile-page,#month-dialog)[open]{transform:translateX(100%)}
+}
+@media(prefers-reduced-motion:reduce){
+  :root :is(dialog,#payments-dialog,#month-dialog){transition:none!important}
+}
+
+:root #payments-dialog::backdrop{background:#00000029;backdrop-filter:none;-webkit-backdrop-filter:none}

@@ -95,7 +95,8 @@ internal fun TrenTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=6.dp),
     content:@Composable RowScope.()->Unit){
     val confirmation=LocalTrenDialogConfirmation.current
-    TrenGlassAction(onClick=onClick,modifier=if(confirmation)modifier.fillMaxWidth() else modifier,enabled=enabled,compact=true,
+    val exit=LocalTrenPopupExit.current
+    TrenGlassAction(onClick=if(confirmation&&exit!=null){{exit(onClick)}} else onClick,modifier=if(confirmation)modifier.fillMaxWidth() else modifier,enabled=enabled,compact=true,
         contentPadding=contentPadding,minHeight=if(confirmation)44.dp else TrenDesignTokens.compactActionHeight.dp,content=content)
 }
 
@@ -286,7 +287,9 @@ internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit
 }
 @Composable
 internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false){
-    TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
+    val exit=LocalTrenPopupExit.current
+    val closing=label in setOf("Закрыть","Готово","Отмена","Назад")
+    TrenGlassAction(onClick=if(closing&&exit!=null){{exit(onClick)}} else onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
         Text(label,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Center)
     }
 }
