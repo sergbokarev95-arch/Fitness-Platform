@@ -81,9 +81,11 @@ function checkLayout({w,h,theme,month,lastDay}){
      check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
      check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);
      check(style.borderRadius==="28px",id+" popup radius "+style.borderRadius);
-     check(style.backdropFilter.includes("blur(24px)"),id+" popup blur "+style.backdropFilter);
-     check(style.backdropFilter.includes("saturate(1.2)"),id+" popup saturation "+style.backdropFilter);
-     check(style.backgroundColor.startsWith("rgba("),id+" translucent material "+style.backgroundColor);
+     const veil=getComputedStyle(dialog,"::backdrop");
+     check(style.backdropFilter==="none",id+" matte popup");
+     check(veil.backdropFilter.includes("blur(24px)"),id+" backdrop blur "+veil.backdropFilter);
+     check(veil.backdropFilter.includes("saturate(1.2)"),id+" backdrop saturation "+veil.backdropFilter);
+     check(style.backgroundColor.startsWith("rgb("),id+" opaque material "+style.backgroundColor);
    }
    check(dialog.scrollWidth<=dialog.clientWidth+1,id+" popup overflow");
    if(id==="app-confirm-dialog"){

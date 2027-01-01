@@ -140,7 +140,7 @@ import com.kyant.backdrop.catalog.components.*
 
 @Composable fun GlassSearch(value: String, onChange:(String)->Unit, backdrop:LayerBackdrop, theme:GlassTheme, modifier:Modifier=Modifier,placeholder:String="Поиск компонентов",enabled:Boolean=true) {
     BasicTextField(value=value,onValueChange=onChange,enabled=enabled,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
-        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme.copy(depth=0f,blur=maxOf(theme.blur,24f)),surfaceTint=theme.card.copy(alpha=.88f)).heightIn(min=48.dp).padding(horizontal=12.dp,vertical=8.dp),
+        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme.copy(depth=0f,blur=maxOf(theme.blur,24f)),surfaceTint=theme.card.copy(alpha=if(theme.dark).62f else .58f)).heightIn(min=48.dp).padding(horizontal=12.dp,vertical=8.dp),
         decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
             Box(Modifier.weight(1f)) { if(value.isEmpty()) Text(placeholder,color=theme.muted,fontSize=17.sp); inner() }

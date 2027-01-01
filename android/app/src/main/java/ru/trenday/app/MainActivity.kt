@@ -44,9 +44,6 @@ import dev.appleuikit.glass.frostedHeader
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
-import dev.appleuikit.glass.GlassPopup
-import dev.appleuikit.glass.GlassButton
-import dev.appleuikit.glass.GlassButtonStyle
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -989,6 +986,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable private fun DayExceptionDialog(backdrop:LayerBackdrop,day:JSONObject,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
     val extra=day.optJSONObject("newBreak")
     val all=day.optJSONArray("breaks")?.objects().orEmpty().map{it.getString("start") to it.getString("end")}
@@ -999,10 +997,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val date=day.getString("date")
     val valid=(index>=0||intervals.isNotEmpty())&&intervals.all{TrenCalendarText.validTime(it.first)&&TrenCalendarText.validTime(it.second)&&it.first<it.second}
     val theme=LocalTrenGlassTheme.current
-    BackHandler { if(!busy)onDismiss() }
-    GlassPopup(backdrop,theme,onDismiss={if(!busy)onDismiss()},modifier=Modifier.semantics{paneTitle="Перерывы"}){ popup ->
-        val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
-        CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed){
+    CalendarPopup(onClose={if(!busy)onDismiss()}){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(if(index>=0)"Изменить перерыв" else "Добавить перерыв",color=theme.text,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
             Text(TrenCalendarText.day(LocalDate.parse(date)).replaceFirstChar{it.uppercase()},color=theme.text,fontSize=TrenDesignTokens.typeBody.sp)
                     intervals.forEachIndexed{index,pair->

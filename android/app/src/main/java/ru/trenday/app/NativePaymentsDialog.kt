@@ -283,7 +283,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Text(current.optJSONObject("card")?.optString("name")?.ifBlank{title}?:title,fontWeight=FontWeight.Medium)
                             if(tariff!=null){
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price),color=LocalTrenGlassTheme.current.muted)
-                            SettingsPanel {
+                            SettingsPanel(padding=0.dp,spacing=0.dp) {
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
                             HorizontalDivider(color=LocalTrenGlassTheme.current.separator,thickness=.5.dp,modifier=Modifier.padding(horizontal=16.dp))
                             PaymentDateWheel(paidOn,"Дата оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){paidOn=it}
@@ -351,7 +351,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
 }
 @Composable
 private fun PayField(value:String,onChange:(String)->Unit,label:String,enabled:Boolean,decimal:Boolean=false){
-    TrenFormField(value,onChange,singleLine=true,enabled=enabled,label={Text(label)},modifier=Modifier.fillMaxWidth(),
+    TrenFormField(value,onChange,singleLine=true,enabled=enabled,label={Text(label)},modifier=Modifier.fillMaxWidth(),outlined=false,
         keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Text),
         shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
 }

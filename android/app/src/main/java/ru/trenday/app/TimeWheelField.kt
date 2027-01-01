@@ -94,6 +94,14 @@ private fun Wheel(initial:Int,last:Int,label:String,modifier:Modifier,labels:Lis
 }
 
 @Composable
+internal fun ChoiceWheel(options:List<String>,selected:Int,onSelect:(Int)->Unit){
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+        Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+        Wheel(selected,options.lastIndex,"Выбор",Modifier.fillMaxWidth(),options,onSelect)
+    }
+}
+
+@Composable
 internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:(String)->Unit,onTime:(String)->Unit){
     val dates=calendar.getJSONArray("days").objects().map{it.getString("date")}
     val labels=dates.map{

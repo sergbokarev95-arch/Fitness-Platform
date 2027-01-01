@@ -116,11 +116,17 @@ internal fun CardChoice(title:String,options:Map<String,String>,value:String,ena
             TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled)
         }
     }
-    if(expanded)DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
-        text={options.forEach{(key,label)->
-            ShellButton(label,{expanded=false;onChange(key)},selected=key==value)
-        }},
-        confirmButton={ShellButton("Отмена",{expanded=false})})
+    if(expanded){
+        val entries=options.entries.toList()
+        var choice by remember(value){mutableIntStateOf(entries.indexOfFirst{it.key==value}.coerceAtLeast(0))}
+        DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
+            text={
+                if(entries.size>5)ChoiceWheel(entries.map{it.value},choice){choice=it}
+                else entries.forEach{(key,label)->ShellButton(label,{expanded=false;onChange(key)},selected=key==value)}
+            },
+            confirmButton={if(entries.size>5)ShellButton("Готово",{expanded=false;onChange(entries[choice].key)},primary=true)},
+            dismissButton={ShellButton("Отмена",{expanded=false})})
+    }
 
 }
 

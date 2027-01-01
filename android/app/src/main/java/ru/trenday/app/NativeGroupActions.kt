@@ -5,14 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.*
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import com.kyant.backdrop.backdrops.LayerBackdrop
-import dev.appleuikit.glass.GlassPopup
-import dev.appleuikit.glass.GlassCard
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,18 +30,12 @@ internal fun groupOperationError(e:Exception,action:String):String=when((e as? N
     else->"Сервер не подтвердил действие. Проверь соединение и актуальный список перед повтором."
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun GroupGlassPopup(backdrop:LayerBackdrop,title:String,onDismiss:()->Unit,content:@Composable ColumnScope.()->Unit){
-    val theme=LocalTrenGlassTheme.current
-    BackHandler { onDismiss() }
-    GlassPopup(backdrop,theme,onDismiss,Modifier.semantics{paneTitle=title}){popup->
-        val fixed=theme.copy(blur=6f,depth=12f,popupControls=true)
-        CompositionLocalProvider(LocalTrenControlBackdrop provides popup,LocalTrenGlassTheme provides fixed,
-            LocalContentColor provides theme.text){
-            Text(title,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
-            content()
-        }
-    }
+    DiaryDialog(onDismissRequest=onDismiss,title={Text(title)},text={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    },confirmButton={})
 }
 
 @Composable

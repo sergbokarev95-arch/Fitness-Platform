@@ -37,7 +37,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 
 /** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
- * Fixed frosted material is independent of the adjustable dock/control blur.
+ * Fixed matte material is independent of the adjustable dock/control blur.
  * Android's window compositor blurs the background where supported; no screen
  * content is read into an application bitmap or shared backdrop. */
 @Composable
@@ -50,6 +50,7 @@ internal fun TrenPopupWindowEffects(blur:Boolean=true,dim:Float=.16f){
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         window.decorView.background=android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
         window.decorView.elevation=0f
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(dim)
         if(!blur)window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         if(blur&&Build.VERSION.SDK_INT>=31){
@@ -129,11 +130,8 @@ internal fun TrenPopupDialog(
 internal fun Modifier.popupGlass():Modifier {
     val theme=LocalTrenGlassTheme.current
     val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    val view=LocalView.current
-    val blurAvailable=Build.VERSION.SDK_INT>=31 &&
-        (view.parent as? DialogWindowProvider)?.window?.windowManager?.isCrossWindowBlurEnabled==true
-    val fill=theme.popupFill.copy(alpha=if(!blurAvailable)1f else if(theme.dark).84f else .88f)
-    // Keep the translucent panel and its shadow in a single canvas pass. A
+    val fill=theme.popupFill
+    // Keep the matte panel and its shadow in a single canvas pass. A
     // hardware elevation layer plus a transparent Material Surface can leave
     // rectangular compositing artifacts on some Android renderers.
     return drawBehind {

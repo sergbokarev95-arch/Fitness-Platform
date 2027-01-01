@@ -55,11 +55,23 @@ class TrenGlassActionContractTest {
         assertTrue(hub.contains("Column(verticalArrangement=Arrangement.spacedBy(0.dp))"))
     }
 
+    @Test fun searchAndLongSelectKeepTheirDistinctControls(){
+        val controls=source("android/app/src/main/java/ru/trenday/app/TrenAppleControls.kt")
+        val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
+        val choices=source("android/app/src/main/java/ru/trenday/app/NativeClientCardSection.kt")
+        val payment=source("android/app/src/main/java/ru/trenday/app/NativePaymentsDialog.kt")
+        assertTrue(kit.contains("surfaceTint=theme.card.copy(alpha=if(theme.dark).62f else .58f)"))
+        assertTrue(controls.contains("if(outlined)Modifier.border(.8.dp,theme.separator,shape)"))
+        assertTrue(choices.contains("if(entries.size>5)ChoiceWheel"))
+        assertTrue(payment.contains("SettingsPanel(padding=0.dp,spacing=0.dp)"))
+    }
+
     @Test fun modalGlassHasNoRectangularBackingOrDetachedTopLine(){
         val popup=source("android/app/src/main/java/ru/trenday/app/TrenPopupDialog.kt")
         val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
         val material=popup.substringAfter("internal fun Modifier.popupGlass()").substringBefore("internal val LocalTrenPopupExit")
         assertTrue(material.contains("drawRoundRect(fill"))
+        assertTrue(material.contains("val fill=theme.popupFill"))
         assertTrue(material.contains(".clip(capsule)"))
         assertFalse(material.contains(".shadow("))
         assertFalse(popup.substringAfter("internal fun CalendarPopup(").substringBefore("internal fun DiaryDialog(").contains("Surface("))
@@ -70,8 +82,8 @@ class TrenGlassActionContractTest {
 
     @Test fun dayEditorUsesOnePopupLayerAndStackedKitActions() {
         val editor = source("android/app/src/main/java/ru/trenday/app/MainActivity.kt").substringAfter("private fun DayExceptionDialog(")
-        assertTrue(editor.contains("GlassPopup(backdrop,theme"))
-        assertTrue(editor.contains("LocalTrenControlBackdrop provides popup"))
+        assertTrue(editor.contains("CalendarPopup(onClose="))
+        assertTrue(editor.contains("Column(Modifier.fillMaxWidth().verticalScroll"))
         assertTrue(editor.contains("primary=intervals.isNotEmpty(),danger=intervals.isEmpty()"))
         assertTrue(editor.indexOf("primary=intervals.isNotEmpty()") < editor.indexOf("ShellButton(\"Отмена\""))
         val lens = source("android/glassui/src/main/java/dev/appleuikit/glass/LiquidSegments.kt")
@@ -99,8 +111,8 @@ class TrenGlassActionContractTest {
         val actions = source(dir+"NativeGroupActions.kt")
         val settings = source(dir+"NativeGroupSettings.kt")
         val member = settings.substringAfter("internal fun NativeMemberDialog(")
-        assertTrue(actions.contains("GlassPopup(backdrop,theme"))
-        assertTrue(actions.contains("LocalTrenControlBackdrop provides popup"))
+        assertTrue(actions.contains("DiaryDialog(onDismissRequest=onDismiss"))
+        assertTrue(actions.contains("Column(Modifier.fillMaxWidth()"))
         for (block in listOf(actions.substringAfter("internal fun GroupActionDialog(").substringBefore("internal fun NativeInvitationDialog("),
             actions.substringAfter("internal fun NativeInvitationDialog("), member)) {
             assertTrue(block.contains("GroupGlassPopup(backdrop,"))

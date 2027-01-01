@@ -799,10 +799,27 @@ function profileChoice(title,options,value,change){
     if(busy)return;
     const dialog=el("payment-picker");
     dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title));
-    for(const [key,text] of Object.entries(options)){
-      const option=label("button",text,key===button.value?"primary":"secondary");
-      option.onclick=()=>{button.value=key;button.textContent=text;dialog.close();change?.(key);};
-      dialog.append(option);
+    const entries=Object.entries(options),choose=(key,text)=>{button.value=key;button.textContent=text;dialog.close();change?.(key);};
+    if(entries.length>5){
+      const row=label("div","","date-drums choice-drums"),wheel=label("div","","date-drum");
+      wheel.tabIndex=0;wheel.setAttribute("role","spinbutton");wheel.setAttribute("aria-label",title);
+      wheel.setAttribute("aria-valuemin","0");wheel.setAttribute("aria-valuemax",String(entries.length-1));
+      wheel.append(...entries.map(([,text])=>label("span",text)));row.append(wheel);dialog.append(row);
+      const read=()=>Math.min(entries.length-1,Math.max(0,Math.round(wheel.scrollTop/44)));
+      function focusValue(){
+        const i=read();wheel.setAttribute("aria-valuenow",String(i));wheel.setAttribute("aria-valuetext",entries[i][1]);
+        wheel.querySelector(".chosen")?.classList.remove("chosen");wheel.children[i].classList.add("chosen");
+      }
+      wheel.addEventListener("scroll",focusValue);
+      wheel.addEventListener("click",e=>{if(e.target!==wheel){const i=Array.from(wheel.children).indexOf(e.target);if(i>=0){wheel.scrollTop=i*44;focusValue();}}});
+      wheel.addEventListener("keydown",e=>{if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();wheel.scrollTop+=(e.key==="ArrowDown"?44:-44);focusValue();}});
+      const done=label("button","Готово","primary");done.type="button";done.onclick=()=>choose(...entries[read()]);dialog.append(done);
+      const cancel=label("button","Отмена","secondary");cancel.type="button";cancel.onclick=()=>dialog.close();dialog.append(cancel);
+      openOverlay(dialog);wheel.scrollTop=Math.max(0,entries.findIndex(([key])=>key===button.value))*44;focusValue();return;
+    }
+    for(const [key,text] of entries){
+      const option=label("button",text,"secondary choice-option");option.type="button";
+      option.setAttribute("aria-pressed",String(key===button.value));option.onclick=()=>choose(key,text);dialog.append(option);
     }
     const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
     dialog.append(cancel);openOverlay(dialog);dialog.scrollTop=0;
@@ -1043,7 +1060,7 @@ const cardSections={
   profile:"Анкета клиента",goals:"Цели и предпочтения",health:"Медицинская анкета",
   format:"Формат тренировок",program:"Программа тренировок",training:"История тренировок",
   attendance:"Посещаемость",progress:"Прогресс и замеры",balance:"Оплаты и баланс",
-  receipts:"История оплат",charges:"История списаний",personal:"Персональные тренировки",pay:"Зарегистрировать оплату"
+  receipts:"История оплат",charges:"История списаний",personal:"Персональные тренировки",pay:"Внести оплату"
 };
 function cardHeader(p){
   const home=p.screen==="home";

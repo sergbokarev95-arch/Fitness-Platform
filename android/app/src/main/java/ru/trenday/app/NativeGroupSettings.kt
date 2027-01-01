@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +35,10 @@ internal fun settingsError(e:Exception,work:Boolean=false)=when((e as? NativeFai
 }
 
 @Composable
-internal fun SettingsPanel(content:@Composable ColumnScope.()->Unit){
+internal fun SettingsPanel(padding:Dp=16.dp,spacing:Dp=TrenDesignTokens.formInnerGap.dp,content:@Composable ColumnScope.()->Unit){
     Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
         CompositionLocalProvider(LocalTrenCardContent provides true){
-            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp),content=content)
+            Column(Modifier.padding(padding),verticalArrangement=Arrangement.spacedBy(spacing),content=content)
         }
     }
 }
@@ -146,7 +147,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
     }
     fun close(){if(!busy){if(name.trim()!=savedName||tariffDirty()||profileDirty())discard=true else onDismiss()}}
     TrenFullScreen("Настройки группы",busy,::close,nested=false){
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
             SettingsPanel{
                 Text("Название группы",fontWeight=FontWeight.Medium)
                 TrenFormField(name,{name=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),

@@ -23,7 +23,7 @@ internal enum class CardPage(val title:String,val icon:Int=0){
     TRAINING("История тренировок",R.drawable.ic_card_training),ATTENDANCE("Посещаемость",R.drawable.ic_card_attendance),
     PROGRESS("Прогресс и замеры",R.drawable.ic_card_progress),BALANCE("Оплаты и баланс",R.drawable.ic_card_balance),
     RECEIPTS("История оплат",R.drawable.ic_card_receipts),CHARGES("История списаний",R.drawable.ic_card_charges),
-    PERSONAL("Персональные тренировки",R.drawable.ic_card_personal),PAY("Зарегистрировать оплату")
+    PERSONAL("Персональные тренировки",R.drawable.ic_card_personal),PAY("Внести оплату")
 }
 
 internal fun canDismissCard(page:CardPage,menu:Boolean,child:Boolean)=page==CardPage.HOME&&!menu&&!child

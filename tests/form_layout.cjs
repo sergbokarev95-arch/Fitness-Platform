@@ -33,7 +33,7 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.139";
+ el("support-open").dataset.version="0.0.140";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
  let root;
  if(["payment","monthly","date"].includes(scene)){
@@ -46,9 +46,10 @@ function audit(scene,theme){
    root.showModal();
  }else if(scene==="exercise"){
    exercisePage={editing:{name:"Синтетическое упражнение с длинным названием",category:"mobility",unit:"machine",revision:1}};renderExercises();root=el("exercise-dialog");root.showModal();
- }else if(scene==="search"){
+ }else if(scene==="search"||scene==="category"){
    exercisePage={query:"",category:"",archive:false,data:{exercises:[{name:"Гребной тренажёр",category:"cardio",unit:"minutes",archived:false}]}};
    renderExercises();root=el("exercise-dialog");root.showModal();
+   if(scene==="category"){root.querySelector(".profile-choice").click();root=el("payment-picker");}
  }else if(scene==="recovery"){root=el("recovery-create-dialog");root.showModal();}
  else if(scene==="support"){
    supportPage={creating:true};renderSupport();root=el("support-dialog");root.showModal();
@@ -80,8 +81,20 @@ function audit(scene,theme){
    check(e.scrollWidth<=e.clientWidth+1,"action overflow "+e.textContent);
    check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"action clipped "+e.textContent);
  }
- if(scene==="date"){
+ if(scene==="date"||scene==="category"){
    check([...root.querySelectorAll(".date-drum span")].every(e=>style(e).fontSize==="22px"),"wheel font is not 22px");
+ }
+ if(scene==="search"){
+   const input=el("exercise-search");check(style(input).backdropFilter.includes("blur(24px)"),"search lost blur");
+ }
+ if(scene==="category"){
+   const wheel=root.querySelector(".date-drum");check(wheel.children.length>5,"category wheel missing options");
+   wheel.children[2].click();check(wheel.getAttribute("aria-valuenow")==="2","category wheel selection");
+   root.querySelector(".primary").click();check(exercisePage.category===Object.keys(exerciseCategories)[1],"category not committed");
+ }
+ if(scene==="date"||scene==="confirm"||scene==="recovery"){
+   const veil=getComputedStyle(root,"::backdrop");check(veil.backdropFilter.includes("blur(24px)"),"popup veil blur");
+   check(style(root).backdropFilter==="none","popup material not matte");
  }
  if(scene==="payment"||scene==="monthly"){
    const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");
@@ -99,7 +112,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{
@@ -115,7 +128,7 @@ try{
    allFailures.push(...JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)));
  }
  assert.deepEqual(allFailures,[]);
- console.log("Form layout: 72 real browser cases, 3 viewports, 2 themes: OK");
+ console.log("Form layout: 78 real browser cases, 3 viewports, 2 themes: OK");
  if(process.env.TRENDAY_UI_SCREENSHOTS){
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
    for(const [i,c] of cases.entries())if(c.w===390){
