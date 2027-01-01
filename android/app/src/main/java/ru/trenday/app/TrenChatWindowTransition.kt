@@ -38,25 +38,29 @@ internal data class ChatWindowRect(val left:Float,val top:Float,val right:Float,
     }
 }
 
+internal enum class FloatingRoute(val glyph:String,val label:String){
+    CHAT("chat","Чат"), REQUESTS("requests","Заявки")
+}
+
 /** Window-owned visual-only overlay. No Compose animation, snapshots, clipping,
  * backdrop capture, or second live screen. The normal route changes under it. */
 internal class TrenChatWindowTransition(private val host:View){
-    private var anchor:ChatWindowRect?=null
+    private val anchors=mutableMapOf<FloatingRoute,ChatWindowRect>()
     private var cover:Cover?=null
     private var animator:ValueAnimator?=null
     private var generation=0
     val running:Boolean get()=cover!=null
 
-    fun measure(left:Float,top:Float,right:Float,bottom:Float){
+    fun measure(route:FloatingRoute,left:Float,top:Float,right:Float,bottom:Float){
         val origin=IntArray(2)
         host.getLocationInWindow(origin)
         val rect=ChatWindowRect(left-origin[0],top-origin[1],right-origin[0],bottom-origin[1])
-        if(rect.isInside(host.width,host.height))anchor=rect
+        if(rect.isInside(host.width,host.height))anchors[route]=rect
     }
 
     fun reset(){
         cancelMotion()
-        anchor=null
+        anchors.clear()
     }
 
     fun cancelMotion(){
@@ -74,15 +78,15 @@ internal class TrenChatWindowTransition(private val host:View){
         animator=null
     }
 
-    private fun begin(bg:Int,surface:Int,ink:Int,opening:Boolean,swap:()->Unit):Cover?{
+    private fun begin(route:FloatingRoute,bg:Int,surface:Int,ink:Int,opening:Boolean,swap:()->Unit):Cover?{
         if(running)return null
-        val source=anchor?.takeIf{it.isInside(host.width,host.height)}
+        val source=anchors[route]?.takeIf{it.isInside(host.width,host.height)}
         if(source==null||!host.isAttachedToWindow||!ValueAnimator.areAnimatorsEnabled()){
             swap()
             return null
         }
         generation++
-        val shape=Cover(source,bg,surface,ink,host.resources.displayMetrics.density)
+        val shape=Cover(route,source,bg,surface,ink,host.resources.displayMetrics.density)
         shape.setBounds(0,0,host.width,host.height)
         shape.progress=if(opening)0f else 1f
         shape.coverage=if(opening)1f else 0f
@@ -129,38 +133,47 @@ internal class TrenChatWindowTransition(private val host:View){
         }
     }
 
-    fun open(bg:Int,surface:Int,ink:Int,swap:()->Unit){
-        val shape=begin(bg,surface,ink,true,swap)?:return
+    fun open(route:FloatingRoute,bg:Int,surface:Int,ink:Int,swap:()->Unit){
+        val shape=begin(route,bg,surface,ink,true,swap)?:return
         animate(260,{shape.progress=it}){
             swap()
             afterRouteDraw{animate(110,{shape.coverage=1f-it}){finish()}}
         }
     }
 
-    fun close(bg:Int,surface:Int,ink:Int,swap:()->Unit){
+    fun close(route:FloatingRoute,bg:Int,surface:Int,ink:Int,swap:()->Unit){
         if(running)return
         host.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(host.windowToken,0)
-        val shape=begin(bg,surface,ink,false,swap)?:return
+        val shape=begin(route,bg,surface,ink,false,swap)?:return
         animate(100,{shape.coverage=it}){
             swap()
             afterRouteDraw{
-                anchor?.takeIf{it.isInside(host.width,host.height)}?.let{shape.source=it}
+                anchors[route]?.takeIf{it.isInside(host.width,host.height)}?.let{shape.source=it}
                 animate(260,{shape.progress=1f-it}){finish()}
             }
         }
     }
 
-    private class Cover(var source:ChatWindowRect,val bg:Int,val surface:Int,val ink:Int,val density:Float):Drawable(){
+    private class Cover(route:FloatingRoute,var source:ChatWindowRect,val bg:Int,val surface:Int,val ink:Int,val density:Float):Drawable(){
         var progress=0f
         var coverage=1f
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect=RectF()
         private val glyph=Path().apply{
-            moveTo(21f,11.5f);cubicTo(21f,16.2f,17.2f,20f,12.5f,20f)
-            lineTo(6f,20f);lineTo(3f,22f);lineTo(4.2f,17f)
-            cubicTo(1f,13f,3.8f,3f,12.5f,3f)
-            cubicTo(17.2f,3f,21f,6.8f,21f,11.5f);close()
-            moveTo(8f,11.5f);lineTo(16f,11.5f)
+            if(route==FloatingRoute.CHAT){
+                moveTo(21f,11.5f);cubicTo(21f,16.2f,17.2f,20f,12.5f,20f)
+                lineTo(6f,20f);lineTo(3f,22f);lineTo(4.2f,17f)
+                cubicTo(1f,13f,3.8f,3f,12.5f,3f)
+                cubicTo(17.2f,3f,21f,6.8f,21f,11.5f);close()
+                moveTo(8f,11.5f);lineTo(16f,11.5f)
+            }else{
+                addRoundRect(5f,4f,19f,21f,3f,3f,Path.Direction.CW)
+                moveTo(9f,4f);lineTo(9f,3f);lineTo(15f,3f);lineTo(15f,4f)
+                for(y in listOf(10f,15f)){
+                    moveTo(9f,y);lineTo(10f,y+1f);lineTo(12f,y-1f)
+                    moveTo(14f,y);lineTo(16f,y)
+                }
+            }
         }
         override fun draw(canvas:Canvas){
             val p=progress.coerceIn(0f,1f)
@@ -205,14 +218,14 @@ internal fun ChatTransitionLifetime(groupId:String?,token:String){
 }
 
 @Composable
-internal fun TrenFloatingChatButton(bg:Color,surface:Color,ink:Color,onOpen:()->Unit){
+internal fun TrenFloatingRouteButton(route:FloatingRoute,bg:Color,surface:Color,ink:Color,onOpen:()->Unit){
     val transition=LocalChatWindowTransition.current
     TrenGlassIconButton(onClick={
-        if(transition!=null)transition.open(bg.toArgb(),surface.toArgb(),ink.toArgb(),onOpen) else onOpen()
+        if(transition!=null)transition.open(route,bg.toArgb(),surface.toArgb(),ink.toArgb(),onOpen) else onOpen()
     },modifier=Modifier.size(52.dp).onGloballyPositioned{
         val r=it.boundsInWindow()
-        transition?.measure(r.left,r.top,r.right,r.bottom)
-    }.semantics{contentDescription="Чат"}){
-        TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
+        transition?.measure(route,r.left,r.top,r.right,r.bottom)
+    }.semantics{contentDescription=route.label}){
+        TrenDockGlyph(route.glyph,MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
     }
 }

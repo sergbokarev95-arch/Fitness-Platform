@@ -15,4 +15,13 @@ class ChatWindowRectTest {
         assertFalse(rect.isInside(400,600))
         assertFalse(ChatWindowRect(0f,0f,0f,0f).isInside(400,800))
     }
+    @Test fun rightHandRequestsAnchorIsIndependentOfChat(){
+        val chat=ChatWindowRect(24f,650f,76f,702f)
+        val requests=ChatWindowRect(324f,650f,376f,702f)
+        assertTrue(requests.isInside(400,800))
+        assertEquals(requests,requests.expanded(400,800,0f))
+        assertEquals(ChatWindowRect(162f,325f,388f,751f),requests.expanded(400,800,.5f))
+        assertEquals(chat.expanded(400,800,1f),requests.expanded(400,800,1f))
+        assertNotEquals(chat,requests)
+    }
 }

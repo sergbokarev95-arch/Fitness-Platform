@@ -157,11 +157,11 @@ function updateShell(){
   renderPushSettings();
   globalThis.TrenDayDock?.sync();
 }
-// Use the browser compositor's paired snapshots, not a second copy of the chat DOM.
+// Floating routes use the browser compositor's paired snapshots, not a second live screen.
 // The source is measured before navigation and measured again when returning.
-let chatMotionOrigin=null,chatMotionUpdate=null,chatMotionFlight=null;
-function chatOriginRect(){
-  const button=el("chat-open");
+let chatMotionOrigin=null,requestMotionOrigin=null,chatMotionUpdate=null,chatMotionFlight=null;
+function chatOriginRect(route="chat"){
+  const button=el(route==="requests"?"diary-requests-open":"chat-open");
   if(button.hidden||!button.getBoundingClientRect)return null;
   const r=button.getBoundingClientRect();
   return r.width>0&&r.height>0?{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width}:null;
@@ -173,17 +173,22 @@ function chatMotionInsets(rect){
   root.style.setProperty("--chat-origin-clip",px(rect.top)+" "+px(w-rect.right)+" "+px(h-rect.bottom)+" "+px(rect.left)+" round "+px(rect.width/2));
 }
 function show(name){
-  const entering=name==="chat"&&activeView!=="chat"&&chatMotionOrigin;
-  const leaving=activeView==="chat"&&name!=="chat"&&chatMotionOrigin&&account&&currentGroup?.id===chatMotionOrigin.groupId&&account.id===chatMotionOrigin.uid&&protectedViews.has(name);
+  const targetOrigin=name==="chat"?chatMotionOrigin:name==="requests"?requestMotionOrigin:null;
+  const activeOrigin=activeView==="chat"?chatMotionOrigin:activeView==="requests"?requestMotionOrigin:null;
+  const entering=Boolean(targetOrigin&&activeView!==name&&targetOrigin.view===activeView);
+  const leaving=Boolean(!entering&&activeOrigin&&name!==activeView&&account&&currentGroup?.id===activeOrigin.groupId&&account.id===activeOrigin.uid&&protectedViews.has(name)&&(activeView==="chat"||name==="calendar"));
   if(!entering&&!leaving){
     if(name!=="chat")chatMotionOrigin=null;
-    if(!account||!protectedViews.has(name))chatMotionFlight?.skipTransition?.();
+    if(name!=="requests"&&name!=="chat")requestMotionOrigin=null;
+    if(!account||!protectedViews.has(name)){chatMotionOrigin=null;requestMotionOrigin=null;chatMotionFlight?.skipTransition?.();}
     return showNow(name);
   }
-  const origin=chatMotionOrigin;
-  if(leaving)chatMotionOrigin=null;
+  const route=entering?name:activeView,origin=entering?targetOrigin:activeOrigin;
+  if(leaving){if(route==="chat")chatMotionOrigin=null;else requestMotionOrigin=null;}
+  if(name!=="chat"&&name!=="requests")requestMotionOrigin=null;
   if(typeof document.startViewTransition!=="function"||window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches||
       !account||account.id!==origin.uid||currentGroup?.id!==origin.groupId){
+    if(!account||account.id!==origin.uid||currentGroup?.id!==origin.groupId){chatMotionOrigin=null;requestMotionOrigin=null;}
     const result=showNow(name);
     if(leaving&&name===origin.view)el("content-scroll").scrollTop=origin.scrollTop;
     return result;
@@ -197,7 +202,7 @@ function show(name){
     showNow(name);
     if(leaving){
       if(name===origin.view)el("content-scroll").scrollTop=origin.scrollTop;
-      const measured=chatOriginRect();if(measured)chatMotionInsets(measured);
+      const measured=chatOriginRect(route);if(measured)chatMotionInsets(measured);
     }
   });
   chatMotionFlight=transition;
@@ -4648,10 +4653,14 @@ async function restoreRoute(route){
     try{if(chatMotionUpdate)await chatMotionUpdate;}finally{restoring=false;}
   }
 }
-el("diary-requests-open").addEventListener("click",()=>{
-  if(busy||!account||!currentGroup||activeView!=="calendar")return;
+el("diary-requests-open").addEventListener("click",async()=>{
+  if(busy||!account||!currentGroup||activeView!=="calendar"||!await mayLeaveRequests())return;
+  hapticTick();
+  const rect=chatOriginRect("requests");
+  requestMotionOrigin=rect?{rect,groupId:currentGroup.id,uid:account.id,view:activeView,scrollTop:el("content-scroll").scrollTop}:null;
   diaryParent=true;
-  run(()=>loadRequests(offlineSnapshot?"":calendarData?.week||""),el("diary-requests-open"));
+  await run(()=>loadRequests(offlineSnapshot?"":calendarData?.week||""),el("diary-requests-open"));
+  if(activeView!=="requests")requestMotionOrigin=null;
 });
 let dockDiaryReturn=false;
 async function returnToDiary(button){

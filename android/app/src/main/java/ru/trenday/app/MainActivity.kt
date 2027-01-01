@@ -384,7 +384,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         return true
     }
-    fun navigate(i:Int){
+    val chatTransition=LocalChatWindowTransition.current
+    fun navigateImmediate(i:Int){
         if(i!=selected&&!mayLeaveRequests())return
         settingsOpen=false
         if(selected==1&&i==0){
@@ -397,6 +398,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             if(i!=5)trainingDay=null
         }
     }
+    fun navigate(i:Int){
+        if(selected==1&&i==0&&!settingsOpen&&chatTransition!=null){
+            if(!mayLeaveRequests())return
+            chatTransition.close(FloatingRoute.REQUESTS,bg.toArgb(),surface.toArgb(),ink.toArgb()){navigateImmediate(0)}
+        }else navigateImmediate(i)
+    }
     fun goBackImmediate(){
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
@@ -407,12 +414,11 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             history=history.copyOf(history.size-1)
         }
     }
-    val chatTransition=LocalChatWindowTransition.current
     ChatTransitionLifetime(group?.id,token)
     fun goBack(){
         if(chatTransition?.running==true)return
         if(selected==2&&!settingsOpen&&chatTransition!=null)
-            chatTransition.close(bg.toArgb(),surface.toArgb(),ink.toArgb()){goBackImmediate()}
+            chatTransition.close(FloatingRoute.CHAT,bg.toArgb(),surface.toArgb(),ink.toArgb()){goBackImmediate()}
         else goBackImmediate()
     }
     BackHandler(settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
@@ -856,14 +862,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
             if(!client)Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+12.dp)){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                    TrenGlassIconButton(onClick={
+                    TrenFloatingRouteButton(FloatingRoute.REQUESTS,bg,surface,ink){
                         if(!isOffline){
                             val week=calendar?.optString("week")?.takeIf{it.isNotBlank()}?.let{LocalDate.parse(it)}
                             if(requestState.week!=week){requestState.clear();requestState.week=week}
                         }
                         navigate(1)
-                    },modifier=Modifier.size(52.dp).semantics{contentDescription="Заявки"}){
-                        TrenDockGlyph("requests",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
                     }
                 }
                 TrenUnreadBadge(newResponses,Modifier.align(Alignment.TopEnd),"$newResponses новых ответов")
@@ -872,7 +876,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!settingsOpen&&selected!=2&&group!=null){
             Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+(if(workoutGrid)16.dp else 12.dp))){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                    TrenFloatingChatButton(bg,surface,ink){navigate(2)}
+                    TrenFloatingRouteButton(FloatingRoute.CHAT,bg,surface,ink){navigate(2)}
                 }
                 TrenUnreadBadge(activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),Modifier.align(Alignment.TopEnd))
             }
@@ -905,7 +909,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     val target=TrenLiquidDockTabs.screenForDock(index)
                     if(target==0&&before==0&&!mayLeaveRequests())return@TrenLiquidGlassBottomBar
                     navigate(target)
-                    if(selected==target && target==0 && group!=null){
+                    val returningFromRequests=before==1&&target==0&&chatTransition?.running==true
+                    if((selected==target||returningFromRequests) && target==0 && group!=null){
                         reviewPrompt=false
                         dayIndex=calendar?.let{data->data.getJSONArray("days").objects().indexOfFirst{it.getString("date")==data.getString("today")}}?:-1
                         if(isOffline)dayIndex=dayIndex.coerceAtLeast(0)
@@ -915,7 +920,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         scope.launch{listState.scrollToItem(0)}
                     }
                     // A vetoed navigation must restore the kit's optical selection.
-                    if(target!=before && selected==before)dockReset++
+                    if(target!=before && selected==before&&!returningFromRequests)dockReset++
                 }
             )
         }
