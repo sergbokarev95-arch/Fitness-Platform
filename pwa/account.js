@@ -4644,7 +4644,9 @@ async function restoreRoute(route){
     else if(requested==="settings"&&currentGroup.role==="trainer")openSettings();
     else if(requested==="work"&&currentGroup.role==="trainer")openWork();
     else show("group");
-  }finally{restoring=false;}
+  }finally{
+    try{if(chatMotionUpdate)await chatMotionUpdate;}finally{restoring=false;}
+  }
 }
 el("diary-requests-open").addEventListener("click",()=>{
   if(busy||!account||!currentGroup||activeView!=="calendar")return;

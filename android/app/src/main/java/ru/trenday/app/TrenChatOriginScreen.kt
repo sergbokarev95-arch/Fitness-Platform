@@ -41,11 +41,11 @@ internal fun chatOriginBounds(source:Rect,width:Float,height:Float,progress:Floa
  * No bitmap, text scaling, network dependency or extra navigation stack. */
 @Composable
 internal fun TrenChatOriginScreen(
-    progress:Float,anchor:Rect?,bg:Color,ink:Color,muted:Color,group:NativeGroup,token:String,
+    progress:State<Float>,anchor:Rect?,bg:Color,ink:Color,muted:Color,group:NativeGroup,token:String,
     foreground:Boolean,offline:Boolean,onReload:()->Unit,bottom:Dp,onClose:()->Unit,
     onUnread:(Int,Boolean)->Unit
 ){
-    val p=progress.coerceIn(0f,1f)
+    val p=progress.value.coerceIn(0f,1f)
     val density=LocalDensity.current
     val backdrop=rememberLayerBackdrop()
     var header by remember{mutableStateOf(0.dp)}

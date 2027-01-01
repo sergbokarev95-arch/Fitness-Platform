@@ -187,9 +187,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     // Chat is a transient screen over the current destination, not a dock destination.
     // Keeping the source composed preserves its scroll and the exact floating button.
     var chatOpen by remember(group?.id,token){mutableStateOf(false)}
-    val chatProgress by key(group?.id,token){animateFloatAsState(if(chatOpen&&group!=null)1f else 0f,
+    val chatProgress=key(group?.id,token){animateFloatAsState(if(chatOpen&&group!=null)1f else 0f,
         animationSpec=spring(dampingRatio=1f,stiffness=320f,visibilityThreshold=.001f),label="chat-origin")}
-    val chatVisible=group!=null&&(chatOpen||chatProgress>0f)
+    val chatAnimating by remember(chatProgress){derivedStateOf{chatProgress.value>0f}}
+    val chatVisible=group!=null&&(chatOpen||chatAnimating)
     var chatButtonBounds by remember(group?.id,token){mutableStateOf<Rect?>(null)}
     var shellOrigin by remember{mutableStateOf(Offset.Zero)}
     val focus=LocalFocusManager.current
@@ -422,7 +423,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
         if(selected==1){navigate(0);return}
-        if(selected==2&&history.isEmpty()){selected=0;return}
         if(history.isNotEmpty()){
             selected=history.last()
             history=history.copyOf(history.size-1)
@@ -872,7 +872,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
                     TrenGlassIconButton(onClick={navigate(2)},modifier=Modifier.size(52.dp)
                         .onGloballyPositioned{chatButtonBounds=it.boundsInRoot()}
-                        .drawWithContent{if(chatProgress<=0f)drawContent()}
+                        .drawWithContent{if(chatProgress.value<=0f)drawContent()}
                         .semantics{contentDescription="Чат"}){
                         TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
                     }
@@ -900,7 +900,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         if(!settingsOpen&&selected!=2)key(dockReset){
             TrenLiquidGlassBottomBar(
-                client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(if(selected==2)history.lastOrNull{it!=2}?:0 else selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                client=client,dark=dark,selected=TrenLiquidDockTabs.dockForScreen(selected),backdrop=backdrop,chatUnread=activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 modifier=Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal=dockSide).padding(top=8.dp,bottom=dockBottom),
                 onSelect={index->
