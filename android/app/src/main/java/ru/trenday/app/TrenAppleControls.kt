@@ -283,7 +283,7 @@ internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=tru
 internal data class TrenDestination(val label:String,val onClick:()->Unit,val enabled:Boolean=true,val subtitle:String?=null)
 @Composable
 internal fun TrenNavigationGroup(vararg destinations:TrenDestination){
-    DiaryGroup(destinations.toList()){d->TrenNavigationRow(d.label,d.onClick,d.enabled,d.subtitle,grouped=true)}
+    DiaryGroup(destinations.toList()){d->TrenNavigationRow(d.label,d.onClick,d.enabled,d.subtitle,grouped=true,gridAligned=true)}
 }
 @Composable
 internal fun TrenActionGroup(content:@Composable ColumnScope.()->Unit){

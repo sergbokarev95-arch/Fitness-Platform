@@ -142,4 +142,21 @@ class TrenGlassActionContractTest {
         assertTrue(done > settings.indexOf("Сохранить тарифы"))
         assertTrue(settings.indexOf("Данные сохранены") > done)
     }
+    @Test fun profileUsesGroupedAccountAndRoleScopedServiceRows(){
+        val shell=source("android/app/src/main/java/ru/trenday/app/MainActivity.kt")
+        val profile=shell.substringAfter("Text(account.name,color=ink,fontSize=TrenDesignTokens.typeHeading.sp").substringBefore("if(busy)item{LinearProgressIndicator")
+        assertTrue(profile.contains("EditAccountName(token,account.name"))
+        assertTrue(profile.contains("NativeRecoveryCreateSection(token,foreground,isOffline,enabled=!busy)"))
+        assertTrue(profile.contains("TrenDestination(\"Вступить по приглашению\""))
+        assertTrue(profile.contains("TrenNavigationGroup(*destinations.toTypedArray())"))
+        assertTrue(profile.contains("if(group?.role==\"trainer\")add(TrenDestination(\"Справочник упражнений\""))
+        assertTrue(profile.contains("if(account.canCreateGroup)add(TrenDestination(\"Техническая поддержка\""))
+        assertTrue(profile.contains("ShellButton(\"Выйти из аккаунта\""))
+        assertTrue(shell.contains("val profileGrid=!settingsOpen&&selected==4"))
+        assertTrue(shell.contains("TrenNavigationRow(\"Изменить ФИО\",{open=true},enabled=enabled,grouped=true,gridAligned=true)"))
+        val recovery=source("android/app/src/main/java/ru/trenday/app/NativeRecoveryUi.kt")
+        assertTrue(recovery.contains("TrenNavigationRow(\"Резервный код восстановления\""))
+        assertFalse(recovery.contains("ShellButton(\"Резервный код восстановления\""))
+    }
+
 }

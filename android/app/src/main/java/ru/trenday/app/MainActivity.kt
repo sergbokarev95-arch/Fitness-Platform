@@ -434,12 +434,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     val safeSides=WindowInsets.safeDrawing.asPaddingValues()
     val direction=LocalLayoutDirection.current
     val workoutGrid=!settingsOpen&&selected==5&&group?.role=="trainer"
+    val profileGrid=!settingsOpen&&selected==4
+    val alignedGrid=workoutGrid||profileGrid
     val dockSide=maxOf(TrenShellLayout.dockSideDp(safeSides.calculateLeftPadding(direction).value,safeSides.calculateRightPadding(direction).value).dp,
-        if(workoutGrid)TrenDesignTokens.workoutEdge.dp else 0.dp)
+        if(alignedGrid)TrenDesignTokens.formEdge.dp else 0.dp)
     val density=LocalDensity.current
     val initialHeight=60.dp+WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headerHeight by remember{mutableStateOf(initialHeight)}
-    val gridEdge=if(workoutGrid)dockSide else if(diaryVisible&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
+    val gridEdge=if(alignedGrid)dockSide else if(diaryVisible&&group?.role=="trainer")0.dp else TrenDesignTokens.edge.dp
     val pinDiary=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>=500
     val diaryControls:@Composable (JSONObject)->Unit={cal->
         val days=cal.getJSONArray("days").objects()
@@ -546,9 +548,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                             }
                         }
                     } else Modifier),
-                    contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(workoutGrid)24.dp else if(gridEdge==0.dp)0.dp else 14.dp),
+                    contentPadding=PaddingValues(start=gridEdge,end=gridEdge,top=headerHeight+(if(alignedGrid)24.dp else if(gridEdge==0.dp)0.dp else 14.dp),
                         bottom=if(settingsOpen)navigationBottom+16.dp else maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+16.dp+(if(!settingsOpen&&group!=null)68.dp else 0.dp)),
-                    verticalArrangement=Arrangement.spacedBy(if(workoutGrid)16.dp else 9.dp)
+                    verticalArrangement=Arrangement.spacedBy(if(alignedGrid)16.dp else 9.dp)
                 ){
                     if(settingsOpen||selected !in listOf(0,2)||group==null)item{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -739,23 +741,26 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         }
                         else -> {
                             item{
-                                Panel{
-                                    Text(account.name,color=ink,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
-                                    if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=TrenDesignTokens.typeBody.sp)
-                                    if(group!=null&&(group.role=="client"||account.groups.size>1))Text(group.name,color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
-                                }
-                            }
-                            item{
-                                TrenActionGroup{
-                                    EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
-                                    if(group?.role=="client"){
-                                        if(account.groups.size>1)ShellButton("Сменить группу",{chooseGroup=true},enabled=!busy&&!groupBusy)
-                                        if(!account.canCreateGroup)ShellButton("Вступить по приглашению",{openGroupAction("join")},enabled=!busy&&!groupBusy&&!isOffline)
+                                val theme=LocalTrenGlassTheme.current
+                                GlassCard(theme,contentPadding=PaddingValues(0.dp),spacing=0.dp,shape=RoundedCornerShape(TrenDesignTokens.glassCardRadius.dp)){
+                                    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                        Text(account.name,color=ink,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium)
+                                        if(account.email.isNotBlank())Text(account.email,color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
+                                        if(group!=null&&(group.role=="client"||account.groups.size>1))Text(group.name,color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                     }
+                                    GlassDivider(theme,Modifier.padding(start=16.dp))
+                                    EditAccountName(token,account.name,!isOffline&&!busy){dataRefresh++;onReload()}
+                                    GlassDivider(theme,Modifier.padding(start=16.dp))
+                                    NativeRecoveryCreateSection(token,foreground,isOffline,enabled=!busy)
                                 }
                             }
                             item{
                                 val destinations=buildList<TrenDestination>{
+                                    if(group?.role=="client"){
+                                        if(account.groups.size>1)add(TrenDestination("Сменить группу",{chooseGroup=true},!busy&&!groupBusy))
+                                        if(!account.canCreateGroup&&account.groups.none{it.role=="trainer"})
+                                            add(TrenDestination("Вступить по приглашению",{openGroupAction("join")},!busy&&!groupBusy&&!isOffline))
+                                    }
                                     if(group?.role=="trainer")add(TrenDestination("Справочник упражнений",{showExercises=true},!busy&&!isOffline))
                                     add(TrenDestination("Системные объявления",{showAnnouncements=true},!busy&&!isOffline))
                                     if(account.canCreateGroup)add(TrenDestination("Техническая поддержка",{showSupport=true},!busy&&!isOffline))
@@ -763,12 +768,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 TrenNavigationGroup(*destinations.toTypedArray())
                             }
                             item{
-                                Text("Только вымышленные данные",color=muted,fontSize=TrenDesignTokens.typeCaption.sp,modifier=Modifier.padding(horizontal=16.dp))
-                            }
-                            item{
-                                TrenActionGroup{
-                                    NativeRecoveryCreateSection(token,foreground,isOffline)
+                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                     ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
+                                    Text("Только вымышленные данные",color=muted,fontSize=TrenDesignTokens.typeCaption.sp,
+                                        modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp),textAlign=TextAlign.Center)
                                 }
                             }
                             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
@@ -782,8 +785,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             .frostedHeader(backdrop,LocalTrenGlassTheme.current)
             .pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}
             .statusBarsPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=if(workoutGrid)dockSide else TrenDesignTokens.edge.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(if(workoutGrid)8.dp else 9.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().padding(horizontal=if(alignedGrid)dockSide else TrenDesignTokens.edge.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(if(alignedGrid)8.dp else 9.dp),verticalAlignment=Alignment.CenterVertically){
                 if(selected==2&&!settingsOpen){
                     TrenIconButton(R.drawable.ic_chevron_left,"Назад",{goBack()})
                     Text(group?.name?:"Чат",Modifier.weight(1f),color=ink,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium,maxLines=2)
@@ -797,8 +800,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 if(settingsOpen){
                     TrenIconButton(R.drawable.ic_card_close,"Закрыть настройки",{settingsOpen=false})
                 }else {
-                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh,hitSize=if(workoutGrid)48.dp else 44.dp){chatUnread=it}}
-                    SettingsIcon(hitSize=if(workoutGrid)48.dp else TrenDesignTokens.iconHit.dp){if(mayLeaveRequests())settingsOpen=true}
+                    key(token){NativeNotificationCenter(token,foreground,isOffline,onReload,chatRefresh,hitSize=if(alignedGrid)48.dp else 44.dp){chatUnread=it}}
+                    SettingsIcon(hitSize=if(alignedGrid)48.dp else TrenDesignTokens.iconHit.dp){if(mayLeaveRequests())settingsOpen=true}
                 }
                 }
             }
@@ -1024,7 +1027,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 @Composable
 private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:()->Unit){
     var open by remember{mutableStateOf(false)}
-    TrenNavigationRow("Изменить ФИО",{open=true},enabled=enabled)
+    TrenNavigationRow("Изменить ФИО",{open=true},enabled=enabled,grouped=true,gridAligned=true)
     if(!open)return
     val scope=rememberCoroutineScope()
     var value by remember{mutableStateOf(name)}

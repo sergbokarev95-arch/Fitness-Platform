@@ -1098,13 +1098,13 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 
 /* Eight-unit spacing is scoped to the trainer's training index and its shell. */
-.signed-in.workout-grid-screen .shell{--edge:var(--td-workout-edge);--content-gap:24px}
-.signed-in.workout-grid-screen .top{gap:8px;padding-bottom:8px}
-.signed-in.workout-grid-screen .top .icon-button,
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .shell{--edge:var(--td-workout-edge);--content-gap:24px}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .top{gap:8px;padding-bottom:8px}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .top .icon-button,
 .signed-in.workout-grid-screen .workout-month-head .icon-button{width:var(--td-workout-control-height);height:var(--td-workout-control-height);min-height:var(--td-workout-control-height);flex:none;padding:0}
-.signed-in.workout-grid-screen .dock{--dock-inset:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right))}
-.signed-in.workout-grid-screen #chat-open{left:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right));bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px))}
-:root[data-dock-platform=android] .signed-in.workout-grid-screen #chat-open{bottom:calc(80px + max(3px,env(safe-area-inset-bottom,0px)))}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .dock{--dock-inset:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right))}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) #chat-open{left:max(var(--td-workout-edge),env(safe-area-inset-left),env(safe-area-inset-right));bottom:calc(80px + max(8px,env(safe-area-inset-bottom) - 12px))}
+:root[data-dock-platform=android] .signed-in:is(.workout-grid-screen,.profile-grid-screen) #chat-open{bottom:calc(80px + max(3px,env(safe-area-inset-bottom,0px)))}
 .workout-grid-screen #workouts{gap:16px}
 .signed-in.workout-grid-screen #workouts h1{margin:0}
 .workout-grid-screen #workouts-body{gap:16px}
@@ -1352,3 +1352,21 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body #chat-menu .emoji-strip button{width:48px}
 :root body #week-confirm-cancel{color:var(--text)}
 :root body #payment-picker>select{min-height:48px;font-size:var(--td-type-body)}
+
+/* Account profile — two grouped cards, one separate destructive action. */
+:root body :is(.navigation-group>button.navigation-row,button.navigation-row,#members .member-row){min-height:48px;white-space:normal;overflow-wrap:anywhere}
+:root body .navigation-group>button.navigation-row{gap:8px;padding:8px 16px}
+:root body #profile{gap:16px;min-width:0}
+:root body #profile h1{margin:0}
+:root body #profile .navigation-group{border-radius:var(--td-glass-card-radius);min-width:0}
+:root body #profile .profile-identity{display:grid;gap:8px;padding:16px;min-width:0;overflow-wrap:anywhere}
+:root body #profile .profile-identity h2{margin:0;font-size:var(--td-type-heading);font-weight:500;line-height:1.25;color:var(--text)}
+:root body #profile .profile-identity :is(p,small){margin:0;font-size:var(--td-type-caption);line-height:1.35;color:var(--muted)}
+:root body #profile .profile-identity p:empty{display:none}
+:root body #profile-account>#edit-name::before{content:"";position:absolute;inset:0 16px auto;height:1px;background:var(--line)}
+:root body #profile .profile-exit{gap:8px}
+:root body #profile .profile-exit .section-note{margin:0;font-size:var(--td-type-caption);line-height:1.35;text-align:center}
+:root body #profile .navigation-group>button:disabled{color:var(--muted)}
+/* The floating chat shortcut must not cover the last profile action when scrolled. */
+.signed-in.profile-grid-screen .content-inner{padding-bottom:calc(152px + max(8px,env(safe-area-inset-bottom) - 12px))}
+:root[data-dock-platform=android] .signed-in.profile-grid-screen .content-inner{padding-bottom:calc(152px + max(3px,env(safe-area-inset-bottom,0px)))}

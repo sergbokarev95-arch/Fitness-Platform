@@ -8,6 +8,7 @@ const pwa=path.resolve("pwa"),read=n=>fs.readFileSync(path.join(pwa,n),"utf8"),s
 const slice=(a,b)=>{const start=src.indexOf(a),end=src.indexOf(b,start+1);assert(start>=0&&end>start,a);return src.slice(start,end)};
 const lines=keys=>keys.map(k=>src.split("\n").find(l=>l.startsWith("const "+k+"="))).join("\n");
 const helpers=[
+ slice("function updateProfileControls(","function updateShell("),
  slice("function label(","el(\"edit-name\")"),slice("function paymentMoney(","const cardGoals"),
  slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
  slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
@@ -33,8 +34,42 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.142";
+ el("support-open").dataset.version="0.0.143";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
+ if(scene.startsWith("profile-")){
+   document.body.classList.add("profile-grid-screen");
+   const trainer=scene==="profile-trainer",multi=scene==="profile-multiple",off=scene==="profile-offline",role=trainer?"trainer":"client";
+   const group={role,name:"Синтетический фитнес-клуб с длинным названием и номером группы"};
+   const groups=multi?[group,{role:"client",name:"Вторая группа"}]:[group];
+   el("account-email").textContent="synthetic."+("longaddress".repeat(5))+"@example.test";
+   updateProfileControls(true,{canCreateGroup:trainer},groups,group,off,false);
+   const p=el("profile"),card=el("profile-account"),services=el("profile-services"),logout=el("logout");
+   const near=(a,b)=>Math.abs(a-b)<1.1;
+   const buttons=[...p.querySelectorAll("button")].filter(e=>!e.closest("dialog")&&!e.hidden);
+   for(const e of [p.querySelector("h1"),card,services,logout]){
+     check(near(rect(e).left,24)&&near(rect(e).right,innerWidth-24),"profile grid "+e.id+" "+rect(e).left+".."+rect(e).right);
+   }
+   for(const e of buttons){
+     check(rect(e).height>=47.9,"profile hit target "+e.id);
+     check(e.scrollWidth<=e.clientWidth+1,"profile button overflow "+e.id);
+   }
+   for(const e of [card,services,...card.querySelectorAll("h2,p,small")])if(rect(e).width)
+     check(e.scrollWidth<=e.clientWidth+1,"profile text overflow "+e.id);
+   check(el("exercise-open").hidden===!trainer,"exercise role visibility");
+   check(el("support-open").hidden===!trainer,"support role visibility");
+   check(el("profile-switch").hidden===!multi,"switch visibility");
+   check(el("group-join-open").hidden===trainer,"invitation role visibility");
+   check(el("edit-name").disabled===off&&el("recovery-create-open").disabled===off&&el("announcements-open").disabled===off,"offline controls");
+   check(!logout.disabled,"offline signout must remain available");
+   check(card.querySelectorAll("button.navigation-row").length===2,"account rows not grouped");
+   check(services.querySelectorAll("button.navigation-row").length===5,"service rows not grouped");
+   check(near(rect(services).top-rect(card).bottom,16),"profile section spacing");
+   check(near(rect(logout).top-rect(services).bottom,16),"profile action spacing");
+   const scroll=el("content-scroll");scroll.scrollTop=scroll.scrollHeight;
+   check(rect(logout).bottom<=rect(el("chat-open")).top+1,"logout cannot scroll clear of floating chat and dock");
+   scroll.scrollTop=0;
+   return fail;
+ }
  let root;
  if(["payment","monthly","date"].includes(scene)){
    paymentPage={screen:"pay",trainer:true,data:d};renderPayments();root=el("payments-dialog");root.showModal();
@@ -123,7 +158,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{
@@ -139,7 +174,7 @@ try{
    allFailures.push(...JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)));
  }
  assert.deepEqual(allFailures,[]);
- console.log("Form layout: 78 real browser cases, 3 viewports, 2 themes: OK");
+ console.log("Form layout: "+cases.length+" real browser cases, 3 viewports, 2 themes: OK");
  if(process.env.TRENDAY_UI_SCREENSHOTS){
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
    for(const [i,c] of cases.entries())if(c.w===390){
@@ -148,6 +183,6 @@ try{
      const r=spawnSync(chrome,[...flags,"--hide-scrollbars","--window-size=390,844","--screenshot="+img,pathToFileURL(path.join(dir,"capture.html")).href],{encoding:"utf8",timeout:60000});
      assert.equal(r.status,0,r.stderr);const png=fs.readFileSync(img);assert.ok(png.length>5000&&png.readUInt32BE(16)===390&&png.readUInt32BE(20)===844,img+" screenshot not rendered at target size");
    }
-   console.log("24 screenshots saved (PWA synthetic fixtures)");
+   console.log(cases.filter(c=>c.w===390).length+" screenshots saved (PWA synthetic fixtures)");
  }
 }finally{fs.rmSync(dir,{recursive:true,force:true});}

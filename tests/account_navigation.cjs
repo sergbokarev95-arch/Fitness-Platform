@@ -582,6 +582,19 @@ function check(view,tab){
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
   dock[3].click();await settled();check("profile","profile");
   assert.equal(elements["exercise-open"].hidden,false);
+  // Profile must keep role authorization and offline availability separate from appearance.
+  vm.runInContext('updateProfileControls(true,{canCreateGroup:false},[{role:"client",name:"Synthetic"},{role:"client",name:"Other"}],{role:"client",name:"Synthetic"},false,false)',context);
+  assert.equal(elements["support-open"].hidden,true);
+  assert.equal(elements["exercise-open"].hidden,true);
+  assert.equal(elements["profile-switch"].hidden,false);
+  assert.equal(elements["group-join-open"].hidden,false);
+  vm.runInContext('updateProfileControls(true,{canCreateGroup:false},[{role:"client",name:"Synthetic"}],{role:"client",name:"Synthetic"},true,false)',context);
+  assert.equal(elements["recovery-create-open"].disabled,true);
+  assert.equal(elements["edit-name"].disabled,true);
+  assert.equal(elements["group-join-open"].disabled,true);
+  assert.equal(elements["logout"].disabled,false);
+  vm.runInContext('updateShell()',context);
+  assert.equal(elements["exercise-open"].hidden,false);
   vm.runInContext('exercisePage={data:{exercises:[{id:"base:squat",name:"Test",custom:false,category:"legs",unit:"kg",revision:0,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];
   assert.equal(exerciseBody.children.at(-1).children.length,1);

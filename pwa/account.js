@@ -64,12 +64,33 @@ function persistRoute(name,replace=false){
   else history.pushState(route,"");
   activeRoute=route;
 }
+function updateProfileControls(signed,account,groups,currentGroup,offline,busy){
+  const client=Boolean(signed&&currentGroup?.role==="client"),trainer=Boolean(signed&&currentGroup?.role==="trainer");
+  el("edit-name").disabled=Boolean(offline||busy);
+  el("recovery-create-open").disabled=Boolean(offline||busy);
+  el("profile-switch").hidden=!client||groups.length<2;
+  el("profile-switch").disabled=Boolean(busy);
+  el("client-group").hidden=!client;
+  el("client-group").textContent=client?currentGroup.name:"";
+  el("exercise-open").hidden=!trainer&&!(signed&&!currentGroup&&groups.some(g=>g.role==="trainer"));
+  el("exercise-open").disabled=Boolean(offline||busy);
+  el("exercise-group").hidden=!trainer||groups.length<2;
+  el("exercise-group").textContent=trainer?currentGroup.name:"";
+  el("group-join-open").hidden=!client||Boolean(account?.canCreateGroup)||groups.some(g=>g.role==="trainer");
+  el("group-join-open").disabled=Boolean(offline||busy);
+  el("announcements-open").hidden=!signed;
+  el("announcements-open").disabled=Boolean(offline||busy);
+  el("support-open").hidden=!signed||!account?.canCreateGroup;
+  el("support-open").disabled=Boolean(offline||busy);
+  el("logout").disabled=Boolean(busy);
+}
 function updateShell(){
-  el("edit-name").disabled=Boolean(offlineSnapshot);
   document.body.classList.toggle("booting",!navReady);
   el("startup-screen").hidden=navReady;
   const signed=navReady&&Boolean(account)&&protectedViews.has(activeView);
   document.body.classList.toggle("signed-in",signed);
+  document.body.classList.toggle("profile-grid-screen",signed&&activeView==="profile");
+  updateProfileControls(signed,account,groups,currentGroup,offlineSnapshot,busy);
   const appSettings=activeView==="app-settings";
   document.body.classList.toggle("app-settings-open",appSettings);
   const chatScreen=signed&&activeView==="chat";
@@ -85,9 +106,6 @@ function updateShell(){
   el("group-label").textContent=label;
   el("group-tab").setAttribute("aria-label",label);
   el("group-tab").classList.toggle("card-tab",client);
-  el("profile-switch").hidden=!client||groups.length<2;
-  el("client-group").hidden=!client;
-  el("client-group").textContent=client?currentGroup.name:"";
   const showRequests=Boolean(signed&&activeView==="calendar"&&currentGroup?.role==="trainer");
   el("week-label").disabled=busy||!calendarData||Boolean(offlineSnapshot);
   if(activeView!=="calendar"||!calendarData||offlineSnapshot){closeMonth();if(el("exception-dialog").open)el("exception-dialog").close();}
@@ -99,21 +117,16 @@ function updateShell(){
   el("theme").hidden=!navReady||appSettings||chatScreen;el("app-settings-done").hidden=!navReady||!appSettings;
   el("notifications-open").hidden=!signed||appSettings||chatScreen;
   el("notifications-open").disabled=Boolean(offlineSnapshot);
-  el("announcements-open").hidden=!signed;el("announcements-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)closeAnnouncements();
+  if(!signed||offlineSnapshot)closeAnnouncements();
   const trainer=signed&&currentGroup?.role==="trainer";
-  el("exercise-open").hidden=!trainer&&!(signed&&!currentGroup&&groups.some(g=>g.role==="trainer"));
-  el("exercise-open").disabled=Boolean(offlineSnapshot);
-  el("exercise-group").hidden=!trainer||groups.length<2;
-  el("exercise-group").textContent=trainer?currentGroup.name:"";
   el("join-open").hidden=!signed||Boolean(offlineSnapshot)||account?.canCreateGroup||groups.some(g=>g.role==="trainer");
-  el("group-join-open").hidden=el("join-open").hidden||currentGroup?.role!=="client";
   el("group-switch").hidden=groups.length<2;
   el("group-create-open").hidden=!trainer||!account?.canCreateGroup;
   const groupActionsVisible=Boolean(trainer&&activeView==="group");
   for(const id of ["group-add-open","group-settings-open"]){el(id).hidden=!groupActionsVisible;el(id).disabled=busy||Boolean(offlineSnapshot);}
   for(const id of ["group-create-open","invite-open"])el(id).disabled=busy||Boolean(offlineSnapshot);
   if(!groupActionsVisible||offlineSnapshot)closeGroupActionMenu();
-  el("support-open").hidden=!signed||!account?.canCreateGroup;el("support-open").disabled=Boolean(offlineSnapshot);if(!signed||offlineSnapshot)supportBadge(0);
+  if(!signed||offlineSnapshot)supportBadge(0);
   if(!signed||offlineSnapshot){endMemberMove();closeWeekArchive();closePublicationHistory();closeNotifications();closeRequestHistory();setNotificationCount(0);setChatUnread({});}
   renderChatUnread();
   el("test-banner").hidden=!navReady||signed||appSettings;

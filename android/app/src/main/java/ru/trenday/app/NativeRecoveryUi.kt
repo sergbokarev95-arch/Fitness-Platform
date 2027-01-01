@@ -16,10 +16,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline:Boolean){
+internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline:Boolean,enabled:Boolean=true){
     var open by remember(token){mutableStateOf(false)}
     LaunchedEffect(foreground,offline){if(!foreground||offline)open=false}
-    ShellButton("Резервный код восстановления",{open=true},enabled=foreground&&!offline)
+    TrenNavigationRow("Резервный код восстановления",{open=true},enabled=foreground&&!offline&&enabled,grouped=true,gridAligned=true)
     if(!open||!foreground||offline)return
     val scope=rememberCoroutineScope()
     var password by remember{mutableStateOf("")}
