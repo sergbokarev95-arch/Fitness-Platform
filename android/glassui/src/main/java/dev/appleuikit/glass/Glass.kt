@@ -57,11 +57,11 @@ import com.kyant.backdrop.catalog.components.*
     )
 }
 
-@Composable fun Modifier.glassSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = CircleShape): Modifier {
+@Composable fun Modifier.glassSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = CircleShape, surfaceTint:Color=theme.tint): Modifier {
     return if (theme.enabled && Build.VERSION.SDK_INT >= 33) this.drawBackdrop(
         backdrop = backdrop, shape = { shape },
         effects = { vibrancy(); if (theme.blur > 0) blur(theme.blur.dp.toPx()); if (theme.depth > 0) lens(12.dp.toPx(), theme.depth.dp.toPx()) },
-        onDrawSurface = { drawRect(theme.tint) }
+        onDrawSurface = { drawRect(surfaceTint) }
     ) else this.clip(shape).background(theme.card).border(1.dp, theme.muted.copy(alpha=.18f), shape)
 }
 
@@ -140,7 +140,7 @@ import com.kyant.backdrop.catalog.components.*
 
 @Composable fun GlassSearch(value: String, onChange:(String)->Unit, backdrop:LayerBackdrop, theme:GlassTheme, modifier:Modifier=Modifier,placeholder:String="Поиск компонентов",enabled:Boolean=true) {
     BasicTextField(value=value,onValueChange=onChange,enabled=enabled,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
-        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme).heightIn(min=44.dp).padding(horizontal=12.dp,vertical=8.dp),
+        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme.copy(depth=0f,blur=maxOf(theme.blur,24f)),surfaceTint=theme.card.copy(alpha=.88f)).heightIn(min=48.dp).padding(horizontal=12.dp,vertical=8.dp),
         decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
             Box(Modifier.weight(1f)) { if(value.isEmpty()) Text(placeholder,color=theme.muted,fontSize=17.sp); inner() }

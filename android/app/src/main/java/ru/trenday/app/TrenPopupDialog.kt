@@ -132,7 +132,7 @@ internal fun Modifier.popupGlass():Modifier {
     val view=LocalView.current
     val blurAvailable=Build.VERSION.SDK_INT>=31 &&
         (view.parent as? DialogWindowProvider)?.window?.windowManager?.isCrossWindowBlurEnabled==true
-    val fill=theme.popupFill.copy(alpha=if(!blurAvailable)1f else if(theme.dark).84f else .88f)
+    val fill=theme.popupFill.copy(alpha=if(!blurAvailable)1f else if(theme.dark).84f else .72f)
     // Keep the translucent panel and its shadow in a single canvas pass. A
     // hardware elevation layer plus a transparent Material Surface can leave
     // rectangular compositing artifacts on some Android renderers.

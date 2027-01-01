@@ -943,7 +943,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 /* Shared rounded form surfaces, distinct from action capsules. */
 body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),textarea,select){
-  border-radius:var(--td-field-radius);font-size:var(--td-type-body);border:0;background:var(--field-fill);color:var(--text);
+  border-radius:var(--td-field-radius);font-size:var(--td-type-body);border:0;background:var(--surface);color:var(--text);
 }
 body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):focus{
   outline:2px solid var(--accent-text);outline-offset:1px;
@@ -978,7 +978,7 @@ body :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):f
 @media(prefers-reduced-motion:reduce){.request-answer-clip,.request-answer-toggle::after{transition:none}}
 body .form-card label{margin-bottom:0;line-height:1.35}
 body :is(.form-card,.profile-page,#payments-body,#group-create-dialog,#invite-dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select,textarea){min-height:var(--td-field-height);padding:8px 12px;border:0;line-height:1.3}
-body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select,textarea){background:var(--field-fill)}
+body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select,textarea){background:var(--surface)}
 #month-dialog[open]{position:fixed;inset:0;margin:0 auto;width:min(100%,720px);height:100%;max-height:100%;padding:calc(10px + env(safe-area-inset-top)) 16px calc(10px + env(safe-area-inset-bottom));overflow:hidden}
 #month-dialog .section-heading button,#month-close{border:0;border-radius:999px;box-shadow:none;background:var(--surface);min-height:44px}
 #month-title{min-width:0;font-size:var(--td-type-body)}
@@ -1151,7 +1151,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root[data-theme=light]{--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :root{--td-popup-fill:#101012d6}
-  :root[data-theme=light]{--td-popup-fill:#ffffffca}
+  :root[data-theme=light]{--td-popup-fill:#ffffffb8}
 }
 :root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){
   box-sizing:border-box;max-width:calc(100% - 2 * var(--td-glass-popup-edge));max-height:calc(100dvh - 2 * var(--td-glass-popup-edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -1226,11 +1226,11 @@ dialog.member-dialog{padding:16px;gap:8px}
 #exercise-dialog[open],#announcements-dialog[open],#support-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
 :is(#exercise-dialog,#announcements-dialog,#support-dialog)>.card-top{flex:none}
 :is(#exercise-body,#announcements-body,#support-body){flex:1;min-height:0;overflow:auto;padding-bottom:8px}
-#exercise-dialog:has(#exercise-search-bar:not([hidden])) #exercise-body{padding-bottom:64px}
+#exercise-dialog:has(#exercise-search-bar:not([hidden])) #exercise-body{padding-bottom:72px}
 #exercise-dialog .exercise-search-bar{display:flex;align-items:center;gap:8px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));inset-inline:max(var(--td-form-edge),env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 600px)/2));padding:8px 0;z-index:4}
 #exercise-dialog .exercise-search-bar[hidden]{display:none}
-#exercise-dialog #exercise-search{flex:1;min-width:0;min-height:44px;height:44px;padding:8px 16px;border:0;border-radius:999px;color:var(--text);background:var(--surface);background:color-mix(in srgb,var(--surface) 80%,transparent);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 2px 8px #0001}
-#exercise-dialog #exercise-add{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%}
+#exercise-dialog #exercise-search{flex:1;min-width:0;min-height:48px;height:48px;padding:8px 16px;border:0;border-radius:999px;color:var(--text);background:var(--surface);background:color-mix(in srgb,var(--surface) 80%,transparent);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 2px 8px #0001}
+#exercise-dialog #exercise-add{flex:none;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%}
 .profile-page .profile-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:var(--surface);border:0;color:var(--text);min-height:48px;padding-inline:16px}
 .profile-choice::after{content:"";flex:none;width:18px;height:18px;background:var(--muted);mask:url(./icon-chevron-right.svg) center/contain no-repeat;-webkit-mask:url(./icon-chevron-right.svg) center/contain no-repeat;transform:rotate(90deg)}
 #announcements-body .profile-empty,#support-body .profile-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:none;border:0;gap:8px;padding:16px;color:var(--text)}
@@ -1245,10 +1245,10 @@ dialog.member-dialog{padding:16px;gap:8px}
 #support-body .support-toggle input:checked::before{transform:translateX(20px)}
 #support-body textarea{min-height:112px;background:var(--surface);color:var(--text)}
 
-/* Form layout: editable surfaces must not share the surrounding card/page fill. */
+/* Form fields use the standard card material; muted inline hints identify empty inputs. */
 :root body :is(.form-card,.profile-page,#payments-body,#group-create-dialog,#invite-dialog,#recovery-create-dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],#exercise-search),textarea,select){
   box-sizing:border-box;min-width:0;max-width:100%;width:100%;min-height:var(--td-field-height);
-  background:var(--field-fill);color:var(--text);border:0;border-radius:var(--td-field-radius);padding:8px 16px;line-height:1.4
+  background:var(--surface);color:var(--text);border:0;border-radius:var(--td-field-radius);padding:8px 16px;line-height:1.4
 }
 :root body :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
 :root body :is(.form-card,.profile-page,#payments-body) :is(input,textarea,select):focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
@@ -1268,3 +1268,16 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body dialog.profile-page .card-top{padding-bottom:16px}
 
 :root body #payments-body label:has(> :is(input:not([type=checkbox],[type=radio]),textarea,select)){display:grid;min-width:0;gap:8px;color:var(--muted);font-size:var(--td-type-caption);margin:0}
+
+/* Same neutral form surface before, during and after editing. */
+:root body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),textarea):focus{outline:none;caret-color:var(--accent)}
+:root body :is(input,textarea):focus-visible{outline:none}
+:root body :is(input,textarea):user-invalid{box-shadow:inset 0 0 0 1px var(--danger)}
+.access-row:focus-within{background:transparent}
+#exercise-dialog #exercise-search{background:color-mix(in srgb,var(--surface) 88%,transparent);padding-inline-start:40px}
+#exercise-dialog .exercise-search-bar::before{content:"";position:absolute;left:16px;top:50%;width:14px;height:14px;border:2px solid var(--muted);border-radius:50%;transform:translateY(-65%);z-index:5;pointer-events:none}
+#exercise-dialog .exercise-search-bar::after{content:"";position:absolute;left:29px;top:calc(50% + 5px);width:8px;height:2px;background:var(--muted);transform:rotate(45deg);z-index:5;pointer-events:none}
+
+:root[data-theme=light] body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):enabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface)}
+:root body :is(#recovery-create-dialog,#group-create-dialog) .form-card{background:transparent;padding:0;border:0;box-shadow:none}
+#recovery-create-dialog label[for=recovery-current]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

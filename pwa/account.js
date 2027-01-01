@@ -1184,9 +1184,10 @@ el("card-back").addEventListener("click",cardBack);
   sheet.addEventListener("touchstart",e=>{
     reset();
     const nested=sheet.dataset.nested==="true";
-    if(busy||e.touches.length!==1||e.target.closest("input,textarea,select")||
+    if(busy||e.touches.length!==1||e.target.closest("input,textarea,select,button,.kit-segments,.theme-picker,[role=slider]")||
        (!nested&&sheet.scrollTop>0&&!e.target.closest(".card-top")))return;
     const t=e.touches[0];
+    if(nested&&t.clientX>24)return;
     start={x:t.clientX,y:t.clientY,dy:0,time:e.timeStamp,nested};
   },{passive:true});
   sheet.addEventListener("touchmove",e=>{
@@ -1242,7 +1243,7 @@ function renderClientCard(p,body){
     }
     const goal=select("Цель тренировок",cardGoals,profile.goal),experience=select("Опыт тренировок",cardExperience,profile.experience);
     const chosen=new Set(profile.preferredDays);
-    const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else if(type==="text")input.maxLength=max;wrap.append(input);if(initial||section===screen)body.append(wrap);return input;};
+    const field=(title,value,type,max,min)=>{const wrap=label("label",title),input=document.createElement("input");input.type=type;input.value=value??"";input.placeholder=title;if(type==="number"){input.min=String(min);input.max=String(max);input.step="1";input.inputMode="numeric";}else if(type==="text")input.maxLength=max;wrap.append(input);if(initial||section===screen)body.append(wrap);return input;};
     let section="profile";
     if(initial||screen==="profile")body.append(label("strong",c.name));
     const age=field("Возраст, лет (необязательно)",profile.age,"number",120,1);
@@ -1362,7 +1363,7 @@ function renderHealth(){
     return;
   }
   const inputs={};
-  for(const [key,title] of healthFields){const wrap=label("label",title+" (необязательно)"),field=document.createElement("input");field.type="text";field.maxLength=200;field.autocapitalize="sentences";field.autocomplete="off";field.value=d.fields?.[key]||"";wrap.append(field);body.append(wrap);inputs[key]=field;}
+  for(const [key,title] of healthFields){const wrap=label("label",title+" (необязательно)"),field=document.createElement("input");field.type="text";field.placeholder=title;field.maxLength=200;field.autocapitalize="sentences";field.autocomplete="off";field.value=d.fields?.[key]||"";wrap.append(field);body.append(wrap);inputs[key]=field;}
   const check=document.createElement("input");check.type="checkbox";
   if(!p.trainer){const wrap=label("label","");wrap.append(check,document.createTextNode(" "+healthConsent));body.append(wrap);}
   const save=actionButton(p.trainer?"Сохранить изменения":"Сохранить анкету и согласие",async()=>{
@@ -1424,7 +1425,7 @@ function renderWorkout(body,d,save,dirty=()=>{}){
         line.append(num);
         function field(key,title,placeholder){
           const wrap=label("label",title),x=document.createElement("input");x.type="number";x.min=key==="load"?0:1;
-          x.step=key==="load"?"any":1;x.inputMode=key==="load"?"decimal":"numeric";x.placeholder=String(placeholder??"");
+          x.step=key==="load"?"any":1;x.inputMode=key==="load"?"decimal":"numeric";x.placeholder=String(placeholder??title);
           x.value=set[key]??"";x.disabled=!editable;x.oninput=()=>{set[key]=x.value===""?null:Number(x.value);dirty();};wrap.append(x);line.append(wrap);
         }
         field("amount",programAmount(row.unit),row.amount);
@@ -1504,7 +1505,7 @@ function workoutFields(e,body,render){
     const card=label("div","","form-card"),fields=label("div","","workout-numbers"),actions=label("div","","workout-actions");
     card.append(label("strong",(i+1)+". "+row.name),fields);
     function number(key,name){
-      const wrap=label("label",name),x=document.createElement("input");x.type="number";x.inputMode=key==="load"?"decimal":"numeric";
+      const wrap=label("label",name),x=document.createElement("input");x.type="number";x.placeholder=name;x.inputMode=key==="load"?"decimal":"numeric";
       x.min=key==="rest"||key==="load"?0:1;x.step=key==="load"?"any":1;x.value=row[key]??"";
       x.oninput=()=>{row[key]=x.value===""?null:Number(x.value);};wrap.append(x);fields.append(wrap);
     }
@@ -1637,7 +1638,7 @@ function renderPrograms(){
     workoutFields(e,body,renderPrograms);
   }else for(let i=0;i<e.rows.length;i++){
     const row=e.rows[i],card=label("div","","form-card");card.append(label("strong",row.name));
-    const input=(key,title,step,min,max)=>{const x=document.createElement("input");x.type="number";x.step=step;x.min=min;x.max=max;x.value=row[key]??"";x.addEventListener("input",()=>{row[key]=x.value===""?null:Number(x.value);});card.append(label("label",title),x);};
+    const input=(key,title,step,min,max)=>{const x=document.createElement("input");x.type="number";x.placeholder=title;x.step=step;x.min=min;x.max=max;x.value=row[key]??"";x.addEventListener("input",()=>{row[key]=x.value===""?null:Number(x.value);});card.append(label("label",title),x);};
     input("sets","Подходов","1",e.mode==="actual"?0:1,100);input("amount",programAmount(row.unit),"1",e.mode==="actual"?0:1,3600);
     if(["kg","machine"].includes(row.unit))input("load",exerciseUnits[row.unit],"any",0,10000);
     const note=document.createElement("input");note.maxLength=300;note.value=row.note;note.placeholder="Комментарий";note.addEventListener("input",()=>{row.note=note.value;});card.append(note);
@@ -1681,7 +1682,7 @@ function renderProgress(){
   if(e.editing){
     const inputs={};
     for(const [key,title] of Object.entries(measurementLabels)){
-      const input=document.createElement("input");input.type="number";input.step="0.1";input.min="0.1";input.value=d.values[key]??"";inputs[key]=input;
+      const input=document.createElement("input");input.type="number";input.placeholder=title;input.step="0.1";input.min="0.1";input.value=d.values[key]??"";inputs[key]=input;
       const field=label("label",title,"field");field.append(input);body.append(field);
     }
     body.append(label("p","Неизмеренные показатели оставь пустыми. При сохранении данные за эту дату заменяются.","hint"));
@@ -4643,7 +4644,7 @@ let pageSwipe=null;
 document.addEventListener("touchstart",e=>{
   const page=e.target?.closest?.("dialog.profile-page[open],#month-dialog[open]");
   const t=e.touches?.[0];
-  pageSwipe=page&&t&&e.touches.length===1&&t.clientX<=32?{x:t.clientX,y:t.clientY,page}:null;
+  pageSwipe=page&&t&&e.touches.length===1&&t.clientX<=24&&!e.target.closest("input,textarea,select,button,.kit-segments,.exercise-search-bar,[role=slider]")?{x:t.clientX,y:t.clientY,page}:null;
 },{passive:true});
 document.addEventListener("touchend",e=>{
   const start=pageSwipe;pageSwipe=null;const t=e.changedTouches?.[0];
@@ -4688,7 +4689,7 @@ window.addEventListener("popstate",async event=>{
 {
   let edge=null;
   document.addEventListener("touchstart",e=>{
-    if(e.touches.length!==1||busy||paymentPage||navigator.standalone!==true||navDepth<=0||pageSwipe||el("member-dialog").open||e.target.closest("input,textarea,select,#app-dock")){edge=null;return;}
+    if(e.touches.length!==1||busy||paymentPage||navigator.standalone!==true||navDepth<=0||pageSwipe||el("member-dialog").open||e.target.closest("input,textarea,select,#app-dock,.kit-segments,.theme-picker,[role=slider],button")){edge=null;return;}
     const t=e.touches[0];edge=t.clientX<=24?{x:t.clientX,y:t.clientY,claimed:false}:null;
   },{passive:true});
   document.addEventListener("touchmove",e=>{

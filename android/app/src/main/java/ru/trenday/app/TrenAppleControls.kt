@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
@@ -93,7 +92,7 @@ internal fun TrenGlassAction(
     GlassButton(backdrop=shared?:ownSource,theme=if(glass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
         contentColor=ink,staticFill=if(!glass&&!primary){
-            if(!theme.popupControls&&LocalTrenStandaloneAction.current&&!LocalTrenCardContent.current)theme.card else trenFieldFill()
+            if((theme.popupControls&&!theme.dark)||(!theme.popupControls&&LocalTrenStandaloneAction.current&&!LocalTrenCardContent.current))theme.card else trenFieldFill()
         }else Color.Unspecified,onClick=onClick,content=content)
 }
 
@@ -227,29 +226,32 @@ internal fun TrenFormField(
     val theme=LocalTrenGlassTheme.current
     val scheme=MaterialTheme.colorScheme
     val ink=if(enabled)theme.text else theme.muted
-    var focused by remember{mutableStateOf(false)}
-    Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
-        if(label!=null)CompositionLocalProvider(LocalContentColor provides if(isError)scheme.error else theme.muted){
-            ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)){label()}
-        }
-        androidx.compose.foundation.text.BasicTextField(
-            value=value,onValueChange=onValueChange,enabled=enabled,readOnly=readOnly,
-            singleLine=singleLine,minLines=minLines,maxLines=maxLines,
-            keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
-            textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,lineHeight=24.sp,color=ink),
-            cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
-            modifier=Modifier.fillMaxWidth().onFocusChanged{focused=it.isFocused}.then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
-            decorationBox={inner->
-                Box(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
-                    .background(trenFieldFill(),shape)
-                    .then(if(isError||focused&&!readOnly)Modifier.border(1.dp,if(isError)scheme.error else scheme.primary,shape) else Modifier)
-                    .padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
-                    if(value.isEmpty()&&placeholder!=null)CompositionLocalProvider(LocalContentColor provides theme.muted){placeholder()}
+    androidx.compose.foundation.text.BasicTextField(
+        value=value,onValueChange=onValueChange,enabled=enabled,readOnly=readOnly,
+        singleLine=singleLine,minLines=minLines,maxLines=maxLines,
+        keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
+        textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,lineHeight=24.sp,color=ink),
+        cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
+        modifier=modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
+        decorationBox={inner->
+            Column(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
+                .background(theme.card,shape)
+                .then(if(isError)Modifier.border(1.dp,scheme.error,shape) else Modifier)
+                .padding(horizontal=16.dp,vertical=4.dp),verticalArrangement=Arrangement.Center){
+                if(label!=null&&(value.isNotEmpty()||placeholder!=null))
+                    CompositionLocalProvider(LocalContentColor provides theme.muted){
+                        ProvideTextStyle(LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp)){label()}
+                    }
+                Box(Modifier.fillMaxWidth()){
+                    if(value.isEmpty()&&(placeholder!=null||label!=null))
+                        CompositionLocalProvider(LocalContentColor provides theme.muted){
+                            ProvideTextStyle(LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,lineHeight=24.sp)){(placeholder?:label)?.invoke()}
+                        }
                     inner()
                 }
             }
-        )
-    }
+        }
+    )
 }
 
 /** A page destination, not a centered action capsule. Whole row is tappable. */

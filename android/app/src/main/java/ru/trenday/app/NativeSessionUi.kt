@@ -272,10 +272,10 @@ internal fun AccessField(label:String,value:String,enabled:Boolean,first:Boolean
     val theme=LocalTrenGlassTheme.current
     val clear=Color.Transparent
     if(!first)GlassDivider(theme,Modifier.padding(start=16.dp))
-    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,singleLine=true,label={Text(label)},
+    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,singleLine=true,placeholder={Text(label)},
         keyboardOptions=KeyboardOptions(keyboardType=type,imeAction=if(last)ImeAction.Done else ImeAction.Next),
         visualTransformation=if(type==KeyboardType.Password)PasswordVisualTransformation() else VisualTransformation.None,
         colors=TextFieldDefaults.colors(focusedContainerColor=clear,unfocusedContainerColor=clear,disabledContainerColor=clear,
             focusedIndicatorColor=clear,unfocusedIndicatorColor=clear,disabledIndicatorColor=clear,
-            focusedLabelColor=theme.muted,unfocusedLabelColor=theme.muted,focusedTextColor=theme.text,unfocusedTextColor=theme.text))
+            focusedPlaceholderColor=theme.muted,unfocusedPlaceholderColor=theme.muted,focusedTextColor=theme.text,unfocusedTextColor=theme.text))
 }

@@ -32,6 +32,14 @@ class TrenGlassActionContractTest {
         }
     }
 
+    @Test fun pageBackOnlyStartsAtEdge(){
+        assertTrue(pageBackStartsAtEdge(0f,24f))
+        assertTrue(pageBackStartsAtEdge(24f,24f))
+        assertFalse(pageBackStartsAtEdge(25f,24f))
+        assertFalse(pageBackStartsAtEdge(180f,24f))
+        assertFalse(source("android/app/src/main/java/ru/trenday/app/ClientSheet.kt").contains("if(nested)Orientation.Horizontal"))
+    }
+
     @Test fun modalGlassHasNoRectangularBackingOrDetachedTopLine(){
         val popup=source("android/app/src/main/java/ru/trenday/app/TrenPopupDialog.kt")
         val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")

@@ -21,8 +21,8 @@
 <div class="access-row"><label for="reg-name">ФИО</label><input id="reg-name" name="name" required maxlength="60" autocomplete="name" pattern=".*\S\s+\S.*" title="Укажи фамилию и имя" placeholder="Фамилия и имя"></div>
 <div class="access-row"><label for="reg-email">Почта</label><input id="reg-email" name="email" type="email" required maxlength="160" placeholder="name@example.test" autocapitalize="off"></div>
 <div class="access-row"><label for="reg-password">Пароль</label><input id="reg-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Не менее 12 символов"></div>
-<div class="access-row" id="invite-field" hidden><label for="reg-invite">Код приглашения</label><input id="reg-invite" name="invite" maxlength="43" autocapitalize="off" spellcheck="false"></div>
-<div class="access-row"><label for="test-code">Код тестирования</label><input id="test-code" name="testCode" type="password" required maxlength="16" minlength="16" autocapitalize="off" autocomplete="off"></div>
+<div class="access-row" id="invite-field" hidden><label for="reg-invite">Код приглашения</label><input id="reg-invite" name="invite" maxlength="43" autocapitalize="off" spellcheck="false" placeholder="Код приглашения"></div>
+<div class="access-row"><label for="test-code">Код тестирования</label><input id="test-code" name="testCode" type="password" required maxlength="16" minlength="16" autocapitalize="off" autocomplete="off" placeholder="Код тестирования"></div>
 </div>
 <button class="primary" type="submit">Создать аккаунт</button></form></section>
 <section class="view access" id="login" hidden>
@@ -30,7 +30,7 @@
 <form id="login-form" method="post" autocomplete="off">
 <div class="access-panel">
 <div class="access-row"><label for="login-email">Почта</label><input id="login-email" name="email" type="email" required maxlength="160" autocapitalize="off" placeholder="name@example.test"></div>
-<div class="access-row"><label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></div>
+<div class="access-row"><label for="login-password">Пароль</label><input id="login-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password" placeholder="Пароль"></div>
 </div>
 <button class="primary" type="submit">Войти</button></form>
 <button id="recovery-reset-open" type="button">Забыли пароль?</button>
@@ -44,10 +44,10 @@
 <form id="recovery-reset-form" autocomplete="off">
 <p>Введи резервный код из профиля. Восстановление по почте пока недоступно.</p>
 <div class="access-panel">
-<div class="access-row"><label for="recovery-email">Почта</label><input id="recovery-email" type="email" required maxlength="160" autocomplete="username"></div>
-<div class="access-row"><label for="recovery-code">Резервный код</label><input id="recovery-code" type="password" required minlength="43" maxlength="43" autocomplete="off" autocapitalize="off"></div>
-<div class="access-row"><label for="recovery-new">Новый пароль</label><input id="recovery-new" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
-<div class="access-row"><label for="recovery-repeat">Повтори пароль</label><input id="recovery-repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+<div class="access-row"><label for="recovery-email">Почта</label><input id="recovery-email" type="email" required maxlength="160" autocomplete="username" placeholder="Почта"></div>
+<div class="access-row"><label for="recovery-code">Резервный код</label><input id="recovery-code" type="password" required minlength="43" maxlength="43" autocomplete="off" autocapitalize="off" placeholder="Резервный код"></div>
+<div class="access-row"><label for="recovery-new">Новый пароль</label><input id="recovery-new" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Новый пароль"></div>
+<div class="access-row"><label for="recovery-repeat">Повтори пароль</label><input id="recovery-repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Повтори пароль"></div>
 </div>
 <p class="hint">Новый пароль должен содержать от 12 до 128 символов.</p>
 <button id="recovery-reset-submit" type="submit" class="primary">Изменить пароль</button>
@@ -63,7 +63,7 @@
 <div class="form-card"><h2 id="account-name"></h2><p id="account-email"></p><small id="client-group" hidden></small><small id="exercise-group" hidden></small></div>
 <div class="action-group"><button class="navigation-row" id="edit-name" type="button">Изменить ФИО</button><button class="secondary" id="profile-switch" type="button" hidden>Сменить группу</button></div>
 <div class="navigation-group"><button class="navigation-row" id="group-join-open" data-go="join" hidden>Вступить по приглашению</button><button class="navigation-row" id="exercise-open" type="button" hidden>Справочник упражнений</button><button class="navigation-row" id="announcements-open" type="button" hidden>Системные объявления</button><button class="navigation-row" id="support-open" data-version="__TRENDAY_VERSION__" type="button" hidden>Техническая поддержка</button></div>
-<p class="hint section-note">Только вымышленные данные</p><div class="action-group"><button id="recovery-create-open" class="secondary" type="button">Резервный код восстановления</button><button class="danger-button" id="logout" type="button">Выйти из аккаунта</button></div><dialog id="recovery-create-dialog"><form id="recovery-create-form" class="form-card" autocomplete="off"><h2>Резервный код</h2><p class="hint">Если забудешь пароль, этот одноразовый код позволит восстановить доступ без почты. Сохрани его в надёжном месте и никому не передавай. Новый код отменяет предыдущий.</p><label for="recovery-current">Текущий пароль</label><input id="recovery-current" type="password" required minlength="12" maxlength="128" autocomplete="current-password"><button id="recovery-create-submit" type="submit" class="primary">Создать новый код</button><input id="recovery-output" readonly hidden aria-label="Резервный код"><p id="recovery-create-note" class="hint" role="status"></p><button id="recovery-create-close" class="secondary" type="button">Закрыть</button></form></dialog></section>
+<p class="hint section-note">Только вымышленные данные</p><div class="action-group"><button id="recovery-create-open" class="secondary" type="button">Резервный код восстановления</button><button class="danger-button" id="logout" type="button">Выйти из аккаунта</button></div><dialog id="recovery-create-dialog"><form id="recovery-create-form" class="form-card" autocomplete="off"><h2>Резервный код</h2><p class="hint">Если забудешь пароль, этот одноразовый код позволит восстановить доступ без почты. Сохрани его в надёжном месте и никому не передавай. Новый код отменяет предыдущий.</p><label for="recovery-current">Текущий пароль</label><input id="recovery-current" type="password" required minlength="12" maxlength="128" autocomplete="current-password" placeholder="Текущий пароль"><button id="recovery-create-submit" type="submit" class="primary">Создать новый код</button><input id="recovery-output" readonly hidden aria-label="Резервный код"><p id="recovery-create-note" class="hint" role="status"></p><button id="recovery-create-close" class="secondary" type="button">Закрыть</button></form></dialog></section>
 <section class="view" id="app-settings" hidden><h1 class="page-title">Настройки</h1>
 <div class="form-card"><h2>Оформление</h2><div class="theme-picker" role="group" aria-label="Тема приложения"><button type="button" class="secondary" id="app-theme-light" aria-pressed="false">День</button><button type="button" class="secondary" id="app-theme-dark" aria-pressed="true">Ночь</button><button type="button" class="secondary" id="app-theme-system" aria-pressed="false">Системная</button></div><p class="hint" id="app-theme-caption">Ночной режим</p><div class="glass-blur-setting"><label for="app-glass-blur">Размытие: <output id="app-glass-blur-value" for="app-glass-blur">0 dp</output></label><input id="app-glass-blur" aria-label="Размытие стекла" type="range" min="0" max="16" step="1" value="0"></div></div>
 <div class="field" id="push-settings-panel" hidden><div class="form-card"><h2>Уведомления</h2><p class="hint">Категории push для всех устройств. История в приложении сохраняется.</p><label class="theme-switch-row"><span>Чат</span><input id="push-chat" type="checkbox" role="switch" disabled></label><label class="theme-switch-row"><span>Расписание и заявки</span><input id="push-schedule" type="checkbox" role="switch" disabled></label></div><div class="action-group"><button id="push-save" class="secondary" type="button" disabled>Сохранить</button></div><div class="push-device action-group"><strong>Это устройство</strong><p id="push-device-note" class="hint" role="status">Проверяем…</p><button id="push-device-toggle" class="secondary" type="button" disabled>Включить push</button><button id="push-device-test" class="secondary" type="button" hidden>Тестовое уведомление</button></div><p id="push-settings-note" class="hint" role="status"></p></div>
@@ -71,7 +71,7 @@
 <div class="form-card"><h2>Диагностика</h2><p id="app-connection" class="hint" role="status">Проверка соединения…</p><button class="secondary" id="app-check" type="button">Проверить соединение</button><a class="secondary diagnostic-link" href="./?diagnostics=1">Уведомления и технический тест</a></div>
 <div class="form-card"><h2>О приложении</h2><p>TrenDay __TRENDAY_VERSION__ · закрытый тест.</p></div></section>
 <section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
-<form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false"><button class="primary" type="submit">Вступить</button></form></section>
+<form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false" placeholder="Код приглашения"><button class="primary" type="submit">Вступить</button></form></section>
 <section class="view" id="group" hidden><div class="group-heading"><div class="eyebrow" id="group-role"></div><h1 class="page-title" id="group-title"></h1><div id="group-profile-details" class="group-profile-details" hidden><img id="group-logo" class="group-logo" alt="Логотип группы" hidden><div><p id="group-gym" hidden></p><p id="group-address" class="hint" hidden></p></div></div><button class="text-button" id="group-switch" type="button" hidden>Сменить группу</button></div><div id="trainer-tools" hidden><h2>Клиенты</h2><div id="members" class="navigation-group"></div>
 <dialog class="member-dialog" id="group-action-menu" aria-labelledby="group-action-title">
 <h2 id="group-action-title">Действия группы</h2>
@@ -82,7 +82,7 @@
 <dialog class="member-dialog" id="group-create-dialog">
 <h2>Создать группу</h2>
 <form id="group-create-form" class="field" method="post">
-<label for="group-create-name">Название группы</label><input id="group-create-name" name="name" autocomplete="off" required maxlength="80">
+<label for="group-create-name">Название группы</label><input id="group-create-name" name="name" autocomplete="off" required maxlength="80" placeholder="Название группы">
 
 <button type="submit" class="primary">Создать группу</button><button type="button" id="group-create-close" class="secondary">Отмена</button><p id="group-create-note" role="status" class="hint"></p></form></dialog>
 <dialog id="invite-dialog" class="member-dialog"><h2>Приглашения</h2><strong id="invite-heading"></strong><p class="hint">Одноразовый код на 7 дней.</p><button id="make-invite" class="primary" type="button">Создать приглашение</button>
@@ -90,7 +90,7 @@
 <button class="secondary" type="button" id="invite-close">Готово</button><p class="hint" id="invite-note" role="status"></p></dialog></div>
 <div id="client-overview" class="field" hidden></div></section>
 <section class="view" id="settings" hidden><div class="hero compact"><h1>Настройки группы</h1></div>
-<form id="rename-form" class="form-card" method="post"><h2>Название</h2><label for="rename-name">Название группы</label><input id="rename-name" name="name" required maxlength="80"><button class="primary" type="submit">Сохранить название</button></form>
+<form id="rename-form" class="form-card" method="post"><h2>Название</h2><label for="rename-name">Название группы</label><input id="rename-name" name="name" required maxlength="80" placeholder="Название группы"><button class="primary" type="submit">Сохранить название</button></form>
 <form id="group-profile-form" class="form-card" method="post"><h2>Зал и логотип</h2>
 <label for="group-profile-gym">Название зала</label><input id="group-profile-gym" name="gym" maxlength="100" placeholder="Необязательно">
 <label for="group-profile-address">Адрес зала</label><input id="group-profile-address" name="address" maxlength="240" placeholder="Необязательно">
@@ -102,8 +102,8 @@
 <form id="tariff-form" class="form-card" method="post"><h2>Тарифы</h2>
 <p class="hint" id="tariff-state"></p>
 <label for="tariff-mode">Обычные тренировки</label><select id="tariff-mode" name="mode"><option value="per_session">За тренировку</option><option value="monthly">Месячный абонемент</option></select>
-<label for="tariff-price">Стоимость, ₽</label><input id="tariff-price" name="price" inputmode="decimal" maxlength="12" required>
-<div class="field" id="tariff-count-field" hidden><label for="tariff-count">Занятий в абонементе</label><input id="tariff-count" name="count" type="number" min="1" max="100"></div>
+<label for="tariff-price">Стоимость, ₽</label><input id="tariff-price" name="price" inputmode="decimal" maxlength="12" required placeholder="Стоимость, ₽">
+<div class="field" id="tariff-count-field" hidden><label for="tariff-count">Занятий в абонементе</label><input id="tariff-count" name="count" type="number" min="1" max="100" placeholder="Занятий в абонементе"></div>
 <label for="tariff-personal">Персональная тренировка, ₽</label><input id="tariff-personal" name="personal" inputmode="decimal" maxlength="12" placeholder="Не задано">
 <p class="hint">Персональная тренировка оплачивается отдельно. Сохранение тарифа не начисляет и не списывает занятия.</p>
 <button class="primary" type="submit">Сохранить тарифы</button></form>
@@ -112,7 +112,7 @@
 <section class="view" id="work" hidden><button class="back" data-go="settings">‹ Настройки группы</button><div class="hero compact"><h1>Рабочий график</h1><p>Настрой время работы и регулярные перерывы. Они будут определять доступные начала занятий.</p></div>
 <form id="work-form" class="form-card" method="post">
 <label for="work-timezone">Часовой пояс группы</label><input id="work-timezone" name="timezone" required maxlength="80" placeholder="Asia/Vladivostok" list="timezones" autocapitalize="off"><datalist id="timezones"><option value="Asia/Vladivostok"><option value="Europe/Moscow"><option value="Asia/Yekaterinburg"><option value="Asia/Novosibirsk"><option value="Asia/Irkutsk"><option value="Europe/Berlin"><option value="UTC"></datalist>
-<div class="time-pair"><div class="field"><label for="work-duration">Занятие, мин</label><input id="work-duration" name="duration" type="number" min="15" max="180" required></div><div class="field"><label for="work-step">Шаг начала, мин</label><input id="work-step" name="step" type="number" min="5" max="120" required></div></div>
+<div class="time-pair"><div class="field"><label for="work-duration">Занятие, мин</label><input id="work-duration" name="duration" type="number" min="15" max="180" required placeholder="Занятие, мин"></div><div class="field"><label for="work-step">Шаг начала, мин</label><input id="work-step" name="step" type="number" min="5" max="120" required placeholder="Шаг начала, мин"></div></div>
 <h2>Рабочие дни</h2><div id="work-days"></div><button class="primary" type="submit">Сохранить график</button></form></section>
 <section class="view" id="calendar" hidden>
 
@@ -186,7 +186,7 @@
 <dialog id="announcements-dialog" class="member-dialog profile-page"><div class="card-top"><button id="announcements-close" class="icon-button page-close" type="button" aria-label="Закрыть"></button><h2 id="announcements-title">Системные объявления</h2></div><div id="announcements-body" class="field"></div><p id="announcements-note" class="hint" role="status"></p></dialog>
 <dialog id="support-dialog" class="member-dialog profile-page"><div class="card-top"><button id="support-close" class="icon-button page-close" type="button" aria-label="Закрыть"></button><h2 id="support-title">Техническая поддержка</h2></div><div id="support-body" class="field"></div><p id="support-note" class="hint" role="status"></p></dialog>
 <dialog id="name-dialog" class="member-dialog profile-page" aria-label="Изменить ФИО" data-nested="true"><div class="card-top"><button id="cancel-name" class="icon-button page-close" type="button" aria-label="Назад"></button><h2>Изменить ФИО</h2></div>
-<form id="name-form" method="post"><label for="my-name">ФИО</label><input id="my-name" name="name" autocomplete="name" maxlength="60" required>
+<form id="name-form" method="post"><label for="my-name">ФИО</label><input id="my-name" name="name" autocomplete="name" maxlength="60" required placeholder="ФИО">
 <small class="hint">Фамилия и имя, отчество по желанию. Изменения будут видны во всех твоих группах.</small>
 <div id="name-note" role="status"></div><button type="submit" class="primary">Сохранить</button>
 </form></dialog>

@@ -3,6 +3,9 @@ package ru.trenday.app
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -31,6 +34,8 @@ internal fun ClientLoading(busy:Boolean){
             modifier=Modifier.size(22.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,strokeWidth=2.dp)
     }
 }
+
+internal fun pageBackStartsAtEdge(x:Float,edge:Float)=x>=0f&&x<=edge
 
 /** The dialog owns its security policy and decides whether leaving needs confirmation. */
 @Composable
@@ -83,14 +88,36 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
             }
         }
     }
+    // A horizontal page-return gesture belongs exclusively to the left edge.
+    // The full content area must remain available to sliders, lenses and text selection.
+    val returnGesture=if(nested)Modifier.pointerInput(enabled,exiting){
+        if(!enabled||exiting)return@pointerInput
+        awaitEachGesture {
+            val down=awaitFirstDown(requireUnconsumed=false)
+            if(!pageBackStartsAtEdge(down.position.x,24.dp.toPx()))return@awaitEachGesture
+            var claimed=false
+            while(true){
+                val event=awaitPointerEvent()
+                val change=event.changes.firstOrNull{it.id==down.id}?:break
+                if(event.changes.count{it.pressed}>1||change.isConsumed){pull=0f;break}
+                val delta=change.position-down.position
+                if(!claimed){
+                    if(kotlin.math.abs(delta.y)>viewConfiguration.touchSlop&&kotlin.math.abs(delta.y)>=delta.x)break
+                    if(delta.x>viewConfiguration.touchSlop&&delta.x>1.5f*kotlin.math.abs(delta.y))claimed=true
+                }
+                if(claimed){pull=delta.x.coerceAtLeast(0f);change.consume()}
+                if(!change.pressed){if(claimed)finish(0f);break}
+            }
+        }
+    }else Modifier.draggable(rememberDraggableState{pull=(pull+it).coerceAtLeast(0f)},Orientation.Vertical,
+        enabled=enabled&&!exiting,onDragStopped={finish(it)})
     Box(Modifier.fillMaxSize().then(if(fullPage)Modifier else Modifier.statusBarsPadding().padding(top=10.dp))){
         Surface(modifier=Modifier.fillMaxSize().graphicsLayer{
                 translationY=if(nested)0f else position+(size.height-position)*slide.value
                 translationX=if(nested)position+(size.width-position)*slide.value else 0f
             }
             .then(modifier).then(if(nested)Modifier else Modifier.nestedScroll(scroll))
-            .draggable(rememberDraggableState{pull=(pull+it).coerceAtLeast(0f)},if(nested)Orientation.Horizontal else Orientation.Vertical,
-                enabled=enabled&&!exiting,onDragStopped={finish(it)}),
+            .then(returnGesture),
             shape=if(fullPage) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
             Column{
                 if(!fullPage&&nested)Spacer(Modifier.height(8.dp))

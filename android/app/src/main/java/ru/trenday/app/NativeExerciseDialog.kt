@@ -116,7 +116,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                 state=listState,contentPadding=PaddingValues(bottom=64.dp)){
                 item{
                     TrenSegments(listOf("Активные","Архив"),if(archived)1 else 0,!busy){archived=it==1}
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     CardChoice("Категория",mapOf("" to "Все категории")+exerciseCategories,category,!busy){category=it}
                     if(error!=null){
                         Text(error.orEmpty(),color=scheme.error)
@@ -128,7 +128,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                         query.isNotBlank()||category.isNotEmpty()->"Ничего не найдено"
                         archived->"Архив пуст"
                         else->"Нет упражнений"
-                    },Modifier.padding(horizontal=8.dp,vertical=12.dp),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+                    },Modifier.padding(horizontal=8.dp,vertical=8.dp),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                 }
                 items(rows,key={it.getString("id")}){item->
                     val custom=item.optBoolean("custom")
@@ -137,7 +137,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                     Surface(color=scheme.surface,shape=RoundedCornerShape(top,top,bottom,bottom)){
                         Column{
                             Row(Modifier.fillMaxWidth().clickable(enabled=!busy){editing=item;error=null}
-                                .padding(horizontal=16.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+                                .padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                     Text(item.optString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                                     Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
@@ -152,7 +152,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
             CompositionLocalProvider(LocalTrenControlBackdrop provides searchBackdrop){
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().padding(bottom=8.dp),
                     horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                    GlassSearch(query,{query=it},searchBackdrop,theme,Modifier.weight(1f),placeholder="Поиск упражнения",enabled=!busy)
+                    GlassSearch(query,{query=it},searchBackdrop,theme.copy(blur=24f,depth=0f),Modifier.weight(1f),placeholder="Поиск упражнения",enabled=!busy)
                     if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)
                 }
             }

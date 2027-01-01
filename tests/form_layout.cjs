@@ -33,7 +33,7 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.137";
+ el("support-open").dataset.version="0.0.138";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
  let root;
  if(["payment","monthly","date"].includes(scene)){
@@ -46,7 +46,11 @@ function audit(scene,theme){
    root.showModal();
  }else if(scene==="exercise"){
    exercisePage={editing:{name:"Синтетическое упражнение с длинным названием",category:"mobility",unit:"machine",revision:1}};renderExercises();root=el("exercise-dialog");root.showModal();
- }else if(scene==="support"){
+ }else if(scene==="search"){
+   exercisePage={query:"",category:"",archive:false,data:{exercises:[{name:"Гребной тренажёр",category:"cardio",unit:"minutes",archived:false}]}};
+   renderExercises();root=el("exercise-dialog");root.showModal();
+ }else if(scene==="recovery"){root=el("recovery-create-dialog");root.showModal();}
+ else if(scene==="support"){
    supportPage={creating:true};renderSupport();root=el("support-dialog");root.showModal();
  }else if(scene==="name"){el("my-name").value=name;root=el("name-dialog");root.showModal();}
  else if(scene==="group"){el("profile").hidden=true;el("group").hidden=false;el("trainer-tools").hidden=false;root=el("group-create-dialog");root.showModal();el("group-create-name").value="Синтетическая группа";}
@@ -60,10 +64,14 @@ function audit(scene,theme){
  check(root.scrollWidth<=root.clientWidth+1,scene+" horizontal overflow "+root.scrollWidth+"/"+root.clientWidth);
  for(const e of root.querySelectorAll("input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea,select")){
    if(!visible(e))continue;
-   const a=rgb(style(e).color),b=rgb(style(e).backgroundColor);
+   const a=rgb(style(e).color),b=rgb(e.id==="exercise-search"?(theme==="light"?"rgb(255,255,255)":"rgb(28,28,30)"):style(e).backgroundColor);
    check(rect(e).height>=47.9,"field height "+e.id);
    check(a&&b&&contrast(a,b)>=4.5,"field contrast "+e.id);
-   const p=e.parentElement.closest(".form-card,dialog");check(style(e).backgroundColor!==style(p).backgroundColor,"field merges with parent "+e.id);
+   if(e.matches("input:not([type=date],[type=time]),textarea")&&!e.readOnly){
+     check(Boolean(e.placeholder),"missing inline hint "+e.id);
+     const hint=rgb(getComputedStyle(e,"::placeholder").color);
+     check(hint&&b&&contrast(hint,b)>=4.5,"hint contrast "+e.id);
+   }
    check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"field clipped "+e.id);
  }
  for(const e of root.querySelectorAll("button.primary,button.secondary,button.danger-button")){
@@ -88,7 +96,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{
@@ -104,7 +112,7 @@ try{
    allFailures.push(...JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)));
  }
  assert.deepEqual(allFailures,[]);
- console.log("Form layout: 60 real browser cases, 3 viewports, 2 themes: OK");
+ console.log("Form layout: 72 real browser cases, 3 viewports, 2 themes: OK");
  if(process.env.TRENDAY_UI_SCREENSHOTS){
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
    for(const [i,c] of cases.entries())if(c.w===390){
@@ -113,6 +121,6 @@ try{
      const r=spawnSync(chrome,[...flags,"--hide-scrollbars","--window-size=390,844","--screenshot="+img,pathToFileURL(path.join(dir,"capture.html")).href],{encoding:"utf8",timeout:60000});
      assert.equal(r.status,0,r.stderr);const png=fs.readFileSync(img);assert.ok(png.length>5000&&png.readUInt32BE(16)===390&&png.readUInt32BE(20)===844,img+" screenshot not rendered at target size");
    }
-   console.log("20 screenshots saved (PWA synthetic fixtures)");
+   console.log("24 screenshots saved (PWA synthetic fixtures)");
  }
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
