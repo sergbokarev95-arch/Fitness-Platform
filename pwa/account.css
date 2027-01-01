@@ -1132,8 +1132,8 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 /* Classic scrollbars must not steal 15px from the right grid margin.
    Touch, wheel, keyboard and programmatic scrolling remain native. */
-.signed-in.workout-grid-screen .content-scroll{scrollbar-width:none}
-.signed-in.workout-grid-screen .content-scroll::-webkit-scrollbar{display:none}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .content-scroll{scrollbar-width:none}
+.signed-in:is(.workout-grid-screen,.profile-grid-screen) .content-scroll::-webkit-scrollbar{display:none}
 
 #app-dock .dock-item{letter-spacing:-.3px;white-space:nowrap;padding-inline:0}
 
