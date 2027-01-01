@@ -3,6 +3,8 @@ package ru.trenday.app
 import android.os.Build
 import android.os.Bundle
 import android.content.res.Configuration
+import android.view.MotionEvent
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -59,8 +61,13 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private var foreground by mutableStateOf(false)
+    private val chatTransition by lazy { TrenChatWindowTransition(window.decorView) }
+    override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
+        if(chatTransition.running)return true
+        return super.dispatchTouchEvent(ev)
+    }
     override fun onResume(){super.onResume();foreground=true}
-    override fun onPause(){foreground=false;super.onPause()}
+    override fun onPause(){chatTransition.cancelMotion();foreground=false;super.onPause()}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeOfflineCache.init(applicationContext)
@@ -131,7 +138,8 @@ class MainActivity : ComponentActivity() {
                         prefs.edit().putInt("glass_blur",normalized).apply()
                     }
                 }
-                CompositionLocalProvider(LocalTrenGlassTheme provides TrenGlassAppearance.theme(dark,glassBlur,brand)){
+                CompositionLocalProvider(LocalTrenGlassTheme provides TrenGlassAppearance.theme(dark,glassBlur,brand),
+                    LocalChatWindowTransition provides chatTransition){
                     Surface(Modifier.fillMaxSize().capturePopupAnchor(),color=bg){
                         NativeSessionGate(dark,themeMode,setTheme,foreground){account,token,reload,logout,busy,message,offline->
                             key(account.id){
@@ -389,7 +397,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             if(i!=5)trainingDay=null
         }
     }
-    fun goBack(){
+    fun goBackImmediate(){
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
         if(selected==1){navigate(0);return}
@@ -398,6 +406,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             selected=history.last()
             history=history.copyOf(history.size-1)
         }
+    }
+    val chatTransition=LocalChatWindowTransition.current
+    ChatTransitionLifetime(group?.id,token)
+    fun goBack(){
+        if(chatTransition?.running==true)return
+        if(selected==2&&!settingsOpen&&chatTransition!=null)
+            chatTransition.close(bg.toArgb(),surface.toArgb(),ink.toArgb()){goBackImmediate()}
+        else goBackImmediate()
     }
     BackHandler(settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
@@ -856,9 +872,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!settingsOpen&&selected!=2&&group!=null){
             Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+(if(workoutGrid)16.dp else 12.dp))){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                    TrenGlassIconButton(onClick={navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
-                        TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
-                    }
+                    TrenFloatingChatButton(bg,surface,ink){navigate(2)}
                 }
                 TrenUnreadBadge(activeChatUnread.values.sumOf{it.toLong()}.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),Modifier.align(Alignment.TopEnd))
             }

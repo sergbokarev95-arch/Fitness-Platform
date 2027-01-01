@@ -30,14 +30,18 @@ async function test(){
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
 
-// Android 0.0.146 emergency recovery: keep the previously working single
-// route (0.0.144) without live overlay, custom clip or animated cover.
-// Browser origin animation remains covered by the tests above.
+// Android motion uses an independent platform window drawable and a single
+// normal route; no animated Compose content, clipping or backdrop capture.
 const nativeDir="android/app/src/main/java/ru/trenday/app/";
 const shell=fs.readFileSync(nativeDir+"MainActivity.kt","utf8");
+const native=fs.readFileSync(nativeDir+"TrenChatWindowTransition.kt","utf8");
 assert.equal((shell.match(/\bNativeChatPanel\s*\(/g)||[]).length,1);
 assert.match(shell,/if\(selected==2&&!settingsOpen&&group!=null\)\s*\{/);
-assert.match(shell,/TrenGlassIconButton\(onClick=\{navigate\(2\)\}/);
-assert.doesNotMatch(shell,/TrenChatOriginScreen|TrenChatOriginCover|TrenChatMotionEffect|chatMotion/);
+assert.match(shell,/TrenFloatingChatButton\(bg,surface,ink\)\{navigate\(2\)\}/);
+assert.match(shell,/chatTransition.close\(bg.toArgb\(\),surface.toArgb\(\),ink.toArgb\(\)\)\{goBackImmediate\(\)\}/);
+assert.match(native,/host.overlay.add\(shape\)/);
+assert.match(native,/animate\(260,\{shape.progress=it\}\)\{\s*swap\(\)/);
+assert.match(native,/animate\(100,\{shape.coverage=it\}\)\{\s*swap\(\)/);
+assert.doesNotMatch(native,/\b(?:NativeChatPanel|rememberLayerBackdrop|layerBackdrop|graphicsLayer|drawWithContent|clipPath|Animatable|LaunchedEffect)\s*\(/);
 assert.equal(fs.existsSync(nativeDir+"TrenChatOriginScreen.kt"),false);
-console.log("Native chat: last working single-screen route restored OK");
+console.log("Native chat: single route, independent window drawable, route swap under opaque cover OK");
