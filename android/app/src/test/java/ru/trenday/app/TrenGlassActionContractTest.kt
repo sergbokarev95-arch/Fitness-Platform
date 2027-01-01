@@ -25,7 +25,7 @@ class TrenGlassActionContractTest {
 
     @Test fun opticalBranchUsesOriginalKitPrimitiveAndNoExternalPaint() {
         val kit = source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
-        val action = kit.substringAfter("if(enabled && theme.useOptics() && !(theme.popupControls && style==GlassButtonStyle.Primary)) {").substringBefore("} else {")
+        val action = kit.substringAfter("if(enabled && theme.useOptics() && style!=GlassButtonStyle.Primary) {").substringBefore("} else {")
         assertTrue(action.contains("LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,"))
         for (forbidden in listOf(".border(", ".background(", ".shadow(", ".graphicsLayer", "Box(")) {
             assertFalse(action.contains(forbidden))
@@ -38,6 +38,21 @@ class TrenGlassActionContractTest {
         assertFalse(pageBackStartsAtEdge(25f,24f))
         assertFalse(pageBackStartsAtEdge(180f,24f))
         assertFalse(source("android/app/src/main/java/ru/trenday/app/ClientSheet.kt").contains("if(nested)Orientation.Horizontal"))
+    }
+
+    @Test fun semanticActionsAndDateControlsUseOnePalette(){
+        val controls=source("android/app/src/main/java/ru/trenday/app/TrenAppleControls.kt")
+        val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")
+        assertTrue(kit.contains("val primary=theme.accent"))
+        assertTrue(kit.contains("style!=GlassButtonStyle.Primary"))
+        assertTrue(controls.contains("if(theme.popupControls||LocalTrenCardContent.current)trenInsetFill() else theme.card"))
+        assertTrue(controls.contains("TrenChoiceOption(label,selected,onClick,enabled)"))
+        val wheels=source("android/app/src/main/java/ru/trenday/app/TimeWheelField.kt")
+        assertTrue(wheels.contains("setTextSize(textSize)"))
+        assertTrue(wheels.contains("TrenDesignTokens.typeHeading.sp.toPx()"))
+        assertTrue(wheels.contains("TrenValueRow(label,"))
+        val hub=source("android/app/src/main/java/ru/trenday/app/NativeTrainingHub.kt")
+        assertTrue(hub.contains("Column(verticalArrangement=Arrangement.spacedBy(0.dp))"))
     }
 
     @Test fun modalGlassHasNoRectangularBackingOrDetachedTopLine(){
@@ -57,8 +72,8 @@ class TrenGlassActionContractTest {
         val editor = source("android/app/src/main/java/ru/trenday/app/MainActivity.kt").substringAfter("private fun DayExceptionDialog(")
         assertTrue(editor.contains("GlassPopup(backdrop,theme"))
         assertTrue(editor.contains("LocalTrenControlBackdrop provides popup"))
-        assertTrue(editor.contains("GlassButtonStyle.Primary"))
-        assertTrue(editor.indexOf("GlassButtonStyle.Primary") < editor.indexOf("GlassButtonStyle.Cancel"))
+        assertTrue(editor.contains("primary=intervals.isNotEmpty(),danger=intervals.isEmpty()"))
+        assertTrue(editor.indexOf("primary=intervals.isNotEmpty()") < editor.indexOf("ShellButton(\"Отмена\""))
         val lens = source("android/glassui/src/main/java/dev/appleuikit/glass/LiquidSegments.kt")
         assertTrue(lens.contains("lerp(thumbColor, pressedFill, progress)"))
         assertTrue(lens.contains("if(lightDay) Color(0xFFE6E6EB)"))

@@ -54,6 +54,8 @@ function checkLayout({w,h,theme,month,lastDay}){
  check(timeRight.every(v=>near(v,timeRight[0])),"time column not aligned");
  check(all(".workout-member-times small").every(e=>getComputedStyle(e).textAlign==="right"),"time alignment");
  check(all(".workout-day").length===Number(lastDay),"days lost");
+ check(getComputedStyle(q(".workout-month-grid")).rowGap==="0px","calendar rows have extra gaps");
+ check(rect(q(".workout-month-grid")).height<=24+6*48,"calendar stretched vertically");
  check(q(".workout-member strong").textContent===name,"name lost");
  q(".workout-client-picker summary").click();
  const pick=q(".workout-client-picker button");

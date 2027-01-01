@@ -89,7 +89,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                             Box{
                                 ShellButton(measurementLabels[metric].orEmpty(),{metricsOpen=true},enabled=!busy)
                                 if(metricsOpen)DiaryDialog(onDismissRequest={metricsOpen=false},title={Text("Показатель")},
-                                    text={measurementLabels.forEach{(key,title)->ShellButton(title,{metric=key;metricsOpen=false},primary=metric==key)}},
+                                    text={measurementLabels.forEach{(key,title)->ShellButton(title,{metric=key;metricsOpen=false},selected=metric==key)}},
                                     confirmButton={ShellButton("Отмена",{metricsOpen=false})})
                             }
                             val points=d.getJSONArray("measurements").objects().mapNotNull{row->val v=row.getJSONObject("values");if(v.has(metric))ProgressPoint(row.getString("date"),v.getDouble(metric)) else null}.reversed()
@@ -105,7 +105,7 @@ internal fun NativeProgressDialog(token:String,groupId:String,clientId:String?,o
                                 Box{
                                     ShellButton(title(s),{workloadOpen=true},enabled=!busy)
                                     if(workloadOpen)DiaryDialog(onDismissRequest={workloadOpen=false},title={Text("Упражнение")},
-                                        text={works.forEachIndexed{i,x->ShellButton(title(x),{workload=i;workloadOpen=false},primary=x==s)}},
+                                        text={works.forEachIndexed{i,x->ShellButton(title(x),{workload=i;workloadOpen=false},selected=x==s)}},
                                         confirmButton={ShellButton("Отмена",{workloadOpen=false})})
                                 }
                                 ProgressGraph(s.getJSONArray("points").objects().map{ProgressPoint(it.getString("date"),it.getDouble("value"))},if(s.getString("unit")=="kg")"кг" else "ед. тренажёра")

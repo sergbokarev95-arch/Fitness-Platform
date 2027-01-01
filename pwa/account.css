@@ -655,8 +655,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .date-drum{position:relative;height:132px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .date-drum::-webkit-scrollbar{display:none}
 .date-drum:before,.date-drum:after{content:"";display:block;height:44px}
-.date-drum span{display:block;scroll-snap-align:center;text-align:center;line-height:44px;opacity:.48;font-size:var(--td-type-body);cursor:pointer;font-variant-numeric:tabular-nums}
-.date-drum .chosen{opacity:1;font-weight:500}
+.date-drum span{display:block;scroll-snap-align:center;text-align:center;line-height:44px;color:var(--muted);font-size:var(--td-type-heading);cursor:pointer;font-variant-numeric:tabular-nums}
+.date-drum .chosen{color:var(--text);font-weight:500}
 .card-stats div+div{border-inline-start:1px solid var(--line)}
 :is(#payments-body,#client-overview) .card-link{position:relative}
 :is(#payments-body,#client-overview) .card-link+.card-link::before,.profile-block div+div::before{content:"";position:absolute;inset:0 0 auto 46px;height:1px;background:currentColor;opacity:.16;transform:scaleY(.5)}
@@ -986,7 +986,7 @@ body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],
 
 /* Static actions are solid; the dock, floating actions and overlay controls retain glass. */
 :is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.text-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){
-  border:0;box-shadow:none;background:var(--surface-hover);min-height:var(--td-glass-control-height);font-weight:500;
+  border:0;box-shadow:none;background:var(--surface);min-height:var(--td-glass-control-height);font-weight:500;
 }
 :is(.signed-in,#app-settings,dialog) .primary:not(.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--accent);color:var(--on-accent)}
 :is(.signed-in,#app-settings,dialog) .text-button{min-height:var(--td-compact-action-height);font-size:var(--td-type-caption)}
@@ -1062,7 +1062,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 .workout-month-grid .workout-day{border:0;background:transparent;padding:0;min-height:44px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text);font-size:var(--td-type-body)}
 .workout-date-number{width:30px;height:30px;display:grid;place-items:center;border-radius:50%}
 .workout-day[data-today=true] .workout-date-number{color:var(--accent)}
-.workout-day[aria-pressed=true] .workout-date-number{background:var(--accent);color:var(--on-accent)}
+.workout-day[aria-pressed=true] .workout-date-number{background:var(--surface-hover);color:var(--accent-text);font-weight:500}
 .workout-day-dots{display:flex;gap:3px;height:6px}
 .workout-day-dots i{width:6px;height:6px;border-radius:50%}
 .workout-done{background:var(--occupied)}.workout-pending{background:var(--payment-credit)}
@@ -1111,13 +1111,13 @@ dialog.member-dialog{padding:16px;gap:8px}
 .workout-grid-screen .workout-date-hero{gap:16px}
 .workout-grid-screen .workout-date-meta{gap:var(--td-workout-unit)}
 .workout-grid-screen .workout-client-picker>summary{min-height:var(--td-workout-control-height);box-sizing:border-box;padding:8px 16px}
-.signed-in.workout-grid-screen .workout-month-trainer{padding:8px;gap:8px;margin-top:8px}
-.workout-grid-screen .workout-month-grid{gap:8px 0}
+.signed-in.workout-grid-screen .workout-month-trainer{padding:8px;gap:8px;margin-top:0}
+.workout-grid-screen .workout-month-grid{gap:0}
 .workout-grid-screen .workout-month-grid>small{min-height:16px}
-.workout-grid-screen .workout-month-grid .workout-day{min-height:var(--td-workout-control-height);gap:8px;justify-content:flex-start}
-.workout-grid-screen .workout-date-number{width:32px;height:32px}
-.workout-grid-screen .workout-day-dots{gap:8px;height:8px}
-.workout-grid-screen .workout-day-dots i{width:8px;height:8px}
+.workout-grid-screen .workout-month-grid .workout-day{min-height:var(--td-workout-control-height);gap:2px;justify-content:center}
+.workout-grid-screen .workout-date-number{width:30px;height:30px}
+.workout-grid-screen .workout-day-dots{gap:4px;height:6px}
+.workout-grid-screen .workout-day-dots i{width:6px;height:6px}
 .workout-grid-screen .workout-legend{gap:8px}
 .workout-grid-screen #workouts-body>.navigation-group,.workout-grid-screen #workouts-body>.hint{margin-top:8px}
 .workout-grid-screen #workouts-body .navigation-group>button.navigation-row{min-height:var(--td-workout-control-height);padding:8px 16px;gap:8px;overflow-wrap:anywhere;white-space:normal}
@@ -1151,7 +1151,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root[data-theme=light]{--td-popup-shadow:0 12px 32px #00000026;--td-popup-fill:var(--popup-fill)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :root{--td-popup-fill:#101012d6}
-  :root[data-theme=light]{--td-popup-fill:#ffffffb8}
+  :root[data-theme=light]{--td-popup-fill:#ffffffe0}
 }
 :root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){
   box-sizing:border-box;max-width:calc(100% - 2 * var(--td-glass-popup-edge));max-height:calc(100dvh - 2 * var(--td-glass-popup-edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -1257,12 +1257,12 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body .form-card>label:not(.field,.day-toggle,.support-toggle,.check-row):has(+ :is(input,textarea,select)){margin-bottom:calc(-1 * var(--td-form-inner-gap))}
 :root body .payment-fields{display:grid;gap:var(--td-form-gap);background:var(--surface);border:0;border-radius:var(--td-panel-radius)}
 :root body .payment-fields .field{display:grid;color:var(--muted);font-size:var(--td-type-caption);margin:0}
-:root body #payments-body .payment-fields .payment-date{background:var(--field-fill);color:var(--text);min-height:48px}
+:root body #payments-body .payment-fields .payment-date{background:var(--surface);color:var(--text);min-height:48px}
 :root body .payment-date strong{color:var(--accent-text);font-weight:500}
 
-:root body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--field-fill)}
-:root body :is(dialog,.signed-in) .form-card :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--field-fill)}
-:root body :is(dialog,.signed-in) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--field-fill);color:var(--muted);opacity:1}
+:root body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
+:root body :is(dialog,.signed-in) .form-card :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
+:root body :is(dialog,.signed-in) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover);color:var(--muted);opacity:1}
 :root body #payments-dialog .card-top h2{line-height:1.25}
 :root body #payments-dialog .card-top{gap:8px;padding-bottom:16px}
 :root body dialog.profile-page .card-top{padding-bottom:16px}
@@ -1278,6 +1278,12 @@ dialog.member-dialog{padding:16px;gap:8px}
 #exercise-dialog .exercise-search-bar::before{content:"";position:absolute;left:16px;top:50%;width:14px;height:14px;border:2px solid var(--muted);border-radius:50%;transform:translateY(-65%);z-index:5;pointer-events:none}
 #exercise-dialog .exercise-search-bar::after{content:"";position:absolute;left:29px;top:calc(50% + 5px);width:8px;height:2px;background:var(--muted);transform:rotate(45deg);z-index:5;pointer-events:none}
 
-:root[data-theme=light] body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):enabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface)}
+
 :root body :is(#recovery-create-dialog,#group-create-dialog) .form-card{background:transparent;padding:0;border:0;box-shadow:none}
 #recovery-create-dialog label[for=recovery-current]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* The date is a value row, not a second action capsule inside the payment form. */
+:root body #payments-body .payment-fields .payment-date{border-radius:0;border-top:1px solid var(--line);box-shadow:none;padding-block:8px}
+:root body #payments-body .payment-fields{gap:8px}
+:root body #payments-body .payment-fields .field{padding-inline:16px}
+:root body #payments-body .payment-fields .field input{padding-inline:0}

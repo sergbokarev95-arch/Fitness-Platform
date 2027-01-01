@@ -48,7 +48,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         }catch(e:CancellationException){throw e}
         catch(e:Exception){data=null;error=true;if((e as? NativeFailure)?.status==401)onAuthFailure()}
     }
-    Column(verticalArrangement=Arrangement.spacedBy(if(client)10.dp else 24.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
         if(offline){Text("Тренировки доступны после подключения к интернету.");return@Column}
         val d=data
         if(d==null){
@@ -59,7 +59,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         val days=d.getJSONObject("days")
         val today=d.getString("today")
         val day=selected?.toString()?:today
-        if(!client)Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
+        if(!client)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             val date=LocalDate.parse(day)
             val locale=Locale.forLanguageTag("ru-RU")
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
@@ -78,7 +78,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                 }
             }
         }
-        val dayHit=if(client)44.dp else TrenDesignTokens.workoutControlHeight.dp
+        val dayHit=TrenDesignTokens.workoutControlHeight.dp
         GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(if(client)14.dp else 8.dp),spacing=if(client)6.dp else TrenDesignTokens.workoutUnit.dp){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
                 TrenIconButton(R.drawable.ic_chevron_left,"Предыдущий месяц",{month=visible.minusMonths(1);data=null},hitSize=dayHit)
@@ -87,6 +87,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
             }
             Row{listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{Text(it,Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
             val offset=visible.atDay(1).dayOfWeek.value-1
+            Column(verticalArrangement=Arrangement.spacedBy(0.dp)){
             repeat((offset+visible.lengthOfMonth()+6)/7){r->
                 Row{
                     repeat(7){i->
@@ -97,20 +98,21 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                             val rows=days.optJSONArray(day.toString())?.objects().orEmpty()
                             val done=rows.any{it.optBoolean("completed")}
                             val pending=rows.any{!it.optBoolean("completed")}
-                            Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(client)0.dp else 8.dp)){
-                                Box(Modifier.size(if(client)30.dp else 32.dp).background(if(selected==day)if(client)scheme.primary else scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
-                                    Text(n.toString(),fontSize=TrenDesignTokens.typeBody.sp,color=if(selected==day&&client)Color.White else if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
+                            Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)){
+                                Box(Modifier.size(30.dp).background(if(selected==day)scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
+                                    Text(n.toString(),fontSize=TrenDesignTokens.typeBody.sp,color=if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
                                 }
-                                Row(Modifier.height(if(client)6.dp else 8.dp),horizontalArrangement=Arrangement.spacedBy(if(client)3.dp else 8.dp)){
-                                    if(done)Box(Modifier.size(if(client)6.dp else 8.dp).background(green,CircleShape))
-                                    if(pending)Box(Modifier.size(if(client)6.dp else 8.dp).background(orange,CircleShape))
+                                Row(Modifier.height(6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    if(done)Box(Modifier.size(6.dp).background(green,CircleShape))
+                                    if(pending)Box(Modifier.size(6.dp).background(orange,CircleShape))
                                 }
                             }
                         }
                     }
                 }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(if(client)12.dp else 8.dp)){
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("● Состоялась",color=green,fontSize=TrenDesignTokens.typeCaption.sp);Text("● Не завершена",color=orange,fontSize=TrenDesignTokens.typeCaption.sp)
             }
         }

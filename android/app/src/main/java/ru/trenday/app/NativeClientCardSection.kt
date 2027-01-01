@@ -118,7 +118,7 @@ internal fun CardChoice(title:String,options:Map<String,String>,value:String,ena
     }
     if(expanded)DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
         text={options.forEach{(key,label)->
-            ShellButton((if(key==value)"✓ " else "")+label,{expanded=false;onChange(key)},primary=key==value)
+            ShellButton(label,{expanded=false;onChange(key)},selected=key==value)
         }},
         confirmButton={ShellButton("Отмена",{expanded=false})})
 

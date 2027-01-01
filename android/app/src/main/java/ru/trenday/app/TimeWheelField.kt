@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
 import java.time.LocalDate
 import org.json.JSONObject
 import android.view.ContextThemeWrapper
@@ -34,10 +35,13 @@ internal fun TimeWheelField(value:String,onChange:(String)->Unit,label:String,en
     var minutes by remember(value){mutableIntStateOf(value.substringAfter(':').toIntOrNull()?:0)}
     DiaryDialog(onDismissRequest={open=false},title={Text("Время · $label")},
         text={
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Wheel(hours,23,"Часы",Modifier.weight(1f)){hours=it}
-                Text(":")
-                Wheel(minutes,59,"Минуты",Modifier.weight(1f)){minutes=it}
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+                Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Wheel(hours,23,"Часы",Modifier.weight(1f)){hours=it}
+                    Text(":",fontSize=TrenDesignTokens.typeHeading.sp)
+                    Wheel(minutes,59,"Минуты",Modifier.weight(1f)){minutes=it}
+                }
             }
         },
         confirmButton={
@@ -46,14 +50,17 @@ internal fun TimeWheelField(value:String,onChange:(String)->Unit,label:String,en
                     open=false
                     onChange(String.format(Locale.ROOT,"%02d:%02d",hours,minutes))
                 },primary=true)
-                ShellButton("Отмена",{open=false},danger=true)
+                ShellButton("Отмена",{open=false})
             }
         })
 }
 
 @Composable
 private fun Wheel(initial:Int,last:Int,label:String,modifier:Modifier,labels:List<String>?=null,onStep:(Int)->Unit){
-    val dark=LocalTrenGlassTheme.current.dark
+    val theme=LocalTrenGlassTheme.current
+    val dark=theme.dark
+    val textSize=with(androidx.compose.ui.platform.LocalDensity.current){TrenDesignTokens.typeHeading.sp.toPx()}
+    val textColor=theme.text.toArgb()
     val change by rememberUpdatedState(onStep)
     key(dark){
         AndroidView(modifier=modifier.height(156.dp),factory={context->
@@ -64,13 +71,23 @@ private fun Wheel(initial:Int,last:Int,label:String,modifier:Modifier,labels:Lis
                 minValue=0
                 maxValue=last
                 wrapSelectorWheel=labels==null
-                if(android.os.Build.VERSION.SDK_INT>=29)selectionDividerHeight=0
+                if(android.os.Build.VERSION.SDK_INT>=29){
+                    selectionDividerHeight=0
+                    setTextSize(textSize)
+                    setTextColor(textColor)
+                }
                 displayedValues=labels?.toTypedArray()?:Array(last+1){it.toString().padStart(2,'0')}
                 value=initial
                 setOnValueChangedListener{picker,_,next->
                     picker.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     change(next)
                 }
+            }
+        },update={picker->
+            if(picker.value!=initial)picker.value=initial
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                picker.setTextSize(textSize)
+                picker.setTextColor(textColor)
             }
         })
     }
@@ -87,7 +104,7 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
     val m=start.substringAfter(':').toIntOrNull()?:0
     Text("Дата и время начала",fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-        Box(Modifier.fillMaxWidth().height(44.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.07f),RoundedCornerShape(14.dp)))
+        Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Wheel(dates.indexOf(date).coerceAtLeast(0),dates.lastIndex,"Дата",Modifier.weight(2.4f),labels){onDate(dates[it])}
             Wheel(h,23,"Часы",Modifier.weight(1f)){onTime(String.format(Locale.ROOT,"%02d:%02d",it,m))}
@@ -103,13 +120,7 @@ internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boo
     val initial=if(value.isBlank())limit else LocalDate.parse(value)
     val format=remember{java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy",Locale.forLanguageTag("ru"))}
     var open by remember{mutableStateOf(false)}
-    TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
-            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=if(enabled)MaterialTheme.colorScheme.primary else LocalTrenGlassTheme.current.muted,fontSize=TrenDesignTokens.typeBody.sp,softWrap=false)
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp),tint=LocalTrenGlassTheme.current.muted)
-        }
-    }
+    TrenValueRow(label,if(value.isBlank())"Выбрать" else initial.format(format),enabled){open=true}
     if(!open||!enabled)return
     var date by remember(initial){mutableStateOf(initial)}
     val years=remember(limit,allowFuture){(1900..(limit.year+if(allowFuture)100 else 0)).map{it.toString()}}
@@ -119,7 +130,7 @@ internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boo
     fun select(next:LocalDate){date=if(allowFuture)next else minOf(next,limit)}
     DiaryDialog(onDismissRequest={open=false},title={Text(label)},text={
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-            Box(Modifier.fillMaxWidth().height(44.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.08f),RoundedCornerShape(14.dp)))
+            Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
             Row(Modifier.fillMaxWidth()){
                 key(date.year,date.monthValue){
                     Wheel(date.dayOfMonth-1,dayCount-1,"День",Modifier.weight(1f),(1..dayCount).map{it.toString()}){select(date.withDayOfMonth(it+1))}

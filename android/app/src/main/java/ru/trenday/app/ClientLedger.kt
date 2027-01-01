@@ -94,7 +94,7 @@ internal fun AttendanceStats(data:JSONObject){
     if(months.isNotEmpty()){
         ShellButton(labels[selected],{choosing=true})
         if(choosing)DiaryDialog(onDismissRequest={choosing=false},title={Text("Период посещаемости")},
-            text={labels.forEachIndexed{i,label->ShellButton(label,{selected=i;choosing=false},primary=i==selected)}},
+            text={labels.forEachIndexed{i,label->ShellButton(label,{selected=i;choosing=false},selected=i==selected)}},
             confirmButton={ShellButton("Отмена",{choosing=false})})
     }
     fun count(key:String)=row.optLong(key)

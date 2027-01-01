@@ -33,7 +33,7 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.138";
+ el("support-open").dataset.version="0.0.139";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
  let root;
  if(["payment","monthly","date"].includes(scene)){
@@ -79,6 +79,9 @@ function audit(scene,theme){
    check(rect(e).height>=47.9,"short action "+e.textContent+" height="+rect(e).height+" min-height="+style(e).minHeight);
    check(e.scrollWidth<=e.clientWidth+1,"action overflow "+e.textContent);
    check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"action clipped "+e.textContent);
+ }
+ if(scene==="date"){
+   check([...root.querySelectorAll(".date-drum span")].every(e=>style(e).fontSize==="22px"),"wheel font is not 22px");
  }
  if(scene==="payment"||scene==="monthly"){
    const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");

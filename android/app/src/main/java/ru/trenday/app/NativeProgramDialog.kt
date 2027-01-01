@@ -96,7 +96,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                         if(mode=="view"){
                             if(dates.isNotEmpty())ShellButton("Выбрать из истории",{historyOpen=true},enabled=!busy)
                             if(historyOpen)DiaryDialog(onDismissRequest={historyOpen=false},title={Text("Даты тренировок")},
-                                text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},primary=day==d.getString("date"))}},
+                                text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},selected=day==d.getString("date"))}},
                                 confirmButton={ShellButton("Отмена",{historyOpen=false})})
                             if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=TrenDesignTokens.typeCaption.sp)
                             if(d.optString("title").isNotBlank())Text(d.getString("title"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)

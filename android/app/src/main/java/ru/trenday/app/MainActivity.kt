@@ -420,11 +420,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             Text("Мои группы",color=ink,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
             androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=360.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 items(account.groups){g->
-                    TrenGlassAction(onClick={chooseGroup=false;groupId=g.id},modifier=Modifier.fillMaxWidth(),primary=g.id==group?.id){
-                        Text(g.name,Modifier.weight(1f),fontWeight=FontWeight.Medium)
-                        val unread=activeChatUnread[g.id]?:0
-                        if(unread>0)TrenUnreadBadge(unread,Modifier.padding(start=8.dp))
-                    }
+                    val unread=activeChatUnread[g.id]?:0
+                    TrenChoiceOption(g.name,g.id==group?.id,{chooseGroup=false;groupId=g.id},unread=unread)
+
                 }
             }
         }
@@ -603,7 +601,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 ShellButton("Проверить соединение",{refresh++})
                             }
                         }
-                        item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест. Уведомления и OTA пока не подключены.")}
+                        item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест.")}
                     }else if(selected!=4&&selected!=3&&group==null){
                         item{InfoCard(ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{TrenNavigationRow("Мои группы",{navigate(3)})}
@@ -1017,16 +1015,12 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             else if(index>=0)ShellButton("Убрать перерыв",{intervals=emptyList()},enabled=!busy,danger=true)
             if(error!=null)Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
-                style=GlassButtonStyle.Primary,enabled=valid&&!busy,onClick={
-                    val breaks=org.json.JSONArray()
-                    (untouched+intervals).forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
-                    onSave(JSONObject().put("date",date).put("closed",false).put("replaceBreaks",true).put("breaks",breaks))
-                }){Text(if(intervals.isEmpty())"Подтвердить удаление" else "Сохранить",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)}
-            GlassButton(backdrop=popup,theme=fixed,modifier=Modifier.fillMaxWidth(),
-                style=GlassButtonStyle.Cancel,enabled=!busy,onClick=onDismiss){
-                Text("Отмена",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
-            }
+            ShellButton(if(intervals.isEmpty())"Подтвердить удаление" else "Сохранить",{
+                val breaks=org.json.JSONArray()
+                (untouched+intervals).forEach{breaks.put(JSONObject().put("start",it.first).put("end",it.second))}
+                onSave(JSONObject().put("date",date).put("closed",false).put("replaceBreaks",true).put("breaks",breaks))
+            },enabled=valid&&!busy,primary=intervals.isNotEmpty(),danger=intervals.isEmpty())
+            ShellButton("Отмена",onDismiss,enabled=!busy)
         }
     }
 }

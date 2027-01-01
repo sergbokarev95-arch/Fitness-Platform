@@ -37,7 +37,7 @@ internal fun settingsError(e:Exception,work:Boolean=false)=when((e as? NativeFai
 internal fun SettingsPanel(content:@Composable ColumnScope.()->Unit){
     Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
         CompositionLocalProvider(LocalTrenCardContent provides true){
-            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp),content=content)
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp),content=content)
         }
     }
 }
@@ -175,9 +175,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             SettingsPanel{
                 Text("Тарифы",fontWeight=FontWeight.Medium)
                 Text(if(tariff==null)"Тарифы ещё не настроены." else "Текущая версия: "+tariff?.optInt("revision"),fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Обычные тренировки",fontSize=TrenDesignTokens.typeCaption.sp)
-                ShellButton("За тренировку",{tariffMode="per_session"},enabled=!busy,primary=tariffMode=="per_session")
-                ShellButton("Месячный абонемент",{tariffMode="monthly"},enabled=!busy,primary=tariffMode=="monthly")
+                CardChoice("Обычные тренировки",linkedMapOf("per_session" to "За тренировку","monthly" to "Месячный абонемент"),tariffMode,!busy){tariffMode=it}
                 TrenFormField(price,{price=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text(if(tariffMode=="monthly")"Стоимость абонемента, ₽" else "Стоимость тренировки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
                 if(tariffMode=="monthly")WorkField(count,{count=it},"Занятий в абонементе",!busy,Modifier.fillMaxWidth(),true)
                 TrenFormField(personal,{personal=it},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Персональная тренировка, ₽")},placeholder={Text("Не задано")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
@@ -186,7 +184,7 @@ internal fun NativeGroupSettings(token:String,groupId:String,detail:JSONObject,d
             }
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-            ShellButton("Готово",::close,enabled=!busy,primary=true)
+            ShellButton("Готово",::close,enabled=!busy)
             if(saveConfirmed&&!busy&&error==null){
                 val pending=name.trim()!=savedName||profileDirty()||tariffDirty()
                 Text(if(pending)"Есть несохранённые изменения" else "Данные сохранены",

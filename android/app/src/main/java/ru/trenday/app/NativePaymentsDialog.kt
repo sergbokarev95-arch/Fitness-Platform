@@ -285,9 +285,12 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                             Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price),color=LocalTrenGlassTheme.current.muted)
                             SettingsPanel {
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
+                            HorizontalDivider(color=LocalTrenGlassTheme.current.separator,thickness=.5.dp,modifier=Modifier.padding(horizontal=16.dp))
                             PaymentDateWheel(paidOn,"Дата оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){paidOn=it}
                             if(monthly){
+                                HorizontalDivider(color=LocalTrenGlassTheme.current.separator,thickness=.5.dp,modifier=Modifier.padding(horizontal=16.dp))
                                 PaymentDateWheel(periodStart,"Начало периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodStart=it}
+                                HorizontalDivider(color=LocalTrenGlassTheme.current.separator,thickness=.5.dp,modifier=Modifier.padding(horizontal=16.dp))
                                 PaymentDateWheel(periodEnd,"Конец периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodEnd=it}
                             }
                             }
@@ -339,7 +342,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                     else->title+" · "+TrenCalendarText.date(body.getString("paidOn"))+"\nЗарегистрировать "+rub(body.optLong("amountMinor"))+" и начислить "+lessons(body.optLong("units"))+"?"
                 })},
                 confirmButton={ShellButton("Подтвердить",{confirmation=null;send(body)},primary=true)},
-                dismissButton={ShellButton("Отмена",{confirmation=null},danger=true)})
+                dismissButton={ShellButton("Отмена",{confirmation=null})})
         }
     }
     if(showHealth&&foreground){NativeHealthFormDialog(token,groupId,clientId,onDismiss={showHealth=false},onAuthFailure=onAuthFailure)}

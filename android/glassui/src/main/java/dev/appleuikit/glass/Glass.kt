@@ -197,7 +197,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit
 ) {
-    val primary=if(theme.popupControls)theme.accent else androidx.compose.ui.graphics.lerp(theme.accent,Color.Black,.20f)
+    val primary=theme.accent
     val cancelText=if(theme.dark) Color(0xFFFF7770) else Color(0xFFC52D29)
     val fill=when(style){
         GlassButtonStyle.Neutral -> if(theme.dark) Color.White.copy(alpha=.09f) else Color.Black.copy(alpha=.045f)
@@ -209,10 +209,10 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
         GlassButtonStyle.Primary -> Color.White
         GlassButtonStyle.Cancel -> cancelText
     }
-    val ink=if(enabled)foreground else theme.text.copy(alpha=.38f)
+    val ink=if(enabled)foreground else theme.muted
     CompositionLocalProvider(LocalContentColor provides ink) {
         ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(color=ink)) {
-            if(enabled && theme.useOptics() && !(theme.popupControls && style==GlassButtonStyle.Primary)) {
+            if(enabled && theme.useOptics() && style!=GlassButtonStyle.Primary) {
                 LiquidButton(onClick=onClick,backdrop=backdrop,modifier=modifier,
                     tint=if(style==GlassButtonStyle.Primary) primary else Color.Unspecified,
                     tintOpacity=.94f,castShadow=!theme.popupControls,
@@ -222,7 +222,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
             } else {
                 // Static fallback only: no optical animation or separate moving layers.
                 Row(modifier.clip(CircleShape).background(theme.card).background(
-                    if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else if(staticFill.isSpecified)staticFill else fill)
+                    if(staticFill.isSpecified)staticFill else if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else fill)
                     .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
                     .heightIn(min=minHeight).padding(contentPadding),
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),

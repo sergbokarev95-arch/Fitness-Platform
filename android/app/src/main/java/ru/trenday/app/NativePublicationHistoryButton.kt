@@ -125,6 +125,6 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
             }
         }
         if(current!=null)ShellButton("К истории",{detail=null},enabled=!busy)
-        ShellButton("Готово",onClose,primary=true)
+        ShellButton("Готово",onClose)
     }
 }

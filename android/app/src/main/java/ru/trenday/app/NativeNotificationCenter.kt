@@ -154,7 +154,7 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 error?.let{Text(it,color=scheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
             }
         },
-        confirmButton={ShellButton("Готово",{close()},primary=true)})
+        confirmButton={ShellButton("Готово",{close()})})
     clearThrough?.let{id->
         DiaryDialog(onDismissRequest={clearThrough=null},title={Text("Очистить уведомления?")},
             text={Text("Вся история уведомлений исчезнет на всех устройствах этого аккаунта. Сообщения чата останутся.")},

@@ -255,7 +255,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                         Text("Персональные тренировки оплачиваются отдельно.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                     }
                 }
-            },confirmButton={ShellButton("Готово",{payment=null},primary=true)})
+            },confirmButton={ShellButton("Готово",{payment=null})})
         }
         slotMenu?.let{entry->
             val s=entry.value
@@ -538,7 +538,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                     (0 until times.length()).any{times.getString(it)==time}->" · из заявки"
                                     else->""
                                 }
-                                ShellButton(time+hint,{selected=time},enabled=!busy,primary=selected==time)
+                                ShellButton(time+hint,{selected=time},enabled=!busy,selected=selected==time)
                             }
                         }
                         error?.let{Text(it,color=scheme.error)}
@@ -593,7 +593,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                     val start=option.getString("start")
                                     val label=waitingLabel(option,draft)
                                     if(option.has("reason"))Text(label,color=scheme.onSurfaceVariant,fontSize=TrenDesignTokens.typeBody.sp)
-                                    else ShellButton(label,{selected=start},enabled=!busy,primary=selected==start)
+                                    else ShellButton(label,{selected=start},enabled=!busy,selected=selected==start)
                                 }
                                 val chosen=options.firstOrNull{it.getString("start")==selected&&!it.has("reason")}
                                 if(reason==null)ShellButton("Записать"+(selected?.let{" на $it"}?:""),{
@@ -625,7 +625,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                 if(prompt.warning.isNotEmpty())Text(prompt.warning,color=scheme.error,fontSize=TrenDesignTokens.typeBody.sp,lineHeight=20.sp)
                 error?.let{Text(it,color=scheme.error)}
                 ShellButton(if(busy)"Сохранение…" else prompt.action,{changePublication(confirmed,withdrawing)},enabled=!busy,primary=true)
-                ShellButton("Отмена",{dismissWeek()},enabled=!busy,danger=true)
+                ShellButton("Отмена",{dismissWeek()},enabled=!busy)
             }
         }
     }
@@ -731,11 +731,11 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(regroup.isNotEmpty()){
                     Text(original?.getString("start").orEmpty()+" · "+originalMembers.joinToString(", "){it.getString("name")})
-                    ShellButton("Назад",{regroup=""},enabled=!busy,danger=true)
+                    ShellButton("Назад",{regroup=""},enabled=!busy)
                     if(regroup=="swap"){
                         Text("Поменять местами с",fontWeight=FontWeight.Medium)
                         if(swapTargets.isEmpty())Text("Нет тренировок, которые можно поменять местами.")
-                        for((i,session) in swapTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{swapTarget=i},enabled=!busy,primary=swapTarget==i)
+                        for((i,session) in swapTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{swapTarget=i},enabled=!busy,selected=swapTarget==i)
                         val selectedTarget=swapTargets.firstOrNull{it.index==swapTarget}?.value
                         if(original!=null&&selectedTarget!=null){
                             Text(original.getString("start")+" → "+selectedTarget.getString("start")+" · "+sessionNames(original))
@@ -744,10 +744,10 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                     }else if(regroup=="merge"){
                         Text("Объединить с",fontWeight=FontWeight.Medium)
                         if(mergeTargets.isEmpty())Text("Нет подходящих тренировок для объединения.")
-                        for((i,session) in mergeTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{mergeTarget=i},enabled=!busy,primary=mergeTarget==i)
+                        for((i,session) in mergeTargets)ShellButton(session.getString("start")+" · "+sessionNames(session),{mergeTarget=i},enabled=!busy,selected=mergeTarget==i)
                     }else{
                         Text("Отделить участника",fontWeight=FontWeight.Medium)
-                        for(person in originalMembers)ShellButton(person.getString("name"),{splitMember=person.getString("id");splitStart=""},enabled=!busy,primary=splitMember==person.getString("id"))
+                        for(person in originalMembers)ShellButton(person.getString("name"),{splitMember=person.getString("id");splitStart=""},enabled=!busy,selected=splitMember==person.getString("id"))
                         Text("Новое время",fontWeight=FontWeight.Medium)
                         if(splitMember.isNotEmpty()&&splitSlots.isEmpty())Text("Нет свободного времени, выбранного участником.")
                         for(row in splitSlots.chunked(3))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -763,7 +763,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                         if(kind!=next){kind=next;selected=emptySet()}
                     }
                 }
-                if((day.optJSONArray("windowSlots")?.length()?:0)>0)ShellButton("Личное окно тренера",{kind="window";selected=emptySet()},enabled=!busy,primary=kind=="window")
+                if((day.optJSONArray("windowSlots")?.length()?:0)>0)ShellButton("Личное окно тренера",{kind="window";selected=emptySet()},enabled=!busy,selected=kind=="window")
                 if(kind!="window"){
                     Text("Участники · до "+limit,fontWeight=FontWeight.Medium)
                     for(person in candidates){
@@ -796,7 +796,7 @@ private fun DraftEditorDialog(calendar:JSONObject,index:Int,initialDay:String,bu
                 else->ShellButton(if(busy)"Сохранение…" else "Сохранить",{onSave(body(if(index<0)"add" else "replace").put("manualTime",index>=0).put("date",date).put("start",start).put("trainingType",kind).put("members",JSONArray(selected.sorted())))},enabled=valid&&!busy&&!remove,primary=true)
             }
         },
-        dismissButton={ShellButton("Отмена",onDismiss,enabled=!busy,danger=true)})
+        dismissButton={ShellButton("Отмена",onDismiss,enabled=!busy)})
 }
 @Composable
 private fun ScheduleMoveDialog(calendar:JSONObject,index:Int,initialTime:String?,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
@@ -821,7 +821,7 @@ private fun ScheduleMoveDialog(calendar:JSONObject,index:Int,initialTime:String?
                 .put("index",index).put("trainingType",kind).put("members",JSONArray(members))
             onSave(body)
         })},
-        dismissButton={ShellButton("Отмена",onDismiss,enabled=!busy,danger=true)})
+        dismissButton={ShellButton("Отмена",onDismiss,enabled=!busy)})
 }
 @Composable
 private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,error:String?,onDismiss:()->Unit,onSave:(JSONObject)->Unit){
@@ -853,14 +853,14 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
             Text(titleFor(kind)+(if(kind!="window")" · "+sessionNames(original) else ""))
             if(replacing){
                 Text(TrenCalendarText.date(original.getString("date"))+" · "+original.getString("start")+" — "+original.getString("end"))
-                ShellButton("Назад",{replacing=false},enabled=!busy,danger=true)
+                ShellButton("Назад",{replacing=false},enabled=!busy)
                 Text("Кого заменить",fontWeight=FontWeight.Medium)
-                for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,primary=removedMember==person.getString("id"))
+                for(person in originalMembers)ShellButton(person.getString("name"),{removedMember=person.getString("id")},enabled=!busy,selected=removedMember==person.getString("id"))
                 Text("Новый участник",fontWeight=FontWeight.Medium)
                 if(candidates.isEmpty())Text("Нет подходящих активных клиентов.")
                 for(person in candidates){
                     val id=person.getString("id")
-                    ShellButton(person.getString("name")+(if(requested(id))"" else " · вне заявки"),{newMember=id;confirmOutside=false},enabled=!busy,primary=newMember==id)
+                    ShellButton(person.getString("name")+(if(requested(id))"" else " · вне заявки"),{newMember=id;confirmOutside=false},enabled=!busy,selected=newMember==id)
                 }
                 if(newMember.isNotBlank()&&!requested(newMember))Row(verticalAlignment=Alignment.CenterVertically){
                     TrenSwitch(confirmOutside,LocalTrenGlassTheme.current.dark,{confirmOutside=it},enabled=!busy,label="Вне заявки")
@@ -874,7 +874,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
             else{
                 Text("Тренировка будет отменена. Списаний не будет.")
                 ShellButton("Подтвердить отмену",{onSave(body("cancel"))},enabled=!busy,danger=true)
-                ShellButton("Назад",{cancel=false},enabled=!busy,danger=true)
+                ShellButton("Назад",{cancel=false},enabled=!busy)
             }
             }
             error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
@@ -884,7 +884,7 @@ private fun PublishedAmendDialog(calendar:JSONObject,index:Int,busy:Boolean,erro
             })
             else ShellButton(if(busy)"Сохранение…" else "Подтвердить перенос",{onSave(body("move").put("manualTime",true).put("date",date).put("start",start))},enabled=valid&&!busy&&!cancel,primary=true)
         },
-        dismissButton={ShellButton("Закрыть",onDismiss,enabled=!busy,danger=true)})
+        dismissButton={ShellButton("Закрыть",onDismiss,enabled=!busy)})
 }
 @Composable
 internal fun NativePublishedSessionCard(session:JSONObject){
