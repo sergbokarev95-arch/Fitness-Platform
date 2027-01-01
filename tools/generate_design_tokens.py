@@ -35,6 +35,10 @@ def validate_palette():
             (p["danger"], p["surface-hover"]),
             (p["text"], p["popup-fill"]),
             (p["muted"], p["popup-fill"]),
+            (p["text"], p["field-fill"]),
+            (p["muted"], p["field-fill"]),
+            (p["accent-text"], p["field-fill"]),
+            (p["danger"], p["field-fill"]),
             (p["accent-text"], "#D7D8DA" if theme == "day" else "#3A3A3C"),
         ]
         for fg, bg in pairs:

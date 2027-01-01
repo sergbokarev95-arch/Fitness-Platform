@@ -1682,7 +1682,7 @@ function renderProgress(){
     const inputs={};
     for(const [key,title] of Object.entries(measurementLabels)){
       const input=document.createElement("input");input.type="number";input.step="0.1";input.min="0.1";input.value=d.values[key]??"";inputs[key]=input;
-      body.append(label("label",title),input);
+      const field=label("label",title,"field");field.append(input);body.append(field);
     }
     body.append(label("p","Неизмеренные показатели оставь пустыми. При сохранении данные за эту дату заменяются.","hint"));
     body.append(actionButton("Сохранить замеры",async()=>{
@@ -1870,7 +1870,7 @@ function paymentDateField(title,today,allowFuture=false,initial=allowFuture?"":t
   button.type="button";
   function set(value){
     button.value=value;
-    button.replaceChildren(label("span",title),label("strong",value?displayDate(value,{day:"numeric",month:"long",year:"numeric"}):"Выбрать"));
+    button.replaceChildren(label("span",title),label("strong",value?numericDate(value):"Выбрать"));
   }
   set(initial);
   button.addEventListener("click",()=>{
@@ -1952,8 +1952,10 @@ function renderPayments(){
       }catch{calculated.textContent="Укажи точную сумму.";}
     };
     amount.addEventListener("input",calc);calc();
-    body.append(label("p",t.mode==="monthly"?"Один абонемент: "+paymentMoney(t.priceMinor):"За занятие: "+paymentMoney(t.priceMinor),"hint"),label("label","Сумма, ₽"),amount,date);
-    if(t.mode==="monthly")body.append(start,end);
+    const fields=label("div","","form-card payment-fields"),amountField=label("label","Сумма, ₽","field");
+    amountField.append(amount);fields.append(amountField,date);
+    if(t.mode==="monthly")fields.append(start,end);
+    body.append(label("p",t.mode==="monthly"?"Один абонемент: "+paymentMoney(t.priceMinor):"За занятие: "+paymentMoney(t.priceMinor),"hint"),fields);
     body.append(calculated,actionButton("Подтвердить оплату",async()=>{
       const a=parseTariffPrice(amount.value), n=t.mode==="monthly"?(a===t.priceMinor?t.sessionCount:0):a/t.priceMinor;
       if(!Number.isInteger(n)||n<1||n>10000||!date.value||(t.mode==="monthly"&&(!start.value||!end.value||end.value<start.value)))throw Error("Проверь сумму и даты.");

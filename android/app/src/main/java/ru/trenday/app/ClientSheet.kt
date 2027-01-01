@@ -93,6 +93,7 @@ internal fun ClientSheet(enabled:Boolean,close:()->Unit,modifier:Modifier=Modifi
                 enabled=enabled&&!exiting,onDragStopped={finish(it)}),
             shape=if(fullPage) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=MaterialTheme.colorScheme.background){
             Column{
+                if(!fullPage&&nested)Spacer(Modifier.height(8.dp))
                 if(!fullPage&&!nested)Box(Modifier.fillMaxWidth().height(20.dp),contentAlignment=Alignment.Center){
                     Box(Modifier.size(42.dp,4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.32f),RoundedCornerShape(50)))
                 }

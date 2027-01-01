@@ -169,7 +169,7 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
             CompositionLocalProvider(LocalContentColor provides theme.text){
                 Column(Modifier.padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth()
                     .popupEntrance(progress).capturePopupAnchor().popupGlass().padding(16.dp),
-                    verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+                    verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp),content=content)
             }
         }
     }
@@ -179,7 +179,7 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
 internal fun DiaryDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
     confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,properties:DialogProperties=DialogProperties()){
     CalendarPopup(onDismissRequest,properties){
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
             ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Medium)){title()}
             text()
             confirmButton()

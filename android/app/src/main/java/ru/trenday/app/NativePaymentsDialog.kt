@@ -194,7 +194,7 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
     }
     // Keep the real overview mounted. Section gestures only own the foreground layer.
     val page=screen
-    if(inline)Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+    if(inline)Column(verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
         ClientLoading(busy)
         error?.takeIf{home}?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(current==null&&!busy&&error!=null)ShellButton("Повторить загрузку",::reload)
@@ -209,14 +209,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             ClientSheet(rootActive,closeRoot,Modifier
                 .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(layer) else Modifier)
                 .then(if(!home||menu||childOpen)Modifier.clearAndSetSemantics{} else Modifier)){close->
-                Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=16.dp)){
+                Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=TrenDesignTokens.formEdge.dp)){
                     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TrenIconButton(R.drawable.ic_card_close,"Закрыть карточку",close,rootActive)
                         Text(if(clientId==null)title else if(trainingOnly)"Тренировки" else CardPage.HOME.title,Modifier.weight(1f),fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(actions!=null)TrenIconButton(R.drawable.ic_card_more,"Действия с клиентом",{menu=true},rootActive&&!busy)
                         else Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                     }
-                    Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=rootActive).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Column(Modifier.weight(1f).verticalScroll(homeScroll,enabled=rootActive).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                         if(home){
                             ClientLoading(busy)
                             error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -228,14 +228,14 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
             }
         }
         if(!home)ClientSheet(sectionActive,{leaveSection(page)},nested=true,guarded=editing||pending!=null){navigate->
-            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp)){
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=TrenDesignTokens.formEdge.dp)){
                 Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,sectionActive)
                     Text(page.title,fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f))
                     Spacer(Modifier.width(TrenDesignTokens.iconHit.dp))
                 }
                 val scroll=key(page,editing){rememberScrollState()}
-                Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                     ClientLoading(busy)
                     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                     if(current!=null){
@@ -282,14 +282,17 @@ internal fun NativePaymentsDialog(token:String,groupId:String,clientId:String?,t
                         if(screen==CardPage.PAY&&clientId!=null){
                             Text(current.optJSONObject("card")?.optString("name")?.ifBlank{title}?:title,fontWeight=FontWeight.Medium)
                             if(tariff!=null){
-                            Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price))
+                            Text(if(monthly)"Один абонемент: "+rub(price) else "За занятие: "+rub(price),color=LocalTrenGlassTheme.current.muted)
+                            SettingsPanel {
                             PayField(amount,{amount=it},"Сумма, ₽",!busy&&pending==null,true)
                             PaymentDateWheel(paidOn,"Дата оплаты",current.getString("today"),!busy&&pending==null,allowFuture=false){paidOn=it}
                             if(monthly){
                                 PaymentDateWheel(periodStart,"Начало периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodStart=it}
                                 PaymentDateWheel(periodEnd,"Конец периода",current.getString("today"),!busy&&pending==null,allowFuture=true){periodEnd=it}
                             }
-                            Text(if(units in 1L..10000L)"Будет начислено "+lessons(units) else "Сумма не соответствует тарифу.")
+                            }
+                            Text(if(units in 1L..10000L)"Будет начислено "+lessons(units) else "Сумма не соответствует тарифу.",
+                                color=if(units in 1L..10000L)LocalTrenGlassTheme.current.text else MaterialTheme.colorScheme.error)
                             ShellButton("Подтвердить оплату",::prepare,enabled=!busy&&pending==null&&units in 1L..10000L,primary=true)
                             }else Text("Сначала настрой тариф группы.")
                         }

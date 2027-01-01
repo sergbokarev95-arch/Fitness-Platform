@@ -36,7 +36,9 @@ internal fun settingsError(e:Exception,work:Boolean=false)=when((e as? NativeFai
 @Composable
 internal fun SettingsPanel(content:@Composable ColumnScope.()->Unit){
     Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(TrenDesignTokens.panelRadius.dp),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+        CompositionLocalProvider(LocalTrenCardContent provides true){
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp),content=content)
+        }
     }
 }
 

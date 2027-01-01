@@ -53,14 +53,8 @@ internal fun GroupGlassPopup(backdrop:LayerBackdrop,title:String,onDismiss:()->U
 
 @Composable
 private fun GroupPopupField(value:String,label:String,enabled:Boolean,onChange:((String)->Unit)?=null){
-    val theme=LocalTrenGlassTheme.current
-    GlassCard(theme,contentPadding=PaddingValues(horizontal=14.dp,vertical=12.dp),spacing=4.dp,shape=RoundedCornerShape(16.dp)){
-        Text(label,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        BasicTextField(value=value,onValueChange={onChange?.invoke(it)},enabled=enabled,readOnly=onChange==null,
-            singleLine=onChange!=null,modifier=Modifier.fillMaxWidth().heightIn(min=24.dp),
-            cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),
-            textStyle=MaterialTheme.typography.bodyLarge.copy(color=theme.text))
-    }
+    TrenFormField(value,{onChange?.invoke(it)},enabled=enabled,readOnly=onChange==null,
+        label={Text(label)},singleLine=onChange!=null,modifier=Modifier.fillMaxWidth())
 }
 
 @Composable

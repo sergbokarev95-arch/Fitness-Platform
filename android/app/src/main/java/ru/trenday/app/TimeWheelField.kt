@@ -3,6 +3,7 @@ package ru.trenday.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import org.json.JSONObject
@@ -102,10 +103,11 @@ internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boo
     val initial=if(value.isBlank())limit else LocalDate.parse(value)
     val format=remember{java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy",Locale.forLanguageTag("ru"))}
     var open by remember{mutableStateOf(false)}
-    TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(14.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp)
-            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=MaterialTheme.colorScheme.primary,fontSize=TrenDesignTokens.typeBody.sp)
+    TrenGlassAction(onClick={open=true},modifier=Modifier.fillMaxWidth(),enabled=enabled,contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
+            Text(if(value.isBlank())"Выбрать" else initial.format(format),color=if(enabled)MaterialTheme.colorScheme.primary else LocalTrenGlassTheme.current.muted,fontSize=TrenDesignTokens.typeBody.sp,softWrap=false)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp),tint=LocalTrenGlassTheme.current.muted)
         }
     }
     if(!open||!enabled)return

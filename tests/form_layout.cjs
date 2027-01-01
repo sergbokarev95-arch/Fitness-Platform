@@ -1,0 +1,116 @@
+// Real browser geometry/contrast checks and optional screenshot pack, using
+// production markup/CSS/renderers with synthetic, entirely local fixtures.
+"use strict";
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{spawnSync}=require("node:child_process"),assert=require("node:assert/strict"),{pathToFileURL}=require("node:url");
+const chrome=process.env.CHROME_BIN||["google-chrome","chromium","chromium-browser"].find(b=>spawnSync(b,["--version"],{encoding:"utf8"}).status===0);
+if(!chrome){if(process.env.CI)throw Error("Chrome required for form layout audit");console.log("Form layout: Chrome not available locally");process.exit(0);}
+const pwa=path.resolve("pwa"),read=n=>fs.readFileSync(path.join(pwa,n),"utf8"),src=read("account.js");
+const slice=(a,b)=>{const start=src.indexOf(a),end=src.indexOf(b,start+1);assert(start>=0&&end>start,a);return src.slice(start,end)};
+const lines=keys=>keys.map(k=>src.split("\n").find(l=>l.startsWith("const "+k+"="))).join("\n");
+const helpers=[
+ slice("function label(","el(\"edit-name\")"),slice("function paymentMoney(","const cardGoals"),
+ slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
+ slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
+ slice("function paymentDateField(","async function submitPayment("),
+ slice("function profileHeading(","async function exerciseBack("),slice("function renderExercises(","async function saveExercise("),
+ slice("function renderSupport(","el(\"support-open\").addEventListener"),
+ slice("function renderHealth(","function workoutClock("),slice("function renderProgress(","function sessionChargeText("),
+ lines(["exerciseCategories","exerciseUnits","supportCategories","supportStatuses","supportWarning","supportIssues","healthFields","healthConsent","measurementLabels"])
+].join("\n");
+const css=read("tokens.css")+read("design.css").replace('@import url("./tokens.css");',"")+read("account.css");
+const template=read("account.html").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"")
+ .replace("</head>",'<base href="'+pathToFileURL(pwa+"/").href+'"><style>'+css+'</style></head>');
+const fixture=`
+const el=id=>document.getElementById(id);
+let offlineSnapshot=false,busy=false,paymentPage,exercisePage,supportPage,healthPage,progressPage;
+function run(fn){fn()}function openOverlay(d){d.showModal()}
+`+helpers+`
+function audit(scene,theme){
+ const fail=[],check=(v,msg)=>{if(!v)fail.push(msg)},style=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
+ document.documentElement.dataset.theme=theme;document.body.className="signed-in";
+ for(const e of document.querySelectorAll(".view"))e.hidden=true;
+ for(const id of ["startup-screen","loading"])el(id).hidden=true;
+ for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
+ const name="Синтетический клиент Александра Александровна";
+ el("account-name").textContent=name;
+ el("support-open").dataset.version="0.0.137";
+ const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
+ let root;
+ if(["payment","monthly","date"].includes(scene)){
+   paymentPage={screen:"pay",trainer:true,data:d};renderPayments();root=el("payments-dialog");root.showModal();
+   if(scene==="date"){root.querySelector(".payment-date").click();root=el("payment-picker");}
+ }else if(scene==="health"||scene==="progress"){
+   paymentPage={screen:scene,trainer:true,data:d};cardHeader(paymentPage);root=el("payments-dialog");
+   if(scene==="health"){healthPage={p:paymentPage,data:{consent:true,fields:{},revision:1}};renderHealth();}
+   else{progressPage={p:paymentPage,editing:true,data:{today:d.today,date:d.today,values:{weight:99.9},revision:1}};renderProgress();}
+   root.showModal();
+ }else if(scene==="exercise"){
+   exercisePage={editing:{name:"Синтетическое упражнение с длинным названием",category:"mobility",unit:"machine",revision:1}};renderExercises();root=el("exercise-dialog");root.showModal();
+ }else if(scene==="support"){
+   supportPage={creating:true};renderSupport();root=el("support-dialog");root.showModal();
+ }else if(scene==="name"){el("my-name").value=name;root=el("name-dialog");root.showModal();}
+ else if(scene==="group"){el("profile").hidden=true;el("group").hidden=false;el("trainer-tools").hidden=false;root=el("group-create-dialog");root.showModal();el("group-create-name").value="Синтетическая группа";}
+ else if(scene==="confirm"){root=el("app-confirm-dialog");el("app-confirm-title").textContent="Подтвердить оплату?";root.showModal();}
+ for(const d of document.querySelectorAll("dialog[open]")){style(d).transform;for(const a of d.getAnimations({subtree:true}))a.finish();}
+ const visible=e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=="hidden";
+ function rgb(s){return s.match(/[\\d.]+/g)?.slice(0,3).map(Number)}
+ function lum(c){return c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)}
+ function contrast(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+ const box=rect(root);check(box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1,scene+" dialog width");
+ check(root.scrollWidth<=root.clientWidth+1,scene+" horizontal overflow "+root.scrollWidth+"/"+root.clientWidth);
+ for(const e of root.querySelectorAll("input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea,select")){
+   if(!visible(e))continue;
+   const a=rgb(style(e).color),b=rgb(style(e).backgroundColor);
+   check(rect(e).height>=47.9,"field height "+e.id);
+   check(a&&b&&contrast(a,b)>=4.5,"field contrast "+e.id);
+   const p=e.parentElement.closest(".form-card,dialog");check(style(e).backgroundColor!==style(p).backgroundColor,"field merges with parent "+e.id);
+   check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"field clipped "+e.id);
+ }
+ for(const e of root.querySelectorAll("button.primary,button.secondary,button.danger-button")){
+   if(!visible(e))continue;
+   check(rect(e).height>=47.9,"short action "+e.textContent);
+   check(e.scrollWidth<=e.clientWidth+1,"action overflow "+e.textContent);
+   check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"action clipped "+e.textContent);
+ }
+ if(scene==="payment"||scene==="monthly"){
+   const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");
+   check(input.value==="9876543.21","amount changed");
+   check(root.querySelector(".payment-date strong").textContent==="01.01.2027","date changed");
+   check(rect(input).bottom+7<=rect(root.querySelector(".payment-date")).top,"amount/date overlap");
+   check(rect(primary).bottom<=innerHeight+1,"main action below viewport");
+ }
+ if(scene==="support"){
+   const area=root.querySelector("textarea"),button=root.querySelector(".primary"),checks=root.querySelectorAll("input[type=checkbox]");
+   check(button.disabled,"empty support submission enabled");area.value="Синтетическое сообщение";area.dispatchEvent(new Event("input"));
+   checks[1].checked=true;checks[1].dispatchEvent(new Event("change"));check(!button.disabled,"valid support submission disabled");
+   area.value="";area.dispatchEvent(new Event("input"));checks[1].checked=false;checks[1].dispatchEvent(new Event("change"));
+ }
+ return fail;
+}
+`;
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm"])cases.push({w,h,theme,scene});
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
+const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
+try{
+ const frame=(c,i)=>{const script=fixture+"\nwindow.addEventListener('load',()=>{let failures;try{failures=audit("+JSON.stringify(c.scene)+","+JSON.stringify(c.theme)+")}catch(e){failures=[String(e)]}parent.postMessage({i:"+i+",failures},'*')});";fs.writeFileSync(path.join(dir,i+".html"),template.replace("</body>","<script>"+script+"</"+"script></body>"));return '<iframe width="'+c.w+'" height="'+c.h+'" src="'+i+'.html" style="border:0"></iframe>'};
+ const frames=cases.map(frame);
+ // Chunk to keep browser resources bounded even on CI's shared runner.
+ for(let start=0;start<cases.length;start+=8){
+   const count=Math.min(8,cases.length-start);
+   fs.writeFileSync(path.join(dir,"index.html"),"<html><body><pre id='result'>PENDING</pre><script>const rows=[];window.addEventListener('message',e=>{rows[e.data.i-"+start+"]=e.data.failures;if(rows.filter(Boolean).length==="+count+")document.getElementById('result').textContent=JSON.stringify(rows)});</script>"+frames.slice(start,start+count).join("")+"</body></html>");
+   const r=spawnSync(chrome,[...flags,"--dump-dom",pathToFileURL(path.join(dir,"index.html")).href],{encoding:"utf8",timeout:60000,maxBuffer:8*1024*1024});
+   assert.equal(r.status,0,r.stderr);const result=r.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];assert.ok(result&&result!=="PENDING","browser test unfinished");
+   assert.deepEqual(JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)),[]);
+ }
+ console.log("Form layout: 60 real browser cases, 3 viewports, 2 themes: OK");
+ if(process.env.TRENDAY_UI_SCREENSHOTS){
+   const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
+   for(const [i,c] of cases.entries())if(c.w===390){
+     const img=path.join(out,c.scene+"-"+c.theme+".png");
+     fs.writeFileSync(path.join(dir,"capture.html"),'<!doctype html><html><body style="margin:0;overflow:hidden">'+frames[i]+'</body></html>');
+     const r=spawnSync(chrome,[...flags,"--hide-scrollbars","--window-size=390,844","--screenshot="+img,pathToFileURL(path.join(dir,"capture.html")).href],{encoding:"utf8",timeout:60000});
+     assert.equal(r.status,0,r.stderr);const png=fs.readFileSync(img);assert.ok(png.length>5000&&png.readUInt32BE(16)===390&&png.readUInt32BE(20)===844,img+" screenshot not rendered at target size");
+   }
+   console.log("20 screenshots saved (PWA synthetic fixtures)");
+ }
+}finally{fs.rmSync(dir,{recursive:true,force:true});}

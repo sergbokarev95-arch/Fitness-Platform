@@ -59,14 +59,14 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
     fun close(){if(!busy||data==null){if(dirty)discard=true else onDismiss()}}
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
         ClientSheet(!busy||data==null,{close()},nested=true,guarded=dirty){navigate->
-            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=TrenDesignTokens.formEdge.dp),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Медицинская анкета",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 data?.let{d->
                     val active=d.optBoolean("consent")
                     val revision=d.optInt("revision")
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                         Text("Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.",fontSize=TrenDesignTokens.typeCaption.sp)
                         if(trainer&&!active)Text("Клиент ещё не предоставил согласие или отозвал его.")
                         else if(!trainer&&active){

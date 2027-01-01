@@ -24,6 +24,16 @@ class TrenDesignTokensTest {
         assertEquals(14,TrenDesignTokens.buttonRadius)
         assertEquals(0xFFF2F2F7,TrenDesignTokens.dayBg)
     }
+    @Test fun formSurfacesDifferFromBothPageAndCard() {
+        assertNotEquals(TrenDesignTokens.dayBg,TrenDesignTokens.dayFieldFill)
+        assertNotEquals(TrenDesignTokens.daySurface,TrenDesignTokens.dayFieldFill)
+        assertNotEquals(TrenDesignTokens.nightBg,TrenDesignTokens.nightFieldFill)
+        assertNotEquals(TrenDesignTokens.nightSurface,TrenDesignTokens.nightFieldFill)
+        assertEquals(48,TrenDesignTokens.fieldHeight)
+        assertEquals(24,TrenDesignTokens.formEdge)
+        assertEquals(16,TrenDesignTokens.formGap)
+        assertEquals(8,TrenDesignTokens.formInnerGap)
+    }
     @Test fun approvedKitControlGeometry(){
         assertEquals(64,TrenDesignTokens.glassSwitchWidth)
         assertEquals(28,TrenDesignTokens.glassSwitchHeight)

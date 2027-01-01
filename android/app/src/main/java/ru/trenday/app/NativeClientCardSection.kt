@@ -110,9 +110,11 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 @Composable
 internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
-    Text(title,fontWeight=FontWeight.Medium)
-    CompositionLocalProvider(LocalTrenStandaloneAction provides true){
-        TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled)
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
+        Text(title,fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
+        CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+            TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled)
+        }
     }
     if(expanded)DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
         text={options.forEach{(key,label)->

@@ -973,7 +973,9 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 }
 @Composable internal fun Panel(content:@Composable ColumnScope.()->Unit){
     // Reading surfaces remain opaque. The kit's static card fallback avoids recursive capture.
-    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(14.dp),spacing=6.dp,content=content)
+    GlassCard(LocalTrenGlassTheme.current,contentPadding=PaddingValues(16.dp),spacing=8.dp){
+        CompositionLocalProvider(LocalTrenCardContent provides true){content()}
+    }
 }
 @Composable private fun Modifier.datePill() =
     glassCardSurface(LocalTrenGlassTheme.current,shape=RoundedCornerShape(50)).padding(horizontal=6.dp,vertical=12.dp)
@@ -1041,7 +1043,7 @@ private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:(
     fun close(){if(!saving)open=false}
     TrenFullScreen("Изменить ФИО",saving,::close,nested=true){
         TrenFormField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
-            singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),standalone=true)
+            singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))
         Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=TrenDesignTokens.typeCaption.sp)
         problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         Spacer(Modifier.weight(1f))

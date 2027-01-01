@@ -169,7 +169,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
 
 @Composable
 private fun ExerciseInput(value:String,hint:String,enabled:Boolean,change:(String)->Unit){
-    TrenFormField(value,change,enabled=enabled,modifier=Modifier.fillMaxWidth(),placeholder={Text(hint)},singleLine=true,standalone=true)
+    TrenFormField(value,change,enabled=enabled,modifier=Modifier.fillMaxWidth(),placeholder={Text(hint)},singleLine=true)
 }
 
 private fun exerciseBody(item:JSONObject,name:String,category:String,unit:String,archived:Boolean)=JSONObject()

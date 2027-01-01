@@ -82,12 +82,12 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     }
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!busy||data==null,dismissOnClickOutside=false)){
         ClientSheet(!busy||data==null,{close()},nested=true,guarded=mode!="view"){navigate->
-            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=TrenDesignTokens.formEdge.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TrenIconButton(R.drawable.ic_chevron_left,"Назад",navigate,!busy||data==null);Spacer(Modifier.width(8.dp));Text("Программа тренировок",fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.weight(1f));Spacer(Modifier.width((TrenDesignTokens.iconHit+8).dp))}
                 ClientLoading(busy)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 val scroll=key(mode){rememberScrollState()}
-                Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                     if(d!=null)PaymentDateWheel(d.getString("date"),"Дата тренировки",d.getString("today"),!busy&&mode=="view",true){if(it!=d.getString("date"))selectDay(it)}
                     if(d!=null){
                         val plan=d.getJSONArray("plan").objects()
@@ -410,7 +410,7 @@ internal fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObje
                 },enabled=!busy,primary=true)
             }else Text("Выбери комплекс и настрой копию для клиента перед сохранением.")
             val shown=list.filter{it.optBoolean("archived")==archive}
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                 if(!busy&&shown.isEmpty())Text(if(archive)"Архив пуст" else "Пока нет комплексов. Их можно создать в справочнике упражнений.")
                 shown.forEach{template->
                     val copy=template.getJSONArray("plan").objects().map{rowOf(it)}
@@ -429,7 +429,7 @@ internal fun TemplateLibrary(token:String,groupId:String,catalogue:List<JSONObje
                 }
             }
         }else{
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
                 WorkoutFields(title,{title=it},rows,{rows=it},catalogue,true,busy)
                 if(item.optInt("revision")>0)ShellButton(if(archive)"Восстановить" else "Перенести в архив",{save(!archive)},enabled=!busy&&rows.isNotEmpty()&&title.isNotBlank())
             }

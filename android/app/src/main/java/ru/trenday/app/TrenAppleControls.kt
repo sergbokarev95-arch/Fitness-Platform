@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
@@ -51,6 +53,9 @@ import dev.appleuikit.glass.GlassSwitch
 import kotlin.math.roundToInt
 
 internal val LocalTrenStandaloneAction = compositionLocalOf { false }
+internal val LocalTrenCardContent = compositionLocalOf { false }
+
+@Composable internal fun trenFieldFill()=Color(if(LocalTrenGlassTheme.current.dark)TrenDesignTokens.nightFieldFill else TrenDesignTokens.dayFieldFill)
 internal val LocalTrenDialogConfirmation = compositionLocalOf { false }
 
 /** A thin adapter to the approved kit button. No second silhouette or motion layer. */
@@ -87,7 +92,9 @@ internal fun TrenGlassAction(
     }
     GlassButton(backdrop=shared?:ownSource,theme=if(glass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
-        contentColor=ink,staticFill=if(!glass&&!primary&&!theme.dark&&(theme.popupControls||LocalTrenStandaloneAction.current)) theme.card else Color.Unspecified,onClick=onClick,content=content)
+        contentColor=ink,staticFill=if(!glass&&!primary){
+            if(!theme.popupControls&&LocalTrenStandaloneAction.current&&!LocalTrenCardContent.current)theme.card else trenFieldFill()
+        }else Color.Unspecified,onClick=onClick,content=content)
 }
 
 @Composable
@@ -213,28 +220,30 @@ internal fun TrenFormField(
     value:String,onValueChange:(String)->Unit,modifier:Modifier=Modifier,
     enabled:Boolean=true,label:(@Composable ()->Unit)?=null,placeholder:(@Composable ()->Unit)?=null,
     singleLine:Boolean=false,minLines:Int=1,maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,
-    isError:Boolean=false,standalone:Boolean=false,shape:androidx.compose.ui.graphics.Shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
+    isError:Boolean=false,readOnly:Boolean=false,shape:androidx.compose.ui.graphics.Shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
     keyboardOptions:androidx.compose.foundation.text.KeyboardOptions=androidx.compose.foundation.text.KeyboardOptions.Default,
     visualTransformation:androidx.compose.ui.text.input.VisualTransformation=androidx.compose.ui.text.input.VisualTransformation.None
 ){
     val theme=LocalTrenGlassTheme.current
     val scheme=MaterialTheme.colorScheme
     val ink=if(enabled)theme.text else theme.muted
-    Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(4.dp)){
+    var focused by remember{mutableStateOf(false)}
+    Column(modifier.semantics(mergeDescendants=true){},verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
         if(label!=null)CompositionLocalProvider(LocalContentColor provides if(isError)scheme.error else theme.muted){
             ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)){label()}
         }
         androidx.compose.foundation.text.BasicTextField(
-            value=value,onValueChange=onValueChange,enabled=enabled,
+            value=value,onValueChange=onValueChange,enabled=enabled,readOnly=readOnly,
             singleLine=singleLine,minLines=minLines,maxLines=maxLines,
             keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
-            textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,color=ink),
+            textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,lineHeight=24.sp,color=ink),
             cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
-            modifier=Modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
+            modifier=Modifier.fillMaxWidth().onFocusChanged{focused=it.isFocused}.then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
             decorationBox={inner->
                 Box(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
-                    .background(if(standalone)theme.card else Color(if(theme.dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.dayBg),shape)
-                    .padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
+                    .background(trenFieldFill(),shape)
+                    .then(if(isError||focused&&!readOnly)Modifier.border(1.dp,if(isError)scheme.error else scheme.primary,shape) else Modifier)
+                    .padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
                     if(value.isEmpty()&&placeholder!=null)CompositionLocalProvider(LocalContentColor provides theme.muted){placeholder()}
                     inner()
                 }
@@ -249,7 +258,7 @@ internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=tru
     val theme=LocalTrenGlassTheme.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else 18.dp)).background(theme.card)
         .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
-        .heightIn(min=if(gridAligned)48.dp else 44.dp).padding(horizontal=16.dp,vertical=if(gridAligned)8.dp else 9.dp),
+        .heightIn(min=48.dp).padding(horizontal=16.dp,vertical=8.dp),
         horizontalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 12.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 3.dp)){
             Text(label,color=if(enabled)theme.text else theme.muted,fontSize=TrenDesignTokens.typeBody.sp)
