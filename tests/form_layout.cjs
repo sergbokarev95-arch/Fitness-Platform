@@ -56,7 +56,7 @@ function audit(scene,theme){
  function rgb(s){return s.match(/[\\d.]+/g)?.slice(0,3).map(Number)}
  function lum(c){return c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)}
  function contrast(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
- const box=rect(root);check(box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1,scene+" dialog width");
+ const box=rect(root);check(box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1,scene+" dialog width "+box.left+".."+box.right+" / "+innerWidth+" transform="+style(root).transform);
  check(root.scrollWidth<=root.clientWidth+1,scene+" horizontal overflow "+root.scrollWidth+"/"+root.clientWidth);
  for(const e of root.querySelectorAll("input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea,select")){
    if(!visible(e))continue;
@@ -68,7 +68,7 @@ function audit(scene,theme){
  }
  for(const e of root.querySelectorAll("button.primary,button.secondary,button.danger-button")){
    if(!visible(e))continue;
-   check(rect(e).height>=47.9,"short action "+e.textContent);
+   check(rect(e).height>=47.9,"short action "+e.textContent+" height="+rect(e).height+" min-height="+style(e).minHeight);
    check(e.scrollWidth<=e.clientWidth+1,"action overflow "+e.textContent);
    check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"action clipped "+e.textContent);
  }
@@ -95,13 +95,15 @@ try{
  const frame=(c,i)=>{const script=fixture+"\nwindow.addEventListener('load',()=>{let failures;try{failures=audit("+JSON.stringify(c.scene)+","+JSON.stringify(c.theme)+")}catch(e){failures=[String(e)]}parent.postMessage({i:"+i+",failures},'*')});";fs.writeFileSync(path.join(dir,i+".html"),template.replace("</body>","<script>"+script+"</"+"script></body>"));return '<iframe width="'+c.w+'" height="'+c.h+'" src="'+i+'.html" style="border:0"></iframe>'};
  const frames=cases.map(frame);
  // Chunk to keep browser resources bounded even on CI's shared runner.
+ const allFailures=[];
  for(let start=0;start<cases.length;start+=8){
    const count=Math.min(8,cases.length-start);
    fs.writeFileSync(path.join(dir,"index.html"),"<html><body><pre id='result'>PENDING</pre><script>const rows=[];window.addEventListener('message',e=>{rows[e.data.i-"+start+"]=e.data.failures;if(rows.filter(Boolean).length==="+count+")document.getElementById('result').textContent=JSON.stringify(rows)});</script>"+frames.slice(start,start+count).join("")+"</body></html>");
    const r=spawnSync(chrome,[...flags,"--dump-dom",pathToFileURL(path.join(dir,"index.html")).href],{encoding:"utf8",timeout:60000,maxBuffer:8*1024*1024});
    assert.equal(r.status,0,r.stderr);const result=r.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];assert.ok(result&&result!=="PENDING","browser test unfinished");
-   assert.deepEqual(JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)),[]);
+   allFailures.push(...JSON.parse(result).flatMap((f,i)=>f.map(m=>JSON.stringify(cases[start+i])+": "+m)));
  }
+ assert.deepEqual(allFailures,[]);
  console.log("Form layout: 60 real browser cases, 3 viewports, 2 themes: OK");
  if(process.env.TRENDAY_UI_SCREENSHOTS){
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
