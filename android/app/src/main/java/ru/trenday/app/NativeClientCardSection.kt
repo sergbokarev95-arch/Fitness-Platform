@@ -83,7 +83,7 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
             ShellButton(if(initial)"Заполнить анкету один раз" else "Сохранить анкету",{if(initial)confirmInitial=true else onSave(fields())},enabled=enabled&&ageValid&&heightValid&&timesValid&&weightValid,primary=true)
             if(confirmInitial)TrenPopupDialog(onDismissRequest={confirmInitial=false},title={Text("Сохранить анкету?")},
                 text={Text("После первого заполнения анкету ведёт тренер.")},
-                confirmButton={TrenTextButton(onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
+                confirmButton={TrenTextButton(primary=true,onClick={confirmInitial=false;onSave(fields())}){Text("Сохранить")}},
                 dismissButton={TrenTextButton(onClick={confirmInitial=false}){Text("Отмена")}})
         }else{
             if(personal){

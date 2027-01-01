@@ -364,13 +364,13 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
         TrenPopupDialog(onDismissRequest={if(!sending)pinConfirm=null},
             title={Text(if(target==null)"Открепить сообщение?" else if(expected!=null)"Заменить закрепление?" else "Закрепить сообщение?")},
             text={Text("Изменение увидят все участники этой группы.")},
-            confirmButton={TrenTextButton(enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
+            confirmButton={TrenTextButton(primary=true,enabled=!sending&&!fetching,onClick={pin(target,expected)}){Text("Подтвердить")}},
             dismissButton={TrenTextButton(enabled=!sending,onClick={pinConfirm=null}){Text("Отмена")}})
     }
     removeId?.takeUnless{offline||!foreground}?.let{id->
         TrenPopupDialog(onDismissRequest={if(!sending)removeId=null},title={Text("Удалить сообщение?")},
             text={Text("В чате останется отметка об удалении без текста сообщения.")},
-            confirmButton={TrenTextButton(enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
+            confirmButton={TrenTextButton(danger=true,enabled=!sending&&!fetching,onClick={remove(id)}){Text("Удалить",color=scheme.error)}},
             dismissButton={TrenTextButton(enabled=!sending,onClick={removeId=null}){Text("Отмена")}})
     }
 }

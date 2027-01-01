@@ -1351,3 +1351,4 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body #chat-menu button{min-height:48px}
 :root body #chat-menu .emoji-strip button{width:48px}
 :root body #week-confirm-cancel{color:var(--text)}
+:root body #payment-picker>select{min-height:48px;font-size:var(--td-type-body)}

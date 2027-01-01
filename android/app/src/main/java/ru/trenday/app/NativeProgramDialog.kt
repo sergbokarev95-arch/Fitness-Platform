@@ -151,7 +151,7 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
         if(templates&&d!=null)TemplateLibrary(token,groupId,d.getJSONArray("exercises").objects(),{templates=false},onAuthFailure){name,copy->
             title=name;rows=copy;mode="plan";templates=false;error=null
         }
-        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TrenTextButton(onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
+        if(discard)TrenPopupDialog(onDismissRequest={discard=false},title={Text("Выйти без сохранения?")},confirmButton={TrenTextButton(danger=true,onClick={discard=false;onDismiss()}){Text("Выйти")}},dismissButton={TrenTextButton(onClick={discard=false}){Text("Отмена")}})
     }
 }
 @Composable

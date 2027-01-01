@@ -100,10 +100,11 @@ internal fun TrenGlassAction(
 @Composable
 internal fun TrenTextButton(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=6.dp),
+    primary:Boolean=false,danger:Boolean=false,
     content:@Composable RowScope.()->Unit){
     val confirmation=LocalTrenDialogConfirmation.current
     val exit=LocalTrenPopupExit.current
-    TrenGlassAction(onClick=if(confirmation&&exit!=null){{exit(onClick)}} else onClick,modifier=if(confirmation)modifier.fillMaxWidth() else modifier,enabled=enabled,compact=true,
+    TrenGlassAction(onClick=if(confirmation&&exit!=null){{exit(onClick)}} else onClick,modifier=if(confirmation)modifier.fillMaxWidth() else modifier,enabled=enabled,compact=true,primary=primary,danger=danger,
         contentPadding=contentPadding,minHeight=if(confirmation)TrenDesignTokens.fieldHeight.dp else TrenDesignTokens.compactActionHeight.dp,content=content)
 }
 
