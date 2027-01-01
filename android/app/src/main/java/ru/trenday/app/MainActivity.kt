@@ -1032,19 +1032,19 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
 @Composable
 private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:()->Unit){
     var open by remember{mutableStateOf(false)}
-    ShellButton("Изменить ФИО",{open=true},enabled=enabled)
+    TrenNavigationRow("Изменить ФИО",{open=true},enabled=enabled)
     if(!open)return
     val scope=rememberCoroutineScope()
     var value by remember{mutableStateOf(name)}
     var saving by remember{mutableStateOf(false)}
     var problem by remember{mutableStateOf<String?>(null)}
     fun close(){if(!saving)open=false}
-    DiaryDialog(onDismissRequest=::close,title={Text("ФИО")},text={
+    TrenFullScreen("Изменить ФИО",saving,::close,nested=true){
         TrenFormField(value,{if(it.length<=60)value=it},label={Text("Фамилия и имя")},
-            singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))
+            singleLine=true,enabled=!saving,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),standalone=true)
         Text("Отчество по желанию. Изменения будут видны во всех твоих группах.",fontSize=TrenDesignTokens.typeCaption.sp)
         problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-    },confirmButton={
+        Spacer(Modifier.weight(1f))
         ShellButton("Сохранить",{
             if(!saving){
                 saving=true
@@ -1058,7 +1058,7 @@ private fun EditAccountName(token:String,name:String,enabled:Boolean,onChanged:(
                 }
             }
         },enabled=enabled&&!saving&&value.trim()!=name&&value.trim().any{it.isWhitespace()},primary=true)
-    },dismissButton={ShellButton("Отмена",::close,enabled=!saving)})
+    }
 }
 
 internal fun showDiaryZone(date:String,zone:String,device:java.time.ZoneId=java.time.ZoneId.systemDefault())=runCatching{

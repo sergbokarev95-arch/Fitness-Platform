@@ -793,7 +793,7 @@ function profileHeading(key,title,nested){
   el(key+"-close").setAttribute("aria-label",nested?"Назад":"Закрыть");
 }
 function profileChoice(title,options,value,change){
-  const button=label("button",options[value],"secondary");button.type="button";button.value=value;
+  const button=label("button",options[value],"secondary profile-choice");button.type="button";button.value=value;
   button.setAttribute("aria-haspopup","dialog");
   button.onclick=()=>{
     if(busy)return;
@@ -829,8 +829,9 @@ function renderExercises(){
   const p=exercisePage;if(!p)return;
   const body=el("exercise-body");body.replaceChildren();el("exercise-note").textContent="";
   const e=p.editing;
-  profileHeading("exercise",e?(e.revision?"Изменить упражнение":"Новое упражнение"):"Справочник упражнений",!!e);
+  profileHeading("exercise",e?(e.name?"Изменить упражнение":"Новое упражнение"):"Справочник упражнений",!!e);
   el("exercise-add").hidden=!!e||p.archive;
+  el("exercise-search-bar").hidden=!!e;
   if(e){
     const name=document.createElement("input");name.value=e.name;name.maxLength=80;name.placeholder="Название упражнения";
     const category=profileChoice("Категория",exerciseCategories,e.category);
@@ -838,13 +839,13 @@ function renderExercises(){
     const save=actionButton("Сохранить",()=>saveExercise(p,{id:e.id,revision:e.revision,name:name.value.trim(),category:category.value,unit:unit.value,archived:e.archived}),"primary");
     save.disabled=!name.value.trim();name.oninput=()=>{save.disabled=!name.value.trim();};
     body.append(label("label","Название"),name,label("label","Категория"),category,label("label","Единицы измерения"),unit,save);
-    if(e.custom)body.append(actionButton(e.archived?"Восстановить":"В архив",async()=>{
+    if(e.name)body.append(actionButton(e.archived?"Восстановить":"В архив",async()=>{
       if(await confirmAction(e.archived?"Восстановить упражнение?":"Убрать в архив?",e.name+" · История упражнения сохраняется."))
         await saveExercise(p,{id:e.id,revision:e.revision,name:e.name,category:e.category,unit:e.unit,archived:!e.archived});
     },"secondary"));
     return;
   }
-  const search=document.createElement("input");search.type="search";search.placeholder="Поиск упражнения";search.value=p.query;
+  const search=el("exercise-search");search.value=p.query;
   const tabs=label("div","","exercise-tabs");
   for(const archive of [false,true]){
     const tab=label("button",archive?"Архив":"Активные");tab.type="button";
@@ -858,17 +859,17 @@ function renderExercises(){
     const found=p.data.exercises.filter(x=>x.archived===p.archive&&(!p.category||x.category===p.category)&&x.name.toLocaleLowerCase("ru").includes(p.query.trim().toLocaleLowerCase("ru")));
     count.textContent=found.length?"Упражнений: "+found.length:p.archive&&!p.query&&!p.category?"Архив пуст":"Ничего не найдено";
     for(const x of found){
-      const row=label(x.custom?"button":"div","","exercise-row");
+      const row=label("button","","exercise-row");row.type="button";
       row.append(label("strong",x.name),label("small",exerciseCategories[x.category]+" · "+exerciseUnits[x.unit]+(x.custom?" · Своё":""),"hint"));
-      if(x.custom){row.append(label("span","","td-icon td-icon-chevron-right"));row.onclick=()=>{p.editing={...x};renderExercises();};}
+      row.append(label("span","","td-icon td-icon-chevron-right"));row.onclick=()=>{p.editing={...x};renderExercises();};
       list.append(row);
     }
   }
-  search.addEventListener("input",()=>{p.query=search.value;listItems();});
+  search.oninput=()=>{p.query=search.value;listItems();};
   body.append(navigationRow("Комплексы тренировок",async()=>{
     const data=await api(templatePath(p.gid));if(exercisePage!==p)return;
     p.templates=data.templates;p.oldTemplates=false;renderTemplates(p);
-  }),search,tabs,category,count,list);listItems();
+  }),tabs,category,count,list);listItems();
 }
 async function saveExercise(p,fields){
   if(exercisePage!==p||account?.id!==p.uid||currentGroup?.id!==p.gid||offlineSnapshot)return;
@@ -910,7 +911,17 @@ async function openAnnouncements(){
   if(account?.id!==uid||offlineSnapshot)return;
   const body=el("announcements-body");body.replaceChildren();
   for(const a of result.announcements){const card=label("div","","form-card");card.append(label("strong",a.title),label("p",a.body),label("p",new Date(a.createdAt).toLocaleString("ru-RU"),"hint"));body.append(card);}
-  if(!result.announcements.length)body.append(label("p","Активных объявлений нет."));
+  if(!result.announcements.length){
+    const installed=el("support-open").dataset.version;
+    const empty=label("div","","profile-empty");
+    const status=label("strong","Установленная версия"),version=label("p","TrenDay "+installed,"hint");
+    empty.append(status,version,label("p","Новых объявлений нет","hint"));body.append(empty);
+    fetch("/api/version",{cache:"no-store",credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(v=>{
+      if(v?.app!=="TrenDay"||account?.id!==uid||!empty.isConnected)return;
+      if(v.version===installed)status.textContent="Установлена актуальная версия";
+      else empty.append(label("p","Версия сервера: "+v.version,"hint"));
+    }).catch(()=>{});
+  }
   el("announcements-note").textContent="";
   if(!el("announcements-dialog").open)openOverlay(el("announcements-dialog"));
 }
@@ -967,12 +978,12 @@ function renderSupport(){
     if(p.creating){
       body.append(label("label","Категория"),cat);
       issue.hidden=true;diag.onchange=()=>{issue.hidden=!diag.checked;};
-      const dw=label("label","","hint");dw.append(diag,document.createTextNode(" Приложить диагностический отчёт (необязательно)"));
+      const dw=label("label","","support-toggle");dw.append(document.createTextNode("Приложить диагностику"),diag);
       body.append(dw,label("p","Будут отправлены только: Web/PWA, версия "+el("support-open").dataset.version+" и выбранный тип проблемы.","hint"),issue);
     }
     const msg=document.createElement("textarea");msg.maxLength=1000;msg.rows=3;msg.placeholder="Опиши техническую проблему";body.append(msg,label("p",supportWarning,"hint"));
-    const wrap=label("label","","hint"),check=document.createElement("input");check.type="checkbox";wrap.append(check,document.createTextNode(" Подтверждаю отсутствие чужих личных данных"));body.append(wrap);
-    body.append(actionButton("Отправить",async()=>{
+    const wrap=label("label","","support-toggle"),check=document.createElement("input");check.type="checkbox";wrap.append(document.createTextNode("Подтверждаю отсутствие чужих личных данных"),check);body.append(wrap);
+    const sendButton=actionButton("Отправить",async()=>{
       if(!check.checked||!msg.value.trim())throw Error("Напиши сообщение и подтверди отсутствие чужих данных.");
       const text=msg.value.trim();let path=p.creating?"/support":"/support/"+p.detail.ticket.id;
       const request=p.creating?{id:crypto.randomUUID(),category:cat.value,body:text,privacyConfirmed:true,...(diag.checked?{diagnostics:{platform:"web",version:el("support-open").dataset.version,issue:issue.value}}:{})}:{operationId:crypto.randomUUID(),revision:p.detail.ticket.revision,action:"message",body:text,status:null,privacyConfirmed:true};
@@ -980,12 +991,14 @@ function renderSupport(){
       if(!p.pending||p.pending.signature!==signature)p.pending={signature,request};
       const next=await api(path,p.pending.request);if(supportPage!==p)return;
       p.detail=next;p.creating=false;p.pending=null;renderSupport();
-    },"primary"));return;
+    },"primary");
+    sendButton.disabled=true;const validate=()=>{sendButton.disabled=!check.checked||!msg.value.trim();};
+    check.onchange=validate;msg.oninput=validate;body.append(sendButton);return;
   }
-  body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"primary",true));
   for(const t of p.data.tickets)body.append(navigationRow(supportCategories[t.category]+" · "+supportStatuses[t.status]+" · "+numericDate(t.createdAt.slice(0,10))+(t.unread?" · Новых: "+t.unread:""),()=>supportDetail(p,t.id)));
-  if(!p.data.tickets.length)body.append(label("p","Обращений пока нет.","hint"));
+  if(!p.data.tickets.length)body.append(label("p","Обращений пока нет","profile-empty hint"));
   if(p.data.hasOlder)body.append(label("p","Последние 100 обращений.","hint"));
+  body.append(actionButton("Новое обращение",async()=>{p.creating=true;renderSupport();},"secondary support-new",true));
 }
 el("support-open").addEventListener("click",()=>run(openSupport,el("support-open")));
 el("support-close").addEventListener("click",()=>{supportBack();});
@@ -1529,7 +1542,7 @@ function templateCards(body,items,exercises,select,assign){
 function templatePath(gid){return "/groups/"+gid+"/training-templates";}
 function renderTemplates(p){
   const body=el("exercise-body"),e=p.workout;body.replaceChildren();el("exercise-note").textContent="";
-  el("exercise-add").hidden=true;profileHeading("exercise",e?"Тренировочный день":"Комплексы",true);
+  el("exercise-add").hidden=true;el("exercise-search-bar").hidden=true;profileHeading("exercise",e?"Тренировочный день":"Комплексы",true);
   function open(t){
     p.workout={...t,data:p.data,rows:t.plan.map(x=>({...x}))};renderTemplates(p);
   }

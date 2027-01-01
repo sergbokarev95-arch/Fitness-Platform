@@ -14,6 +14,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import dev.appleuikit.glass.GlassSearch
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,10 +88,10 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
     })
     val title=when{
         e==null->"Справочник упражнений"
-        e.optInt("revision")==0->"Новое упражнение"
+        e.optString("name").isEmpty()->"Новое упражнение"
         else->"Изменить упражнение"
     }
-    TrenFullScreen(title,busy,::back,e!=null,add){
+    TrenFullScreen(title,busy,::back,e!=null){
         if(e!=null){
             key(e.getString("id")){
                 var name by remember{mutableStateOf(e.optString("name"))}
@@ -100,13 +104,16 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                     CardChoice("Единицы измерения",exerciseUnits,unit,!busy){unit=it}
                     ShellButton("Сохранить",{save(exerciseBody(e,name.trim(),cat,unit,e.optBoolean("archived")))},enabled=!busy&&name.isNotBlank(),primary=true)
                     error?.let{Text(it,color=scheme.error)}
-                    if(e.optBoolean("custom"))ShellButton(if(archived)"Восстановить" else "В архив",{confirm=e},enabled=!busy,danger=!archived)
+                    if(e.optString("name").isNotEmpty())ShellButton(if(archived)"Восстановить" else "В архив",{confirm=e},enabled=!busy,danger=!archived)
                 }
             }
         }else{
             TrenNavigationRow("Комплексы тренировок",{templates=true},enabled=!busy&&data!=null)
-            ExerciseInput(query,"Поиск упражнения",!busy){query=it}
-            LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=16.dp)){
+            val searchBackdrop=rememberLayerBackdrop()
+            val theme=LocalTrenGlassTheme.current
+            Box(Modifier.weight(1f).fillMaxWidth()){
+            LazyColumn(Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(searchBackdrop) else Modifier).background(theme.background),
+                state=listState,contentPadding=PaddingValues(bottom=64.dp)){
                 item{
                     TrenSegments(listOf("Активные","Архив"),if(archived)1 else 0,!busy){archived=it==1}
                     Spacer(Modifier.height(10.dp))
@@ -129,18 +136,26 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                     val bottom=if(item===rows.last())20.dp else 0.dp
                     Surface(color=scheme.surface,shape=RoundedCornerShape(top,top,bottom,bottom)){
                         Column{
-                            Row(Modifier.fillMaxWidth().then(if(custom)Modifier.clickable(enabled=!busy){editing=item;error=null} else Modifier)
+                            Row(Modifier.fillMaxWidth().clickable(enabled=!busy){editing=item;error=null}
                                 .padding(horizontal=16.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                     Text(item.optString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
                                     Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                                 }
-                                if(custom)Icon(painterResource(R.drawable.ic_chevron_right),"Изменить",Modifier.size(18.dp),tint=scheme.onSurfaceVariant)
+                                Icon(painterResource(R.drawable.ic_chevron_right),"Изменить",Modifier.size(18.dp),tint=scheme.onSurfaceVariant)
                             }
                             if(item!==rows.last())HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=LocalTrenGlassTheme.current.separator)
                         }
                     }
                 }
+            }
+            CompositionLocalProvider(LocalTrenControlBackdrop provides searchBackdrop){
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().padding(bottom=8.dp),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    GlassSearch(query,{query=it},searchBackdrop,theme,Modifier.weight(1f),placeholder="Поиск упражнения",enabled=!busy)
+                    if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)
+                }
+            }
             }
         }
         confirm?.let{item->
@@ -154,11 +169,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
 
 @Composable
 private fun ExerciseInput(value:String,hint:String,enabled:Boolean,change:(String)->Unit){
-    val surface=MaterialTheme.colorScheme.surface
-    val clear=androidx.compose.ui.graphics.Color.Transparent
-    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,placeholder={Text(hint)},singleLine=true,
-        shape=RoundedCornerShape(20.dp),colors=TextFieldDefaults.colors(focusedContainerColor=surface,unfocusedContainerColor=surface,
-            focusedIndicatorColor=clear,unfocusedIndicatorColor=clear,disabledIndicatorColor=clear))
+    TrenFormField(value,change,enabled=enabled,modifier=Modifier.fillMaxWidth(),placeholder={Text(hint)},singleLine=true,standalone=true)
 }
 
 private fun exerciseBody(item:JSONObject,name:String,category:String,unit:String,archived:Boolean)=JSONObject()

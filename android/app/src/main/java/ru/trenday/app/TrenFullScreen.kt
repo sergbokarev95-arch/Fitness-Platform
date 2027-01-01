@@ -25,6 +25,7 @@ internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boole
         SideEffect {
             val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             window.setDimAmount(0f)
+            window.setWindowAnimations(0)
             @Suppress("DEPRECATION")
             window.statusBarColor=android.graphics.Color.TRANSPARENT
             @Suppress("DEPRECATION")

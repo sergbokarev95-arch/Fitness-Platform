@@ -90,7 +90,7 @@ class PwaTests(unittest.TestCase):
             self.assertEqual(headers[b"cache-control"], b"no-cache")
             self.assertTrue(body)
         _, _, body = get("/api/pwa/sw.js")
-        self.assertIn(b"trenday-probe-v0.0.76", body)
+        self.assertIn(b"trenday-probe-v0.0.77", body)
         self.assertIn(('const VERSION = "'+VERSION+'"').encode(),body)
         self.assertNotIn(b"/api/health", body)
         self.assertNotIn(b"/api/version", body)
@@ -289,9 +289,10 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(get("/api/pwa/requirements.txt")[0], 404)
 
     def test_version(self):
-        code, _, body = get("/api/version")
-        self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"app": "TrenDay", "version": VERSION})
+        for path in ("/api/version","/api/native/v1/version"):
+            code, _, body = get(path)
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body), {"app": "TrenDay", "version": VERSION})
 
 
 if __name__ == "__main__":

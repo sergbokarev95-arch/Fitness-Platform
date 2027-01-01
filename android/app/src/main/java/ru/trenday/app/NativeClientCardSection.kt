@@ -111,7 +111,9 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
     Text(title,fontWeight=FontWeight.Medium)
-    ShellButton(options[value]?:"Не указано",{expanded=true},enabled=enabled)
+    CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+        TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled)
+    }
     if(expanded)DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
         text={options.forEach{(key,label)->
             ShellButton((if(key==value)"✓ " else "")+label,{expanded=false;onChange(key)},primary=key==value)

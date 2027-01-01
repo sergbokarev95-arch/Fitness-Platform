@@ -576,11 +576,13 @@ function check(view,tab){
   doc.visibilityState="hidden";const hiddenCount=callCount;await vm.runInContext("autoSync()",context);assert.equal(callCount,hiddenCount);doc.visibilityState="visible";
   dock[3].click();await settled();check("profile","profile");
   assert.equal(elements["exercise-open"].hidden,false);
-  vm.runInContext('exercisePage={data:{exercises:[{id:"sample",name:"Test",custom:true,category:"legs",unit:"kg",revision:1,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
+  vm.runInContext('exercisePage={data:{exercises:[{id:"base:squat",name:"Test",custom:false,category:"legs",unit:"kg",revision:0,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];
   assert.equal(exerciseBody.children.at(-1).children.length,1);
   exerciseBody.children.at(-1).children[0].onclick();
   assert.equal(elements["exercise-title"].textContent,"Изменить упражнение");
+  assert.ok(exerciseBody.children.some(x=>x.textContent==="В архив"));
+  assert.equal(elements["exercise-search-bar"].hidden,true);
   elements["exercise-close"].click();
   assert.equal(elements["exercise-title"].textContent,"Справочник упражнений");
   elements["exercise-add"].onclick();
@@ -594,6 +596,13 @@ function check(view,tab){
   elements["announcements-close"].click();
   assert.equal(elements["announcements-dialog"].open,false);
   assert.equal(elements["announcements-body"].children.length,0);
+  vm.runInContext('supportPage={data:{tickets:[]},detail:null,creating:false};renderSupport()',context);
+  assert.equal(elements["support-body"].children[0].textContent,"Обращений пока нет");
+  assert.equal(elements["support-body"].children.at(-1).textContent,"Новое обращение");
+  vm.runInContext('supportPage.creating=true;renderSupport()',context);
+  assert.equal(elements["support-title"].textContent,"Новое обращение");
+  assert.equal(elements["support-body"].children.at(-1).disabled,true);
+  vm.runInContext('closeSupport()',context);
   assert.equal(elements["account-name"].textContent,account.name);
   assert.equal(elements["header-back"].hidden,true);
   elements["theme"].click();await settled();

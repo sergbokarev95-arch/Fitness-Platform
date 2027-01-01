@@ -1,5 +1,5 @@
-"""Trainer-only group exercise catalogue; built-in IDs are stable, custom revisions append-only."""
-from uuid import UUID
+"""Trainer-only group catalogue; all edits are group-local append-only revisions."""
+from uuid import UUID, uuid5, NAMESPACE_URL
 import unicodedata
 from fastapi import Depends, Request
 from psycopg.types.json import Jsonb
@@ -35,12 +35,21 @@ SEEDS=(
 ("stretch","Растяжка","mobility","seconds"),
 )
 
+# Store overrides in the existing UUID revision table, but keep the public
+# base:* IDs stable so old program and template snapshots remain valid.
+BASE_STORAGE={"base:"+key:uuid5(NAMESPACE_URL,"https://trenday.ru/exercises/base/"+key) for key,_,_,_ in SEEDS}
+STORAGE_BASE={eid:key for key,eid in BASE_STORAGE.items()}
+
 def catalogue(c,gid):
     rows=c.execute("""SELECT DISTINCT ON (exercise_id) exercise_id,revision,terms,archived
         FROM td_auth.exercise_revisions WHERE group_id=%s ORDER BY exercise_id,revision DESC""",(gid,)).fetchall()
     items=[{"id":"base:"+key,"revision":0,"name":name,"category":category,"unit":unit,"archived":False,"custom":False}
         for key,name,category,unit in SEEDS]
-    items.extend({"id":str(r["exercise_id"]),"revision":r["revision"],**r["terms"],"archived":r["archived"],"custom":True} for r in rows)
+    overrides={STORAGE_BASE[r["exercise_id"]]:r for r in rows if r["exercise_id"] in STORAGE_BASE}
+    for item in items:
+        if (row:=overrides.get(item["id"])) is not None:
+            item.update(revision=row["revision"],archived=row["archived"],**row["terms"])
+    items.extend({"id":str(r["exercise_id"]),"revision":r["revision"],**r["terms"],"archived":r["archived"],"custom":True} for r in rows if r["exercise_id"] not in STORAGE_BASE)
     return {"exercises":sorted(items,key=lambda i:(i["archived"],i["name"].casefold(),i["id"]))}
 
 def normalized(name):
@@ -61,8 +70,15 @@ def native_save(group_id:UUID,request:Request,data:dict=Depends(native_json_body
 def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
     if set(data)!={"id","revision","name","category","unit","archived"}:
         fail(400,"Неизвестные поля упражнения.")
-    try:eid=UUID(data.get("id"))
-    except (ValueError,TypeError,AttributeError):fail(400,"Некорректный идентификатор упражнения.")
+    public_id=data.get("id")
+    if not isinstance(public_id,str):fail(400,"Некорректный идентификатор упражнения.")
+    builtin=public_id in BASE_STORAGE
+    if builtin:eid=BASE_STORAGE[public_id]
+    else:
+        try:eid=UUID(public_id)
+        except (ValueError,TypeError,AttributeError):fail(400,"Некорректный идентификатор упражнения.")
+        if eid in STORAGE_BASE:fail(400,"Некорректный идентификатор упражнения.")
+        public_id=str(eid)
     revision=data.get("revision");category=data.get("category");unit=data.get("unit");archived=data.get("archived")
     name=text_of(data.get("name"),80,"Укажи название упражнения (до 80 символов).")
     if type(revision) is not int or revision<0 or category not in CATEGORIES or unit not in UNITS or type(archived) is not bool:
@@ -77,10 +93,10 @@ def save(group_id:UUID,request:Request,data:dict=Depends(json_body)):
         if row and row["terms"]==terms and row["archived"]==archived and revision in (current,current-1):
             return reply(catalogue(c,group_id))
         if current!=revision:fail(409,"Упражнение изменилось. Обнови справочник.")
-        if not row and archived:fail(400,"Нельзя архивировать новое упражнение.")
+        if not row and archived and not builtin:fail(400,"Нельзя архивировать новое упражнение.")
         items=catalogue(c,group_id)["exercises"]
-        if not row and sum(i["custom"] for i in items)>=500:fail(409,"Достигнут лимит собственных упражнений (500).")
-        if not archived and any(not i["archived"] and i["id"]!=str(eid) and normalized(i["name"])==normalized(name) for i in items):
+        if not row and not builtin and sum(i["custom"] for i in items)>=500:fail(409,"Достигнут лимит собственных упражнений (500).")
+        if not archived and any(not i["archived"] and i["id"]!=public_id and normalized(i["name"])==normalized(name) for i in items):
             fail(409,"Упражнение с таким названием уже существует.")
         c.execute("""INSERT INTO td_auth.exercise_revisions(group_id,exercise_id,revision,terms,archived,actor_id)
             VALUES (%s,%s,%s,%s,%s,%s)""",(group_id,eid,current+1,Jsonb(terms),archived,account["id"]))

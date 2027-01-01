@@ -63,6 +63,7 @@ def health():
     return {"app": "TrenDay", "status": "online", "database": "connected"}
 
 
+@app.get("/api/native/v1/version")
 @app.get("/api/version")
 def version():
     return {"app": "TrenDay", "version": VERSION}

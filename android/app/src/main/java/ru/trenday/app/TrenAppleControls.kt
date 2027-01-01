@@ -213,7 +213,7 @@ internal fun TrenFormField(
     value:String,onValueChange:(String)->Unit,modifier:Modifier=Modifier,
     enabled:Boolean=true,label:(@Composable ()->Unit)?=null,placeholder:(@Composable ()->Unit)?=null,
     singleLine:Boolean=false,minLines:Int=1,maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,
-    isError:Boolean=false,shape:androidx.compose.ui.graphics.Shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
+    isError:Boolean=false,standalone:Boolean=false,shape:androidx.compose.ui.graphics.Shape=RoundedCornerShape(TrenDesignTokens.fieldRadius.dp),
     keyboardOptions:androidx.compose.foundation.text.KeyboardOptions=androidx.compose.foundation.text.KeyboardOptions.Default,
     visualTransformation:androidx.compose.ui.text.input.VisualTransformation=androidx.compose.ui.text.input.VisualTransformation.None
 ){
@@ -233,7 +233,7 @@ internal fun TrenFormField(
             modifier=Modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
             decorationBox={inner->
                 Box(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
-                    .background(Color(if(theme.dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.dayBg),shape)
+                    .background(if(standalone)theme.card else Color(if(theme.dark)TrenDesignTokens.nightSurfaceHover else TrenDesignTokens.dayBg),shape)
                     .padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
                     if(value.isEmpty()&&placeholder!=null)CompositionLocalProvider(LocalContentColor provides theme.muted){placeholder()}
                     inner()

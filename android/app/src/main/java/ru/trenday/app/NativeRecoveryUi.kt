@@ -28,7 +28,7 @@ internal fun NativeRecoveryCreateSection(token:String,foreground:Boolean,offline
     var note by remember{mutableStateOf("")}
     DiaryDialog(onDismissRequest={if(!busy)open=false},title={Text("Резервный код")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Сохрани код отдельно. Новый код отменяет предыдущий. После восстановления код перестаёт действовать.")
+            Text("Если забудешь пароль, этот одноразовый код позволит восстановить доступ к аккаунту без почты. Сохрани его в надёжном месте и никому не передавай. Новый код отменяет предыдущий.")
             if(code.isEmpty())TrenFormField(password,{password=it},shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),label={Text("Текущий пароль")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             else SelectionContainer{Text(code)}
             if(note.isNotEmpty())Text(note)

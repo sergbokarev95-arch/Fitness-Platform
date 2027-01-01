@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -69,7 +70,12 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
             Text(it,color=MaterialTheme.colorScheme.error)
             if(!nested)ShellButton("Повторить загрузку",{refresh(null)},enabled=!busy)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        val tickets=data?.optJSONArray("tickets")?.objects().orEmpty()
+        if(!nested&&tickets.isEmpty()&&!busy&&error==null){
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                Text("Обращений пока нет",color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
+            }
+        }else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             val current=detail
             if(creating||current!=null){
                 val t=current?.getJSONObject("ticket")
@@ -87,22 +93,31 @@ internal fun NativeSupportDialog(token:String,onDismiss:()->Unit,onAuthFailure:(
                 if(t?.optString("status")!="closed"){
                     if(creating)CardChoice("Категория",supportCategories,category,!busy){category=it}
                     if(creating){
-                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(diagnostics,{diagnostics=it},enabled=!busy);Text("Приложить диагностику",fontSize=TrenDesignTokens.typeCaption.sp)}
+                        SupportToggle("Приложить диагностику",diagnostics,!busy){diagnostics=it}
                         Text("Только Android, версия "+BuildConfig.VERSION_NAME+" и выбранный тип проблемы.",fontSize=TrenDesignTokens.typeCaption.sp)
                         if(diagnostics)CardChoice("Тип проблемы",supportIssues,issue,!busy){issue=it}
                     }
-                    TrenFormField(message,{if(it.length<=1000)message=it},label={Text("Техническая проблема")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=3)
+                    TrenFormField(message,{if(it.length<=1000)message=it},placeholder={Text("Опиши техническую проблему")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=3,standalone=true)
                     Text("Не отправляй имена, контакты, медицинские данные клиентов, пароли или токены.",fontSize=TrenDesignTokens.typeCaption.sp)
-                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirmed,{confirmed=it},enabled=!busy);Text("Подтверждаю отсутствие чужих личных данных",fontSize=TrenDesignTokens.typeCaption.sp)}
+                    SupportToggle("Подтверждаю отсутствие чужих личных данных",confirmed,!busy){confirmed=it}
                     ShellButton("Отправить",{send()},enabled=!busy&&confirmed&&message.isNotBlank(),primary=true)
                 }
             }else{
-                ShellButton("Новое обращение",{creating=true;reset()},enabled=!busy,primary=true)
-                val tickets=data?.optJSONArray("tickets")?.objects().orEmpty()
-                if(tickets.isEmpty()&&!busy&&error==null)SettingsPanel{Text("Обращений пока нет.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 tickets.forEach{t->TrenNavigationRow(supportCategories[t.getString("category")].orEmpty()+" · "+supportStatuses[t.getString("status")].orEmpty()+" · "+TrenCalendarText.date(t.getString("createdAt").take(10))+(if(t.optInt("unread")>0)" · Новых: "+t.optInt("unread") else ""),{refresh(t.getString("id"))},enabled=!busy)}
                 if(data?.optBoolean("hasOlder")==true)Text("Последние 100 обращений.",fontSize=TrenDesignTokens.typeCaption.sp)
             }
+        }
+        if(!nested)CompositionLocalProvider(LocalTrenStandaloneAction provides true){
+            ShellButton("Новое обращение",{creating=true;reset()},enabled=!busy,primary=false)
+        }
+    }
+}
+@Composable
+private fun SupportToggle(label:String,checked:Boolean,enabled:Boolean,onChange:(Boolean)->Unit){
+    SettingsPanel{
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
+            TrenSwitch(checked,LocalTrenGlassTheme.current.dark,onChange,enabled,label)
         }
     }
 }

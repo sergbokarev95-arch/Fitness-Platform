@@ -46,7 +46,7 @@ internal object NativeApi {
                     if(code==401||code==403)NativeOfflineCache.clear(token)
                     else if(code==404&&path.startsWith("/groups/")&&!path.contains("/chat/photo?"))NativeOfflineCache.forgetGroup(token,path.split('/').getOrNull(2).orEmpty())
                 }
-                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/")||path.endsWith("/attendance")||path.endsWith("/payments")||path.endsWith("/programs")||path.endsWith("/training-templates"))&&code in listOf(400,409,422,429))runCatching{
+                val detail=if((path.contains("/calendar/exception")||path.contains("/schedule/")||path.contains("/chat/")||path.endsWith("/attendance")||path.endsWith("/payments")||path.endsWith("/programs")||path.endsWith("/training-templates")||path.endsWith("/exercises"))&&code in listOf(400,409,422,429))runCatching{
                     connection.errorStream?.bufferedReader()?.use{reader->
                         val chars=CharArray(4096)
                         var count=0
@@ -115,6 +115,7 @@ internal object NativeApi {
     }
     fun progress(token:String,id:String,clientId:String?,day:String?=null)=call("/groups/"+groupId(id)+"/progress?"+listOfNotNull(clientId?.let{"clientId="+groupId(it)},day?.let{"day="+java.time.LocalDate.parse(it).toString()}).joinToString("&"),token)
     fun saveProgress(token:String,id:String,body:JSONObject)=call("/groups/"+groupId(id)+"/progress",token,body)
+    fun deployedVersion():String=call("/version").getString("version")
     fun announcements(token:String)=call("/announcements",token)
     fun support(token:String)=call("/support",token)
     fun supportUnread(token:String)=call("/support-unread",token).getInt("unread")

@@ -2030,7 +2030,28 @@ class AccountTests(unittest.TestCase):
         self.call("POST",path,body,other,404)
         self.call("POST",path,body,trainer,403,origin="https://evil.example")
         self.call("POST",path,{**body,"unit":"unknown"},trainer,400)
-        self.call("POST",path,{**body,"id":"base:squat"},trainer,400)
+        self.call("POST",path,{**body,"id":"base:unknown"},trainer,400)
+        base_edit={"id":"base:squat","revision":0,"name":"Synthetic renamed squat","category":"legs","unit":"bodyweight","archived":False}
+        self.call("POST",path,base_edit,client,404)
+        self.call("POST",path,base_edit,other,404)
+        _,changed=self.call("POST",path,base_edit,trainer)
+        edited=next(i for i in changed["exercises"] if i["id"]=="base:squat")
+        self.assertEqual((edited["name"],edited["revision"],edited["custom"]),(base_edit["name"],1,False))
+        self.call("POST",path,{**base_edit,"name":"A stale edit"},trainer,409)
+        _,hidden=self.call("POST",path,{**base_edit,"revision":1,"archived":True},trainer)
+        self.assertTrue(next(i for i in hidden["exercises"] if i["id"]=="base:squat")["archived"])
+        _,restored=self.call("POST",path,{**base_edit,"revision":2,"archived":False},trainer)
+        self.assertFalse(next(i for i in restored["exercises"] if i["id"]=="base:squat")["archived"])
+        _,untouched=self.call("GET",path2,cookie=other)
+        self.assertEqual(next(i for i in untouched["exercises"] if i["id"]=="base:squat")["revision"],0)
+        # Old snapshots must remain readable after renaming an original exercise.
+        from backend.programs import clean_plan
+        original={"exerciseId":"base:squat","exerciseRevision":0,"sets":3,"amount":10,"load":None,"note":""}
+        with db() as c:
+            old=clean_plan(c,gid,[original],[{**original,"name":"Приседания","unit":"bodyweight"}])
+            new=clean_plan(c,gid,[{**original,"exerciseRevision":3}],[])
+        self.assertEqual(old[0]["name"],"Приседания")
+        self.assertEqual(new[0]["name"],base_edit["name"])
         _,one=self.call("POST",path,body,trainer)
         custom=next(i for i in one["exercises"] if i["id"]==eid)
         self.assertEqual(custom["revision"],1)
