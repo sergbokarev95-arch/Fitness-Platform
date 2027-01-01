@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 
 /** Outline glyphs match the PWA SVG paths; dock optics and motion stay native. */
 @Composable
@@ -49,16 +51,7 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 })
                 line(10f,21f,14f,21f)
             }
-            "chat"->{
-                curve(Path().apply{
-                    moveTo(21*u,11.5f*u)
-                    cubicTo(21*u,16.2f*u,17.2f*u,20*u,12.5f*u,20*u)
-                    lineTo(6*u,20*u);lineTo(3*u,22*u);lineTo(4.2f*u,17*u)
-                    cubicTo(1*u,13*u,3.8f*u,3*u,12.5f*u,3*u)
-                    cubicTo(17.2f*u,3*u,21*u,6.8f*u,21*u,11.5f*u);close()
-                })
-                line(8f,11.5f,16f,11.5f)
-            }
+            "chat"->drawTrenChatGlyph(color,u,Offset.Zero)
             "card"->{
                 rect(4f,3f,16f,18f,3f)
                 line(8f,8f,16f,8f);line(8f,12f,16f,12f);line(8f,16f,13f,16f)
@@ -73,5 +66,21 @@ internal fun TrenDockGlyph(kind:String,color:Color,modifier:Modifier=Modifier){
                 curve(Path().apply{moveTo(4*u,21*u);lineTo(4*u,19*u);cubicTo(4*u,8.5f*u,20*u,8.5f*u,20*u,19*u);lineTo(20*u,21*u)})
             }
         }
+    }
+}
+
+
+// The same glyph is used at the source of the spatial chat transition.
+internal fun DrawScope.drawTrenChatGlyph(color:Color,u:Float,origin:Offset){
+    translate(origin.x,origin.y){
+        val stroke=Stroke(width=1.7f*u,cap=StrokeCap.Round,join=StrokeJoin.Round)
+        drawPath(Path().apply{
+            moveTo(21*u,11.5f*u)
+            cubicTo(21*u,16.2f*u,17.2f*u,20*u,12.5f*u,20*u)
+            lineTo(6*u,20*u);lineTo(3*u,22*u);lineTo(4.2f*u,17*u)
+            cubicTo(1*u,13*u,3.8f*u,3*u,12.5f*u,3*u)
+            cubicTo(17.2f*u,3*u,21*u,6.8f*u,21*u,11.5f*u);close()
+        },color,style=stroke)
+        drawLine(color,Offset(8*u,11.5f*u),Offset(16*u,11.5f*u),stroke.width,StrokeCap.Round)
     }
 }

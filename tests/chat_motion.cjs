@@ -29,3 +29,16 @@ async function test(){
  console.log("Chat origin: exact measured source, reverse, scroll restore, reduced motion and account isolation OK");
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Native regression guard: the transition must never render/clamp a live chat
+// or create another backdrop graph. The real panel uses the single-route shell.
+const nativeDir="android/app/src/main/java/ru/trenday/app/";
+const cover=fs.readFileSync(nativeDir+"TrenChatOriginScreen.kt","utf8");
+const shell=fs.readFileSync(nativeDir+"MainActivity.kt","utf8");
+assert.match(cover,/Canvas\(modifier\.pointerInput/);
+assert.doesNotMatch(cover,/\b(?:NativeChatPanel|rememberLayerBackdrop|layerBackdrop|graphicsLayer|drawWithContent|clipPath|frostedHeader)\s*\(/);
+assert.equal((shell.match(/\bNativeChatPanel\s*\(/g)||[]).length,1);
+assert.match(shell,/if\(selected==2&&!settingsOpen&&group!=null\)\s*\{/);
+assert.match(shell,/chatProgress\.animateTo\(1f,[^\n]+\)\s*\/\/[^\n]*\n\s*navigate\(2\)/);
+assert.match(shell,/chatCover\.animateTo\(1f,tween\(100\)\)\s*goBackImmediate\(\)/);
+console.log("Native chat: single live route, independent transition cover, correct route swap order OK");
