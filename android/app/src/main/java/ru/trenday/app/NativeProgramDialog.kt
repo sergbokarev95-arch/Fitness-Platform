@@ -1,6 +1,12 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.appleuikit.glass.GlassSearch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -335,21 +341,30 @@ private fun WorkoutFields(title:String,rename:(String)->Unit,rows:List<ProgramRo
         var query by remember{mutableStateOf("")}
         var category by remember{mutableStateOf("")}
         var chosen by remember{mutableStateOf<List<JSONObject>>(emptyList())}
-        TrenFormField(query,{query=it},label={Text("Поиск")},singleLine=true,modifier=Modifier.fillMaxWidth())
         CardChoice("Категория",mapOf("" to "Все категории")+exerciseCategories,category,true){category=it}
         val matches=catalogue.filter{!it.optBoolean("archived")&&(category.isEmpty()||it.optString("category")==category)&&it.getString("name").contains(query.trim(),true)}
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
-            if(matches.isEmpty())Text("Ничего не найдено")
-            matches.forEach{x->
-                val active=x in chosen
-                Row(Modifier.fillMaxWidth().clickable(enabled=active||chosen.size+rows.size<30){
-                    chosen=if(active)chosen-x else chosen+x
-                }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(x.getString("name"),Modifier.weight(1f))
-                    Checkbox(active,null)
+        val theme=LocalTrenGlassTheme.current
+        val searchBackdrop=rememberLayerBackdrop()
+        Box(Modifier.weight(1f).fillMaxWidth()){
+            Column(Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(searchBackdrop) else Modifier)
+                .background(theme.background).verticalScroll(rememberScrollState())){
+                if(matches.isEmpty())Text("Ничего не найдено")
+                matches.forEach{x->
+                    val active=x in chosen
+                    Row(Modifier.fillMaxWidth().background(theme.card).toggleable(value=active,enabled=active||chosen.size+rows.size<30,role=Role.Checkbox,
+                        onValueChange={chosen=if(active)chosen-x else chosen+x}).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=8.dp),
+                        verticalAlignment=Alignment.CenterVertically){
+                        Text(x.getString("name"),Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
+                        Box(Modifier.size(24.dp),contentAlignment=Alignment.Center){
+                            if(active)Text("✓",fontSize=TrenDesignTokens.typeHeading.sp,color=theme.accent)
+                        }
+                    }
+                    HorizontalDivider(thickness=.5.dp,color=theme.separator)
                 }
-                HorizontalDivider()
+                Spacer(Modifier.height(64.dp))
             }
+            GlassSearch(query,{query=it},searchBackdrop,theme,Modifier.align(Alignment.BottomCenter),
+                placeholder="Поиск упражнения")
         }
         ShellButton("Добавить · "+chosen.size,{
             setRows(rows+chosen.map{x->

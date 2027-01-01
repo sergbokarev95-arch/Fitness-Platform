@@ -12,13 +12,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,16 +28,19 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
+import dev.appleuikit.glass.GlassPopupDim
+import dev.appleuikit.glass.windowPopupSurface
 
 /** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
  * Fixed matte material is independent of the adjustable dock/control blur.
  * Android's window compositor blurs the background where supported; no screen
  * content is read into an application bitmap or shared backdrop. */
 @Composable
-internal fun TrenPopupWindowEffects(blur:Boolean=true,dim:Float=.16f){
+internal fun TrenPopupWindowEffects(blur:Boolean=true,dim:Float=GlassPopupDim){
     val view=LocalView.current
     val blurPx=with(LocalDensity.current){TrenDesignTokens.glassPopupBlur.dp.roundToPx()}
     SideEffect {
@@ -127,30 +126,12 @@ internal fun TrenPopupDialog(
 }
 
 @Composable
-internal fun Modifier.popupGlass():Modifier {
-    val theme=LocalTrenGlassTheme.current
-    val capsule=RoundedCornerShape(TrenDesignTokens.glassPopupRadius.dp)
-    val fill=theme.popupFill
-    // Keep the matte panel and its shadow in a single canvas pass. A
-    // hardware elevation layer plus a transparent Material Surface can leave
-    // rectangular compositing artifacts on some Android renderers.
-    return drawBehind {
-        val radius=TrenDesignTokens.glassPopupRadius.dp.toPx()
-        // The soft shadow is outside the card, not a second backing surface.
-        for(step in 6 downTo 1){
-            val spread=step*1.5.dp.toPx()
-            drawRoundRect(Color.Black.copy(alpha=.025f),Offset(-spread,-spread),
-                Size(size.width+2*spread,size.height+2*spread),
-                CornerRadius(radius+spread),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx()))
-        }
-        drawRoundRect(fill,cornerRadius=CornerRadius(radius))
-    }.clip(capsule)
-}
+internal fun Modifier.popupGlass():Modifier=windowPopupSurface(LocalTrenGlassTheme.current)
 
 internal val LocalTrenPopupExit=compositionLocalOf<((()->Unit)->Unit)?>{null}
 
 @Composable
-internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogProperties(),content:@Composable ColumnScope.()->Unit){
+internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogProperties(),maxWidth:Dp=420.dp,content:@Composable ColumnScope.()->Unit){
     val theme=LocalTrenGlassTheme.current.copy(blur=6f,depth=12f,popupControls=true)
     val progress=remember{Animatable(0f)}
     val scope=rememberCoroutineScope()
@@ -165,7 +146,7 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
         TrenPopupWindowEffects()
         CompositionLocalProvider(LocalTrenControlBackdrop provides null,LocalTrenGlassTheme provides theme,LocalTrenPopupExit provides exit){
             CompositionLocalProvider(LocalContentColor provides theme.text){
-                Column(Modifier.padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth()
+                Column(Modifier.padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=maxWidth).fillMaxWidth()
                     .popupEntrance(progress).capturePopupAnchor().popupGlass().padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp),content=content)
             }

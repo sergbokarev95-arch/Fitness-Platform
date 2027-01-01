@@ -1221,7 +1221,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 #exercise-dialog:has(#exercise-search-bar:not([hidden])) #exercise-body{padding-bottom:72px}
 #exercise-dialog .exercise-search-bar{display:flex;align-items:center;gap:8px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));inset-inline:max(var(--td-form-edge),env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 600px)/2));padding:8px 0;z-index:4}
 #exercise-dialog .exercise-search-bar[hidden]{display:none}
-#exercise-dialog #exercise-search{flex:1;min-width:0;min-height:48px;height:48px;padding:8px 16px;border:0;border-radius:999px;color:var(--text);background:var(--surface);background:color-mix(in srgb,var(--surface) 80%,transparent);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 2px 8px #0001}
+#exercise-dialog #exercise-search{flex:1;min-width:0;min-height:48px;height:48px;padding:8px 16px;border:0;border-radius:999px;color:var(--text);background:var(--surface);box-shadow:0 2px 8px #0001}
 #exercise-dialog #exercise-add{flex:none;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%}
 .profile-page .profile-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:var(--surface);border:0;color:var(--text);min-height:48px;padding-inline:16px}
 .profile-choice::after{content:"";flex:none;width:18px;height:18px;background:var(--muted);mask:url(./icon-chevron-right.svg) center/contain no-repeat;-webkit-mask:url(./icon-chevron-right.svg) center/contain no-repeat;transform:rotate(90deg)}
@@ -1266,7 +1266,6 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body :is(input,textarea):focus-visible{outline:none}
 :root body :is(input,textarea):user-invalid{box-shadow:inset 0 0 0 1px var(--danger)}
 .access-row:focus-within{background:transparent}
-#exercise-dialog #exercise-search{background:color-mix(in srgb,var(--surface) 58%,transparent);padding-inline-start:40px}
 #exercise-dialog .exercise-search-bar::before{content:"";position:absolute;left:16px;top:50%;width:14px;height:14px;border:2px solid var(--muted);border-radius:50%;transform:translateY(-65%);z-index:5;pointer-events:none}
 #exercise-dialog .exercise-search-bar::after{content:"";position:absolute;left:29px;top:calc(50% + 5px);width:8px;height:2px;background:var(--muted);transform:rotate(45deg);z-index:5;pointer-events:none}
 
@@ -1282,12 +1281,21 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 /* Same matte popup surface and full-screen veil; navigation sheets remain separate. */
 :root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)::backdrop{
-  background:#00000029;backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);-webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%)
+  background:rgba(0,0,0,.24);backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);-webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%)
 }
 @media(prefers-reduced-transparency:reduce){
   :root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
-:root body #exercise-dialog #exercise-search{background:color-mix(in srgb,var(--surface) 58%,transparent);backdrop-filter:blur(24px) saturate(120%);-webkit-backdrop-filter:blur(24px) saturate(120%);border:1px solid var(--line);padding-inline-start:40px}
+/* The kit search is an optical control, not a frosted popup. */
+:root{--td-search-tint:rgba(23,23,26,.56)}
+:root[data-theme=light]{--td-search-tint:rgba(255,255,255,.55)}
+:root body :is(#exercise-dialog #exercise-search,#payment-picker .kit-search-input){
+  background:var(--td-search-tint);backdrop-filter:blur(max(4px,var(--td-glass-blur,4px))) saturate(145%);-webkit-backdrop-filter:blur(max(4px,var(--td-glass-blur,4px))) saturate(145%);
+  border:1px solid var(--td-action-rim);box-shadow:inset 0 1px 1px var(--td-action-glint),0 4px 12px var(--td-action-shadow);padding-inline-start:40px;
+}
+@media(prefers-reduced-transparency:reduce){
+  :root body :is(#exercise-dialog #exercise-search,#payment-picker .kit-search-input){background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
 :root body :is(.form-card,.profile-page) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],#exercise-search),textarea){border:1px solid var(--line)}
 :root body :is(.form-card,.profile-page) select{border:1px solid var(--line);appearance:auto}
 :root body #payments-body .payment-fields{padding:0;gap:8px;overflow:hidden}
@@ -1321,3 +1329,25 @@ dialog.member-dialog{padding:16px;gap:8px}
 #month-dialog #journal-wrap:not([open]){display:none}
 #month-dialog #journal-wrap[open]{margin-bottom:48px}
 #month-dialog:has(#journal-wrap[open]) #month-grid{padding-bottom:0}
+
+/* Popup actions use the same semantic fills as the kit, not the page input fill. */
+:root{--td-popup-neutral:rgba(255,255,255,.09);--td-popup-danger:rgba(255,255,255,.16)}
+:root[data-theme=light]{--td-popup-neutral:rgba(0,0,0,.045);--td-popup-danger:rgba(0,0,0,.12)}
+:root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view) .secondary:not(:disabled,[aria-pressed],.kit-segments button,.theme-picker button,.move-days button,.move-targets button){
+  background:var(--td-popup-neutral);color:var(--text);border:1px solid var(--td-action-rim);box-shadow:inset 0 1px 1px var(--td-action-glint)
+}
+:root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view) .danger-button:not(:disabled){
+  background:var(--td-popup-danger);color:var(--danger);border:0
+}
+
+.workout-search-region{position:relative;min-width:0}
+.workout-search-region .workout-options{min-height:120px;padding-bottom:64px}
+.workout-search-bar{position:absolute;inset:auto 0 0;z-index:2}
+:root body #payment-picker .kit-search-input{box-sizing:border-box;width:100%;height:48px;min-height:48px;padding:8px 16px;border-radius:999px;font-size:var(--td-type-body)}
+
+/* A shared popup layout; full screen navigation and photo viewing keep their own geometry. */
+:root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view){padding:16px;gap:8px}
+:root body #chat-menu{width:min(320px,calc(100vw - 32px))}
+:root body #chat-menu button{min-height:48px}
+:root body #chat-menu .emoji-strip button{width:48px}
+:root body #week-confirm-cancel{color:var(--text)}

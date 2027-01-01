@@ -77,7 +77,8 @@ internal fun TrenGlassAction(
     // Separate dialog windows have no shell backdrop. Draw a flat colour only into
     // the kit's optical sampling pass, not as a stationary sibling painted on screen.
     val emptySource=rememberLayerBackdrop()
-    val ownSource=rememberBackdrop(emptySource){ _ -> drawRect(theme.card) }
+    val ownSource=rememberBackdrop(emptySource){ _ -> drawRect(if(theme.popupControls)theme.popupFill else theme.card) }
+    val useGlass=glass || (theme.popupControls&&!primary&&!danger)
     val style=when {
         danger -> GlassButtonStyle.Cancel
         primary -> GlassButtonStyle.Primary
@@ -86,12 +87,12 @@ internal fun TrenGlassAction(
     val ink=when {
         danger -> scheme.error
         primary -> Color.White
-        compact -> scheme.primary
+        compact&&!theme.popupControls -> scheme.primary
         else -> theme.text
     }
-    GlassButton(backdrop=shared?:ownSource,theme=if(glass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
+    GlassButton(backdrop=shared?:ownSource,theme=if(useGlass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
-        contentColor=ink,staticFill=if(!enabled&&!glass)trenInsetFill() else if(!glass&&!primary){
+        contentColor=ink,staticFill=if(!enabled)trenInsetFill() else if(!useGlass&&!primary){
             if(theme.popupControls||LocalTrenCardContent.current)trenInsetFill() else theme.card
         }else Color.Unspecified,onClick=onClick,content=content)
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalView
 import android.view.HapticFeedbackConstants
 import dev.appleuikit.glass.frostedHeader
@@ -472,12 +471,10 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                     if(mine&&!removed){Spacer(Modifier.width(4.dp));ChatReceipt(receipt)}
                 }
             }
-            if(menu&&!removed)Dialog(onDismissRequest={menu=false}){
-                TrenPopupWindowEffects()
-                Box(Modifier.popupGlass()){
-                    Column(Modifier.width(242.dp).verticalScroll(rememberScrollState()).padding(6.dp)){
+            if(menu&&!removed)CalendarPopup(onClose={menu=false},maxWidth=320.dp){
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                            for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)
+                            for((kind,emoji) in chatReactions)Box(Modifier.size(48.dp)
                                 .background(scheme.primary.copy(alpha=if(kind==chosen).15f else 0f),RoundedCornerShape(22.dp))
                                 .clickable(enabled=enabled){menu=false;onReact(if(kind==chosen)null else kind)},contentAlignment=Alignment.Center){
                                 Text(emoji,fontSize=TrenDesignTokens.typeHeading.sp)
@@ -486,7 +483,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                         @Composable fun action(label:String,icon:Int,danger:Boolean=false,go:()->Unit){
                             HorizontalDivider(color=scheme.outline.copy(alpha=.2f),thickness=.5.dp)
                             val tint=if(danger)scheme.error else scheme.onSurface
-                            Row(Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.padding(13.dp),
+                            Row(Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.heightIn(min=48.dp).padding(horizontal=8.dp,vertical=8.dp),
                                 verticalAlignment=Alignment.CenterVertically){
                                 Text(label,Modifier.weight(1f),color=tint,fontSize=TrenDesignTokens.typeBody.sp)
                                 Icon(painterResource(icon),null,Modifier.size(21.dp),tint=tint)
@@ -498,7 +495,6 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                             action("Удалить",R.drawable.ic_chat_trash,true){onRemove()}
                         }
                     }
-                }
             }
         }
     }

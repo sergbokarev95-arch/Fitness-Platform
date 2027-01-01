@@ -96,6 +96,7 @@ function checkLayout({w,h,theme,month,lastDay}){
      check(veil.backdropFilter.includes("blur(24px)"),id+" backdrop blur "+veil.backdropFilter);
      check(veil.backdropFilter.includes("saturate(1.2)"),id+" backdrop saturation "+veil.backdropFilter);
      check(style.backgroundColor.startsWith("rgb("),id+" opaque material "+style.backgroundColor);
+     check(veil.backgroundColor==="rgba(0, 0, 0, 0.24)",id+" veil density "+veil.backgroundColor);
    }
    check(dialog.scrollWidth<=dialog.clientWidth+1,id+" popup overflow");
    if(id==="app-confirm-dialog"){

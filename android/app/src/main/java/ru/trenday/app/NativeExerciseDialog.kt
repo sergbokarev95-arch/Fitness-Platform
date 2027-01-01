@@ -152,7 +152,7 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
             CompositionLocalProvider(LocalTrenControlBackdrop provides searchBackdrop){
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().padding(bottom=8.dp),
                     horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                    GlassSearch(query,{query=it},searchBackdrop,theme.copy(blur=24f,depth=0f),Modifier.weight(1f),placeholder="Поиск упражнения",enabled=!busy)
+                    GlassSearch(query,{query=it},searchBackdrop,theme,Modifier.weight(1f),placeholder="Поиск упражнения",enabled=!busy)
                     if(add!=null)TrenIconButton(R.drawable.ic_exercise_add,"Добавить упражнение",add,!busy)
                 }
             }

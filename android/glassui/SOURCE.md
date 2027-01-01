@@ -4,3 +4,5 @@ Originally vendored `glassui/` source from [Apple-UI-Kit](https://github.com/ser
 
 
 0.0.72: approved GlassButton now has a content-slot overload reusing its exact style values and the original LiquidButton motion. App adapters supply only content, action, dimensions and semantic colour. No outer border, visible separate plate, shadow or app-local press/deformation animation is allowed. Separate windows use a colour-only sampling pass, not a second on-screen capsule. Original dock/slider/toggle code is untouched by this correction.
+
+0.0.142: restored exact pinned GlassSearch optical modifier and padding (removed app-introduced forced blur and disabled lens). Native app passes the existing approved theme unchanged. The matte native-window popup surface now lives in the kit adapter; system compositor owns behind-window blur and shared dim .24, no extra backdrop. Preserved TrenDay-specific opaque matte fill, 16dp inset/padding, solid primary and existing palette. These are intentional local adaptations, not changes to upstream repository.

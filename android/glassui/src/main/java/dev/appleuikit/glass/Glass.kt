@@ -13,6 +13,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.*
@@ -140,7 +144,7 @@ import com.kyant.backdrop.catalog.components.*
 
 @Composable fun GlassSearch(value: String, onChange:(String)->Unit, backdrop:LayerBackdrop, theme:GlassTheme, modifier:Modifier=Modifier,placeholder:String="Поиск компонентов",enabled:Boolean=true) {
     BasicTextField(value=value,onValueChange=onChange,enabled=enabled,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
-        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme.copy(depth=0f,blur=maxOf(theme.blur,24f)),surfaceTint=theme.card.copy(alpha=if(theme.dark).62f else .58f)).heightIn(min=48.dp).padding(horizontal=12.dp,vertical=8.dp),
+        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=10.dp),
         decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
             Box(Modifier.weight(1f)) { if(value.isEmpty()) Text(placeholder,color=theme.muted,fontSize=17.sp); inner() }
@@ -232,12 +236,32 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     }
 }
 
+/** Shared TrenDay matte adaptation: one veil, one material, no rectangular backing. */
+const val GlassPopupDim = .24f
+fun GlassTheme.mattePopupTint()=popupFill.copy(alpha=if(dark).84f else .88f)
+
+/** Separate native windows cannot sample a Compose layer from the underlying window.
+ * Keep the matte panel in a single rounded canvas pass; the window owns backdrop blur. */
+fun Modifier.windowPopupSurface(theme:GlassTheme):Modifier {
+    val capsule=RoundedCornerShape(theme.popupRadius)
+    return drawBehind {
+        val radius=theme.popupRadius.toPx()
+        for(step in 6 downTo 1){
+            val spread=step*1.5.dp.toPx()
+            drawRoundRect(Color.Black.copy(alpha=.025f),Offset(-spread,-spread),
+                Size(size.width+2*spread,size.height+2*spread),
+                CornerRadius(radius+spread),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx()))
+        }
+        drawRoundRect(theme.popupFill,cornerRadius=CornerRadius(radius))
+    }.clip(capsule)
+}
+
 /**
  * Fixed frosted material for menus and dialogs. Blur/depth sliders do not affect it.
  * The master glass switch still enables the opaque accessibility/performance fallback.
  */
 @Composable fun Modifier.frostedPopupSurface(backdrop: LayerBackdrop, theme: GlassTheme, shape: Shape = RoundedCornerShape(theme.popupRadius)): Modifier {
-    val tint=theme.popupFill.copy(alpha=if(theme.dark).84f else .88f)
+    val tint=theme.mattePopupTint()
     val raised=this.shadow(12.dp,shape,clip=false)
     return (if(theme.useOptics()) raised.drawBackdrop(
         backdrop=backdrop,shape={shape},
@@ -261,7 +285,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val popupBackdrop=rememberLayerBackdrop()
     val fixedTheme=theme.copy(blur=6f,depth=12f,popupControls=true)
     Box(modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.16f))
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=GlassPopupDim))
             .clickable(interactionSource=null,indication=null,onClick=onDismiss))
         Box(Modifier.safeDrawingPadding().imePadding().padding(horizontal=theme.popupEdge,vertical=theme.popupEdge).widthIn(max=420.dp).fillMaxWidth()
             .pointerInput(Unit){ detectTapGestures { } }) {

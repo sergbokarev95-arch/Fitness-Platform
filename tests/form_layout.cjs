@@ -13,7 +13,7 @@ const helpers=[
  slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
  slice("function paymentDateField(","async function submitPayment("),
  slice("function profileHeading(","async function exerciseBack("),slice("function renderExercises(","async function saveExercise("),
- slice("function renderSupport(","el(\"support-open\").addEventListener"),
+ slice("function renderSupport(","el(\"support-open\").addEventListener"),slice("function workoutPicker(","function workoutFields("),
  slice("function renderHealth(","function workoutClock("),slice("function renderProgress(","function sessionChargeText("),
  lines(["exerciseCategories","exerciseUnits","supportCategories","supportStatuses","supportWarning","supportIssues","healthFields","healthConsent","measurementLabels"])
 ].join("\n");
@@ -33,7 +33,7 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.141";
+ el("support-open").dataset.version="0.0.142";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
  let root;
  if(["payment","monthly","date"].includes(scene)){
@@ -50,6 +50,9 @@ function audit(scene,theme){
    exercisePage={query:"",category:"",archive:false,data:{exercises:[{name:"Гребной тренажёр",category:"cardio",unit:"minutes",archived:false}]}};
    renderExercises();root=el("exercise-dialog");root.showModal();
    if(scene==="category"){root.querySelector(".profile-choice").click();root=el("payment-picker");}
+ }else if(scene==="workout-search"){
+   const data={rows:[],data:{exercises:[{id:"sample1",revision:1,name:"Гребной тренажёр",category:"cardio",unit:"minutes"},{id:"sample2",revision:1,name:"Жим лёжа",category:"chest",unit:"kg"}]}};
+   workoutPicker(data,()=>{});root=el("payment-picker");
  }else if(scene==="recovery"){root=el("recovery-create-dialog");root.showModal();}
  else if(scene==="support"){
    supportPage={creating:true};renderSupport();root=el("support-dialog");root.showModal();
@@ -84,17 +87,25 @@ function audit(scene,theme){
  if(scene==="date"||scene==="category"){
    check([...root.querySelectorAll(".date-drum span")].every(e=>style(e).fontSize==="22px"),"wheel font is not 22px");
  }
- if(scene==="search"){
-   const input=el("exercise-search");check(style(input).backdropFilter.includes("blur(24px)"),"search lost blur");
+ if(scene==="search"||scene==="workout-search"){
+   const input=scene==="search"?el("exercise-search"):root.querySelector(".kit-search-input");check(style(input).backdropFilter.includes("blur(4px)"),"search lost optical blur");
+   check(style(input).backgroundColor=== (theme==="light"?"rgba(255, 255, 255, 0.55)":"rgba(23, 23, 26, 0.56)"),"search tint is not kit material: "+style(input).backgroundColor);
+   if(scene==="workout-search"){
+     input.value="гребной";input.dispatchEvent(new Event("input"));
+     check(root.querySelectorAll(".workout-options button").length===1,"workout search filtering");
+     root.querySelector(".workout-options button").click();
+     check(!root.querySelector(".primary").disabled,"workout selection action");
+   }
  }
  if(scene==="category"){
    const wheel=root.querySelector(".date-drum");check(wheel.children.length>5,"category wheel missing options");
    wheel.children[2].click();check(wheel.getAttribute("aria-valuenow")==="2","category wheel selection");
    root.querySelector(".primary").click();check(exercisePage.category===Object.keys(exerciseCategories)[1],"category not committed");
  }
- if(scene==="date"||scene==="confirm"||scene==="recovery"){
+ if(scene==="date"||scene==="confirm"||scene==="recovery"||scene==="workout-search"){
    const veil=getComputedStyle(root,"::backdrop");check(veil.backdropFilter.includes("blur(24px)"),"popup veil blur");
    check(style(root).backdropFilter==="none","popup material not matte");
+   check(veil.backgroundColor==="rgba(0, 0, 0, 0.24)","popup veil density");
  }
  if(scene==="payment"||scene==="monthly"){
    const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");
@@ -112,7 +123,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{

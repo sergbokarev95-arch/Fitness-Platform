@@ -1487,7 +1487,7 @@ function workoutTimer(title,seconds){
 function workoutPicker(e,render){
   const dialog=el("payment-picker"),search=document.createElement("input"),list=label("div","","workout-options");
   const add=label("button","","primary"),cancel=label("button","Отмена","secondary"),selected=new Set();
-  search.type="search";search.placeholder="Поиск упражнения";
+  search.type="search";search.placeholder="Поиск упражнения";search.className="kit-search-input";search.setAttribute("aria-label","Поиск упражнения");
   const category=document.createElement("select");
   category.setAttribute("aria-label","Категория");
   for(const [key,name] of Object.entries({"":"Все категории",...exerciseCategories})){
@@ -1512,7 +1512,9 @@ function workoutPicker(e,render){
     for(const x of selected)e.rows.push({exerciseId:x.id,exerciseRevision:x.revision,name:x.name,unit:x.unit,sets:1,amount:1,load:["kg","machine"].includes(x.unit)?0:null,note:""});
     dialog.close();render();
   };
-  dialog.setAttribute("aria-label","Упражнения");dialog.replaceChildren(search,category,list,add,cancel);
+  const searchRegion=label("div","","workout-search-region"),searchBar=label("div","","exercise-search-bar workout-search-bar");
+  searchBar.append(search);searchRegion.append(list,searchBar);
+  dialog.setAttribute("aria-label","Упражнения");dialog.replaceChildren(category,searchRegion,add,cancel);
   results();openOverlay(dialog);
 }
 function workoutFields(e,body,render){
