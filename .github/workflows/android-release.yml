@@ -71,9 +71,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Build release and run unit tests
+      - name: Compile debug and run unit tests
         working-directory: android
-        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+        timeout-minutes: 15
+        run: gradle :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain --info --stacktrace
+      - name: Assemble release
+        working-directory: android
+        timeout-minutes: 15
+        run: gradle :app:assembleRelease --no-daemon --max-workers=1 --console=plain --info --stacktrace
       - name: Capture browser UI and repeat form layout audit
         env:
           TRENDAY_UI_SCREENSHOTS: ${{ runner.temp }}/trenday-ui-audit

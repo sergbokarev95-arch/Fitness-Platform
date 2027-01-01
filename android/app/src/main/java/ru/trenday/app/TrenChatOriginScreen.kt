@@ -1,7 +1,13 @@
 package ru.trenday.app
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -17,6 +23,37 @@ internal fun chatOriginBounds(source:Rect,width:Float,height:Float,progress:Floa
     val p=progress.coerceIn(0f,1f)
     fun mix(a:Float,b:Float)=a+(b-a)*p
     return Rect(mix(source.left,0f),mix(source.top,0f),mix(source.right,width),mix(source.bottom,height))
+}
+
+/** Keep coroutine state machines out of the large NativeShell composable. */
+@Composable
+internal fun TrenChatMotionEffect(
+    direction:Int,progress:Animatable<Float,AnimationVector1D>,cover:Animatable<Float,AnimationVector1D>,
+    onOpen:()->Unit,onClose:()->Unit,onFinished:()->Unit
+){
+    LaunchedEffect(direction,progress,cover){
+        if(direction==0)return@LaunchedEffect
+        try{
+            if(direction>0){
+                progress.snapTo(0f)
+                cover.snapTo(1f)
+                progress.animateTo(1f,spring(dampingRatio=1f,stiffness=380f,visibilityThreshold=.002f))
+                // Swap the route only under the fully opaque cover.
+                onOpen()
+                withFrameNanos{}
+                cover.animateTo(0f,tween(120))
+            }else{
+                progress.snapTo(1f)
+                cover.snapTo(0f)
+                cover.animateTo(1f,tween(100))
+                onClose()
+                withFrameNanos{}
+                progress.animateTo(0f,spring(dampingRatio=1f,stiffness=380f,visibilityThreshold=.002f))
+            }
+        }finally{
+            onFinished()
+        }
+    }
 }
 
 /** A temporary opaque shape, not a second live page. No content clipping,

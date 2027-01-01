@@ -23,8 +23,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
@@ -433,30 +431,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             chatMotion=-1
         }else goBackImmediate()
     }
-    LaunchedEffect(group?.id,token,chatMotion){
-        if(chatMotion==0)return@LaunchedEffect
-        val direction=chatMotion
-        try{
-            if(direction>0){
-                chatProgress.snapTo(0f)
-                chatCover.snapTo(1f)
-                chatProgress.animateTo(1f,spring(dampingRatio=1f,stiffness=380f,visibilityThreshold=.002f))
-                // Swap the route only under the fully opaque cover.
-                navigate(2)
-                withFrameNanos{}
-                chatCover.animateTo(0f,tween(120))
-            }else{
-                chatProgress.snapTo(1f)
-                chatCover.snapTo(0f)
-                chatCover.animateTo(1f,tween(100))
-                goBackImmediate()
-                withFrameNanos{}
-                chatProgress.animateTo(0f,spring(dampingRatio=1f,stiffness=380f,visibilityThreshold=.002f))
-            }
-        }finally{
-            chatMotion=0
-        }
-    }
+    TrenChatMotionEffect(chatMotion,chatProgress,chatCover,
+        onOpen={navigate(2)},onClose={goBackImmediate()},onFinished={chatMotion=0})
     BackHandler(chatMotion!=0||settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
