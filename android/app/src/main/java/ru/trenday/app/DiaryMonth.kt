@@ -1,6 +1,8 @@
 package ru.trenday.app
 
 import androidx.compose.ui.res.painterResource
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.ui.window.Dialog
@@ -166,21 +168,16 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
     val cache=remember{mutableStateMapOf<YearMonth,JSONObject>()}
     val scheme=MaterialTheme.colorScheme
     fun back(){if(year)year=false else dismiss()}
-    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        ClientSheet(true,::back,nested=true,fullPage=true){navigate->
-        Column(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp)){
-            Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                TrenTextButton({if(year)year=false else year=true}){
-                    Icon(painterResource(R.drawable.ic_chevron_left),null,Modifier.size(16.dp))
-                    Text(if(year)month.caption() else month.year.toString())
-                }
-                Spacer(Modifier.weight(1f))
-                if(!year)TrenTextButton({journal=initial}){Text("Журнал")}
-                TrenTextButton(dismiss){Text("Готово")}
-            }
-            androidx.compose.animation.Crossfade(targetState=year,modifier=Modifier.weight(1f).fillMaxWidth(),label="calendar"){mini->
+    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)){
+        TrenFullScreenWindow()
+        ClientSheet(true,::back,nested=true,fullPage=true){_ ->
+        val calendarBackdrop=rememberLayerBackdrop()
+        Box(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(start=16.dp,end=16.dp,top=8.dp)){
+            androidx.compose.animation.Crossfade(targetState=year,modifier=Modifier.fillMaxSize()
+                .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(calendarBackdrop) else Modifier)
+                .background(scheme.background),label="calendar"){mini->
                 if(mini){
-                    LazyColumn(state=rememberLazyListState(month.year-2000)){
+                    LazyColumn(state=rememberLazyListState(month.year-2000),contentPadding=PaddingValues(bottom=56.dp)){
                         items(100){offset->
                             val y=2000+offset
                             Text(y.toString(),Modifier.fillMaxWidth().padding(vertical=14.dp),textAlign=TextAlign.Center,
@@ -201,7 +198,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                 }else Column(Modifier.fillMaxSize()){
                     Row{repeat(7){i->Text(TrenCalendarText.shortDay(LocalDate.of(2024,1,1).plusDays(i.toLong())),
                         Modifier.weight(1f),fontSize=TrenDesignTokens.typeCaption.sp,textAlign=TextAlign.Center,color=scheme.onSurfaceVariant)}}
-                    LazyColumn(state=state,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    LazyColumn(state=state,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=56.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         items(1200){offset->
                             val m=first.plusMonths(offset.toLong())
                             var retry by remember{mutableIntStateOf(0)}
@@ -221,6 +218,18 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                             }
                         }
                     }
+                }
+            }
+            CompositionLocalProvider(LocalTrenControlBackdrop provides calendarBackdrop){
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom=8.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    CalendarToolbarButton({year=!year}){
+                        Icon(painterResource(R.drawable.ic_chevron_left),null,Modifier.size(16.dp))
+                        Text(if(year)month.caption() else month.year.toString())
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if(!year)CalendarToolbarButton({journal=initial}){Text("Журнал")}
+                    CalendarToolbarButton(dismiss){Text("Готово")}
                 }
             }
             journal?.let{date->
@@ -243,4 +252,13 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
         }
         }
     }
+}
+
+
+/** Same compact geometry as the old calendar buttons; neutral glass, not a red text action. */
+@Composable
+private fun CalendarToolbarButton(onClick:()->Unit,content:@Composable RowScope.()->Unit){
+    TrenGlassAction(onClick=onClick,glass=true,compact=false,
+        contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),
+        minHeight=TrenDesignTokens.compactActionHeight.dp,content=content)
 }

@@ -33,7 +33,7 @@ function audit(scene,theme){
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
- el("support-open").dataset.version="0.0.140";
+ el("support-open").dataset.version="0.0.141";
  const d={card:{name},today:"2027-01-01",tariff:{mode:scene==="monthly"?"monthly":"per_session",priceMinor:987654321,sessionCount:100,revision:1}};
  let root;
  if(["payment","monthly","date"].includes(scene)){

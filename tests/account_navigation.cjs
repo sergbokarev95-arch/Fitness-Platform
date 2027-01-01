@@ -384,7 +384,13 @@ function check(view,tab){
   assert.equal(elements["month-legend"].hidden,false);
   assert.equal(saved?.entries.g1["calendar/month"],undefined);
   assert.equal(vm.runInContext('mondayOf("2027-01-03")',context),"2026-12-28");
+  elements["month-journal"].click();
+  assert.equal(elements["journal-wrap"].open,true);
+  assert.equal(elements["month-journal"].attrs["aria-expanded"],"true");
+  elements["month-journal"].click();
+  assert.equal(elements["journal-wrap"].open,false);
   elements["month-title"].click();
+  assert.equal(elements["month-journal"].hidden,true);
   assert.equal(elements["month-grid"].children[0].children.length,13);
   assert.equal(elements["month-grid"].children[0].children[2].children[1].children.length,34);
   elements["month-close"].click();

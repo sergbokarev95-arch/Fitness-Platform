@@ -2263,6 +2263,7 @@ function renderYear(p){
   grid.scrollTop=0;
   el("month-prev").disabled=year===2000;el("month-next").disabled=year===2099;
   el("journal-wrap").hidden=true;
+  el("month-journal").hidden=true;
 }
 function renderMonth(p){
   const grid=el("month-grid"),first=monthShift(p.date,0),detail=el("month-detail");
@@ -2271,6 +2272,8 @@ function renderMonth(p){
   el("month-prev").disabled=first==="2000-01-01";el("month-next").disabled=first==="2099-12-01";
   grid.replaceChildren(monthPanel(p,first));grid.scrollTop=0;
   el("journal-wrap").hidden=false;
+  el("month-journal").hidden=false;
+  el("month-journal").setAttribute("aria-expanded",String(el("journal-wrap").open));
   el("journal-heading").textContent="Журнал · "+displayDate(p.date,{day:"numeric",month:"long"});
   p.first=p.last=first;
   void extendMonth(p,1);
@@ -2323,7 +2326,7 @@ el("month-title").addEventListener("click",()=>{
 });
 async function openMonth(date){
   if(!currentGroup||!account||offlineSnapshot||activeView!=="calendar")return;
-  const p={date,gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer"};monthState=p;el("journal-wrap").open=false;
+  const p={date,gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer"};monthState=p;el("journal-wrap").open=false;el("month-journal").setAttribute("aria-expanded","false");
   el("month-legend").hidden=!p.trainer;
   el("calendar-history-open").textContent=p.trainer?"Изменения за неделю":"История расписания";
   el("calendar-archive-open").hidden=p.trainer;
@@ -2335,6 +2338,12 @@ async function openMonth(date){
 }
 el("week-label").addEventListener("click",()=>run(()=>openMonth(selectedDate)));
 el("month-close").addEventListener("click",closeMonth);
+el("month-journal").addEventListener("click",()=>{
+  if(!monthState||monthState.year||busy)return;
+  const journal=el("journal-wrap");journal.open=!journal.open;
+  el("month-journal").setAttribute("aria-expanded",String(journal.open));
+});
+el("journal-wrap").addEventListener("toggle",()=>el("month-journal").setAttribute("aria-expanded",String(el("journal-wrap").open)));
 el("month-dialog").addEventListener("cancel",closeMonth);
 for(const [id,delta] of [["month-prev",-1],["month-next",1]])el(id).addEventListener("click",()=>{
   if(!monthState||busy)return;

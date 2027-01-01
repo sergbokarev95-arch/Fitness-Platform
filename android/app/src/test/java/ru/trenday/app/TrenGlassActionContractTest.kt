@@ -55,6 +55,17 @@ class TrenGlassActionContractTest {
         assertTrue(hub.contains("Column(verticalArrangement=Arrangement.spacedBy(0.dp))"))
     }
 
+    @Test fun monthCalendarFillsSystemInsetsAndKeepsNeutralCompactGlassFooter(){
+        val month=source("android/app/src/main/java/ru/trenday/app/DiaryMonth.kt")
+        assertTrue(month.contains("decorFitsSystemWindows=false"))
+        assertTrue(month.contains("TrenFullScreenWindow()"))
+        assertTrue(month.contains("Modifier.align(Alignment.BottomCenter)"))
+        assertTrue(month.contains("LocalTrenControlBackdrop provides calendarBackdrop"))
+        assertTrue(month.contains("glass=true,compact=false"))
+        assertTrue(month.contains("minHeight=TrenDesignTokens.compactActionHeight.dp"))
+        assertTrue(month.contains("PaddingValues(bottom=56.dp)"))
+    }
+
     @Test fun searchAndLongSelectKeepTheirDistinctControls(){
         val controls=source("android/app/src/main/java/ru/trenday/app/TrenAppleControls.kt")
         val kit=source("android/glassui/src/main/java/dev/appleuikit/glass/Glass.kt")

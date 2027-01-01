@@ -67,6 +67,7 @@ function checkLayout({w,h,theme,month,lastDay}){
    const parentIds=id==="group-action-menu"?["group","trainer-tools"]:id==="chat-menu"?["chat"]:[];
    for(const parent of parentIds)el(parent).hidden=false;
    const dialog=el(id);
+   if(id==="month-dialog")el("month-title").textContent="2027";
    if(id==="chat-menu")dialog.replaceChildren(label("button","Ответить"),label("button","Закрепить"),label("button","Удалить"));
    dialog.showModal();
    getComputedStyle(dialog).transform;
@@ -77,6 +78,15 @@ function checkLayout({w,h,theme,month,lastDay}){
      check(b.bottom>h-1,id+" bottom edge");
      check(style.backdropFilter==="none",id+" solid material");
      check(style.borderTopLeftRadius===(id==="month-dialog"?"0px":"28px"),id+" radius");
+     if(id==="month-dialog"){
+       const buttons=[...dialog.querySelectorAll(".month-toolbar button")].filter(e=>!e.hidden);
+       const toolbar=dialog.querySelector(".month-toolbar"),foot=rect(toolbar);
+       check(foot.bottom>h-24&&foot.bottom<=h,"calendar controls not at bottom");
+       check(buttons.every(e=>near(rect(e).height,32)&&rect(e).left>=16&&rect(e).right<=w-16),"calendar compact toolbar size or overflow");
+       check(buttons.every(e=>getComputedStyle(e).backdropFilter.includes("blur(24px)")),"calendar glass missing");
+       check(buttons.every(e=>getComputedStyle(e).color===style.color),"calendar toolbar accent leak");
+       check(dialog.querySelector("#month-grid").scrollHeight>=dialog.querySelector("#month-grid").clientHeight,"calendar scroll geometry");
+     }
    }else{
      check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
      check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);

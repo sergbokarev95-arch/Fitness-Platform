@@ -20,22 +20,7 @@ internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boole
     add:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Dialog(onDismissRequest=back,properties=DialogProperties(usePlatformDefaultWidth=false,
         decorFitsSystemWindows=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)){
-        val view=LocalView.current
-        val dark=LocalTrenGlassTheme.current.dark
-        SideEffect {
-            val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            window.setDimAmount(0f)
-            window.setWindowAnimations(0)
-            @Suppress("DEPRECATION")
-            window.statusBarColor=android.graphics.Color.TRANSPARENT
-            @Suppress("DEPRECATION")
-            window.navigationBarColor=android.graphics.Color.TRANSPARENT
-            if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
-            WindowCompat.getInsetsController(window,view).apply{
-                isAppearanceLightStatusBars=!dark
-                isAppearanceLightNavigationBars=!dark
-            }
-        }
+        TrenFullScreenWindow()
         CompositionLocalProvider(LocalTrenControlBackdrop provides null){
             ClientSheet(!busy,back,nested=true,fullPage=true){navigate->
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=TrenDesignTokens.formEdge.dp)){
@@ -50,6 +35,26 @@ internal fun TrenFullScreen(title:String,busy:Boolean,back:()->Unit,nested:Boole
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp),content=content)
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun TrenFullScreenWindow(){
+    val view=LocalView.current
+    val dark=LocalTrenGlassTheme.current.dark
+    SideEffect {
+        val window=(view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setDimAmount(0f)
+        window.setWindowAnimations(0)
+        @Suppress("DEPRECATION")
+        window.statusBarColor=android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor=android.graphics.Color.TRANSPARENT
+        if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
+        WindowCompat.getInsetsController(window,view).apply{
+            isAppearanceLightStatusBars=!dark
+            isAppearanceLightNavigationBars=!dark
         }
     }
 }
