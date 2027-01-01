@@ -1370,3 +1370,30 @@ dialog.member-dialog{padding:16px;gap:8px}
 /* The floating chat shortcut must not cover the last profile action when scrolled. */
 .signed-in.profile-grid-screen .content-inner{padding-bottom:calc(152px + max(8px,env(safe-area-inset-bottom) - 12px))}
 :root[data-dock-platform=android] .signed-in.profile-grid-screen .content-inner{padding-bottom:calc(152px + max(3px,env(safe-area-inset-bottom,0px)))}
+
+/* Spatial chat transition. The old page remains behind the expanding chat;
+   the reverse uses the freshly measured source button, not a screen-centre zoom. */
+@supports (view-transition-name: root){
+  :root:is(.chat-motion-enter,.chat-motion-exit)::view-transition-group(root){animation:none}
+  :root:is(.chat-motion-enter,.chat-motion-exit)::view-transition-image-pair(root){isolation:isolate}
+  :root:is(.chat-motion-enter,.chat-motion-exit)::view-transition-old(root),
+  :root:is(.chat-motion-enter,.chat-motion-exit)::view-transition-new(root){
+    animation:none;mix-blend-mode:normal;object-fit:fill
+  }
+  :root.chat-motion-enter::view-transition-new(root){
+    z-index:2;animation:td-chat-expand 440ms cubic-bezier(.16,1,.3,1) both
+  }
+  :root.chat-motion-exit::view-transition-old(root){
+    z-index:2;animation:td-chat-collapse 360ms cubic-bezier(.32,0,.2,1) both
+  }
+  @keyframes td-chat-expand{
+    0%{clip-path:inset(var(--chat-origin-clip));opacity:0}
+    18%{opacity:1}
+    100%{clip-path:inset(0 round 0);opacity:1}
+  }
+  @keyframes td-chat-collapse{
+    0%{clip-path:inset(0 round 0);opacity:1}
+    82%{opacity:1}
+    100%{clip-path:inset(var(--chat-origin-clip));opacity:0}
+  }
+}

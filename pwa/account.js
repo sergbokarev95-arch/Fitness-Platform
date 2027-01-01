@@ -157,7 +157,62 @@ function updateShell(){
   renderPushSettings();
   globalThis.TrenDayDock?.sync();
 }
-function show(name) {
+// Use the browser compositor's paired snapshots, not a second copy of the chat DOM.
+// The source is measured before navigation and measured again when returning.
+let chatMotionOrigin=null,chatMotionUpdate=null,chatMotionFlight=null;
+function chatOriginRect(){
+  const button=el("chat-open");
+  if(button.hidden||!button.getBoundingClientRect)return null;
+  const r=button.getBoundingClientRect();
+  return r.width>0&&r.height>0?{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width}:null;
+}
+function chatMotionInsets(rect){
+  const root=document.documentElement;
+  const w=root.clientWidth||innerWidth,h=root.clientHeight||innerHeight;
+  const px=v=>Math.max(0,v)+"px";
+  root.style.setProperty("--chat-origin-clip",px(rect.top)+" "+px(w-rect.right)+" "+px(h-rect.bottom)+" "+px(rect.left)+" round "+px(rect.width/2));
+}
+function show(name){
+  const entering=name==="chat"&&activeView!=="chat"&&chatMotionOrigin;
+  const leaving=activeView==="chat"&&name!=="chat"&&chatMotionOrigin&&account&&currentGroup?.id===chatMotionOrigin.groupId&&account.id===chatMotionOrigin.uid&&protectedViews.has(name);
+  if(!entering&&!leaving){
+    if(name!=="chat")chatMotionOrigin=null;
+    if(!account||!protectedViews.has(name))chatMotionFlight?.skipTransition?.();
+    return showNow(name);
+  }
+  const origin=chatMotionOrigin;
+  if(leaving)chatMotionOrigin=null;
+  if(typeof document.startViewTransition!=="function"||window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches||
+      !account||account.id!==origin.uid||currentGroup?.id!==origin.groupId){
+    const result=showNow(name);
+    if(leaving&&name===origin.view)el("content-scroll").scrollTop=origin.scrollTop;
+    return result;
+  }
+  const root=document.documentElement;
+  chatMotionFlight?.skipTransition?.();
+  root.classList.add(entering?"chat-motion-enter":"chat-motion-exit");
+  root.classList.remove(entering?"chat-motion-exit":"chat-motion-enter");
+  chatMotionInsets(origin.rect);
+  const transition=document.startViewTransition(()=>{
+    showNow(name);
+    if(leaving){
+      if(name===origin.view)el("content-scroll").scrollTop=origin.scrollTop;
+      const measured=chatOriginRect();if(measured)chatMotionInsets(measured);
+    }
+  });
+  chatMotionFlight=transition;
+  const update=transition.updateCallbackDone;
+  chatMotionUpdate=update;
+  update.catch(()=>{}).finally(()=>{if(chatMotionUpdate===update)chatMotionUpdate=null;});
+  transition.finished.catch(()=>{}).finally(()=>{
+    if(chatMotionFlight!==transition)return;
+    root.classList.remove("chat-motion-enter","chat-motion-exit");
+    root.style.removeProperty("--chat-origin-clip");
+    chatMotionFlight=null;chatMotionUpdate=null;
+  });
+  return update;
+}
+function showNow(name) {
   if(name!==activeView){if(el("group-picker").open)el("group-picker").close();if(el("week-confirm").open)el("week-confirm").close();endMemberMove();closeNotifications();closeAnnouncements();closeRecovery();closeRequestHistory();closePublicationHistory();closeWeekArchive();}
   if(name!=="group"||offlineSnapshot||currentGroup?.role!=="trainer")closeGroupActions();
   if(name!=="chat"&&activeView==="chat")clearChat();
@@ -360,7 +415,7 @@ async function api(path, body, cacheRead=true) {
 async function run(action, button) {
   if(busy)return;
   busy=true;message();if(el("requests-feedback"))el("requests-feedback").textContent="";if(button)button.disabled=true;
-  try {await action();}
+  try {await action();if(chatMotionUpdate)await chatMotionUpdate;}
   catch(error) {
     if(error.status===401 && account){closePayments();account=null;groups=[];currentGroup=null;show("login");}
     else if(account&&isNetworkError(error)&&await enterOffline()){message("Последняя операция не подтверждена сервером.",true);return;}
@@ -530,7 +585,7 @@ async function loadWorkouts(month="",day=""){
   if(!account||!currentGroup)return;
   if(activeView==="workouts"&&!await workoutCanLeave())return;
   const p={gid:currentGroup.id,uid:account.id,trainer:currentGroup.role==="trainer",month,selected:day,dirty:false};
-  workoutIndex=p;show("workouts");
+  workoutIndex=p;await show("workouts");
   const body=el("workouts-body");
   if(offlineSnapshot){body.replaceChildren(label("p","Тренировки доступны после подключения к интернету.","hint"));return;}
   body.replaceChildren(label("p","Загрузка тренировок…","hint"));
@@ -2385,7 +2440,7 @@ async function loadCalendar(week="",selected=""){
   await diaryRequests(data,local);
   el("client-feedback").textContent="";
   calendarData=data;selectedDate=data.days.some(d=>d.date===selected)?selected:data.days.some(d=>d.date===data.today)?data.today:data.days[0].date;
-  renderCalendar();
+  await renderCalendar();
   void refreshDiaryRequestsBadge();
 }
 
@@ -3647,9 +3702,10 @@ function renderCalendar(navigate=true){
     for(const r of day.unavailableRequests)warning.append(label("div",r.start+" · "+r.name,"request-times"));
     list.append(warning);
   }
-  if(navigate)show("calendar");
-  if(data.role==="client"&&day.sessions?.some(s=>!s.cancelled))void clientPlan(selectedDate);
-  else clearClientPlan();
+  const finish=()=>{if(data.role==="client"&&day.sessions?.some(s=>!s.cancelled))void clientPlan(selectedDate);else clearClientPlan();};
+  const shown=navigate?show("calendar"):null;
+  if(shown?.then)return shown.then(finish);
+  finish();
 }
 el("week-prev").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,-7)),el("week-prev")));
 el("week-next").addEventListener("click",()=>run(()=>loadCalendar(shiftDay(calendarData.week,7)),el("week-next")));
@@ -3752,7 +3808,7 @@ async function loadRequests(week=""){
   if(local&&week&&data.week!==week){reqNote("Эта неделя не сохранена.",true);return;}
   requestData=data;requestChoices=JSON.parse(JSON.stringify(data.response?.selections||{}));requestSkip=Boolean(data.response?.noTraining);
   requestDay=(data.days||[]).find(d=>d.slots.length)?.date||data.week;
-  reqDirty(false);renderRequests();show("requests");
+  reqDirty(false);renderRequests();await show("requests");
   if(!local&&data.role==="trainer"&&currentGroup?.role==="trainer"){const key=requestBadgeKey(currentGroup.id,data.week);seenRequests.set(key,new Map([...(seenRequests.get(key)||[]),...responseRevisions(data)]));}
 }
 function requestSummary(r){
@@ -4407,7 +4463,7 @@ async function markChatRead(data){
 }
 el("chat-messages").addEventListener("scroll",()=>{markChatRead(chatPage).catch(()=>{});});
 async function loadChat(before=0,navigate=true){
-  if(offlineSnapshot&&!offlineChecking){clearChat();renderChat();if(navigate)show("chat");return;}
+  if(offlineSnapshot&&!offlineChecking){clearChat();renderChat();if(navigate)await show("chat");return;}
   const id=currentGroup?.id,uid=account?.id;
   if(!id||!uid)return;
   try{
@@ -4416,7 +4472,7 @@ async function loadChat(before=0,navigate=true){
     const list=el("chat-messages");
     const follow=navigate||chatBefore!==before||list.scrollHeight-list.scrollTop-list.clientHeight<48;
     chatBefore=before;chatPage=data;updateChatUnread(id,data.unread);renderChat();
-    if(navigate)show("chat");
+    if(navigate)await show("chat");
     sizeChat();
     if(follow&&!before)list.scrollTop=list.scrollHeight;
     if(activeView==="chat"&&data.messages.length&&data.unread){
@@ -4605,7 +4661,16 @@ el("chat-open").addEventListener("click",async()=>{
   if(busy||!account||!currentGroup||!await mayLeaveRequests())return;
   hapticTick();
   if(activeView==="chat")return;
-  await run(()=>loadChat(),el("chat-open"));
+  const rect=chatOriginRect();
+  chatMotionOrigin=rect?{rect,groupId:currentGroup.id,uid:account.id,view:activeView,scrollTop:el("content-scroll").scrollTop}:null;
+  await run(async()=>{
+    clearChat();renderChat();
+    if(!offlineSnapshot)el("chat-messages").replaceChildren(label("p","Загрузка…","hint"));
+    await show("chat");
+    await loadChat(0,false);
+    sizeChat();
+  },el("chat-open"));
+  if(activeView!=="chat")chatMotionOrigin=null;
 });
 document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",async()=>{
   if(busy||!account||!await mayLeaveRequests())return;
@@ -4653,7 +4718,7 @@ async function appBack(){
   if(el("payments-dialog").open){cardBack();return;}
   if(el("member-dialog").open){el("member-dialog").close();return;}
   if(activeView==="requests"){returnToDiary();return;}
-  if(activeView==="chat"&&navDepth<=0){run(()=>loadCalendar(offlineSnapshot?"":calendarData?.week||"",selectedDate||""));return;}
+  if(activeView==="chat"&&navDepth<=0){run(async()=>{await loadCalendar(offlineSnapshot?"":calendarData?.week||"",selectedDate||"");if(chatMotionUpdate)await chatMotionUpdate;});return;}
   if(navDepth>0){history.back();return;}
   if(activeView==="app-settings"){show(account?"profile":settingsReturn);return;}
   if(activeView==="settings")run(()=>openGroup(currentGroup.id));
@@ -4697,6 +4762,7 @@ window.addEventListener("popstate",async event=>{
     const root=dockDiaryReturn;
     dockDiaryReturn=false;
     await restoreRoute(root?{...event.state,view:"calendar",week:"",day:""}:event.state);
+    if(chatMotionUpdate)await chatMotionUpdate;
   }catch(error){
     restoring=true;
     if(error.status===401){account=null;groups=[];currentGroup=null;show("login");}
