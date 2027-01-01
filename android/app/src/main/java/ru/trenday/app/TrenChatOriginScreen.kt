@@ -76,7 +76,7 @@ internal fun TrenChatOriginScreen(
         Box(Modifier.matchParentSize().drawWithContent{
             if(p>=1f){drawContent()}else{
                 val path=Path().apply{addRoundRect(RoundRect(rect,CornerRadius(radius,radius)))}
-                clipPath(path){drawContent()}
+                clipPath(path){this@drawWithContent.drawContent()}
             }
         }.background(bg)){
             Box(Modifier.matchParentSize().graphicsLayer{alpha=contentAlpha}){
