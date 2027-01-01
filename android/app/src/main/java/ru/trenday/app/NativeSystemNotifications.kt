@@ -42,7 +42,7 @@ internal object NativeSystemNotifications {
             NotificationChannel(SUPPORT,"Техническая поддержка",NotificationManager.IMPORTANCE_DEFAULT).apply{
                 description="Ответы и изменение статуса обращения";lockscreenVisibility=Notification.VISIBILITY_PRIVATE
             },
-            NotificationChannel(TEST,"Тестовые уведомления",NotificationManager.IMPORTANCE_HIGH).apply{
+            NotificationChannel(TEST,"Служебные уведомления",NotificationManager.IMPORTANCE_HIGH).apply{
                 description="Проверка системных уведомлений TrenDay";lockscreenVisibility=Notification.VISIBILITY_PRIVATE
             }
         ))
@@ -63,7 +63,7 @@ internal object NativeSystemNotifications {
         val open=PendingIntent.getActivity(context,TEST_ID,
             Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text=preview?.takeIf{it.isNotBlank()}?:when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";"request_reminder"->"Не забудь подать заявку в TrenDay.";"support"->"Новое событие технической поддержки TrenDay.";else->"Серверное тестовое уведомление TrenDay."}
+        val text=preview?.takeIf{it.isNotBlank()}?:when(category){"chat"->"Новое сообщение в TrenDay.";"schedule"->"Обновление расписания или заявок в TrenDay.";"reminder"->"Скоро тренировка в TrenDay.";"request_reminder"->"Не забудь подать заявку в TrenDay.";"support"->"Новое событие технической поддержки TrenDay.";else->"Уведомление TrenDay."}
         val message=NotificationCompat.Builder(context,channel)
             .setSmallIcon(R.drawable.ic_notification_trenday)
             .setContentTitle(title?.takeIf{it.isNotBlank()}?:"TrenDay").setContentText(text)
@@ -100,11 +100,9 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
     val prefs=remember(context){context.getSharedPreferences("notification_permission",Context.MODE_PRIVATE)}
     var requested by remember(context){mutableStateOf(prefs.getBoolean("asked",false))}
     var enabled by remember(context){mutableStateOf(NativeSystemNotifications.enabled(context))}
-    var testEnabled by remember(context){mutableStateOf(NativeSystemNotifications.testEnabled(context))}
     var note by remember{mutableStateOf("")}
     fun refresh(){
         enabled=NativeSystemNotifications.enabled(context)
-        testEnabled=NativeSystemNotifications.testEnabled(context)
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         refresh()
@@ -115,7 +113,7 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
     }
     Text("Это устройство",fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
     Text(if(enabled)"Системные уведомления разрешены." else "Системные уведомления выключены.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
-    TrenNavigationRow("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
+    if(enabled)TrenNavigationRow("Системные настройки уведомлений",{NativeSystemNotifications.settings(context)},enabled=foreground)
     TrenActionGroup{
     if(!enabled){
         ShellButton("Разрешить уведомления",{
@@ -128,11 +126,6 @@ internal fun NativeSystemNotificationSettings(foreground:Boolean){
             }
         },enabled=foreground)
     }
-    ShellButton("Тестовое уведомление",{
-        refresh()
-        note=if(NativeSystemNotifications.postTest(context))"Локальное уведомление отправлено." else "Проверь системное разрешение и канал тестовых уведомлений."
-    },enabled=foreground&&testEnabled)
-    if(enabled&&!testEnabled)Text("Канал тестовых уведомлений выключен в системе.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     if(note.isNotBlank())Text(note,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }
 }

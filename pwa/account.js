@@ -238,13 +238,12 @@ function renderPushSettings(){
   if(!show)return;
   const usable=!busy&&!pushLoading&&!offlineSnapshot&&Boolean(pushPrefs);
   for(const id of ["push-chat","push-schedule","push-save"])el(id).disabled=!usable;
-  const state=el("push-device-note"),toggle=el("push-device-toggle"),test=el("push-device-test");
+  const state=el("push-device-note"),toggle=el("push-device-toggle");
   const supported=webPushSupported();
   const enabled=Boolean(pushDevice?.registered&&pushDevice?.local&&window.Notification?.permission==="granted");
-  state.textContent=offlineSnapshot?"Нет соединения.":!supported?"Для push на iPhone/iPad открой TrenDay с экрана «Домой».":window.Notification.permission==="denied"?"Разреши уведомления TrenDay в настройках устройства.":enabled?"Push включён на этом устройстве.":pushDevice?.registered?"Подписка требует повторного включения.":pushLoading?"Проверяем…":"Push не включён.";
-  toggle.textContent=enabled?"Отключить push":"Включить push";
+  state.textContent=offlineSnapshot?"Нет соединения.":!supported?"Для уведомлений на iPhone/iPad открой TrenDay с экрана «Домой».":window.Notification.permission==="denied"?"Разреши уведомления TrenDay в настройках устройства.":enabled?"Уведомления включены на этом устройстве.":pushDevice?.registered?"Подписка требует повторного включения.":pushLoading?"Проверяем…":"Уведомления выключены.";
+  toggle.textContent=enabled?"Отключить уведомления":"Включить уведомления";
   toggle.disabled=!usable||!supported||window.Notification?.permission==="denied"||!pushDevice;
-  test.hidden=!enabled;test.disabled=!usable;
 }
 async function pushRegistration(){
   const existing=await navigator.serviceWorker.getRegistration("./");
@@ -306,40 +305,23 @@ el("push-device-toggle").addEventListener("click",()=>{
       await api("/notifications/web-push",{enabled:true,subscription:sub.toJSON()});
       pushDevice={...pushDevice,registered:true,local:true};
     }
-    el("push-settings-note").textContent=enabled?"Push отключён.":"Push включён.";
+    el("push-settings-note").textContent=enabled?"Уведомления отключены.":"Уведомления включены.";
   });
-});
-el("push-device-test").addEventListener("click",()=>{
-  if(busy||offlineSnapshot||!pushDevice?.registered)return;
-  run(async()=>{await api("/notifications/web-push/test",{});el("push-settings-note").textContent="Тест поставлен в очередь на 15 секунд. Закрой приложение для проверки."});
 });
 function refreshSettingsZone(){
   const zone=currentGroup&&(workSettings?.timezone||(calendarData&&calendarData.timezone));
   el("app-zone-row").hidden=!zone;el("app-zone").textContent=zone||"";
   el("app-sync-panel").hidden=!account;
 }
-async function checkConnection(){
-  el("app-connection").textContent="Проверка соединения…";
-  try{
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),10000);
-    const responses=await Promise.all(["/api/health","/api/version"].map(path=>fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal}))).finally(()=>clearTimeout(timer));
-    if(responses.some(r=>!r.ok))throw Error("offline");
-    const [health,version]=await Promise.all(responses.map(r=>r.json()));
-    if(health.app!=="TrenDay"||health.database!=="connected"||version.app!=="TrenDay")throw Error("offline");
-    el("app-connection").textContent="Сервер доступен · API "+version.version;
-  }catch{el("app-connection").textContent="Не удалось подтвердить связь с сервером";}
-}
 el("theme").addEventListener("click",async()=>{
   if(!navReady||busy||!await mayLeaveRequests())return;
-  settingsReturn=activeView;refreshSettingsZone();show("app-settings");checkConnection();
+  settingsReturn=activeView;refreshSettingsZone();show("app-settings");
 });
 el("app-settings-done").addEventListener("click",()=>{
   if(busy)return;
   if(navDepth>0&&account)history.back();
   else show(account?"profile":(settingsReturn==="app-settings"?"login":settingsReturn));
 });
-el("app-check").addEventListener("click",()=>checkConnection());
 el("app-sync").addEventListener("click",()=>run(async()=>{
   const result=await api("/me");account=result.account;groups=result.groups;
   el("account-name").textContent=account.name;el("account-email").textContent=account.email||"";
@@ -1381,7 +1363,7 @@ function renderHealth(){
   const h=healthPage;if(!h?.data||paymentPage!==h.p)return;
   const p=h.p,d=h.data,body=el("payments-body");body.replaceChildren();
   el("payments-title").textContent="Медицинская анкета";
-  body.append(label("p","Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.","hint"));
+  body.append(label("p","Все поля необязательны. Не вводи реальные личные или медицинские сведения.","hint"));
   if(p.trainer&&!d.consent){body.append(label("p","Клиент ещё не предоставил согласие или отозвал его."));return;}
   if(!p.trainer&&d.consent){
     for(const [key,title] of healthFields)body.append(label("strong",title),label("p",d.fields?.[key]||"Не указано"));
@@ -4594,7 +4576,7 @@ async function restoreRoute(route){
     if(offlineSnapshot&&!offlineChecking&&["join","settings","work"].includes(requested)){if(currentGroup)show("group");else dashboard();return;}
     if(requested==="dashboard"){await refreshMe();return;}
     if(requested==="profile"){show("profile");return;}
-    if(requested==="app-settings"){refreshSettingsZone();show("app-settings");checkConnection();return;}
+    if(requested==="app-settings"){refreshSettingsZone();show("app-settings");return;}
     if(requested==="join"){show("join");return;}
     if(!currentGroup){dashboard();return;}
     if(requested==="calendar"||requested==="exception"){

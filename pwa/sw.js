@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "trenday-probe-v0.0.84";
+const CACHE = "trenday-probe-v0.0.85";
 const VERSION = "__TRENDAY_VERSION__";
 const SHELL = ["/api/pwa/", "/api/pwa/app.css", "/api/pwa/tokens.css", "/api/pwa/app.js", "/api/pwa/manifest.webmanifest", "/api/pwa/icon-192.png", "/api/pwa/icon-512.png", "/api/pwa/apple-touch-icon.png", "/api/pwa/icon-red-192.png", "/api/pwa/icon-red-512.png", "/api/pwa/apple-touch-icon-red.png", "/api/pwa/account.html", "/api/pwa/account.css", "/api/pwa/design.css", "/api/pwa/account.js", "/api/pwa/offline.js", "/api/pwa/startup-theme.js", "/api/pwa/dock.js", "/api/pwa/icon-settings.svg", "/api/pwa/icon-paperclip.svg", "/api/pwa/icon-send.svg", "/api/pwa/icon-refresh.svg", "/api/pwa/icon-card-attendance.svg", "/api/pwa/icon-card-balance.svg", "/api/pwa/icon-card-charges.svg", "/api/pwa/icon-card-format.svg", "/api/pwa/icon-card-goals.svg", "/api/pwa/icon-card-health.svg", "/api/pwa/icon-card-more.svg", "/api/pwa/icon-card-personal.svg", "/api/pwa/icon-card-profile.svg", "/api/pwa/icon-card-program.svg", "/api/pwa/icon-card-progress.svg", "/api/pwa/icon-card-receipts.svg", "/api/pwa/icon-card-training.svg", "/api/pwa/icon-chevron-left.svg", "/api/pwa/icon-lesson-clock.svg", "/api/pwa/icon-card-close.svg", "/api/pwa/icon-chevron-right.svg", "/api/pwa/dock-bar-map.png", "/api/pwa/dock-lens-map.png"];
 const ACCOUNT="/api/pwa/account.html";
@@ -76,7 +76,7 @@ self.addEventListener("push", event => {
     }
     await self.registration.showNotification(
       typeof payload?.title==="string"?payload.title:"TrenDay",
-      {body:typeof payload?.body==="string"?payload.body:"Тестовое уведомление.",icon:"/api/pwa/icon-red-192.png",
+      {body:typeof payload?.body==="string"?payload.body:"Уведомление TrenDay.",icon:"/api/pwa/icon-red-192.png",
        tag:typeof payload?.tag==="string"&&/^td-(?:support-)?\d+$/.test(payload.tag)?payload.tag:"trenday-probe"}
     );
   })());

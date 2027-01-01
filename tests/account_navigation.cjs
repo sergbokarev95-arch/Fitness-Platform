@@ -9,6 +9,16 @@ const snapshots=require("../pwa/offline.js");
 let saved=null,epoch="e1",pending=false;
 const offlineStore={epoch:()=>epoch,marker:"test-epoch",clear:async()=>{saved=null;epoch+="x";},pending:()=>pending,signedOut:()=>{pending=false;},signOut:async()=>{pending=true;await offlineStore.clear();return true;},load:async()=>saved?structuredClone(saved):null,me:async(data,e)=>{if(e===epoch)saved=snapshots.verify(saved,data);},put:async(id,kind,data,e,uid)=>{if(e===epoch&&saved?.uid===uid)saved=snapshots.put(saved,id,kind,structuredClone(data));},forgetGroup:async(id)=>{if(saved)delete saved.entries[id];}};
 const html=fs.readFileSync("pwa/account.html","utf8");
+// Prerelease: production entry points must not expose developer controls.
+assert.doesNotMatch(html,/закрытый тест|только вымышленные данные|код тестирования|технический тест|id="(?:push-device-test|app-check|app-connection)"/i);
+assert.match(html,/Код доступа/);
+assert.match(html,/name="testCode"/);
+assert.match(html,/\.test/);
+assert.doesNotMatch(source,/notifications\/web-push\/test|checkConnection\(/);
+for(const name of ["MainActivity","NativeFcm","NativeSystemNotifications","NativeSessionUi","NativeHealthFormDialog"]){
+  const native=fs.readFileSync("android/app/src/main/java/ru/trenday/app/"+name+".kt","utf8");
+  assert.doesNotMatch(native,/ShellButton\("(?:Тестовое уведомление|Серверное тестовое уведомление|Проверить сервер push|Проверить соединение)"|Закрытый тест|Только вымышленные данные|Код тестирования/i);
+}
 class Element {
   constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){}};this.value="";this.disabled=false;this.style={setProperty:(name,value)=>{this.style[name]=value;}};}
   addEventListener(name,fn){(this.handlers[name]||=[]).push(fn);}

@@ -121,4 +121,4 @@ jobs:
           cd "$RUNNER_TEMP/trenday-signed"
           sha256sum -c SHA256SUMS.txt
           (cd "$RUNNER_TEMP/trenday-ui-audit" && zip -q "$RUNNER_TEMP/trenday-signed/TrenDay_PWA_UI_Screenshots.zip" *.png)
-          gh release create "$TAG" "TrenDay_Android_${TRENDAY_VERSION}-preview.apk" SHA256SUMS.txt SOURCE_SHA.txt TrenDay_PWA_UI_Screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android ${TRENDAY_VERSION} Preview" --notes "Closed synthetic-account test. Unified release numbering. Offline read-only snapshots and schedule draft optimizer; no publication of schedules or production push/OTA yet."
+          gh release create "$TAG" "TrenDay_Android_${TRENDAY_VERSION}-preview.apk" SHA256SUMS.txt SOURCE_SHA.txt TrenDay_PWA_UI_Screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "TrenDay Android ${TRENDAY_VERSION} Pre-release" --notes "TrenDay prerelease. Invitation-only access; synthetic accounts only. Production enrollment is not enabled."

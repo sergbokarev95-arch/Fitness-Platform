@@ -148,49 +148,39 @@ internal fun NativeFcmSettings(token:String,foreground:Boolean,offline:Boolean,o
     }
     LaunchedEffect(token,foreground,offline,refresh){
         if(!foreground||offline){state=null;return@LaunchedEffect}
-        busy=true
+        busy=true;note=""
         try{update()}
         catch(e:CancellationException){throw e}
-        catch(e:Exception){state=null;note="Не удалось проверить сервер push.";if((e as? NativeFailure)?.status==401)reload()}
+        catch(e:Exception){state=null;note="Не удалось получить настройки уведомлений.";if((e as? NativeFailure)?.status==401)reload()}
         finally{busy=false}
     }
     val configured=state?.optBoolean("configured")==true
     val registered=state?.optBoolean("registered")==true&&NativeFcm.matchesBinding(context,state?.optString("binding"))
-    Text("Серверные push",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
+    Text("Доставка уведомлений",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
     Text(when{
         offline->"Нет соединения."
-        state==null->"Состояние сервера не подтверждено."
-        !configured->"Firebase ещё не настроен на сервере."
-        registered->"Устройство зарегистрировано для push."
-        else->"Push на этом устройстве выключен."
+        busy&&state==null->"Загрузка…"
+        state==null->"Не удалось получить настройки уведомлений."
+        !configured->"Доставка уведомлений пока недоступна."
+        registered->"Уведомления включены."
+        else->"Уведомления выключены."
     },fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     TrenActionGroup{
     if(configured){
-        ShellButton(if(registered)"Отключить push" else "Включить push",{
+        ShellButton(if(registered)"Отключить уведомления" else "Включить уведомления",{
             val current=state?:return@ShellButton
             busy=true;note=""
             scope.launch{
                 try{
                     withContext(Dispatchers.IO){if(registered)NativeFcm.disable(context,token) else NativeFcm.enable(context,token,current)}
-                    if(connected){update();note=if(registered)"Push отключён." else "Устройство зарегистрировано. Проверь серверным тестом."}
+                    if(connected){update();note=if(registered)"Уведомления отключены." else "Уведомления включены."}
                 }catch(e:CancellationException){throw e}
-                catch(e:Exception){note="Не удалось настроить push. Проверь системные уведомления, сервисы Google Play и интернет.";if((e as? NativeFailure)?.status==401)reload()}
+                catch(e:Exception){note="Не удалось настроить уведомления. Проверь системные уведомления, сервисы Google Play и интернет.";if((e as? NativeFailure)?.status==401)reload()}
                 finally{busy=false}
             }
         },enabled=foreground&&!offline&&!busy&&(registered||NativeSystemNotifications.enabled(context)))
-        if(registered)ShellButton("Серверное тестовое уведомление",{
-            busy=true;note=""
-            scope.launch{
-                try{
-                    withContext(Dispatchers.IO){NativeApi.testAndroidPush(token)}
-                    note="Тест в очереди на 15 секунд. Закрой приложение обычным способом."
-                }catch(e:CancellationException){throw e}
-                catch(e:Exception){note="Не удалось поставить тест в очередь.";if((e as? NativeFailure)?.status==401)reload()}
-                finally{busy=false}
-            }
-        },enabled=foreground&&!offline&&!busy)
     }
-    ShellButton("Проверить сервер push",{refresh++},enabled=foreground&&!offline&&!busy)
+    if(state==null&&!offline&&!busy)ShellButton("Повторить",{refresh++},enabled=foreground&&!busy)
     if(note.isNotBlank())Text(note,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }
 }

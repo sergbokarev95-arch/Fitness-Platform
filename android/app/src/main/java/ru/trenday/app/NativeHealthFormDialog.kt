@@ -67,7 +67,7 @@ internal fun NativeHealthFormDialog(token:String,groupId:String,clientId:String?
                     val active=d.optBoolean("consent")
                     val revision=d.optInt("revision")
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formGap.dp)){
-                        Text("Закрытый тест. Вводи только вымышленные сведения. Все поля необязательны.",fontSize=TrenDesignTokens.typeCaption.sp)
+                        Text("Все поля необязательны. Не вводи реальные личные или медицинские сведения.",fontSize=TrenDesignTokens.typeCaption.sp)
                         if(trainer&&!active)Text("Клиент ещё не предоставил согласие или отозвал его.")
                         else if(!trainer&&active){
                             healthFields.forEach{(key,title)->Text(title,fontWeight=FontWeight.Medium);Text(d.optJSONObject("fields")?.optString(key).orEmpty().ifEmpty{"Не указано"})}

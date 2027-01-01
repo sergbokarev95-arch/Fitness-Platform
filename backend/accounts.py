@@ -68,7 +68,7 @@ def digest(value):
 
 def email_of(value):
     if not isinstance(value, str) or len(value) > 160 or not EMAIL.fullmatch(value.strip().lower()):
-        fail(400, "Пока доступны только тестовые адреса, например coach@example.test.")
+        fail(400, "Адрес аккаунта должен оканчиваться на .test.")
     return value.strip().lower()
 
 
@@ -263,7 +263,7 @@ def register_account(request, data, session_issuer):
     rate(("register:global", 30))
     code = data.get("testCode")
     if not isinstance(code, str) or not re.fullmatch(r"[a-fA-F0-9]{16}", code) or not valid_code(code):
-        fail(403, "Нужен действующий тестовый код.")
+        fail(403, "Нужен действующий код доступа.")
     email = email_of(data.get("email"))
     name = text_of(data.get("name"), 60, "Укажи ФИО до 60 символов.")
     password = password_of(data.get("password"))
@@ -275,7 +275,7 @@ def register_account(request, data, session_issuer):
     with db() as c:
         c.execute("SELECT pg_advisory_xact_lock(847120702)")
         if c.execute("SELECT count(*) AS n FROM td_auth.accounts").fetchone()["n"] >= 100:
-            fail(429, "Лимит тестовых аккаунтов достигнут.")
+            fail(429, "Достигнут лимит аккаунтов.")
         inv = invitation(c, invite_token) if invite_token else None
         a = c.execute("""INSERT INTO td_auth.accounts(id,email,display_name,password_hash,can_create_group)
             VALUES (%s,%s,%s,%s,%s) ON CONFLICT(email) DO NOTHING
@@ -455,7 +455,7 @@ def native_create_group(request: Request, data: dict = Depends(native_json_body)
 
 @router.post("/groups")
 def create_group(request: Request, data: dict = Depends(json_body)):
-    name = text_of(data.get("name"), 80, "Укажи тестовое название до 80 символов.")
+    name = text_of(data.get("name"), 80, "Укажи название до 80 символов.")
     with db() as c:
         a = account_of(c, request)
         if not a["can_create_group"]:
@@ -463,7 +463,7 @@ def create_group(request: Request, data: dict = Depends(json_body)):
         c.execute("SELECT id FROM td_auth.accounts WHERE id=%s FOR UPDATE", (a["id"],))
         if c.execute("SELECT count(*) AS n FROM td_auth.groups WHERE owner_id=%s",
                      (a["id"],)).fetchone()["n"] >= 20:
-            fail(429, "Лимит тестовых групп достигнут.")
+            fail(429, "Достигнут лимит групп.")
         gid = uuid4()
         c.execute("INSERT INTO td_auth.groups(id,name,owner_id) VALUES (%s,%s,%s)", (gid,name,a["id"]))
         c.execute("INSERT INTO td_auth.memberships VALUES (%s,%s,'trainer')", (gid,a["id"]))

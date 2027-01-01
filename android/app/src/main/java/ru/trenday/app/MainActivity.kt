@@ -370,13 +370,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     LaunchedEffect(foreground,selected,settingsOpen,isOffline){
         if(!isOffline&&foreground&&selected==3&&!settingsOpen)onReload()
     }
-    var refresh by remember { mutableIntStateOf(0) }
-    var connection by remember { mutableStateOf<ProbeStatus>(ProbeStatus.Loading) }
-    LaunchedEffect(settingsOpen,refresh,foreground) {
-        if(isOffline||!settingsOpen||!foreground)return@LaunchedEffect
-        connection=ProbeStatus.Loading
-        connection=withContext(Dispatchers.IO){ServerProbe.check()}
-    }
     fun mayLeaveRequests():Boolean {
         if((selected==1||client&&selected==0)&&!settingsOpen&&(requestState.dirty||requestState.busy)){
             requestGuard=true;return false
@@ -577,8 +570,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                         item{
                             Panel{
                                 Text("Синхронизация",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
-                                Text("Данные обновляются автоматически при открытии календаря или группы и во время просмотра.",
-                                    color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
+                                Text("Данные обновляются автоматически.",color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
                                 calendar?.optString("timezone")?.takeIf{it.isNotBlank()}?.let{zone->
                                     Text("Часовой пояс группы",fontSize=TrenDesignTokens.typeCaption.sp,color=muted)
                                     Text(zone,fontSize=TrenDesignTokens.typeCaption.sp,color=ink)
@@ -589,18 +581,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 sessionMessage?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp)}
                             }
                         }
-                        item{
-                            Panel{
-                                Text("Диагностика",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
-                                Text(when(val state=connection){
-                                    ProbeStatus.Loading->"Проверка соединения…"
-                                    is ProbeStatus.Online->"Сервер доступен · API "+state.version
-                                    ProbeStatus.Offline->"Не удалось подтвердить связь с сервером"
-                                },color=muted,fontSize=TrenDesignTokens.typeCaption.sp)
-                                ShellButton("Проверить соединение",{refresh++})
-                            }
-                        }
-                        item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME} · закрытый тест.")}
+                        item{InfoCard(ink,muted,"О приложении","TrenDay ${BuildConfig.VERSION_NAME}")}
                     }else if(selected!=4&&selected!=3&&group==null){
                         item{InfoCard(ink,muted,"Нет групп","Создай группу или прими приглашение.")}
                         item{TrenNavigationRow("Мои группы",{navigate(3)})}
@@ -768,11 +749,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                                 TrenNavigationGroup(*destinations.toTypedArray())
                             }
                             item{
-                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                    ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
-                                    Text("Только вымышленные данные",color=muted,fontSize=TrenDesignTokens.typeCaption.sp,
-                                        modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp),textAlign=TextAlign.Center)
-                                }
+                                ShellButton("Выйти из аккаунта",{confirmLogout=true},enabled=!busy,danger=true)
                             }
                             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                             sessionMessage?.let{msg->item{Text(msg,color=MaterialTheme.colorScheme.error)}}

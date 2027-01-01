@@ -134,7 +134,7 @@ def generate(group_id: UUID,request: Request,data: dict=Depends(json_body)):
         if revision>=100:fail(429,"Лимит версий черновика.")
         visits,slots,windows,personal_dates,occupied=inputs(c,group_id,week,settings,snapshot,personal,duration)
         try:result=solve(visits,slots,windows,personal_dates,occupied,str(a["id"]),capacity)
-        except ValueError:fail(422,"Слишком много вариантов для текущего тестового режима.")
+        except ValueError:fail(422,"Слишком много вариантов расписания. Уменьши их количество.")
         if result is None:fail(503,"Не удалось получить решение за отведённое время. Черновик не изменён.")
         save_reviews(c,group_id,week,[])
         payload={**result,"reviewRequired":data.get("finishCollection") is True or bool(prev and prev.get("reviewRequired")),"week":week.isoformat(),"timezone":settings["timezone"],"capacity":capacity,

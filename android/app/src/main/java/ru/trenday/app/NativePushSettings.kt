@@ -42,7 +42,7 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
     Panel{
     Text("Уведомления",fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
-    Text("Категории push для всех устройств. История в приложении сохраняется.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
+    Text("Настройки действуют на всех устройствах.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
     Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
         Text("Чат",modifier=Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)

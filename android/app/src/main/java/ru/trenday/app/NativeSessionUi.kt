@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 private fun errorText(e:Exception)=when((e as? NativeFailure)?.status){
-    400 -> "Проверь тестовую почту и пароль."
+    400 -> "Проверь адрес почты и пароль."
     401 -> "Неверные данные или сессия истекла."
     403 -> "Доступ запрещён."
     404 -> "Нативный API ещё не развёрнут или группа недоступна."
@@ -195,7 +195,7 @@ internal fun NativeSessionGate(
                     AccessField("Почта",email,!busy,first=kind==null,type=KeyboardType.Email){email=it}
                     AccessField("Пароль",password,!busy,type=KeyboardType.Password,last=kind==null){password=it}
                     if(kind=="client")AccessField("Код приглашения",invite,!busy,type=KeyboardType.Ascii){invite=it}
-                    if(kind!=null)AccessField("Код тестирования",testCode,!busy,type=KeyboardType.Password,last=true){testCode=it}
+                    if(kind!=null)AccessField("Код доступа",testCode,!busy,type=KeyboardType.Password,last=true){testCode=it}
                 }
                 val valid=if(kind==null)true else name.trim().length in 1..60&&name.trim().any{it.isWhitespace()}&&Regex("[a-fA-F0-9]{16}").matches(testCode)&&(kind!="client"||NativeApi.validToken(invite.trim()))
                 ShellButton(if(busy)"Подождите…" else if(kind==null)"Войти" else "Создать аккаунт",enabled=initialized&&!busy&&email.trim().endsWith(".test",true)&&password.length in 12..128&&valid,
@@ -217,7 +217,7 @@ internal fun NativeSessionGate(
                             }catch(e:CancellationException){throw e}
                             catch(e:Exception){message=if(body==null)errorText(e) else when((e as? NativeFailure)?.status){
                                 400->"Проверь данные и код приглашения."
-                                403->"Проверь тестовый код или доступ к группе."
+                                403->"Проверь код доступа или приглашение в группу."
                                 409->"Аккаунт уже существует. Войди в него."
                                 else->"Регистрация не подтверждена. Проверь соединение или попробуй войти в созданный аккаунт."
                             }}
@@ -240,7 +240,7 @@ internal fun NativeSessionGate(
                         }
                     }
                 }
-                Text("Закрытый тест · "+BuildConfig.VERSION_NAME+"\nИспользуй вымышленное имя, почту .test и тестовый пароль.",
+                Text("Адрес аккаунта должен оканчиваться на .test. Не вводи реальные личные данные.",
                     Modifier.padding(horizontal=6.dp,vertical=4.dp),fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp,color=theme.muted)
             }
         }
