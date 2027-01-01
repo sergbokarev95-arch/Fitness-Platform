@@ -16,13 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
@@ -182,14 +175,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var reviewing by remember{mutableStateOf(false)}
     var dockReset by remember { mutableIntStateOf(0) }
     var history by rememberSaveable("dock-five-v1") { mutableStateOf(intArrayOf()) }
-    // Never compose the live chat and the live glass of the source page together.
-    var chatButtonBounds by remember(group?.id,token){mutableStateOf<Rect?>(null)}
-    var shellOrigin by remember{mutableStateOf(Offset.Zero)}
-    var chatMotion by remember(group?.id,token){mutableIntStateOf(0)}
-    var chatAnchor by remember(group?.id,token){mutableStateOf<Rect?>(null)}
-    val chatProgress=remember(group?.id,token){Animatable(0f)}
-    val chatCover=remember(group?.id,token){Animatable(1f)}
-    val focus=LocalFocusManager.current
     val requestState=remember(group?.id,group?.role,token){NativeRequestsState()}
     var requestGuard by remember{mutableStateOf(false)}
     // Read markers are scoped to this signed-in session and group/week, never persisted.
@@ -401,10 +386,10 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(i!=selected){
             history=(history+selected).takeLast(32).toIntArray()
             selected=i
-            if(i!=5&&i!=2)trainingDay=null
+            if(i!=5)trainingDay=null
         }
     }
-    fun goBackImmediate(){
+    fun goBack(){
         if(!mayLeaveRequests())return
         if(settingsOpen){settingsOpen=false;return}
         if(selected==1){navigate(0);return}
@@ -414,26 +399,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             history=history.copyOf(history.size-1)
         }
     }
-    fun openChat(){
-        if(chatMotion!=0||selected==2||group==null||!mayLeaveRequests())return
-        focus.clearFocus()
-        val bounds=chatButtonBounds?.takeIf{it.width>0f&&it.height>0f}
-        if(bounds==null){navigate(2);return}
-        chatAnchor=Rect(bounds.left-shellOrigin.x,bounds.top-shellOrigin.y,
-            bounds.right-shellOrigin.x,bounds.bottom-shellOrigin.y)
-        chatMotion=1
-    }
-    fun goBack(){
-        if(chatMotion!=0)return
-        if(selected==2&&!settingsOpen){
-            focus.clearFocus()
-            if(chatAnchor==null||history.isEmpty()){goBackImmediate();return}
-            chatMotion=-1
-        }else goBackImmediate()
-    }
-    TrenChatMotionEffect(chatMotion,chatProgress,chatCover,
-        onOpen={navigate(2)},onClose={goBackImmediate()},onFinished={chatMotion=0})
-    BackHandler(chatMotion!=0||settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
+    BackHandler(settingsOpen||history.isNotEmpty()||selected in 1..2||client&&selected==0&&(requestState.busy||requestState.dirty)){goBack()}
     if(requestGuard)TrenPopupDialog(onDismissRequest={requestGuard=false},
         title={Text("Заявки")},text={Text(if(requestState.busy)"Дождись завершения текущего запроса." else "Сохрани заявку или отмени несохранённые изменения перед переходом.")},
         confirmButton={ShellButton("Готово",{requestGuard=false})})
@@ -451,10 +417,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
     }
-    val pageSelection=if(selected==2)history.lastOrNull{it!=2}?:0 else selected
-    val listState=key(pageSelection,settingsOpen,diaryReset,if(pageSelection==3)group?.id else null,
-        if(pageSelection==0&&!settingsOpen&&group!=null)dayIndex else -1){androidx.compose.foundation.lazy.rememberLazyListState()}
-    val chatListState=key(selected,group?.id,token){androidx.compose.foundation.lazy.rememberLazyListState()}
+    val listState=key(selected,settingsOpen,diaryReset,if(selected==3)group?.id else null,if(diaryVisible)dayIndex else -1){androidx.compose.foundation.lazy.rememberLazyListState()}
     val backdrop=rememberLayerBackdrop()
     val controlBackdrop=rememberLayerBackdrop()
     val chatIme=if(selected==2&&!settingsOpen)WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
@@ -550,8 +513,8 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(bg).onGloballyPositioned{shellOrigin=it.positionInRoot()}){
-        Box(Modifier.fillMaxSize().then(if(chatMotion!=0)Modifier.clearAndSetSemantics{} else Modifier).then(if((editDay!=null||groupAction!=null||memberEditor!=null)&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
+    Box(Modifier.fillMaxSize().background(bg)){
+        Box(Modifier.fillMaxSize().then(if((editDay!=null||groupAction!=null||memberEditor!=null)&&!isOffline)Modifier.clearAndSetSemantics{} else Modifier)){
         // The controls sample a static sibling layer; the dock and header sample scrolling content.
         Box(Modifier.matchParentSize().then(if(Build.VERSION.SDK_INT>=33) Modifier.layerBackdrop(controlBackdrop) else Modifier).background(surface))
         CompositionLocalProvider(LocalTrenControlBackdrop provides controlBackdrop){
@@ -561,7 +524,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                     key(group.id,token){
                         NativeChatPanel(token,group,foreground,isOffline,onReload,
                             Modifier.fillMaxSize().padding(horizontal=TrenDesignTokens.edge.dp),
-                            maxOf(chatIme+6.dp,navigationBottom+8.dp),chatListState,top=headerHeight
+                            maxOf(chatIme+6.dp,navigationBottom+8.dp),listState,top=headerHeight
                         ){count,read->
                             chatUnread=if(count>0)chatUnread+(group.id to count) else chatUnread-group.id
                             if(read)chatRefresh++
@@ -893,8 +856,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         if(!settingsOpen&&selected!=2&&group!=null){
             Box(Modifier.align(Alignment.BottomStart).padding(start=dockSide,bottom=maxOf(navigationBottom,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)+(if(workoutGrid)16.dp else 12.dp))){
                 CompositionLocalProvider(LocalTrenControlBackdrop provides backdrop){
-                    TrenGlassIconButton(onClick={openChat()},modifier=Modifier.size(52.dp)
-                        .onGloballyPositioned{chatButtonBounds=it.boundsInRoot()}.semantics{contentDescription="Чат"}){
+                    TrenGlassIconButton(onClick={navigate(2)},modifier=Modifier.size(52.dp).semantics{contentDescription="Чат"}){
                         TrenDockGlyph("chat",MaterialTheme.colorScheme.onSurface,Modifier.size(26.dp))
                     }
                 }
@@ -944,9 +906,6 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
             )
         }
         MemberTargets(memberDrag,listState,headerHeight,dockBottom+APPLE_DOCK_HEIGHT_DP.dp)
-        }
-        if(chatMotion!=0)chatAnchor?.let{anchor->
-            TrenChatOriginCover(anchor,chatProgress.asState(),chatCover.asState(),bg,surface,ink,Modifier.matchParentSize())
         }
         groupAction?.takeUnless{isOffline}?.let{action->
             if(action=="menu"){

@@ -30,16 +30,14 @@ async function test(){
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
 
-// Native regression guard: the transition must never render/clamp a live chat
-// or create another backdrop graph. The real panel uses the single-route shell.
+// Android 0.0.146 emergency recovery: keep the previously working single
+// route (0.0.144) without live overlay, custom clip or animated cover.
+// Browser origin animation remains covered by the tests above.
 const nativeDir="android/app/src/main/java/ru/trenday/app/";
-const cover=fs.readFileSync(nativeDir+"TrenChatOriginScreen.kt","utf8");
 const shell=fs.readFileSync(nativeDir+"MainActivity.kt","utf8");
-assert.match(cover,/Canvas\(modifier\.pointerInput/);
-assert.doesNotMatch(cover,/\b(?:NativeChatPanel|rememberLayerBackdrop|layerBackdrop|graphicsLayer|drawWithContent|clipPath|frostedHeader)\s*\(/);
 assert.equal((shell.match(/\bNativeChatPanel\s*\(/g)||[]).length,1);
 assert.match(shell,/if\(selected==2&&!settingsOpen&&group!=null\)\s*\{/);
-assert.match(cover,/progress\.animateTo\(1f,[^\n]+\)\s*\/\/[^\n]*\n\s*onOpen\(\)/);
-assert.match(cover,/cover\.animateTo\(1f,tween\(100\)\)\s*onClose\(\)/);
-assert.match(shell,/TrenChatMotionEffect\(chatMotion,chatProgress,chatCover,\s*onOpen=\{navigate\(2\)\},onClose=\{goBackImmediate\(\)\}/);
-console.log("Native chat: single live route, independent transition cover, correct route swap order OK");
+assert.match(shell,/TrenGlassIconButton\(onClick=\{navigate\(2\)\}/);
+assert.doesNotMatch(shell,/TrenChatOriginScreen|TrenChatOriginCover|TrenChatMotionEffect|chatMotion/);
+assert.equal(fs.existsSync(nativeDir+"TrenChatOriginScreen.kt"),false);
+console.log("Native chat: last working single-screen route restored OK");
