@@ -1151,7 +1151,7 @@ dialog.member-dialog{padding:16px;gap:8px}
   background:var(--td-popup-fill);color:var(--text);box-shadow:var(--td-popup-shadow);
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
-:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog) .primary{
+:root :is(dialog:not(.profile-page,#chat-photo-view),#payments-dialog) .primary:not(:disabled){
   background:var(--accent);color:var(--on-accent);backdrop-filter:none;-webkit-backdrop-filter:none
 }
 :root .ledger-figures{text-align:left;padding-inline:8px}
@@ -1230,7 +1230,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 #edit-name.navigation-row{background:var(--surface)}
 #exercise-dialog[open],#announcements-dialog[open],#support-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
 :is(#exercise-dialog,#announcements-dialog,#support-dialog)>.card-top{flex:none}
-:is(#exercise-body,#announcements-body,#support-body){flex:1;min-height:0;overflow:auto;padding-bottom:8px}
+:is(#exercise-body,#announcements-body,#support-body){flex:1;min-height:0;overflow:auto;padding-bottom:8px;align-content:start}
 #exercise-dialog:has(#exercise-search-bar:not([hidden])) #exercise-body{padding-bottom:72px}
 #exercise-dialog .exercise-search-bar{display:flex;align-items:center;gap:8px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));inset-inline:max(var(--td-form-edge),env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 600px)/2));padding:8px 0;z-index:4}
 #exercise-dialog .exercise-search-bar[hidden]{display:none}
@@ -1267,7 +1267,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 :root body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
 :root body :is(dialog,.signed-in) .form-card :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
-:root body :is(dialog,.signed-in) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover);color:var(--muted);opacity:1}
+:root :is(body.signed-in,body dialog) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover);color:var(--muted);opacity:1;border:0;box-shadow:none}
 :root body #payments-dialog .card-top h2{line-height:1.25}
 :root body #payments-dialog .card-top{gap:8px;padding-bottom:16px}
 :root body dialog.profile-page .card-top{padding-bottom:16px}
@@ -1475,3 +1475,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body #work-days .work-day{border:0;border-radius:var(--td-glass-card-radius);background:var(--bg);padding:12px}
 :root body #work-days .day-toggle{min-height:48px}
 :root body #work-days .break-row .icon-button{min-width:44px;min-height:44px}
+
+/* Full-screen pages must not expose the separate, GPU-composited floating dock.
+   Small modal popups still show the underlying navigation through their veil. */
+body:has(dialog.profile-page[open],#payments-dialog[open],#month-dialog[open]) :is(#app-dock,#chat-open,#diary-requests-open,.group-floating,#review-day){visibility:hidden}

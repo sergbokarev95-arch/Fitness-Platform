@@ -33,8 +33,9 @@ let overlayAnchor=null;
 function audit(scene,theme,capture=false){
  const fail=[],check=(v,msg)=>{if(!v)fail.push(msg)},style=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
  document.documentElement.dataset.theme=theme;document.body.className="signed-in";
+ if(capture)document.body.dataset.pointer="true";
  for(const e of document.querySelectorAll(".view"))e.hidden=true;
- for(const id of ["startup-screen","loading"])el(id).hidden=true;
+ for(const id of ["startup-screen","loading","test-banner","public-footer"])el(id).hidden=true;
  for(const id of ["profile","notifications-open","app-dock","chat-open"])el(id).hidden=false;
  const name="Синтетический клиент Александра Александровна";
  el("account-name").textContent=name;
@@ -47,6 +48,9 @@ function audit(scene,theme,capture=false){
    const groups=multi?[group,{role:"client",name:"Вторая группа"}]:[group];
    el("account-email").textContent="synthetic."+("longaddress".repeat(5))+"@example.test";
    updateProfileControls(true,{canCreateGroup:trainer},groups,group,off,false);
+   const tab=el("app-dock").querySelector('[data-dock="profile"]');tab.setAttribute("aria-current","page");
+   el("dock-lens-track").style.transform="translateX(300%)";
+   if(capture){for(const a of document.getAnimations())a.finish();return fail;}
    const p=el("profile"),card=el("profile-account"),services=el("profile-services"),logout=el("logout");
    const near=(a,b)=>Math.abs(a-b)<1.1;
    const buttons=[...p.querySelectorAll("button")].filter(e=>!e.closest("dialog")&&!e.hidden);
@@ -122,11 +126,24 @@ function audit(scene,theme,capture=false){
  else if(scene==="group"){el("profile").hidden=true;el("group").hidden=false;el("trainer-tools").hidden=false;root=el("group-create-dialog");root.showModal();el("group-create-name").value="Синтетическая группа";}
  else if(scene==="confirm"){root=el("app-confirm-dialog");el("app-confirm-title").textContent="Подтвердить оплату?";root.showModal();}
  for(const d of document.querySelectorAll("dialog[open]")){style(d).transform;for(const a of d.getAnimations({subtree:true}))a.finish();}
- if(capture)return fail; // preserve the initial screen, not the state after interaction assertions
+ if(capture){for(const a of document.getAnimations())a.finish();return fail;} // initial screen, not state after interaction assertions
  const visible=e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=="hidden";
  function rgb(s){return s.match(/[\\d.]+/g)?.slice(0,3).map(Number)}
  function lum(c){return c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)}
  function contrast(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+ if(root.matches("dialog.profile-page,#payments-dialog")&&root.open)check(style(el("app-dock")).visibility==="hidden","floating dock visible behind page");
+ if(scene==="search"){
+   for(const e of root.querySelectorAll("#exercise-body>.navigation-row,#exercise-body>.profile-choice,#exercise-body>.kit-segments"))check(rect(e).height<=64,"exercise controls stretched "+e.className);
+   check(rect(root.querySelector(".exercise-row")).height<=88,"exercise row stretched");
+ }
+ if(scene==="exercise"){
+   check(rect(root.querySelector("#exercise-body>input")).height<=64,"exercise input stretched");
+   for(const e of root.querySelectorAll("#exercise-body>button"))check(rect(e).height<=64,"exercise edit action stretched");
+ }
+ if(scene==="support"||scene==="workout-search"){
+   const button=root.querySelector("button.primary");
+   check(button.disabled&&style(button).opacity==="1"&&style(button).backgroundColor!=="rgb(217, 30, 37)","disabled action not neutral");
+ }
  const box=rect(root);check(box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1,scene+" dialog width "+box.left+".."+box.right+" / "+innerWidth+" transform="+style(root).transform);
  check(root.scrollWidth<=root.clientWidth+1,scene+" horizontal overflow "+root.scrollWidth+"/"+root.clientWidth);
  for(const e of root.querySelectorAll("input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea,select")){
@@ -286,10 +303,15 @@ try{
  console.log("Form layout: "+cases.length+" real browser cases, 3 viewports, 2 themes: OK");
  if(process.env.TRENDAY_UI_SCREENSHOTS){
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
-   for(const [i,c] of cases.entries())if(c.w===390){
+   // The production icon is served dynamically; render the exact same asset
+   // locally, not a missing file placeholder, and inject the current version.
+   const logo=spawnSync("python",["-c","import base64;from backend.pwa import icon_png;print(base64.b64encode(icon_png(192)).decode())"],{encoding:"utf8"});
+   assert.equal(logo.status,0,logo.stderr);
+   const captureTemplate=template.replaceAll("./icon-red-192.png","data:image/png;base64,"+logo.stdout.trim()).replaceAll("__TRENDAY_VERSION__",fs.readFileSync("shared/version.txt","utf8").trim());
+   for(const c of cases)if(c.w===390){
      const img=path.join(out,c.scene+"-"+c.theme+".png");
      const script=fixture+"\nwindow.addEventListener('load',()=>audit("+JSON.stringify(c.scene)+","+JSON.stringify(c.theme)+",true));";
-     fs.writeFileSync(path.join(dir,"capture-scene.html"),template.replace("</body>","<script>"+script+"</"+"script></body>"));
+     fs.writeFileSync(path.join(dir,"capture-scene.html"),captureTemplate.replace("</body>","<script>"+script+"</"+"script></body>"));
      fs.writeFileSync(path.join(dir,"capture.html"),'<!doctype html><html><body style="margin:0;overflow:hidden"><iframe width="390" height="844" src="capture-scene.html" style="border:0;display:block"></iframe></body></html>');
      const r=spawnSync(chrome,[...flags,"--hide-scrollbars","--window-size=390,844","--screenshot="+img,pathToFileURL(path.join(dir,"capture.html")).href],{encoding:"utf8",timeout:60000});
      assert.equal(r.status,0,r.stderr);const png=fs.readFileSync(img);assert.ok(png.length>5000&&png.readUInt32BE(16)===390&&png.readUInt32BE(20)===844,img+" screenshot not rendered at target size");

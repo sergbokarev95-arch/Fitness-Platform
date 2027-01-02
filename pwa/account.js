@@ -2212,6 +2212,7 @@ bindForm("tariff-form",async(data)=>{
   groupTariff=result.tariff;renderTariff();groupSettingsSaved();
 });
 bindForm("rename-form",async(data)=>{await api("/groups/"+currentGroup.id+"/rename",data);await openGroup(currentGroup.id,false,false);openSettings();groupSettingsSaved();});
+el("group-profile-choose").addEventListener("click",()=>{if(!offlineSnapshot&&!busy)el("group-profile-file").click();});
 el("group-profile-file").addEventListener("change",()=>{
   if(offlineSnapshot||busy)return;
   removeGroupLogo=false;const file=el("group-profile-file").files?.[0];

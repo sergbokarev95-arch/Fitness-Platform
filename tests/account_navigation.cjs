@@ -628,6 +628,8 @@ function check(view,tab){
   assert.equal(elements["group-profile-address"].value,"Synthetic address");
   assert.equal(elements["group-profile-preview"].hidden,false);
   const beforeProfile=callCount;
+  let filePickerOpened=0;elements["group-profile-file"].addEventListener("click",()=>filePickerOpened++);
+  elements["group-profile-choose"].click();assert.equal(filePickerOpened,1);assert.equal(callCount,beforeProfile,"picking a logo must not save before confirmation");
   elements["group-profile-gym"].value="New gym";
   elements["group-profile-remove"].click();
   assert.equal(elements["group-profile-preview"].hidden,true);
