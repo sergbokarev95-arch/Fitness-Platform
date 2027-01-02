@@ -176,14 +176,14 @@ function audit(scene,theme){
    const head=root.querySelector(".workout-toggle"),clip=root.querySelector(".request-answer-clip"),content=clip.firstElementChild;
    check(content.inert&&rect(clip).height<1,"initial exercise disclosure");
    head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
-   const note=content.querySelector("input[maxlength=300]"),timer=content.querySelector(".workout-timer strong");
+   const note=content.querySelector('input[maxlength="300"]'),timer=content.querySelector(".workout-timer strong");
    check(!content.inert&&rect(clip).height>48&&note.value==="Комментарий","expanded workout controls");
    check(timer.textContent==="00:30"&&style(timer).fontVariantNumeric==="tabular-nums","timer presentation");
    note.value="Изменён";note.dispatchEvent(new Event("input"));
    head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
    check(content.inert&&rect(clip).height<1,"collapsed workout controls");
    head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
-   check(content.querySelector("input[maxlength=300]")===note&&note.value==="Изменён","disclosure lost draft");
+   check(content.querySelector('input[maxlength="300"]')===note&&note.value==="Изменён","disclosure lost draft");
  }
  if(scene==="ledger"){
    const head=root.querySelector(".ledger-toggle"),clip=root.querySelector(".request-answer-clip"),content=clip.firstElementChild;

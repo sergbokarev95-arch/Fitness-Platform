@@ -1,6 +1,6 @@
 package ru.trenday.app
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -129,13 +129,16 @@ internal fun NativeNotificationCenter(token:String,foreground:Boolean,offline:Bo
                 Column(Modifier.fillMaxWidth().heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     if(page==null)Text(if(loading)"Загрузка…" else error?:"Уведомления недоступны.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                     else if(rows.isEmpty())Text("Пока нет уведомлений.",fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
-                    for(n in rows){
+                    DiaryGroup(rows){n->
                         val (title,body)=NotificationText.display(n)
-                        Surface(shape=RoundedCornerShape(TrenDesignTokens.slotRadius.dp),color=scheme.surface,
-                            border=BorderStroke(1.dp,if(n.optBoolean("read"))scheme.outline else scheme.primary),modifier=Modifier.fillMaxWidth()){
-                            Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                Text(title,fontSize=TrenDesignTokens.typeCaption.sp,fontWeight=FontWeight.Medium)
-                                Text(body,fontSize=TrenDesignTokens.typeCaption.sp)
+                        val unread=!n.optBoolean("read")
+                        Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Box(Modifier.width(8.dp).padding(top=7.dp)){
+                                if(unread)Box(Modifier.size(8.dp).background(scheme.primary,RoundedCornerShape(50)))
+                            }
+                            Column(Modifier.weight(1f).then(if(unread)Modifier.semantics{contentDescription="Непрочитанное уведомление"} else Modifier),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text(title,fontSize=TrenDesignTokens.typeBody.sp,fontWeight=FontWeight.Medium)
+                                Text(body,fontSize=TrenDesignTokens.typeBody.sp)
                                 val time=runCatching{OffsetDateTime.parse(n.getString("createdAt")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))}.getOrDefault("")
                                 Text(n.optString("groupName")+" · "+time,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                             }

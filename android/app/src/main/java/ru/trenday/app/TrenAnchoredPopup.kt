@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,13 +77,15 @@ internal fun TrenAnchoredPopup(anchor:Rect?,presentation:HybridPresentation,onDi
 }
 
 @Composable
-internal fun TrenCompactMenuRow(label:String,onClick:()->Unit,enabled:Boolean=true,selected:Boolean?=null){
+internal fun TrenCompactMenuRow(label:String,onClick:()->Unit,enabled:Boolean=true,selected:Boolean?=null,danger:Boolean=false,icon:Int?=null){
     val theme=LocalTrenGlassTheme.current
     val interaction=if(selected==null)Modifier.clickable(interactionSource=null,indication=null,enabled=enabled,role=Role.Button,onClick=onClick)
         else Modifier.selectable(selected=selected,interactionSource=null,indication=null,enabled=enabled,role=Role.RadioButton,onClick=onClick)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(interaction).heightIn(min=48.dp)
         .padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,color=if(enabled)theme.text else theme.muted)
+        val ink=if(!enabled)theme.muted else if(danger)androidx.compose.material3.MaterialTheme.colorScheme.error else theme.text
+        Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,color=ink)
+        if(icon!=null)Icon(painterResource(icon),null,Modifier.size(21.dp),tint=ink)
         if(selected==true)Text("✓",color=theme.accent,fontSize=TrenDesignTokens.typeBody.sp)
     }
 }

@@ -537,7 +537,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #chat .chat-meta small{margin-left:auto;color:var(--muted);font-size:var(--td-type-caption);white-space:nowrap}
 #chat .chat-meta{gap:4px;flex-wrap:wrap}
 #chat .chat-reaction-chip{padding:3px 8px;min-height:28px;border:none;box-shadow:none;background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
-#chat .chat-reaction-chip[aria-pressed=true],#chat-menu button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 20%,var(--surface));color:var(--text)}
+#chat .chat-reaction-chip[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 20%,var(--surface));color:var(--text)}
+#chat-menu button[aria-pressed=true]{background:var(--td-popup-neutral);color:var(--text)}
 .chat-quote{min-width:0;margin:4px 0;background:color-mix(in srgb,var(--accent) 8%,transparent);border-left:3px solid var(--accent);border-radius:6px;padding:4px 8px;font-size:var(--td-type-caption)}
 .chat-quote>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #chat-reply:not([hidden]){display:flex;align-items:center;padding-left:9px}
@@ -549,9 +550,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #chat-attach:before,#chat-send:before{content:"";width:24px;height:24px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
 #chat-attach{--glyph:url(./icon-paperclip.svg);color:var(--text);border:none;background:transparent}
 #chat-send{--glyph:url(./icon-send.svg);background:var(--accent);color:var(--on-accent)}
-#chat-menu{color:var(--text);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:22px;max-width:calc(100vw - 16px)}
+#chat-menu{color:var(--text);background:var(--td-popup-fill);backdrop-filter:none;-webkit-backdrop-filter:none;border:1px solid var(--line);border-radius:26px;max-width:calc(100vw - 16px)}
 #chat-menu{padding:6px;width:244px;position:fixed;inset:16px auto auto 16px;margin:0;box-shadow:none}
-#chat-menu::backdrop{background:#00000029}
 #chat-menu>button:after,.photo-control:before{content:"";width:21px;height:21px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
 #chat-menu>button:after{float:right}
 #chat-menu>button{--glyph:var(--chat-reply)}
@@ -1448,3 +1448,17 @@ dialog.member-dialog{padding:16px;gap:8px}
 @media(prefers-reduced-transparency:reduce){:root body :is(#exercise-dialog,#payment-picker) .kit-search-clear[data-visible=true]{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
 @media(prefers-reduced-motion:reduce){#support-body .support-toggle input::before{transition:none}}
+
+
+/* Compact message popover: matte kit material, no full-screen blur, one anchored origin. */
+:root body #chat-menu{padding:8px;display:none;max-height:calc(100dvh - 32px);overflow:auto;border-radius:26px;transform:scale(.7);opacity:0;transition:transform 147ms cubic-bezier(.23,1,.32,1),opacity 120ms,display 147ms allow-discrete,overlay 147ms allow-discrete}
+:root body #chat-menu[open]{display:block;transform:none;opacity:1;transition:transform 280ms cubic-bezier(.18,.8,.25,1.08),opacity 100ms,display 280ms allow-discrete,overlay 280ms allow-discrete}
+:root body #chat-menu::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+:root body #chat-menu>button{padding-inline:12px}
+:root body #chat-menu .emoji-strip button{width:44px;min-height:44px}
+@starting-style{
+  :root body #chat-menu[open]{transform:scale(.7);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+  :root body #chat-menu,:root body #chat-menu[open]{transition:none;transform:none}
+}

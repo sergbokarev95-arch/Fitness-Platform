@@ -711,6 +711,13 @@ function check(view,tab){
   assert.equal(elements["push-settings-panel"].hidden,false);
   assert.equal(elements["push-chat"].checked,true);
   assert.equal(elements["push-schedule"].checked,true);
+  assert.equal(elements["push-save"].disabled,true);
+  elements["push-chat"].checked=false;
+  elements["push-chat"].handlers.change[0]();
+  assert.equal(elements["push-save"].disabled,false);
+  elements["push-chat"].checked=true;
+  elements["push-chat"].handlers.change[0]();
+  assert.equal(elements["push-save"].disabled,true);
   assert.equal(elements["push-device-toggle"].disabled,true);
   elements["app-settings-done"].click();await settled();check("profile","profile");
   await vm.runInContext("notificationPoll()",context);await settled();
@@ -762,9 +769,13 @@ function check(view,tab){
   assert.equal(elements["chat-reply"].children[0].children[1].textContent,"<test>");
   elements["chat-reply"].children[1].click();
   assert.equal(elements["chat-reply"].hidden,true);
+  chatMenu.offsetWidth=280;chatMenu.offsetHeight=220;
+  bubble.getBoundingClientRect=()=>({left:40,top:700,bottom:750,width:200,height:50});
   bubble.handlers.pointerdown[0]({pointerId:1,button:0,target:{closest:()=>null},clientX:10,clientY:20});
   await new Promise(resolve=>setTimeout(resolve,510));
   assert.equal(chatMenu.open,true);
+  assert.equal(chatMenu.style.top,"476px");
+  assert.equal(chatMenu.style["--popup-origin-y"],"220px");
   assert.deepEqual(ticks,[9,9]);
   assert.equal(chatMenu.children[0].children.length,5);
   assert.deepEqual(chatMenu.children.slice(1).map(b=>b.textContent),["Ответить","Закрепить","Удалить"]);

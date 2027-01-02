@@ -333,12 +333,12 @@ internal fun NativeChatPanel(token:String,group:NativeGroup,foreground:Boolean,o
                         preview?.let{Image(it.asImageBitmap(),"Прикреплённое фото",Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)}
                             ?:Text("Подготовка фото…",fontSize=TrenDesignTokens.typeCaption.sp)
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick={photoUri=null;photoPending=null;preview=null},enabled=!sending){Text("Убрать")}
+                        TrenTextButton(onClick={photoUri=null;photoPending=null;preview=null},enabled=!sending){Text("Убрать")}
                     }
                     messages.firstOrNull{it.optLong("id")==replyId&&!it.optBoolean("removed")}?.let{q->
                         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=10.dp)){
                             Box(Modifier.weight(1f)){ChatQuote(q)}
-                            TextButton(onClick={replyId=null},enabled=!sending){Text("×",fontSize=TrenDesignTokens.typeHeading.sp)}
+                            TrenIconButton(R.drawable.ic_card_close,"Отменить ответ",{replyId=null},!sending)
                         }
                     }
                     Row(verticalAlignment=Alignment.CenterVertically){
@@ -410,6 +410,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
     val chosen=reactions.firstOrNull{it.optBoolean("mine")}?.optString("kind")
     val view=LocalView.current
     var menu by remember(id){mutableStateOf(false)}
+    var menuAnchor by remember(id){mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)}
     fun showMenu(){
         if(!menu){
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -447,7 +448,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
         Box(Modifier.fillMaxWidth(.88f).wrapContentWidth(if(mine)Alignment.End else Alignment.Start)){
             if(shift>0f)Icon(painterResource(R.drawable.ic_chat_reply),"Ответить",
                 Modifier.align(Alignment.CenterStart).padding(start=6.dp).size(24.dp),tint=scheme.primary.copy(alpha=(shift/threshold).coerceAtMost(1f)))
-            Column(Modifier.offset{androidx.compose.ui.unit.IntOffset(shift.toInt(),0)}.then(gestures)
+            Column(Modifier.offset{androidx.compose.ui.unit.IntOffset(shift.toInt(),0)}.then(gestures).trenMenuAnchor{menuAnchor=it}
                 .background(if(mine)scheme.primary.copy(alpha=.11f).compositeOver(scheme.surface) else scheme.surface,shape)
                 .padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text(m.optString("author"),fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=16.sp,color=scheme.primary,fontWeight=FontWeight.Medium)
@@ -463,7 +464,7 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                         val kind=r.optString("kind")
                         Text(chatReactions[kind].orEmpty()+" "+r.optInt("count"),fontSize=TrenDesignTokens.typeCaption.sp,
                             modifier=Modifier.background(scheme.primary.copy(alpha=if(chosen==kind).19f else .07f),RoundedCornerShape(16.dp))
-                                .clickable(enabled=enabled){onReact(if(chosen==kind)null else kind)}.padding(horizontal=8.dp,vertical=4.dp))
+                                .clickable(interactionSource=null,indication=null,enabled=enabled){onReact(if(chosen==kind)null else kind)}.padding(horizontal=8.dp,vertical=4.dp))
                     }
                 }
                 Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
@@ -471,30 +472,23 @@ private fun MessageBubble(m:JSONObject,receipt:String,token:String,gid:String,ca
                     if(mine&&!removed){Spacer(Modifier.width(4.dp));ChatReceipt(receipt)}
                 }
             }
-            if(menu&&!removed)CalendarPopup(onClose={menu=false},maxWidth=320.dp){
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                            for((kind,emoji) in chatReactions)Box(Modifier.size(48.dp)
-                                .background(scheme.primary.copy(alpha=if(kind==chosen).15f else 0f),RoundedCornerShape(22.dp))
-                                .clickable(enabled=enabled){menu=false;onReact(if(kind==chosen)null else kind)},contentAlignment=Alignment.Center){
-                                Text(emoji,fontSize=TrenDesignTokens.typeHeading.sp)
-                            }
-                        }
-                        @Composable fun action(label:String,icon:Int,danger:Boolean=false,go:()->Unit){
-                            HorizontalDivider(color=scheme.outline.copy(alpha=.2f),thickness=.5.dp)
-                            val tint=if(danger)scheme.error else scheme.onSurface
-                            Row(Modifier.fillMaxWidth().clickable(enabled=enabled){menu=false;go()}.heightIn(min=48.dp).padding(horizontal=8.dp,vertical=8.dp),
-                                verticalAlignment=Alignment.CenterVertically){
-                                Text(label,Modifier.weight(1f),color=tint,fontSize=TrenDesignTokens.typeBody.sp)
-                                Icon(painterResource(icon),null,Modifier.size(21.dp),tint=tint)
-                            }
-                        }
-                        action("Ответить",R.drawable.ic_chat_reply){onReply()}
-                        if(moderator){
-                            action(if(pinned==id)"Открепить" else "Закрепить",R.drawable.ic_chat_pin){onPin(Pair(if(pinned==id)null else id,pinned))}
-                            action("Удалить",R.drawable.ic_chat_trash,true){onRemove()}
-                        }
+            if(menu&&!removed)TrenAnchoredPopup(menuAnchor,dev.appleuikit.glass.HybridPresentation.Popover,{menu=false}){exit->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                    for((kind,emoji) in chatReactions)Box(Modifier.size(44.dp)
+                        .background(if(kind==chosen)trenInsetFill() else androidx.compose.ui.graphics.Color.Transparent,RoundedCornerShape(22.dp))
+                        .clickable(interactionSource=null,indication=null,enabled=enabled){exit{menu=false;onReact(if(kind==chosen)null else kind)}},contentAlignment=Alignment.Center){
+                        Text(emoji,fontSize=TrenDesignTokens.typeHeading.sp)
                     }
+                }
+                @Composable fun action(label:String,icon:Int,danger:Boolean=false,go:()->Unit){
+                    dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current)
+                    TrenCompactMenuRow(label,{exit{menu=false;go()}},enabled=enabled,danger=danger,icon=icon)
+                }
+                action("Ответить",R.drawable.ic_chat_reply){onReply()}
+                if(moderator){
+                    action(if(pinned==id)"Открепить" else "Закрепить",R.drawable.ic_chat_pin){onPin(Pair(if(pinned==id)null else id,pinned))}
+                    action("Удалить",R.drawable.ic_chat_trash,true){onRemove()}
+                }
             }
         }
     }

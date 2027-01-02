@@ -20,6 +20,8 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
     val scope=rememberCoroutineScope()
     var chat by remember(token){mutableStateOf(false)}
     var schedule by remember(token){mutableStateOf(false)}
+    var savedChat by remember(token){mutableStateOf(false)}
+    var savedSchedule by remember(token){mutableStateOf(false)}
     var loaded by remember(token){mutableStateOf(false)}
     var busy by remember(token){mutableStateOf(false)}
     var note by remember(token){mutableStateOf("")}
@@ -31,7 +33,7 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
         loaded=false;busy=true;note=""
         try{
             val p=withContext(Dispatchers.IO){NativeApi.notificationPreferences(token)}
-            chat=p.getBoolean("chat");schedule=p.getBoolean("schedule");loaded=true
+            chat=p.getBoolean("chat");schedule=p.getBoolean("schedule");savedChat=chat;savedSchedule=schedule;loaded=true
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
             note="Не удалось загрузить настройки."
@@ -60,14 +62,14 @@ internal fun NativePushSettings(token:String,dark:Boolean,foreground:Boolean,off
         scope.launch{
             try{
                 val p=withContext(Dispatchers.IO){NativeApi.saveNotificationPreferences(token,chatValue,scheduleValue)}
-                if(connected){chat=p.getBoolean("chat");schedule=p.getBoolean("schedule");note="Настройки сохранены."}
+                if(connected){chat=p.getBoolean("chat");schedule=p.getBoolean("schedule");savedChat=chat;savedSchedule=schedule;note="Настройки сохранены."}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 note="Не удалось сохранить настройки."
                 if((e as? NativeFailure)?.status==401)reload()
             }finally{busy=false}
         }
-    },enabled=editable)
+    },enabled=editable&&(chat!=savedChat||schedule!=savedSchedule),primary=true)
     if(!loaded&&!busy&&!offline)ShellButton("Повторить",{retry++},enabled=foreground)
     if(note.isNotBlank())Text(note,fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
     }

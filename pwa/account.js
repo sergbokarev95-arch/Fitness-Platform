@@ -297,7 +297,8 @@ function renderPushSettings(){
   el("push-settings-panel").hidden=!show;
   if(!show)return;
   const usable=!busy&&!pushLoading&&!offlineSnapshot&&Boolean(pushPrefs);
-  for(const id of ["push-chat","push-schedule","push-save"])el(id).disabled=!usable;
+  for(const id of ["push-chat","push-schedule"])el(id).disabled=!usable;
+  el("push-save").disabled=!usable||(el("push-chat").checked===pushPrefs?.chat&&el("push-schedule").checked===pushPrefs?.schedule);
   const state=el("push-device-note"),toggle=el("push-device-toggle");
   const supported=webPushSupported();
   const enabled=Boolean(pushDevice?.registered&&pushDevice?.local&&window.Notification?.permission==="granted");
@@ -331,11 +332,12 @@ async function loadPushSettings(){
   }catch(error){if(gen===pushGeneration)el("push-settings-note").textContent=error.message||"Не удалось загрузить настройки.";}
   finally{if(gen===pushGeneration){pushLoading=false;renderPushSettings();}}
 }
+for(const id of ["push-chat","push-schedule"])el(id).addEventListener("change",renderPushSettings);
 el("push-save").addEventListener("click",()=>{
-  if(busy||offlineSnapshot||!pushPrefs||!account)return;
+  if(busy||offlineSnapshot||!pushPrefs||!account||el("push-save").disabled)return;
   run(async()=>{
     const result=await api("/notifications/preferences",{chat:el("push-chat").checked,schedule:el("push-schedule").checked});
-    pushPrefs=result;el("push-settings-note").textContent="Настройки сохранены.";
+    pushPrefs=result;el("push-chat").checked=result.chat;el("push-schedule").checked=result.schedule;el("push-settings-note").textContent="Настройки сохранены.";renderPushSettings();
   });
 });
 function vapidBytes(value){
@@ -4279,8 +4281,16 @@ function chatActions(row,m){
     openOverlay(menu);hapticTick();
     const rect=row.getBoundingClientRect?.();
     if(rect){
-      menu.style.left=Math.max(16,Math.min(rect.left,innerWidth-menu.offsetWidth-16))+"px";
-      menu.style.top=Math.max(16,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-16))+"px";
+      const viewport=window.visualViewport;
+      const leftEdge=viewport?.offsetLeft||0,topEdge=viewport?.offsetTop||0;
+      const rightEdge=leftEdge+(viewport?.width||innerWidth),bottomEdge=topEdge+(viewport?.height||innerHeight);
+      const width=menu.offsetWidth,height=menu.offsetHeight;
+      const left=Math.max(leftEdge+16,Math.min(rect.left,rightEdge-width-16));
+      const above=rect.bottom+height+4>bottomEdge-16&&rect.top-topEdge>bottomEdge-rect.bottom;
+      const top=Math.max(topEdge+16,Math.min(above?rect.top-height-4:rect.bottom+4,bottomEdge-height-16));
+      menu.style.left=left+"px";menu.style.top=top+"px";
+      menu.style.setProperty?.("--popup-origin-x",Math.max(0,Math.min(width,rect.left+rect.width/2-left))+"px");
+      menu.style.setProperty?.("--popup-origin-y",Math.max(0,Math.min(height,rect.top+rect.height/2-top))+"px");
     }
   }
   row.tabIndex=0;

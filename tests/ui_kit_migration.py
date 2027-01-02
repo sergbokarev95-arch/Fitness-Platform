@@ -142,5 +142,19 @@ class UiKitMigration(unittest.TestCase):
         self.assertNotIn(".workout-options button[aria-pressed=true]{background:var(--accent)", css)
         self.assertIn(".workout-timer strong{width:100%;font-size:var(--td-type-heading)", css)
 
+    def test_chat_notification_and_settings_controls_share_kit(self):
+        chat = (APP / "NativeChatPanel.kt").read_text()
+        self.assertIn("TrenAnchoredPopup(menuAnchor,dev.appleuikit.glass.HybridPresentation.Popover", chat)
+        self.assertIn(".trenMenuAnchor{menuAnchor=it}", chat)
+        self.assertIn("TrenCompactMenuRow(label,{exit{menu=false;go()}}", chat)
+        self.assertNotIn("if(menu&&!removed)CalendarPopup", chat)
+        self.assertIn("DiaryGroup(rows)", (APP / "NativeNotificationCenter.kt").read_text())
+        self.assertIn("chat!=savedChat||schedule!=savedSchedule", (APP / "NativePushSettings.kt").read_text())
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn("#chat-menu::backdrop{background:transparent;backdrop-filter:none", css)
+        js = (ROOT / "pwa/account.js").read_text()
+        self.assertIn("rect.top-height-4", js)
+        self.assertIn('el("push-chat").checked===pushPrefs?.chat', js)
+
 if __name__ == "__main__":
     unittest.main()
