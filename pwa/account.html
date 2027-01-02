@@ -100,7 +100,7 @@
 <button class="navigation-row" data-go="work">Рабочий график</button><p class="hint" id="work-summary"></p>
 <form id="tariff-form" class="form-card" method="post"><h2>Тарифы</h2>
 <p class="hint" id="tariff-state"></p>
-<label for="tariff-mode">Обычные тренировки</label><select id="tariff-mode" name="mode"><option value="per_session">За тренировку</option><option value="monthly">Месячный абонемент</option></select>
+<label for="tariff-mode-choice">Обычные тренировки</label><input id="tariff-mode" name="mode" type="hidden" value="per_session"><div id="tariff-mode-control"></div>
 <label for="tariff-price">Стоимость, ₽</label><input id="tariff-price" name="price" inputmode="decimal" maxlength="12" required placeholder="Стоимость, ₽">
 <div class="field" id="tariff-count-field" hidden><label for="tariff-count">Занятий в абонементе</label><input id="tariff-count" name="count" type="number" min="1" max="100" placeholder="Занятий в абонементе"></div>
 <label for="tariff-personal">Персональная тренировка, ₽</label><input id="tariff-personal" name="personal" inputmode="decimal" maxlength="12" placeholder="Не задано">

@@ -620,6 +620,16 @@ function check(view,tab){
 
   assert.equal(elements["group-settings-status"].textContent,"Данные сохранены");
   assert.match(html,/id="tariff-form"[\s\S]*id="group-settings-done"[\s\S]*id="group-settings-status"/);
+  const tariffControl=elements["tariff-mode-control"].children[0],tariffBefore=elements["tariff-mode"].value,beforeTariffChoice=callCount;
+  tariffControl.onclick();
+  elements["payment-picker"].children.find(e=>e.value==="monthly").onclick();
+  assert.equal(elements["tariff-mode"].value,"monthly");
+  assert.equal(elements["tariff-count-field"].hidden,false);
+  assert.equal(elements["tariff-count"].required,true);
+  tariffControl.onclick();
+  elements["payment-picker"].children.find(e=>e.value===tariffBefore).onclick();
+  assert.equal(elements["tariff-mode"].value,tariffBefore);
+  assert.equal(callCount,beforeTariffChoice,"tariff selection must not save before confirmation");
   elements["settings"].handlers.input[0]();
   assert.equal(elements["group-settings-status"].textContent,"");
   elements["group-settings-done"].click();await settled();check("group","group");
@@ -904,6 +914,7 @@ function check(view,tab){
   const accept=chooser.children.find(b=>b.textContent==="Сохранить");
   assert.equal(accept.disabled,true);
   chooser.children.find(b=>b.textContent==="Test Four").click();
+  assert.equal(chooser.children.find(b=>b.textContent==="Test Four").className,"secondary choice-option");
   assert.equal(accept.disabled,false);
   vm.runInContext("const realSubmit=submitDraftEditor;submitDraftEditor=f=>{globalThis.addPayload=f}",context);
   accept.click();
@@ -1040,7 +1051,11 @@ function check(view,tab){
   assert.equal(vm.runInContext("draftEditor.regroup",context),"swap");
   assert.equal(swapPanel.children.find(e=>e.textContent==="Поменять местами").disabled,true);
   const swapSelect=swapPanel.children.find(e=>e.children[0]?.textContent==="Поменять местами с").children[1];
-  swapSelect.value="1";swapSelect.handlers.change[0]();
+  swapSelect.onclick();
+  const swapPicker=elements["payment-picker"];
+  assert.ok(elements["draft-dialog"].open&&swapPicker.open);
+  swapPicker.children.find(e=>e.value==="1").onclick();
+  assert.ok(elements["draft-dialog"].open&&!swapPicker.open);
   assert.equal(swapPanel.children.find(e=>e.textContent==="Поменять местами").disabled,false);
   assert.equal(callCount,beforeSwap,"selecting a swap does not send mutation");
   vm.runInContext("const originalSwapSubmit=submitDraftEditor; submitDraftEditor=fields=>{globalThis.swapPayload=fields}",context);
@@ -1111,7 +1126,7 @@ function check(view,tab){
   vm.runInContext('draftEditor.cal.replacementClients=[{id:"u3",name:"New client",trainingType:"regular"},{id:"u4",name:"Wrong format",trainingType:"personal"}]',context);
   const replaceButton=replacementPanel.children.find(e=>e.textContent==="Заменить участника");
   assert.ok(replaceButton);replaceButton.click();
-  const pick=(title,value)=>{const select=replacementPanel.children.find(e=>e.children[0]?.textContent===title).children[1];select.value=value;select.handlers.change[0]();};
+  const pick=(title,value)=>{const select=replacementPanel.children.find(e=>e.children[0]?.textContent===title).children[1];select.onclick();elements["payment-picker"].children.find(e=>e.value===value).onclick();};
   pick("Кого заменить","u2");pick("Новый участник","u3");
   assert.equal(replacementPanel.children.find(e=>e.textContent==="Подтвердить замену").disabled,true);
   const confirmation=replacementPanel.children.find(e=>e.children[1]?.textContent==="Подтверждаю назначение вне заявки клиента").children[0];

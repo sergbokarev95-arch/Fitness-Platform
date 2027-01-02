@@ -136,14 +136,14 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                             }
                         }else if(mode=="execution"){
                             SharedWorkout(token,groupId,d,{data=it},onAuthFailure)
-                            ShellButton("Назад",{mode="view"},enabled=!busy)
+                            ShellButton("Назад",{mode="view"},enabled=!busy,closePopup=false)
                         }else{
                             Text(if(mode=="plan")"План тренировки" else "Фактическое выполнение",fontWeight=FontWeight.Medium)
                             if(mode=="actual")Text("Ноль подходов — не выполнено. План не меняется.",fontSize=TrenDesignTokens.typeCaption.sp)
                             if(mode=="plan")Text("Изменения относятся только к этой дате и клиенту.",fontSize=TrenDesignTokens.typeCaption.sp)
                             WorkoutFields(title,{title=it},rows,{rows=it},d.getJSONArray("exercises").objects(),mode=="plan",busy)
                             ShellButton("Сохранить",{save()},enabled=!busy&&rows.isNotEmpty(),primary=true)
-                            ShellButton("Отмена",{mode="view";rows=emptyList();error=null},enabled=!busy)
+                            ShellButton("Отмена",{mode="view";rows=emptyList();error=null},enabled=!busy,closePopup=false)
                         }
                     }
                 }

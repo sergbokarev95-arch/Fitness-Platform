@@ -250,7 +250,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 TimeWheelField(interval.start,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(start=v) else b}))},"Перерыв с",!busy,Modifier.weight(1f))
                                 TimeWheelField(interval.end,{v->update(i,day.copy(breaks=day.breaks.mapIndexed{k,b->if(k==j)b.copy(end=v) else b}))},"До",!busy,Modifier.weight(1f))
-                                TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},enabled=!busy,contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Text("×",fontSize=TrenDesignTokens.typeHeading.sp,color=MaterialTheme.colorScheme.error)}
+                                TrenIconButton(R.drawable.ic_card_close,"Убрать перерыв",{update(i,day.copy(breaks=day.breaks.filterIndexed{k,_->k!=j}))},!busy)
                             }
                         }
                         TrenTextButton(onClick={update(i,day.copy(breaks=day.breaks+WorkInterval()))},enabled=!busy&&day.breaks.size<6){Text("+ Перерыв")}
@@ -260,7 +260,7 @@ private fun NativeWorkEditor(token:String,groupId:String,settings:JSONObject?,da
         }
         error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=TrenDesignTokens.typeCaption.sp,modifier=Modifier.padding(vertical=6.dp))}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        ShellButton("Сохранить график",::save,enabled=!busy,primary=true)
+        ShellButton("Сохранить график",::save,enabled=!busy&&(settings==null||draft!=initial),primary=true)
         Spacer(Modifier.height(10.dp))
         if(discard)DiaryDialog(onDismissRequest={discard=false},title={Text("Не сохранять изменения?")},
             text={Text("Изменения рабочего графика будут потеряны.")},

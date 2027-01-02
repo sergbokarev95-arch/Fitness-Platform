@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("choice-picker")||!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")||!el("group-action-menu")||!el("group-add-open")){
+if(!el("tariff-mode-control")||!el("choice-picker")||!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")||!el("group-action-menu")||!el("group-add-open")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -882,14 +882,16 @@ function profileHeading(key,title,nested){
   el(key+"-close").setAttribute("aria-label",nested?"Назад":"Закрыть");
 }
 function profileChoice(title,options,value,change,emptyLabel="Не указано",dialogName="payment-picker"){
-  const button=label("button",options[value]??emptyLabel,"secondary profile-choice");button.type="button";button.value=value;
+  const entries=Array.isArray(options)?options:Object.entries(options);
+  const button=label("button",entries.find(([key])=>key===String(value??""))?.[1]??emptyLabel,"secondary profile-choice");button.type="button";button.value=String(value??"");
   button.setAttribute("aria-haspopup","dialog");
+  button.setAttribute("aria-label",title+": "+button.textContent);
   button.onclick=()=>{
     if(busy)return;
     const dialog=el(dialogName);
     if(dialog.open)return;
     dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title));
-    const entries=Object.entries(options),choose=(key,text)=>{button.value=key;button.textContent=text;dialog.close();change?.(key);};
+    const choose=(key,text)=>{if(busy||offlineSnapshot){dialog.close();return;}button.value=key;button.textContent=text;button.setAttribute("aria-label",title+": "+text);dialog.close();change?.(key);};
     if(entries.length>5){
       const row=label("div","","date-drums choice-drums"),wheel=label("div","","date-drum");
       wheel.tabIndex=0;wheel.setAttribute("role","spinbutton");wheel.setAttribute("aria-label",title);
@@ -908,7 +910,7 @@ function profileChoice(title,options,value,change,emptyLabel="Не указан�
       openOverlay(dialog);wheel.scrollTop=Math.max(0,entries.findIndex(([key])=>key===button.value))*44;focusValue();return;
     }
     for(const [key,text] of entries){
-      const option=label("button",text,"secondary choice-option");option.type="button";
+      const option=label("button",text,"secondary choice-option");option.type="button";option.value=key;
       option.setAttribute("aria-pressed",String(key===button.value));option.onclick=()=>choose(key,text);dialog.append(option);
     }
     const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
@@ -2179,12 +2181,15 @@ function toggleTariffCount(){
 function renderTariff(){
   el("tariff-state").textContent=groupTariff?"Текущая версия: "+groupTariff.revision:"Тарифы ещё не настроены.";
   el("tariff-mode").value=groupTariff?.mode||"per_session";
+  const mode=profileChoice("Обычные тренировки",{per_session:"За тренировку",monthly:"Месячный абонемент"},el("tariff-mode").value,key=>{
+    el("tariff-mode").value=key;toggleTariffCount();clearGroupStatus();
+  });
+  mode.id="tariff-mode-choice";el("tariff-mode-control").replaceChildren(mode);
   el("tariff-price").value=tariffPrice(groupTariff?.priceMinor);
   el("tariff-count").value=groupTariff?.mode==="monthly"?String(groupTariff.sessionCount):"";
   el("tariff-personal").value=tariffPrice(groupTariff?.personalPriceMinor);
   toggleTariffCount();
 }
-el("tariff-mode").addEventListener("change",toggleTariffCount);
 bindForm("tariff-form",async(data)=>{
   if(offlineSnapshot||currentGroup?.role!=="trainer")return;
   const count=data.mode==="monthly"?Number(data.count):1;
@@ -3066,6 +3071,7 @@ async function changePublication(cal,withdraw){
   }
 }
 function closeDraftEditor(){
+  if(draftEditor&&el("payment-picker").open)el("payment-picker").close();
   if(attendanceEditor?.remaining&&activeView==="calendar")window.setTimeout?.(()=>void autoSync(),0);
   draftEditor=null;attendanceEditor=null;
   if(el("draft-dialog").open)el("draft-dialog").close();
@@ -3171,19 +3177,17 @@ async function submitAttendance(id=null,debit=false){
   }finally{busy=false;if(attendanceEditor)renderAttendance();updateShell();}
 }
 function trainingFields(body,cal,date,start,change){
-  const day=document.createElement("select"),time=document.createElement("input");
-  for(const d of cal.days){
-    const option=label("option",numericDate(d.date));option.value=d.date;day.append(option);
-  }
-  day.value=date;
+  const time=document.createElement("input");
   time.type="time";time.step="60";time.value=start;
+  const day=profileChoice("Дата",Object.fromEntries(cal.days.map(d=>[d.date,numericDate(d.date)])),date,accept);
+  function accept(){
+    if(!busy&&!offlineSnapshot&&cal.days.some(d=>d.date===day.value)&&time.value)change(day.value,time.value);
+    else {day.value=date;day.textContent=numericDate(date);time.value=start;}
+  }
   for(const [text,input] of [["Дата",day],["Начало",time]]){
     const row=label("label",text,"training-field");row.append(input);body.append(row);
-    input.addEventListener("change",()=>{
-      if(!busy&&cal.days.some(d=>d.date===day.value)&&time.value)change(day.value,time.value);
-      else {day.value=date;time.value=start;}
-    });
   }
+  time.addEventListener("change",accept);
 }
 function openSlot(cal,index,free=null,person=null,quick=false){
   let length=cal.duration;
@@ -3222,7 +3226,7 @@ function openSlot(cal,index,free=null,person=null,quick=false){
           function paint(){
             choices.forEach((b,i)=>{
               const active=selected.has(clients[i].id);
-              b.disabled=!active&&selected.size>=limit;b.className=active?"primary":"secondary";
+              b.disabled=!active&&selected.size>=limit;b.className="secondary choice-option";
               b.setAttribute("aria-pressed",String(active));
             });
             save.disabled=!selected.size;
@@ -3236,26 +3240,19 @@ function openSlot(cal,index,free=null,person=null,quick=false){
       button("Назначить персональную тренировку",()=>assignExtra(false));
       if(quick){quick=false;assignExtra(true);return;}
       function assignExtra(regular){
-        const durations=label("select","");durations.setAttribute("aria-label","Длительность тренировки");
-        for(const n of [...new Set([30,45,60,90,120,cal.duration])].sort((a,b)=>a-b)){
-          const option=label("option",n+" мин");option.value=n;durations.append(option);
-        }
-        durations.value=length;durations.addEventListener("change",()=>{length=Number(durations.value);});
+        const durations=profileChoice("Длительность тренировки",Object.fromEntries([...new Set([30,45,60,90,120,cal.duration])].sort((a,b)=>a-b).map(n=>[String(n),n+" мин"])),String(length),key=>{length=Number(key);});
         body.replaceChildren(label("strong",s.start+" · "+(regular?"Обычная":"Персональная")),label("small","Длительность"),durations);
         const clients=cal.personalClients||[];
         if(!clients.length)body.append(label("p","В группе нет доступных клиентов."));
         else{
-          const select=document.createElement("select");
-          select.setAttribute("aria-label","Выбрать клиента");
-          const prompt=label("option","Выбрать клиента");prompt.value="";select.append(prompt);
-          for(const person of clients){
+          const entries=[["","Выбрать клиента"],...clients.map(person=>{
             const other=sessions.filter(t=>t.date===date&&t.members.some(m=>m.id===person.id)).map(t=>t.start);
-            const option=label("option",person.name+(other.length?" · уже в "+other.join(", "):""));
-            option.value=person.id;select.append(option);
-          }
+            return [person.id,person.name+(other.length?" · уже в "+other.join(", "):"")];
+          })];
+          const select=profileChoice("Выбрать клиента",entries,"",key=>{save.disabled=!key;});
           body.append(select,label("p",regular?"Обычная тренировка без заявки. Списать занятие можно после тренировки.":"Оплата отдельно.","hint"));
           const save=button("Сохранить",()=>submit(regular?"addRegular":"addPersonal",select.value),"primary");
-          save.disabled=true;select.addEventListener("change",()=>{save.disabled=!select.value;});
+          save.disabled=true;
         }
         button("Назад",()=>menu(null));
       }
@@ -3485,10 +3482,9 @@ function renderDraftEditor(){
   const body=el("draft-dialog-body");body.replaceChildren();
   const day=e.cal.days.find(d=>d.date===e.date);
   function options(title,items,value,change){
-    const wrap=label("label","","field"),select=document.createElement("select");
-    for(const [id,name] of items){const option=label("option",name);option.value=id;select.append(option);}
-    select.value=value;
-    select.addEventListener("change",()=>{if(!busy&&!offlineSnapshot){change(select.value);renderDraftEditor();}});
+    const wrap=label("label","","field"),select=profileChoice(title,items,String(value??""),key=>{
+      if(!busy&&!offlineSnapshot&&draftEditor===e){change(key);renderDraftEditor();}
+    });
     wrap.append(label("strong",title),select);body.append(wrap);
   }
   if(e.regroup){renderDraftRegroup(e,body,options);return;}

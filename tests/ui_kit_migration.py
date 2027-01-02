@@ -170,5 +170,20 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn('profileChoice("Показатель",measurementLabels', js)
         self.assertNotIn('selected?"primary":"secondary"', js[js.index('function renderClientCard'):js.index('function renderClientCard')+2000])
 
+    def test_schedule_and_tariff_use_shared_controls(self):
+        draft = (APP / "NativeDraftEditor.kt").read_text()
+        self.assertIn('CardChoice("Длительность",durations.associate', draft)
+        self.assertIn('TrenChoiceOption(p.getString("name"),id in selectedIds', draft)
+        self.assertNotIn("primary=id in selected", draft)
+        self.assertIn("closePopup=false", draft)
+        self.assertIn("TrenGlassAction(onClick=onClick,enabled=!busy,selectionFill=chosen", (APP / "NativeScheduleDraft.kt").read_text())
+        js = (ROOT / "pwa/account.js").read_text()
+        html = (ROOT / "pwa/account.html").read_text()
+        self.assertIn('profileChoice("Обычные тренировки"', js)
+        self.assertIn('id="tariff-mode" name="mode" type="hidden"', html)
+        self.assertIn('profileChoice("Длительность тренировки"', js)
+        self.assertIn('profileChoice(title,items,String(value??"")', js)
+        self.assertNotIn('document.createElement("select")', js)
+
 if __name__ == "__main__":
     unittest.main()

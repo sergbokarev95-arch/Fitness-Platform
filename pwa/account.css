@@ -1466,3 +1466,12 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body dialog:is(#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]>:is(h2,strong){padding:8px 12px;font-size:var(--td-type-caption);color:var(--muted);margin:0;font-weight:500}
 :root body dialog:is(#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]>button.secondary:not(:disabled){background:transparent;min-height:48px;text-align:left;justify-content:space-between;padding:8px 12px;border-radius:0;border-top:1px solid var(--line);font-size:var(--td-type-body);box-shadow:none}
 :root body #payment-picker>.profile-choice{display:flex;align-items:center;justify-content:space-between;text-align:left;padding-inline:16px;min-height:48px}
+
+/* Shared choice fields on schedule and tariff forms; no red pressed state. */
+:root body :is(#draft-dialog-body,#tariff-mode-control) .profile-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;text-align:left;padding-inline:16px;white-space:normal;overflow-wrap:anywhere}
+:root body #draft-dialog-body .training-field .profile-choice{width:62%;min-width:0}
+:root body #draft-dialog-body>.choice-option{justify-content:space-between;text-align:left}
+:root body #work-days{display:grid;gap:8px}
+:root body #work-days .work-day{border:0;border-radius:var(--td-glass-card-radius);background:var(--bg);padding:12px}
+:root body #work-days .day-toggle{min-height:48px}
+:root body #work-days .break-row .icon-button{min-width:44px;min-height:44px}

@@ -12,7 +12,8 @@ const helpers=[
  slice("function updateProfileControls(","function updateShell("),
  slice("function label(","el(\"edit-name\")"),slice("function paymentMoney(","const cardGoals"),
  slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
- slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
+ slice("function tariffPrice(",'bindForm("tariff-form"'),
+ slice("const weekdays=",'bindForm("work-form"'),slice("function numericDate(","function readResponse("),
  slice("function figures(","function paymentDateField("),slice("function paymentDateField(","async function submitPayment("),
  slice("function profileHeading(","async function exerciseBack("),slice("function kitArchiveTabs(","async function saveExercise("),
  slice("function renderSupport(","el(\"support-open\").addEventListener"),slice("function workoutClock(","function workoutPicker("),slice("function workoutPicker(","function workoutFields("),slice("function programAmount(","function renderPrograms("),
@@ -24,7 +25,8 @@ const template=read("account.html").replace(/<script\b[^>]*>[\s\S]*?<\/script>/g
  .replace("</head>",'<base href="'+pathToFileURL(pwa+"/").href+'"><style>'+css+'</style></head>');
 const fixture=`
 const el=id=>document.getElementById(id);
-let offlineSnapshot=false,busy=false,paymentPage,exercisePage,supportPage,healthPage,progressPage;
+let offlineSnapshot=false,busy=false,paymentPage,exercisePage,supportPage,healthPage,progressPage,groupTariff,workSettings;
+function show(id){el("profile").hidden=true;el(id).hidden=false;}function clearGroupStatus(){}
 function run(fn){fn()}
 let overlayAnchor=null;
 `+helpers+`
@@ -107,6 +109,12 @@ function audit(scene,theme){
  }else if(scene==="workout-search"){
    const data={rows:[],data:{exercises:[{id:"sample1",revision:1,name:"Гребной тренажёр",category:"cardio",unit:"minutes"},{id:"sample2",revision:1,name:"Жим лёжа",category:"chest",unit:"kg"}]}};
    workoutPicker(data,()=>{});root=el("payment-picker");
+ }else if(scene==="tariff"){
+   el("profile").hidden=true;el("settings").hidden=false;
+   groupTariff={mode:"per_session",priceMinor:100000,personalPriceMinor:250000,revision:1};renderTariff();root=el("tariff-form");
+ }else if(scene==="work"){
+   workSettings={timezone:"Asia/Chita",duration:60,step:30,days:Array.from({length:7},(_,i)=>({enabled:i===0,start:"08:00",end:"18:00",breaks:i===0?[{start:"12:00",end:"13:00"}]:[]}))};
+   openWork();root=el("work-form");
  }else if(scene==="recovery"){root=el("recovery-create-dialog");root.showModal();}
  else if(scene==="support"){
    supportPage={creating:true};renderSupport();root=el("support-dialog");root.showModal();
@@ -231,6 +239,22 @@ function audit(scene,theme){
    check(rect(input).bottom+7<=rect(root.querySelector(".payment-date")).top,"amount/date overlap");
    check(rect(primary).bottom<=innerHeight+1,"main action below viewport");
  }
+ if(scene==="tariff"){
+   const choice=el("tariff-mode-choice");choice.click();const picker=el("payment-picker");
+   check(picker.open&&picker.dataset.compact==="true","tariff choice not compact");
+   picker.querySelector('button[value="monthly"]').click();
+   check(new FormData(root).get("mode")==="monthly"&&!el("tariff-count-field").hidden&&el("tariff-count").required,"tariff choice failed to update submission");
+   choice.click();picker.querySelector('button[value="per_session"]').click();
+   check(new FormData(root).get("mode")==="per_session"&&el("tariff-count-field").hidden&&el("tariff-count").disabled,"tariff choice did not restore count state");
+ }
+ if(scene==="work"){
+   const row=el("work-days").children[0],toggle=row.querySelector(".day-enabled"),start=row.querySelector(".day-start"),fields=row.querySelector(".day-fields");
+   check(el("work-days").children.length===7&&start.value==="08:00","working day values lost");
+   toggle.click();check(fields.hidden&&start.disabled,"disabled work day fields remained active");
+   toggle.click();check(!fields.hidden&&!start.disabled&&start.value==="08:00","work day toggle lost local value");
+   row.querySelector("button.text-button").click();check(row.querySelectorAll(".break-row").length===2,"add break failed");
+   row.querySelector(".break-row:last-child button").click();check(row.querySelectorAll(".break-row").length===1,"remove break failed");
+ }
  if(scene==="support"){
    const area=root.querySelector("textarea"),button=root.querySelector(".primary"),checks=root.querySelectorAll("input[type=checkbox]");
    check(button.disabled,"empty support submission enabled");area.value="Синтетическое сообщение";area.dispatchEvent(new Event("input"));
@@ -240,7 +264,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","compact-choice","workout-execution","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","compact-choice","workout-execution","health","progress","exercise","support","name","group","tariff","work","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{

@@ -70,6 +70,7 @@ internal fun TrenGlassAction(
     danger:Boolean=false,
     compact:Boolean=false,
     glass:Boolean=false,
+    selectionFill:Boolean=false,
     contentPadding:PaddingValues=PaddingValues(horizontal=12.dp,vertical=8.dp),
     minHeight:Dp=TrenDesignTokens.glassControlHeight.dp,
     content:@Composable RowScope.()->Unit
@@ -96,7 +97,7 @@ internal fun TrenGlassAction(
     }
     GlassButton(backdrop=shared?:ownSource,theme=if(useGlass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
-        contentColor=ink,staticFill=if(!enabled)trenInsetFill() else if(!useGlass&&!primary){
+        contentColor=ink,staticFill=if(!enabled||selectionFill)trenInsetFill() else if(!useGlass&&!primary){
             if(theme.popupControls)Color.Unspecified else if(LocalTrenCardContent.current)trenInsetFill() else theme.card
         }else Color.Unspecified,onClick=onClick,content=content)
 }
@@ -307,7 +308,7 @@ internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit
 }
 /** Selection is not a primary action. Keep its label and checkmark on a neutral surface. */
 @Composable
-internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,enabled:Boolean=true,unread:Int=0,multiple:Boolean=false,grouped:Boolean=false){
+internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,enabled:Boolean=true,unread:Int=0,multiple:Boolean=false,grouped:Boolean=false,subtitle:String?=null){
     val theme=LocalTrenGlassTheme.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else TrenDesignTokens.fieldRadius.dp))
         .background(if(theme.popupControls||LocalTrenCardContent.current)trenInsetFill() else theme.card)
@@ -315,7 +316,10 @@ internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,ena
             else Modifier.selectable(selected=selected,interactionSource=null,indication=null,enabled=enabled,role=Role.RadioButton,onClick=onClick))
         .heightIn(min=TrenDesignTokens.fieldHeight.dp).padding(horizontal=16.dp,vertical=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,color=if(enabled)theme.text else theme.muted)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(label,fontSize=TrenDesignTokens.typeBody.sp,color=if(enabled)theme.text else theme.muted)
+            if(!subtitle.isNullOrBlank())Text(subtitle,fontSize=TrenDesignTokens.typeCaption.sp,color=theme.muted)
+        }
         if(unread>0)TrenUnreadBadge(unread)
         Box(Modifier.size(24.dp),contentAlignment=Alignment.Center){
             if(selected)Text("✓",fontSize=TrenDesignTokens.typeHeading.sp,color=MaterialTheme.colorScheme.primary)
@@ -328,7 +332,7 @@ internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,ena
 internal fun TrenValueRow(label:String,value:String,enabled:Boolean,onClick:()->Unit){
     val theme=LocalTrenGlassTheme.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
-        .background(theme.card).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .background(theme.card).clickable(interactionSource=null,indication=null,enabled=enabled,role=Role.Button,onClick=onClick)
         .heightIn(min=TrenDesignTokens.fieldHeight.dp).padding(horizontal=16.dp,vertical=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text(label,Modifier.weight(1f),color=if(enabled)theme.text else theme.muted,fontSize=TrenDesignTokens.typeBody.sp)
@@ -338,10 +342,10 @@ internal fun TrenValueRow(label:String,value:String,enabled:Boolean,onClick:()->
 }
 
 @Composable
-internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false,selected:Boolean?=null){
+internal fun ShellButton(label:String,onClick:()->Unit,enabled:Boolean=true,danger:Boolean=false,primary:Boolean=false,selected:Boolean?=null,closePopup:Boolean?=null){
     if(selected!=null){TrenChoiceOption(label,selected,onClick,enabled);return}
     val exit=LocalTrenPopupExit.current
-    val closing=label in setOf("Закрыть","Готово","Отмена","Назад")
+    val closing=closePopup?: (label in setOf("Закрыть","Готово","Отмена","Назад"))
     TrenGlassAction(onClick=if(closing&&exit!=null){{exit(onClick)}} else onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled,danger=danger,primary=primary){
         Text(label,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Center)
     }
