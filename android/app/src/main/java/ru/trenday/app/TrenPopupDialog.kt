@@ -33,6 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 import dev.appleuikit.glass.GlassPopupDim
+import dev.appleuikit.glass.hybridDialogOpenSpec
+import dev.appleuikit.glass.hybridDialogCloseSpec
 import dev.appleuikit.glass.windowPopupSurface
 
 /** The system dialog keeps focus, scrolling, outside dismissal and secure flags.
@@ -87,24 +89,15 @@ internal fun Modifier.capturePopupAnchor():Modifier{
 }
 
 @Composable
-private fun Modifier.popupEntrance(progress:Animatable<Float, androidx.compose.animation.core.AnimationVector1D>):Modifier{
-    val view=LocalView.current
-    val anchor=remember{popupTouch?.takeIf{android.os.SystemClock.uptimeMillis()-popupTouchTime<1800L}}
-    var origin by remember{mutableStateOf(TransformOrigin.Center)}
-    return onGloballyPositioned{c->
-        if(anchor!=null&&c.size.width>0&&c.size.height>0){
-            val screen=IntArray(2);val window=IntArray(2)
-            view.getLocationOnScreen(screen);view.getLocationInWindow(window)
-            val top=c.positionInWindow()+Offset((screen[0]-window[0]).toFloat(),(screen[1]-window[1]).toFloat())
-            origin=TransformOrigin((anchor.x-top.x)/c.size.width,(anchor.y-top.y)/c.size.height)
-        }
-    }.graphicsLayer{
-        transformOrigin=origin
-        scaleX=.12f+.88f*progress.value;scaleY=scaleX
-        alpha=progress.value
+private fun Modifier.popupEntrance(progress:Animatable<Float, androidx.compose.animation.core.AnimationVector1D>):Modifier =
+    graphicsLayer {
+        val t=progress.value
+        transformOrigin=TransformOrigin.Center
+        scaleX=.92f+.08f*t
+        scaleY=scaleX
+        alpha=(t/.33f).coerceIn(0f,1f)
         compositingStrategy=CompositingStrategy.ModulateAlpha
     }
-}
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -137,9 +130,9 @@ internal fun CalendarPopup(onClose:()->Unit,properties:DialogProperties=DialogPr
     val scope=rememberCoroutineScope()
     var closing by remember{mutableStateOf(false)}
     val exit:(()->Unit)->Unit={ action->
-        if(!closing){closing=true;scope.launch{progress.animateTo(0f,tween(180));action();closing=false;progress.animateTo(1f,tween(220))}}
+        if(!closing){closing=true;scope.launch{progress.animateTo(0f,hybridDialogCloseSpec());action();closing=false;progress.animateTo(1f,hybridDialogOpenSpec())}}
     }
-    LaunchedEffect(Unit){progress.animateTo(1f,tween(220))}
+    LaunchedEffect(Unit){progress.animateTo(1f,hybridDialogOpenSpec())}
     Dialog(onDismissRequest={exit(onClose)},properties=DialogProperties(
         dismissOnBackPress=properties.dismissOnBackPress,dismissOnClickOutside=properties.dismissOnClickOutside,
         securePolicy=properties.securePolicy,usePlatformDefaultWidth=false,decorFitsSystemWindows=properties.decorFitsSystemWindows)){

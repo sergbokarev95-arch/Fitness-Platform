@@ -7,7 +7,7 @@ class TrenDesignTokensTest {
         assertEquals(TrenDesignTokens.dayAccent,TrenDesignTokens.nightAccent)
         assertEquals(0xFFFFFFFF,TrenDesignTokens.dayOnAccent)
         assertEquals(0xFFFFFFFF,TrenDesignTokens.nightOnAccent)
-        assertEquals(0xFF000000,TrenDesignTokens.nightBg)
+        assertEquals(0xFF121315,TrenDesignTokens.nightBg)
         assertNotEquals(TrenDesignTokens.dayAccentText,TrenDesignTokens.dayDanger)
         assertNotEquals(TrenDesignTokens.nightAccentText,TrenDesignTokens.nightDanger)
     }
@@ -18,11 +18,11 @@ class TrenDesignTokensTest {
         assertEquals(31,TrenDesignTokens.switchHeight)
         assertEquals(27,TrenDesignTokens.switchKnob)
         assertEquals(24,TrenDesignTokens.panelRadius)
-        assertEquals(0xFF1C1C1E,TrenDesignTokens.nightSurface)
-        assertEquals(0xFF38383A,TrenDesignTokens.nightLine)
-        assertEquals(0xFFD8D8DC,TrenDesignTokens.dayLine)
+        assertEquals(0xFF202021,TrenDesignTokens.nightSurface)
+        assertEquals(0xFF313132,TrenDesignTokens.nightLine)
+        assertEquals(0xFFD8D8DA,TrenDesignTokens.dayLine)
         assertEquals(14,TrenDesignTokens.buttonRadius)
-        assertEquals(0xFFF2F2F7,TrenDesignTokens.dayBg)
+        assertEquals(0xFFECECEE,TrenDesignTokens.dayBg)
     }
     @Test fun formSurfacesDifferFromBothPageAndCard() {
         assertNotEquals(TrenDesignTokens.dayBg,TrenDesignTokens.dayFieldFill)

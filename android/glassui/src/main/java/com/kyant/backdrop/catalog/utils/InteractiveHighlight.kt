@@ -1,7 +1,7 @@
 // Copyright 2025 Kyant
 // SPDX-License-Identifier: Apache-2.0
 // Source: https://github.com/Kyant0/AndroidLiquidGlass/blob/eed7fca895bd947ad2af53fc87279613b2e14abc/catalog/src/main/java/com/kyant/backdrop/catalog/utils/InteractiveHighlight.kt
-// Apple UI Kit 0.1.4: Unmodified upstream implementation.
+// Hybrid alpha.1: optional Liquid Glass UI press/release spring tuning; original highlight renderer retained.
 
 package com.kyant.backdrop.catalog.utils
 
@@ -26,13 +26,14 @@ import kotlinx.coroutines.launch
 
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
-    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
+    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
+    val hybridMotion: Boolean = false
 ) {
 
     private val pressProgressAnimationSpec =
-        spring(0.5f, 300f, 0.001f)
+        if (hybridMotion) spring(0.6f, 256f, 0.001f) else spring(0.5f, 300f, 0.001f)
     private val positionAnimationSpec =
-        spring(0.5f, 300f, Offset.VisibilityThreshold)
+        if (hybridMotion) spring(0.58f, 157.91f, Offset.VisibilityThreshold) else spring(0.5f, 300f, Offset.VisibilityThreshold)
 
     private val pressProgressAnimation =
         Animatable(0f, 0.001f)
@@ -64,7 +65,7 @@ half4 main(float2 coord) {
 
     val modifier: Modifier =
         Modifier.drawWithContent {
-            val progress = pressProgressAnimation.value
+            val progress = if (hybridMotion) pressProgressAnimation.value.coerceIn(0f,1f) else pressProgressAnimation.value
             if (progress > 0f) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
                     drawRect(

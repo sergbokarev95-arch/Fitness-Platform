@@ -10,9 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -55,13 +55,15 @@ fun LiquidButton(
     minHeight: Dp = 48.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     adaptiveHeight: Boolean = false,
+    hybridMotion: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val animationScope = rememberCoroutineScope()
 
-    val interactiveHighlight = remember(animationScope) {
+    val interactiveHighlight = remember(animationScope, hybridMotion) {
         InteractiveHighlight(
-            animationScope = animationScope
+            animationScope = animationScope,
+            hybridMotion = hybridMotion
         )
     }
 
@@ -82,13 +84,22 @@ fun LiquidButton(
                         val height = size.height
 
                         val progress = interactiveHighlight.pressProgress
-                        val scale = lerp(1f, 1f + 4f.dp.toPx() / size.height, progress)
+                        val scale = if (hybridMotion) 1f + 0.08f * progress else lerp(1f, 1f + 4f.dp.toPx() / size.height, progress)
 
                         val maxOffset = size.minDimension
                         val initialDerivative = 0.05f
                         val offset = interactiveHighlight.offset
-                        translationX = maxOffset * tanh(initialDerivative * offset.x / maxOffset)
-                        translationY = maxOffset * tanh(initialDerivative * offset.y / maxOffset)
+                        if (hybridMotion) {
+                            // Source PULL: bounded gel displacement; dp maps to CSS px.
+                            val long = size.maxDimension
+                            val reach = if (long <= 72.dp.toPx()) 4.dp.toPx() + 0.15f * long
+                                else (3.dp.toPx() + 0.04f * long).coerceAtMost(10.dp.toPx())
+                            translationX = reach * tanh(0.55f * offset.x / reach)
+                            translationY = reach * tanh(0.55f * offset.y / reach)
+                        } else {
+                            translationX = maxOffset * tanh(initialDerivative * offset.x / maxOffset)
+                            translationY = maxOffset * tanh(initialDerivative * offset.y / maxOffset)
+                        }
 
                         val maxDragScale = 4f.dp.toPx() / size.height
                         val offsetAngle = atan2(offset.y, offset.x)

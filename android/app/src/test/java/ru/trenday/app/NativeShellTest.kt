@@ -25,8 +25,8 @@ class NativeShellTest {
         assertEquals(2,TrenLiquidDockTabs.destinationForDrag(1.6f))
     }
     @Test fun grayCanvasWhiteCardsAndGestureAwareDockPlacement(){
-        assertEquals(0xFFF2F2F7,TrenShellLayout.dayBackground)
-        assertEquals(0xFFFFFFFF,TrenShellLayout.daySurface)
+        assertEquals(0xFFECECEE,TrenShellLayout.dayBackground)
+        assertEquals(0xFFFCFCFC,TrenShellLayout.daySurface)
         assertEquals(10f,TrenShellLayout.dockBottomDp(24f,0f),0f)
         assertEquals(20f,TrenShellLayout.dockBottomDp(34f,0f),0f)
         assertEquals(18f,TrenShellLayout.dockSideDp(0f,0f),0f)

@@ -1,0 +1,38 @@
+name: TrenDay UI migration preview
+on:
+  push:
+    branches: ['migration/apple-ui-kit-2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/migration/apple-ui-kit-2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager --install 'platforms;android-36' 'platforms;android-36-ext19' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test native UI
+        working-directory: android
+        timeout-minutes: 20
+        run: gradle :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain --info --stacktrace
+      - name: Assemble debug preview
+        working-directory: android
+        timeout-minutes: 15
+        run: gradle :app:assembleDebug --no-daemon --max-workers=1 --console=plain --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrenDay-UI-migration-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

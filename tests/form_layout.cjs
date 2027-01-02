@@ -140,7 +140,7 @@ function audit(scene,theme){
  if(scene==="date"||scene==="confirm"||scene==="recovery"||scene==="workout-search"){
    const veil=getComputedStyle(root,"::backdrop");check(veil.backdropFilter.includes("blur(24px)"),"popup veil blur");
    check(style(root).backdropFilter==="none","popup material not matte");
-   check(veil.backgroundColor==="rgba(0, 0, 0, 0.24)","popup veil density");
+   check(veil.backgroundColor==="rgba(0, 0, 0, 0.3)","popup veil density");
  }
  if(scene==="payment"||scene==="monthly"){
    const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");

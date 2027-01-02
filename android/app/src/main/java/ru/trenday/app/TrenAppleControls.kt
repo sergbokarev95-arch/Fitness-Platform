@@ -78,10 +78,11 @@ internal fun TrenGlassAction(
     // the kit's optical sampling pass, not as a stationary sibling painted on screen.
     val emptySource=rememberLayerBackdrop()
     val ownSource=rememberBackdrop(emptySource){ _ -> drawRect(if(theme.popupControls)theme.popupFill else theme.card) }
-    val useGlass=glass || (theme.popupControls&&!primary&&!danger)
+    val useGlass=glass && !theme.popupControls
     val style=when {
-        danger -> GlassButtonStyle.Cancel
+        danger -> GlassButtonStyle.Destructive
         primary -> GlassButtonStyle.Primary
+        theme.popupControls -> GlassButtonStyle.Quiet
         else -> GlassButtonStyle.Neutral
     }
     val ink=when {
@@ -93,7 +94,7 @@ internal fun TrenGlassAction(
     GlassButton(backdrop=shared?:ownSource,theme=if(useGlass)theme else theme.copy(enabled=false),modifier=modifier,style=style,
         enabled=enabled,minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=true,
         contentColor=ink,staticFill=if(!enabled)trenInsetFill() else if(!useGlass&&!primary){
-            if(theme.popupControls||LocalTrenCardContent.current)trenInsetFill() else theme.card
+            if(theme.popupControls)Color.Unspecified else if(LocalTrenCardContent.current)trenInsetFill() else theme.card
         }else Color.Unspecified,onClick=onClick,content=content)
 }
 

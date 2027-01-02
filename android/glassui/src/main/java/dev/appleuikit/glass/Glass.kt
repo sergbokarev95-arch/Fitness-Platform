@@ -5,6 +5,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -44,9 +46,15 @@ import com.kyant.backdrop.catalog.components.*
     val popupControls:Boolean=false,
     val popupBlur:Dp=24.dp, val popupEdge:Dp=16.dp, val popupRadius:Dp=28.dp,
     val popupFill:Color=if(dark)Color(0xFF101012) else Color.White,
-    val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC)
+    val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC),
+    val hybridMotion:Boolean=false
 ) {
-    val tint get() = if (dark) Color(0xFF17171A).copy(alpha=.56f) else Color.White.copy(alpha=.55f)
+    val tint get() = if (dark) Color(0xFF171717).copy(alpha=.70f) else Color.White.copy(alpha=.70f)
+    val buttonTint get() = if(dark) Color.White.copy(alpha=.10f) else Color.White.copy(alpha=.60f)
+    val quiet get() = text.copy(alpha=.10f)
+    val quietPressed get() = text.copy(alpha=.15f)
+    val controlBorder get() = if(dark) Color.White.copy(alpha=.15f) else Color.Black.copy(alpha=.10f)
+    val scrim get() = Color.Black.copy(alpha=GlassPopupDim)
 }
 
 /** Sample only the scrolling sibling. The fixed header and its controls never feed back. */
@@ -165,7 +173,7 @@ import com.kyant.backdrop.catalog.components.*
 // Thin wrappers around the original Backdrop 1.0.1 catalog, not reimplemented animations.
 private fun GlassTheme.useOptics() = enabled && Build.VERSION.SDK_INT >= 33
 
-enum class GlassButtonStyle { Neutral, Primary, Cancel }
+enum class GlassButtonStyle { Neutral, Primary, Cancel, Quiet, Destructive }
 
 @Composable fun GlassButton(
     text: String,
@@ -204,14 +212,14 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
     val primary=theme.accent
     val cancelText=if(theme.dark) Color(0xFFFF7770) else Color(0xFFC52D29)
     val fill=when(style){
-        GlassButtonStyle.Neutral -> if(theme.dark) Color.White.copy(alpha=.09f) else Color.Black.copy(alpha=.045f)
+        GlassButtonStyle.Neutral -> theme.buttonTint
         GlassButtonStyle.Primary -> primary
-        GlassButtonStyle.Cancel -> if(theme.dark) Color.White.copy(alpha=.16f) else Color.Black.copy(alpha=.12f)
+        GlassButtonStyle.Cancel,GlassButtonStyle.Quiet,GlassButtonStyle.Destructive -> theme.quiet
     }
     val foreground=if(contentColor.isSpecified) contentColor else when(style){
-        GlassButtonStyle.Neutral -> theme.text
+        GlassButtonStyle.Neutral,GlassButtonStyle.Cancel,GlassButtonStyle.Quiet -> theme.text
         GlassButtonStyle.Primary -> Color.White
-        GlassButtonStyle.Cancel -> cancelText
+        GlassButtonStyle.Destructive -> cancelText
     }
     val ink=if(enabled)foreground else theme.muted
     CompositionLocalProvider(LocalContentColor provides ink) {
@@ -222,12 +230,15 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
                     tintOpacity=.94f,castShadow=!theme.popupControls,
                     surfaceColor=if(style==GlassButtonStyle.Primary) Color.Unspecified else fill,
                     opticalBlur=theme.blur*.5f,opticalDepth=theme.depth*24f/22f,
-                    minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=adaptiveHeight,content=content)
+                    minHeight=minHeight,contentPadding=contentPadding,adaptiveHeight=adaptiveHeight,hybridMotion=theme.hybridMotion,content=content)
             } else {
                 // Static fallback only: no optical animation or separate moving layers.
-                Row(modifier.clip(CircleShape).background(theme.card).background(
+                val interactions=remember { MutableInteractionSource() }
+                val pressed by interactions.collectIsPressedAsState()
+                Row(modifier.clip(CircleShape).background(if(theme.popupControls)theme.popupFill else theme.card).background(
                     if(staticFill.isSpecified)staticFill else if(!enabled && style==GlassButtonStyle.Primary) theme.muted.copy(alpha=.12f) else fill)
-                    .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+                    .background(if(pressed)theme.quietPressed else Color.Transparent)
+                    .clickable(interactionSource=interactions,indication=null,enabled=enabled,role=Role.Button,onClick=onClick)
                     .heightIn(min=minHeight).padding(contentPadding),
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),
                     verticalAlignment=Alignment.CenterVertically,content=content)
@@ -237,7 +248,7 @@ enum class GlassButtonStyle { Neutral, Primary, Cancel }
 }
 
 /** Shared TrenDay matte adaptation: one veil, one material, no rectangular backing. */
-const val GlassPopupDim = .24f
+const val GlassPopupDim = .30f
 fun GlassTheme.mattePopupTint()=popupFill.copy(alpha=if(dark).84f else .88f)
 
 /** Separate native windows cannot sample a Compose layer from the underlying window.

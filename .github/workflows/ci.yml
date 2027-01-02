@@ -1,7 +1,7 @@
 name: TrenDay backend CI
 on:
   push:
-    branches: [main, "prepare/android-0.0.3"]
+    branches: [main, "prepare/android-0.0.3", "migration/apple-ui-kit-2"]
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - run: python tools/generate_design_tokens.py --check
+      - run: python tests/ui_kit_migration.py
       - run: node tests/form_layout.cjs
       - run: node tests/workout_layout.cjs
       - run: python -m unittest backend.test_app backend.test_pwa backend.test_push_probe backend.test_optimizer backend.test_accounts -v
