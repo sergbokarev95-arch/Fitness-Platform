@@ -90,11 +90,11 @@ function checkLayout({w,h,theme,month,lastDay}){
    }else{
      check(b.left>=15.9&&b.right<=w-15.9,id+" popup horizontal inset "+b.left+"/"+b.right);
      check(b.top>=15.9&&b.bottom<=h-15.9,id+" popup vertical inset "+b.top+"/"+b.bottom);
-     check(style.borderRadius===(id==="chat-menu"?"26px":"28px"),id+" popup radius "+style.borderRadius);
+     check(style.borderRadius===(["chat-menu","group-action-menu"].includes(id)?"26px":"28px"),id+" popup radius "+style.borderRadius);
      const veil=getComputedStyle(dialog,"::backdrop");
      check(style.backdropFilter==="none",id+" matte popup");
-     if(id==="chat-menu"){
-       check(veil.backdropFilter==="none"&&veil.backgroundColor==="rgba(0, 0, 0, 0)",id+" compact undimmed backdrop");
+     if(["chat-menu","group-action-menu"].includes(id)){
+       check(veil.backdropFilter==="none"&&veil.backgroundColor==="rgba(0, 0, 0, 0)",id+" compact undimmed backdrop "+veil.backdropFilter+" "+veil.backgroundColor);
      }else{
        check(veil.backdropFilter.includes("blur(24px)"),id+" backdrop blur "+veil.backdropFilter);
        check(veil.backdropFilter.includes("saturate(1.2)"),id+" backdrop saturation "+veil.backdropFilter);

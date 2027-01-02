@@ -649,7 +649,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .payment-date strong{white-space:nowrap;font-variant-numeric:tabular-nums}
 .payment-date::after{content:"";flex:none;width:16px;height:16px;background:var(--muted);mask:url(./icon-chevron-right.svg) center/contain no-repeat;-webkit-mask:url(./icon-chevron-right.svg) center/contain no-repeat}
 .payment-date strong{color:var(--accent);text-align:right}
-#payment-picker[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(380px,calc(100vw - 36px));padding:20px}
+:is(#payment-picker,#choice-picker)[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(380px,calc(100vw - 36px));padding:20px}
 .date-drums{display:grid;grid-template-columns:1fr 2.2fr 1.4fr;position:relative}
 .date-drums:before{content:"";position:absolute;inset:44px 0;background:var(--td-reel-selection);border-radius:14px;pointer-events:none}
 .date-drum{position:relative;height:132px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -780,8 +780,8 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 #payments-dialog[data-nested=true]{overflow-x:hidden;touch-action:pan-y}
 #payments-dialog[data-returning=true]{pointer-events:none}
 #payments-dialog #payments-body{transition:transform .18s ease-out}
-#payment-picker button,#payments-body button{white-space:normal;height:auto;overflow-wrap:anywhere}
-#payment-picker[open]{max-height:88dvh;overflow-y:auto}
+:is(#payment-picker,#choice-picker) button,#payments-body button{white-space:normal;height:auto;overflow-wrap:anywhere}
+:is(#payment-picker,#choice-picker)[open]{max-height:88dvh;overflow-y:auto}
 #payments-note,.view>#message:not([data-error=true]){text-align:center;margin:10px 0}
 @media(prefers-reduced-motion:reduce){#payments-dialog #payments-body{transition:none}}
 
@@ -896,9 +896,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 }
 #calendar-note:empty{display:none}
 #day-calendar .calendar-empty{font-size:var(--td-type-body);line-height:1.4;padding:18px;border-radius:22px;margin:0}
-#payment-picker>strong{font-size:var(--td-type-heading);line-height:1.25}
-#payment-picker>p:empty{display:none}
-#payment-picker>button{min-height:52px;font-size:var(--td-type-body)}
+:is(#payment-picker,#choice-picker)>strong{font-size:var(--td-type-heading);line-height:1.25}
+:is(#payment-picker,#choice-picker)>p:empty{display:none}
+:is(#payment-picker,#choice-picker)>button{min-height:52px;font-size:var(--td-type-body)}
 #notifications-dialog .notification-list{flex:0 1 auto}
 
 /* Client diary and training plan share the existing glass shell. */
@@ -1293,11 +1293,11 @@ dialog.member-dialog{padding:16px;gap:8px}
 :root body #payments-body .payment-fields .field input{padding-inline:0}
 
 /* Same matte popup surface and full-screen veil; navigation sheets remain separate. */
-:root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)::backdrop{
+:root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view,[data-compact=true])::backdrop{
   background:rgba(0,0,0,.30);backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%);-webkit-backdrop-filter:blur(var(--td-glass-popup-blur)) saturate(120%)
 }
 @media(prefers-reduced-transparency:reduce){
-  :root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+  :root body dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view,[data-compact=true])::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 /* The kit search is an optical control, not a frosted popup. */
 :root{--td-search-tint:rgba(23,23,23,.70)}
@@ -1450,15 +1450,19 @@ dialog.member-dialog{padding:16px;gap:8px}
 @media(prefers-reduced-motion:reduce){#support-body .support-toggle input::before{transition:none}}
 
 
-/* Compact message popover: matte kit material, no full-screen blur, one anchored origin. */
-:root body #chat-menu{padding:8px;display:none;max-height:calc(100dvh - 32px);overflow:auto;border-radius:26px;transform:scale(.7);opacity:0;transition:transform 147ms cubic-bezier(.23,1,.32,1),opacity 120ms,display 147ms allow-discrete,overlay 147ms allow-discrete}
-:root body #chat-menu[open]{display:block;transform:none;opacity:1;transition:transform 280ms cubic-bezier(.18,.8,.25,1.08),opacity 100ms,display 280ms allow-discrete,overlay 280ms allow-discrete}
-:root body #chat-menu::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Shared compact popover: matte kit material, no full-screen blur, one anchored origin. */
+:root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]{position:fixed;inset:16px auto auto 16px;margin:0;width:min(320px,calc(100vw - 32px));padding:8px;display:none;max-height:calc(100dvh - 32px);overflow:auto;border-radius:26px;transform:scale(.7);opacity:0;transition:transform 147ms cubic-bezier(.23,1,.32,1),opacity 120ms,display 147ms allow-discrete,overlay 147ms allow-discrete}
+:root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true][open]{display:grid;gap:0;transform:none;opacity:1;transition:transform 280ms cubic-bezier(.18,.8,.25,1.08),opacity 100ms,display 280ms allow-discrete,overlay 280ms allow-discrete}
+:root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
 :root body #chat-menu>button{padding-inline:12px}
 :root body #chat-menu .emoji-strip button{width:44px;min-height:44px}
 @starting-style{
-  :root body #chat-menu[open]{transform:scale(.7);opacity:0}
+  :root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true][open]{transform:scale(.7);opacity:0}
 }
 @media(prefers-reduced-motion:reduce){
-  :root body #chat-menu,:root body #chat-menu[open]{transition:none;transform:none}
+  :root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true],:root body dialog:is(#chat-menu,#group-action-menu,#payment-picker,#choice-picker)[data-compact=true][open]{transition:none;transform:none}
 }
+
+:root body dialog:is(#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]>:is(h2,strong){padding:8px 12px;font-size:var(--td-type-caption);color:var(--muted);margin:0;font-weight:500}
+:root body dialog:is(#group-action-menu,#payment-picker,#choice-picker)[data-compact=true]>button.secondary:not(:disabled){background:transparent;min-height:48px;text-align:left;justify-content:space-between;padding:8px 12px;border-radius:0;border-top:1px solid var(--line);font-size:var(--td-type-body);box-shadow:none}
+:root body #payment-picker>.profile-choice{display:flex;align-items:center;justify-content:space-between;text-align:left;padding-inline:16px;min-height:48px}

@@ -72,7 +72,7 @@
 <section class="view" id="join" hidden><button class="back" data-go="dashboard">‹ Назад</button><div class="hero compact"><h1>Вступить в группу</h1></div>
 <form id="join-form" class="form-card" method="post"><label for="join-token">Код приглашения</label><input id="join-token" name="invite" required maxlength="43" autocapitalize="off" spellcheck="false" placeholder="Код приглашения"><button class="primary" type="submit">Вступить</button></form></section>
 <section class="view" id="group" hidden><div class="group-heading"><div class="eyebrow" id="group-role"></div><h1 class="page-title" id="group-title"></h1><div id="group-profile-details" class="group-profile-details" hidden><img id="group-logo" class="group-logo" alt="Логотип группы" hidden><div><p id="group-gym" hidden></p><p id="group-address" class="hint" hidden></p></div></div><button class="text-button" id="group-switch" type="button" hidden>Сменить группу</button></div><div id="trainer-tools" hidden><h2>Клиенты</h2><div id="members" class="navigation-group"></div>
-<dialog class="member-dialog" id="group-action-menu" aria-labelledby="group-action-title">
+<dialog class="member-dialog" id="group-action-menu" data-compact="true" aria-labelledby="group-action-title">
 <h2 id="group-action-title">Действия группы</h2>
 <button id="invite-open" type="button" class="secondary">Пригласить в группу</button>
 <button id="group-create-open" type="button" class="secondary" hidden>Создать группу</button>
@@ -152,7 +152,7 @@
 <label id="chat-attach" class="icon-button"><input id="chat-photo-file" type="file" accept="image/*" aria-label="Прикрепить фото"></label>
 <textarea id="chat-text" autocapitalize="sentences" maxlength="1000" rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea>
 <button type="submit" class="primary" id="chat-send" aria-label="Отправить"></button></form>
-<dialog id="chat-menu" aria-label="Действия с сообщением"></dialog>
+<dialog id="chat-menu" data-compact="true" aria-label="Действия с сообщением"></dialog>
 </section>
 <dialog class="member-dialog" id="month-dialog"><div id="month-grid"></div>
 <details id="journal-wrap"><summary id="journal-heading"></summary><div id="month-legend" hidden><span class="journal-booking">Записи</span><span class="journal-payment">Оплаты</span></div>
@@ -190,6 +190,7 @@
 </form></dialog>
 <dialog id="app-confirm-dialog" class="member-dialog" aria-labelledby="app-confirm-title"><h2 id="app-confirm-title"></h2><button id="app-confirm-yes" type="button" class="primary">Подтвердить</button><button id="app-confirm-no" type="button" class="secondary">Отмена</button></dialog>
 <dialog id="payment-picker" class="member-dialog" aria-label="Выбор даты"></dialog>
+<dialog id="choice-picker" class="member-dialog" aria-label="Выбор категории"></dialog>
 <dialog id="payments-dialog" class="member-dialog"><div class="card-top"><button type="button" class="icon-button" id="card-back" aria-label="Закрыть"><span class="sheet-close"></span></button><h2 id="payments-title">Карточка клиента</h2><button class="icon-button" id="card-more" type="button" aria-label="Действия с клиентом" hidden><span class="card-glyph card-more"></span></button></div><div id="payments-body" class="field"></div><button id="payments-close" class="secondary" type="button">Готово</button><p id="payments-note" class="hint" role="status"></p></dialog>
 <dialog id="member-dialog" class="member-dialog"><h2 id="member-dialog-name"></h2><p id="member-dialog-note"></p><div id="member-actions" class="field"></div><button type="button" class="secondary" id="member-cancel">Отмена</button></dialog>
 <footer id="public-footer"><span>TrenDay · __TRENDAY_VERSION__</span></footer>

@@ -151,10 +151,24 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn("DiaryGroup(rows)", (APP / "NativeNotificationCenter.kt").read_text())
         self.assertIn("chat!=savedChat||schedule!=savedSchedule", (APP / "NativePushSettings.kt").read_text())
         css = (ROOT / "pwa/account.css").read_text()
-        self.assertIn("#chat-menu::backdrop{background:transparent;backdrop-filter:none", css)
+        self.assertIn("[data-compact=true]::backdrop{background:transparent;backdrop-filter:none", css)
         js = (ROOT / "pwa/account.js").read_text()
-        self.assertIn("rect.top-height-4", js)
+        self.assertIn("sourceRect.top-height-4", js)
         self.assertIn('el("push-chat").checked===pushPrefs?.chat', js)
+
+    def test_pwa_reuses_choice_overlay_without_destroying_parent(self):
+        js = (ROOT / "pwa/account.js").read_text()
+        html = (ROOT / "pwa/account.html").read_text()
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn('openOverlay(el("group-action-menu"),el("group-add-open"))', js)
+        self.assertIn('openOverlay(menu,row)', js)
+        self.assertIn('dialog.append(cancel);openOverlay(dialog,button)', js)
+        self.assertIn('results,"Все категории","choice-picker"', js)
+        self.assertIn('id="choice-picker"', html)
+        self.assertIn('for(const id of ["choice-picker","payment-picker"])if(el(id).open)', js)
+        self.assertIn('[data-compact=true])::backdrop', css)
+        self.assertIn('profileChoice("Показатель",measurementLabels', js)
+        self.assertNotIn('selected?"primary":"secondary"', js[js.index('function renderClientCard'):js.index('function renderClientCard')+2000])
 
 if __name__ == "__main__":
     unittest.main()

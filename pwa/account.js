@@ -1,7 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 // An old HTML document must not start a newer account script.
-if(!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")||!el("group-action-menu")||!el("group-add-open")){
+if(!el("choice-picker")||!el("card-back")||!el("group-settings-done")||!el("group-picker")||!el("chat")||!el("chat-form")||!el("app-glass-blur")||!el("diary-requests-open")||!el("workouts-body")||!el("group-action-menu")||!el("group-add-open")){
   globalThis.TrenStartup?.fail();
   throw Error("TrenDay shell version mismatch");
 }
@@ -14,10 +14,29 @@ document.addEventListener("pointerdown",e=>{
   const target=e.target?.closest?.("button,a,summary,[role=button]"),r=target?.getBoundingClientRect?.();
   overlayAnchor=r?{x:r.left+r.width/2,y:r.top+r.height/2,time:Date.now()}:null;
 },true);
-function openOverlay(dialog){
+function openOverlay(dialog,source=null){
+  if(dialog===el("payment-picker")||dialog===el("choice-picker")){
+    dialog.dataset.compact=String(Boolean(source));
+    if(!source){dialog.style.left="";dialog.style.top="";}
+  }
+  const compact=Boolean(source);
+  const sourceRect=source?.getBoundingClientRect?.();
   const anchor=overlayAnchor&&Date.now()-overlayAnchor.time<1800?overlayAnchor:null;
   dialog.showModal();
   if(!dialog.style?.setProperty)return;
+  if(compact&&sourceRect){
+    const viewport=window.visualViewport;
+    const leftEdge=viewport?.offsetLeft||0,topEdge=viewport?.offsetTop||0;
+    const rightEdge=leftEdge+(viewport?.width||innerWidth),bottomEdge=topEdge+(viewport?.height||innerHeight);
+    const width=dialog.offsetWidth,height=dialog.offsetHeight;
+    const left=Math.max(leftEdge+16,Math.min(sourceRect.left,rightEdge-width-16));
+    const above=sourceRect.bottom+height+4>bottomEdge-16&&sourceRect.top-topEdge>bottomEdge-sourceRect.bottom;
+    const top=Math.max(topEdge+16,Math.min(above?sourceRect.top-height-4:sourceRect.bottom+4,bottomEdge-height-16));
+    dialog.style.left=left+"px";dialog.style.top=top+"px";
+    dialog.style.setProperty("--popup-origin-x",Math.max(0,Math.min(width,sourceRect.left+sourceRect.width/2-left))+"px");
+    dialog.style.setProperty("--popup-origin-y",Math.max(0,Math.min(height,sourceRect.top+sourceRect.height/2-top))+"px");
+    return;
+  }
   const r=dialog.getBoundingClientRect?.();
   if(!r)return;
   const x=anchor?anchor.x-(r.left+r.width/2)+dialog.offsetWidth/2:dialog.offsetWidth/2;
@@ -777,7 +796,7 @@ function closeGroupActions(){
 function canUseGroupActions(){return !busy&&!offlineSnapshot&&activeView==="group"&&currentGroup?.role==="trainer";}
 el("group-add-open").addEventListener("click",()=>{
   if(!canUseGroupActions()||el("group-action-menu").open)return;
-  hapticTick();openOverlay(el("group-action-menu"));el("group-add-open").setAttribute("aria-expanded","true");
+  hapticTick();openOverlay(el("group-action-menu"),el("group-add-open"));el("group-add-open").setAttribute("aria-expanded","true");
 });
 el("group-action-close").addEventListener("click",closeGroupActionMenu);
 el("group-action-menu").addEventListener("close",()=>el("group-add-open").setAttribute("aria-expanded","false"));
@@ -862,12 +881,13 @@ function profileHeading(key,title,nested){
   el(key+"-title").textContent=title;
   el(key+"-close").setAttribute("aria-label",nested?"Назад":"Закрыть");
 }
-function profileChoice(title,options,value,change,emptyLabel="Не указано"){
+function profileChoice(title,options,value,change,emptyLabel="Не указано",dialogName="payment-picker"){
   const button=label("button",options[value]??emptyLabel,"secondary profile-choice");button.type="button";button.value=value;
   button.setAttribute("aria-haspopup","dialog");
   button.onclick=()=>{
     if(busy)return;
-    const dialog=el("payment-picker");
+    const dialog=el(dialogName);
+    if(dialog.open)return;
     dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title));
     const entries=Object.entries(options),choose=(key,text)=>{button.value=key;button.textContent=text;dialog.close();change?.(key);};
     if(entries.length>5){
@@ -892,7 +912,7 @@ function profileChoice(title,options,value,change,emptyLabel="Не указан�
       option.setAttribute("aria-pressed",String(key===button.value));option.onclick=()=>choose(key,text);dialog.append(option);
     }
     const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
-    dialog.append(cancel);openOverlay(dialog);dialog.scrollTop=0;
+    dialog.append(cancel);openOverlay(dialog,button);dialog.scrollTop=0;
   };
   return button;
 }
@@ -1106,6 +1126,7 @@ function closePayments(){
   el("payments-dialog").dataset.returning="false";
   if(paymentPage?.trainingOnly&&paymentPage.trainer&&activeView==="workouts"&&workoutIndex&&!workoutIndex.dirty){const p=workoutIndex;setTimeout(()=>{if(workoutCurrent(p))void loadWorkouts(p.month,p.selected);},0);}
   if(paymentPage?.refreshDiary&&activeView==="calendar")window.setTimeout(()=>void autoSync(),0);
+  if(el("choice-picker").open)el("choice-picker").close();
   if(el("payment-picker").open)el("payment-picker").close();
   if(paymentPage&&el("member-dialog").open)el("member-dialog").close();
   closeWeekArchive();closePublicationHistory();closeAnnouncements();closeSupport();
@@ -1318,20 +1339,7 @@ function renderClientCard(p,body){
   const initial=!p.trainer&&profile.clientSubmitted===false;
   if((screen==="profile"||screen==="goals")&&p.editing&&(p.trainer||initial)){
     function select(title,options,value){
-      const button=label("button",valueLabel(options,value),"secondary");
-      button.type="button";button.value=value;
-      button.addEventListener("click",()=>{
-        const dialog=el("payment-picker");
-        dialog.setAttribute("aria-label",title);dialog.replaceChildren(label("strong",title));
-        for(const [key,text] of options){
-          const selected=key===button.value;
-          const item=label("button",(selected?"✓ ":"")+text,selected?"primary":"secondary");
-          item.onclick=()=>{button.value=key;button.textContent=text;dialog.close();button.dispatchEvent(new Event("input",{bubbles:true}));};
-          dialog.append(item);
-        }
-        const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();
-        dialog.append(cancel);openOverlay(dialog);
-      });
+      const button=profileChoice(title,Object.fromEntries(options),value,()=>button.dispatchEvent(new Event("input",{bubbles:true})));
       return button;
     }
     const goal=select("Цель тренировок",cardGoals,profile.goal),experience=select("Опыт тренировок",cardExperience,profile.experience);
@@ -1566,11 +1574,7 @@ function workoutPicker(e,render){
   const dialog=el("payment-picker"),search=document.createElement("input"),list=label("div","","workout-options");
   const add=label("button","","primary"),cancel=label("button","Отмена","secondary"),selected=new Set();
   search.type="search";search.placeholder="Поиск упражнения";search.className="kit-search-input";search.setAttribute("aria-label","Поиск упражнения");
-  const category=document.createElement("select");
-  category.setAttribute("aria-label","Категория");
-  for(const [key,name] of Object.entries({"":"Все категории",...exerciseCategories})){
-    const opt=label("option",name);opt.value=key;category.append(opt);
-  }
+  const category=profileChoice("Категория",{"":"Все категории",...exerciseCategories},"",results,"Все категории","choice-picker");
   function results(){
     list.replaceChildren();
     for(const x of e.data.exercises){
@@ -1584,7 +1588,6 @@ function workoutPicker(e,render){
     if(!list.children.length)list.append(label("p","Ничего не найдено"));
     add.textContent="Добавить · "+selected.size;add.disabled=!selected.size;
   }
-  category.onchange=results;
   const clear=label("button","","kit-search-clear");clear.type="button";clear.setAttribute("aria-label","Очистить поиск");clear.append(label("span","×"));
   bindKitSearch(search,clear,results);
   cancel.onclick=()=>dialog.close();
@@ -1803,17 +1806,13 @@ function renderProgress(){
   if(!Object.keys(d.values).length)body.append(label("p","На эту дату замеров нет.","hint"));
   if(p.trainer)body.append(actionButton(Object.keys(d.values).length?"Изменить замеры":"Внести замеры",async()=>{e.editing=true;renderProgress();},"primary",true));
   body.append(label("h3","Динамика замеров"));
-  const select=document.createElement("select");
-  for(const [key,title] of Object.entries(measurementLabels)){const o=label("option",title);o.value=key;select.append(o);}select.value=e.metric;
-  select.addEventListener("change",()=>{e.metric=select.value;renderProgress();});
+  const select=profileChoice("Показатель",measurementLabels,e.metric,key=>{e.metric=key;renderProgress();});
   body.append(select,progressChart(d.measurements.filter(x=>x.values[e.metric]!=null).map(x=>({date:x.date,value:x.values[e.metric]})).reverse(),e.metric==="weight"?"кг":"см"));
   if(d.hasOlderMeasurements)body.append(label("p","График по последним 100 датам замеров.","hint"));
   body.append(label("h3","Рабочие веса"));
   if(d.workloads.length){
-    const work=document.createElement("select");
-    d.workloads.forEach((s,i)=>{const o=label("option",s.name+" · "+exerciseUnits[s.unit]+" · ред. "+s.exerciseRevision);o.value=i;work.append(o);});
-    e.workload=Math.min(e.workload,d.workloads.length-1);work.value=e.workload;
-    work.addEventListener("change",()=>{e.workload=Number(work.value);renderProgress();});
+    e.workload=Math.min(e.workload,d.workloads.length-1);
+    const work=profileChoice("Упражнение",Object.fromEntries(d.workloads.map((s,i)=>[String(i),s.name+" · "+exerciseUnits[s.unit]+" · ред. "+s.exerciseRevision])),String(e.workload),key=>{e.workload=Number(key);renderProgress();});
     const s=d.workloads[e.workload];
     body.append(work,progressChart(s.points,s.unit==="kg"?"кг":"ед. тренажёра"),label("p","Максимальная фактическая нагрузка за дату. Версии упражнения и единицы не смешиваются.","hint"));
   }else body.append(label("p","Нет записанных фактических нагрузок.","hint"));
@@ -4278,20 +4277,7 @@ function chatActions(row,m){
         if(await confirmNotice("Удалить сообщение из группового чата?"))run(()=>chatMutation("remove",{id:m.id}),btn);
       },"remove");
     }
-    openOverlay(menu);hapticTick();
-    const rect=row.getBoundingClientRect?.();
-    if(rect){
-      const viewport=window.visualViewport;
-      const leftEdge=viewport?.offsetLeft||0,topEdge=viewport?.offsetTop||0;
-      const rightEdge=leftEdge+(viewport?.width||innerWidth),bottomEdge=topEdge+(viewport?.height||innerHeight);
-      const width=menu.offsetWidth,height=menu.offsetHeight;
-      const left=Math.max(leftEdge+16,Math.min(rect.left,rightEdge-width-16));
-      const above=rect.bottom+height+4>bottomEdge-16&&rect.top-topEdge>bottomEdge-rect.bottom;
-      const top=Math.max(topEdge+16,Math.min(above?rect.top-height-4:rect.bottom+4,bottomEdge-height-16));
-      menu.style.left=left+"px";menu.style.top=top+"px";
-      menu.style.setProperty?.("--popup-origin-x",Math.max(0,Math.min(width,rect.left+rect.width/2-left))+"px");
-      menu.style.setProperty?.("--popup-origin-y",Math.max(0,Math.min(height,rect.top+rect.height/2-top))+"px");
-    }
+    openOverlay(menu,row);hapticTick();
   }
   row.tabIndex=0;
   row.addEventListener("contextmenu",e=>{e.preventDefault();open();});
@@ -4750,6 +4736,7 @@ document.querySelectorAll("[data-dock]").forEach(b=>b.addEventListener("click",a
 async function appBack(){
   if(el("app-confirm-dialog").open){finishConfirmation(false);return;}
   if(el("name-dialog").open){if(!busy)el("name-dialog").close();return;}
+  if(el("choice-picker").open){el("choice-picker").close();return;}
   if(el("payment-picker").open){el("payment-picker").close();return;}
   if(el("group-picker").open){el("group-picker").close();return;}
   if(el("group-action-menu").open){closeGroupActionMenu();return;}
@@ -4792,11 +4779,11 @@ document.addEventListener("touchend",e=>{
 window.addEventListener("popstate",async event=>{
   if(!navReady)return;
   if(el("app-confirm-dialog").open){if(activeRoute)history.pushState(activeRoute,"");finishConfirmation(false);return;}
+  for(const id of ["choice-picker","payment-picker"])if(el(id).open){if(activeRoute)history.pushState(activeRoute,"");el(id).close();return;}
   if(el("group-action-menu").open){if(activeRoute)history.pushState(activeRoute,"");closeGroupActionMenu();return;}
   if(paymentPage&&el("payments-dialog").open){
     if(activeRoute)history.pushState(activeRoute,"");
-    if(el("payment-picker").open)el("payment-picker").close();
-    else if(el("member-dialog").open)el("member-dialog").close();
+    if(el("member-dialog").open)el("member-dialog").close();
     else cardBack();
     return;
   }

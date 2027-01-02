@@ -8,6 +8,7 @@ const pwa=path.resolve("pwa"),read=n=>fs.readFileSync(path.join(pwa,n),"utf8"),s
 const slice=(a,b)=>{const start=src.indexOf(a),end=src.indexOf(b,start+1);assert(start>=0&&end>start,a);return src.slice(start,end)};
 const lines=keys=>keys.map(k=>src.split("\n").find(l=>l.startsWith("const "+k+"="))).join("\n");
 const helpers=[
+ slice("function openOverlay(","const views ="),
  slice("function updateProfileControls(","function updateShell("),
  slice("function label(","el(\"edit-name\")"),slice("function paymentMoney(","const cardGoals"),
  slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
@@ -24,7 +25,8 @@ const template=read("account.html").replace(/<script\b[^>]*>[\s\S]*?<\/script>/g
 const fixture=`
 const el=id=>document.getElementById(id);
 let offlineSnapshot=false,busy=false,paymentPage,exercisePage,supportPage,healthPage,progressPage;
-function run(fn){fn()}function openOverlay(d){d.showModal()}
+function run(fn){fn()}
+let overlayAnchor=null;
 `+helpers+`
 function audit(scene,theme){
  const fail=[],check=(v,msg)=>{if(!v)fail.push(msg)},style=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
@@ -77,7 +79,7 @@ function audit(scene,theme){
  }else if(scene==="workout-execution"){
    paymentPage={screen:"training",trainer:false,data:d};cardHeader(paymentPage);root=el("payments-dialog");root.showModal();
    renderWorkout(el("payments-body"),{date:d.today,today:d.today,plan:[{name:"Синтетическое упражнение",unit:"seconds",sets:1,amount:30,rest:60}],actual:[{sets:1,amount:20,note:"Комментарий"}]},()=>{});
- }else if(scene==="ledger"||scene==="attendance-period"){
+ }else if(scene==="ledger"||scene==="attendance-period"||scene==="compact-choice"){
    paymentPage={screen:scene==="ledger"?"receipts":"attendance",trainer:true,data:d};cardHeader(paymentPage);root=el("payments-dialog");root.showModal();
    const body=el("payments-body");
    if(scene==="ledger"){
@@ -87,7 +89,8 @@ function audit(scene,theme){
      list.append(row);
    }else{
      const total={presentCount:2,absentCount:1};
-     renderAttendanceStats(body,{...total,attendanceMonths:Array.from({length:6},(_,i)=>({...total,month:"2026-0"+(i+1),presentCount:i+1}))});
+     renderAttendanceStats(body,{...total,attendanceMonths:Array.from({length:scene==="compact-choice"?2:6},(_,i)=>({...total,month:"2026-0"+(i+1),presentCount:i+1}))});
+     style(root).transform;for(const a of root.getAnimations({subtree:true}))a.finish();
      body.querySelector(".profile-choice").click();root=el("payment-picker");
    }
  }else if(scene==="health"||scene==="progress"){
@@ -154,6 +157,18 @@ function audit(scene,theme){
      const selected=root.querySelector(".workout-options button[aria-pressed=true]");
      check(selected.classList.contains("choice-option"),"workout selection is not the common neutral choice");
      check(style(selected).backgroundColor!==style(root.querySelector(".primary")).backgroundColor,"workout selection uses primary red");
+     const category=root.querySelector(".profile-choice");
+     category.click();
+     const picker=el("choice-picker"),wheel=picker.querySelector(".date-drum");
+     check(root.open&&picker.open&&wheel.children.length===11,"nested category wheel missing");
+     check([...wheel.children].every(e=>style(e).fontSize==="22px"),"nested wheel typography");
+     wheel.children[4].click();picker.querySelector(".secondary").click();
+     check(root.open&&!picker.open&&category.value===""&&input.value==="гребной","nested cancel lost search or filter");
+     category.click();picker.querySelector(".date-drum").children[4].click();picker.querySelector(".primary").click();
+     check(root.open&&!picker.open&&category.value==="chest"&&input.value==="гребной","nested category lost parent or search");
+     check(root.querySelectorAll(".workout-options button").length===0&&!root.querySelector(".primary").disabled,"filtered selection lost");
+     category.click();picker.querySelector(".date-drum").children[0].click();picker.querySelector(".primary").click();
+     check(root.open&&root.querySelector(".workout-options button[aria-pressed=true]"),"returning to all categories lost selection");
    }
    clear.click();
    check(!input.value&&clear.disabled&&clear.tabIndex===-1,"clear must reset filter and hide action");
@@ -194,6 +209,14 @@ function audit(scene,theme){
    head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
    check(content.inert&&rect(clip).height<1,"ledger collapse");
  }
+ if(scene==="compact-choice"){
+   const source=el("payments-body").querySelector(".profile-choice"),origin=rect(source),veil=getComputedStyle(root,"::backdrop");
+   check(root.dataset.compact==="true"&&veil.backdropFilter==="none"&&veil.backgroundColor==="rgba(0, 0, 0, 0)","compact choice veil");
+   check(box.left>=15.9&&box.right<=innerWidth-15.9&&box.top>=15.9&&box.bottom<=innerHeight-15.9,"compact choice viewport");
+   check(box.top>=origin.bottom-1||box.bottom<=origin.top+1,"compact choice not adjacent to trigger");
+   check(root.style.getPropertyValue("--popup-origin-y")!=="","compact choice missing origin");
+   root.querySelectorAll(".choice-option")[1].click();check(source.value==="1"&&!root.open,"compact choice not committed");
+ }
  if(scene==="attendance-period"){
    const wheel=root.querySelector(".date-drum");
    check(wheel.children.length===7,"attendance reel missing periods");
@@ -217,7 +240,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","workout-execution","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","compact-choice","workout-execution","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{
