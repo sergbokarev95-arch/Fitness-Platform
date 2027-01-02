@@ -20,7 +20,7 @@ for(const name of ["MainActivity","NativeFcm","NativeSystemNotifications","Nativ
   assert.doesNotMatch(native,/ShellButton\("(?:Тестовое уведомление|Серверное тестовое уведомление|Проверить сервер push|Проверить соединение)"|Закрытый тест|Только вымышленные данные|Код тестирования/i);
 }
 class Element {
-  constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){}};this.value="";this.disabled=false;this.style={setProperty:(name,value)=>{this.style[name]=value;}};}
+  constructor(){this.hidden=false;this.dataset={};this.children=[];this.handlers={};this.attrs={};this.classList={toggle(){},add(){},remove(){}};this.value="";this.disabled=false;this.style={setProperty:(name,value)=>{this.style[name]=value;}};}
   addEventListener(name,fn){(this.handlers[name]||=[]).push(fn);}
   click(){for(const fn of this.handlers.click||[])fn({target:this});}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -168,6 +168,13 @@ function check(view,tab){
   const words=node=>[node.textContent,...(node.children||[]).map(words)].join(" ");
   assert.match(words(charge[0]),/30.12.2026.*10:00–11:00.*Пропуск.*Возвращено.*[+]1/);
   assert.match(words(charge[1]),/01.01.2027.*01:05.*Asia\/Chita/);
+  assert.equal(charge[0].attrs["aria-expanded"],"false");
+  assert.equal(charge[1].children[0].inert,true);
+  charge[0].click();
+  assert.equal(charge[0].attrs["aria-expanded"],"true");
+  assert.equal(charge[1].children[0].inert,false);
+  charge[0].click();
+  assert.equal(charge[1].children[0].inert,true);
   const old=context.chargeRow({delta:1,week:event.week,createdAt:event.createdAt}).children;
   assert.match(words(old[0]),/Неделя с 28.*Списано.*−1/);
   assert.match(words(old[1]),/202[67].*время устройства/);
@@ -187,19 +194,24 @@ function check(view,tab){
   assert.match(context.sessionChargeText({trainingType:"regular",returned:true}),/отменено/);
   assert.match(context.sessionChargeText({trainingType:"regular",attendanceStatus:"absent"}),/Без списания/);
   assert.equal(context.sessionChargeText({trainingType:"personal",attendanceStatus:"absent"}),"");
+  vm.runInContext("var busyBeforePeriodTest=busy;busy=false",context);
   const stats=new Element();
   const totals={presentCount:2,absentCount:1,chargedPresent:2,unchargedPresent:0,
     chargedAbsent:1,unchargedAbsent:0,personalPresent:0,personalAbsent:0};
   context.renderAttendanceStats(stats,{...totals,attendanceMonths:[
     {...totals,month:"2027-01",presentCount:0,chargedPresent:0},
     {...totals,month:"2026-12",absentCount:0,chargedAbsent:0}]});
-  const [period,summary]=stats.children;
+  const [periodField,summary]=stats.children;
+  const period=periodField.children[1];
+  assert.equal(period.className,"secondary profile-choice");
   assert.match(words(summary),/2 Посещено.*1 Пропущено/);
   function selectPeriod(index){
-    period.click();
+    period.onclick();
     const picker=elements["payment-picker"];
     assert.equal(picker.children.length,5);
-    picker.children[index+1].click();
+    assert.equal(picker.children[Number(period.value)+1].attrs["aria-pressed"],"true");
+    assert.equal(picker.children[index+1].className,"secondary choice-option");
+    picker.children[index+1].onclick();
   }
   selectPeriod(1);
   assert.match(words(summary),/0 Посещено.*1 Пропущено.*Списано 0 1/);
@@ -207,6 +219,18 @@ function check(view,tab){
   assert.match(words(summary),/2 Посещено.*0 Пропущено.*Списано 2 0/);
   selectPeriod(0);
   assert.match(words(summary),/2 Посещено.*1 Пропущено/);
+  const longStats=new Element();
+  context.renderAttendanceStats(longStats,{...totals,attendanceMonths:Array.from({length:6},(_,i)=>({...totals,month:"2026-0"+(i+1),presentCount:i+1}))});
+  const longPeriod=longStats.children[0].children[1];
+  longPeriod.onclick();
+  const longPicker=elements["payment-picker"],wheel=longPicker.children[1].children[0];
+  assert.equal(wheel.attrs["role"],"spinbutton");
+  assert.equal(wheel.children.length,7);
+  wheel.scrollTop=6*44;
+  longPicker.children[2].onclick();
+  assert.equal(longPeriod.value,"6");
+  assert.match(words(longStats.children[1]),/6 Посещено/);
+  vm.runInContext("busy=busyBeforePeriodTest",context);
   elements["app-theme-system"].click();
   assert.equal(storedTheme,"system");
   assert.equal(doc.documentElement.dataset.theme,"light");
@@ -1016,7 +1040,7 @@ function check(view,tab){
   const scale=elements["day-calendar"].children[2];
   assert.equal(scale.className,"day-scale");
   assert.equal(scale.children[0].style.top,"12px");
-  const workLabels=scale.children.at(-1).children.filter(node=>node.textContent.endsWith(":00"));
+  const workLabels=scale.children.at(-1).children.filter(node=>node.className!=="now-marker"&&node.textContent.endsWith(":00"));
   assert.equal(workLabels[0].textContent,"08:00");
   assert.equal(workLabels.at(-1).textContent,"18:00");
   assert.equal(vm.runInContext('workTicks(510,615,19).join(",")',context),"510,540,615");

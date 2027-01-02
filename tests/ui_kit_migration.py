@@ -110,5 +110,20 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn('.kit-segments[data-selected="-1"]::before{visibility:hidden}', css)
         self.assertNotIn('.request-weeks button[aria-pressed=true]{background:var(--accent)', css)
 
+    def test_client_card_ledger_and_attendance_share_kit(self):
+        overview = (APP / "ClientOverview.kt").read_text()
+        self.assertIn("leadingIcon=page.icon,trailingValue=value", overview)
+        self.assertNotIn(".clickable(", overview)
+        ledger = (APP / "ClientLedger.kt").read_text()
+        self.assertIn('CardChoice("Период посещаемости"', ledger)
+        self.assertIn("HybridDisclosure(open)", ledger)
+        self.assertIn("tween(hybridDisclosureDuration())", ledger)
+        js = (ROOT / "pwa/account.js").read_text()
+        self.assertIn('profileChoice("Период посещаемости"', js)
+        self.assertIn('content.inert=!expanded', js)
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn(":is(.request-answer-toggle,.ledger-toggle)[aria-expanded=true]+.request-answer-clip", css)
+        self.assertIn(".ledger-item .td-icon{width:15px;height:15px;color:var(--muted);transition:transform 201ms}", css)
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ const helpers=[
  slice("function label(","el(\"edit-name\")"),slice("function paymentMoney(","const cardGoals"),
  slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
  slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
- slice("function paymentDateField(","async function submitPayment("),
+ slice("function figures(","function paymentDateField("),slice("function paymentDateField(","async function submitPayment("),
  slice("function profileHeading(","async function exerciseBack("),slice("function renderExercises(","async function saveExercise("),
  slice("function renderSupport(","el(\"support-open\").addEventListener"),slice("function workoutPicker(","function workoutFields("),
  slice("function renderHealth(","function workoutClock("),slice("function renderProgress(","function sessionChargeText("),
@@ -74,6 +74,19 @@ function audit(scene,theme){
  if(["payment","monthly","date"].includes(scene)){
    paymentPage={screen:"pay",trainer:true,data:d};renderPayments();root=el("payments-dialog");root.showModal();
    if(scene==="date"){root.querySelector(".payment-date").click();root=el("payment-picker");}
+ }else if(scene==="ledger"||scene==="attendance-period"){
+   paymentPage={screen:scene==="ledger"?"receipts":"attendance",trainer:true,data:d};cardHeader(paymentPage);root=el("payments-dialog");root.showModal();
+   const body=el("payments-body");
+   if(scene==="ledger"){
+     const list=label("div","","ledger-list");body.append(list);
+     const {row,content}=ledgerRow("01.01.2027","Абонемент · 10 занятий","9 876 543 ₽");
+     content.append(label("p","Срок действия 01.01.2027 — 31.01.2027","hint"),label("button","Отменить запись об оплате","danger-button"));
+     list.append(row);
+   }else{
+     const total={presentCount:2,absentCount:1};
+     renderAttendanceStats(body,{...total,attendanceMonths:Array.from({length:6},(_,i)=>({...total,month:"2026-0"+(i+1),presentCount:i+1}))});
+     body.querySelector(".profile-choice").click();root=el("payment-picker");
+   }
  }else if(scene==="health"||scene==="progress"){
    paymentPage={screen:scene,trainer:true,data:d};cardHeader(paymentPage);root=el("payments-dialog");
    if(scene==="health"){healthPage={p:paymentPage,data:{consent:true,fields:{},revision:1}};renderHealth();}
@@ -153,6 +166,22 @@ function audit(scene,theme){
    check(style(root).backdropFilter==="none","popup material not matte");
    check(veil.backgroundColor==="rgba(0, 0, 0, 0.3)","popup veil density");
  }
+ if(scene==="ledger"){
+   const head=root.querySelector(".ledger-toggle"),clip=root.querySelector(".request-answer-clip"),content=clip.firstElementChild;
+   check(head.getAttribute("aria-expanded")==="false"&&content.inert&&rect(clip).height<1,"ledger initially collapsed");
+   head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
+   check(head.getAttribute("aria-expanded")==="true"&&!content.inert&&rect(clip).height>48,"ledger expanded with actions");
+   check(head.scrollWidth<=head.clientWidth+1&&rect(content.querySelector("button")).right<=box.right+1,"ledger overflow");
+   head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
+   check(content.inert&&rect(clip).height<1,"ledger collapse");
+ }
+ if(scene==="attendance-period"){
+   const wheel=root.querySelector(".date-drum");
+   check(wheel.children.length===7,"attendance reel missing periods");
+   wheel.children[6].click();root.querySelector(".primary").click();
+   check(el("payments-body").querySelector(".profile-choice").value==="6","attendance choice not committed");
+   check(el("payments-body").querySelector(".attendance-summary strong").textContent==="6","attendance totals unchanged after selection");
+ }
  if(scene==="payment"||scene==="monthly"){
    const input=root.querySelector(".payment-fields input"),primary=root.querySelector(".primary");
    check(input.value==="9876543.21","amount changed");
@@ -169,7 +198,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{

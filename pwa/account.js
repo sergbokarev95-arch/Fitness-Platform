@@ -1847,10 +1847,15 @@ function clientBalance(body,d){
   if(d.personal?.paidMinor)ledgerValues(body,"Персональные тренировки",[["Оплачено отдельно",paymentMoney(d.personal.paidMinor)]]);
 }
 function ledgerRow(title,subtitle,value){
-  const row=label("details","","ledger-item"),head=label("summary",""),info=label("span","");
+  const row=label("div","","ledger-item"),head=label("button","","ledger-toggle"),info=label("span","");
+  const clip=label("div","","request-answer-clip"),content=label("div","","request-answer-content ledger-content");
+  head.type="button";head.setAttribute("aria-expanded","false");content.inert=true;
   info.append(label("strong",title),label("small",subtitle));
-  head.append(info,label("strong",value),label("span","","td-icon td-icon-chevron-right"));row.append(head);
-  return row;
+  head.append(info,label("strong",value),label("span","","td-icon td-icon-chevron-right"));
+  clip.append(content);row.append(head,clip);
+  let expanded=false;
+  head.addEventListener("click",()=>{expanded=!expanded;head.setAttribute("aria-expanded",String(expanded));content.inert=!expanded;});
+  return {row,content};
 }
 function localStamp(iso){
   if(!iso)return "";
@@ -1860,9 +1865,9 @@ function chargeRow(e){
   const session=e.date?numericDate(e.date)+" · "+e.start+"–"+e.end:"Неделя с "+numericDate(e.week);
   const mark=e.markAtEvent==="present"?"Посещение":e.markAtEvent==="absent"?"Пропуск":"Без отметки";
   const debit=e.delta===1,verb=debit?"Списано":"Возвращено";
-  const row=ledgerRow(session,mark+" · "+verb,debit?"−1":"+1");
+  const {row,content}=ledgerRow(session,mark+" · "+verb,debit?"−1":"+1");
   const operation=e.operationLocal?numericDate(e.operationLocal.slice(0,10))+" "+e.operationLocal.slice(11)+" · "+e.timezone:localStamp(e.createdAt);
-  row.append(label("p",verb+" 1 занятие · "+operation,"hint"));return row;
+  content.append(label("p",verb+" 1 занятие · "+operation,"hint"));return row;
 }
 function ledgerHistory(body,p,payments){
   const d=p.data,items=(payments?d.events:d.chargeEvents)||[];
@@ -1878,14 +1883,14 @@ function ledgerHistory(body,p,payments){
     seen.add(e.receiptId);
     const cancelled=e.kind==="reverse",date=numericDate(e.paidOn),money=paymentMoney(e.amountMinor);
     const type=cancelled?"Оплата отменена":e.periodStart?"Абонемент":"Разовая оплата";
-    const row=ledgerRow(date,type+" · "+lessons(e.units),money);
-    if(e.periodStart)row.append(label("p","Срок действия "+numericDate(e.periodStart)+" — "+numericDate(e.periodEnd),"hint"));
-    if(cancelled)row.append(label("p","Запись отменена "+localStamp(e.createdAt)+". В итог не входит.","hint"));
-    else if(p.trainer)row.append(actionButton("Отменить запись об оплате",async()=>{
+    const {row,content}=ledgerRow(date,type+" · "+lessons(e.units),money);
+    if(e.periodStart)content.append(label("p","Срок действия "+numericDate(e.periodStart)+" — "+numericDate(e.periodEnd),"hint"));
+    if(cancelled)content.append(label("p","Запись отменена "+localStamp(e.createdAt)+". В итог не входит.","hint"));
+    else if(p.trainer)content.append(actionButton("Отменить запись об оплате",async()=>{
       if(await confirmAction("Отменить запись об оплате?",money+" от "+date+". Баланс изменится. Деньги автоматически не вернутся.")&&paymentPage===p)
         await submitPayment({action:"reverse",receiptId:e.receiptId});
     },"danger-button"));
-    else if(!e.periodStart)row.append(label("p","Оплаченные занятия не сгорают","hint"));
+    else if(!e.periodStart)content.append(label("p","Оплаченные занятия не сгорают","hint"));
     return row;
   }
   const render=payments?receiptRow:chargeRow;
@@ -1902,11 +1907,10 @@ function confirmAction(title,description,action="Подтвердить"){
 function renderAttendanceStats(body,data){
   const months=data.attendanceMonths||[],summary=label("div","","attendance-summary");
   const names=["За всё время",...months.map(row=>displayDate(row.month+"-01",{month:"long",year:"numeric"}))];
-  const period=label("button",names[0],"secondary");
-  period.type="button";period.setAttribute("aria-label","Период посещаемости");
+  const period=profileChoice("Период посещаемости",Object.fromEntries(names.map((name,i)=>[String(i),name])),"0",key=>show(Number(key)));
+  period.setAttribute("aria-label","Период посещаемости");
   function show(i){
     const row=months[i-1]||data;
-    period.textContent=names[i];
     summary.replaceChildren(figures(["Посещено",row.presentCount],["Пропущено",row.absentCount]));
     if(!row.presentCount&&!row.absentCount){summary.append(label("p","За этот период нет отметок.","hint"));return;}
     if(row.chargedPresent||row.chargedAbsent||row.unchargedPresent||row.unchargedAbsent){
@@ -1919,18 +1923,7 @@ function renderAttendanceStats(body,data){
     }
     if(row.personalPresent||row.personalAbsent)ledgerValues(summary,"Персональные тренировки",[["Посещено",row.personalPresent],["Пропущено",row.personalAbsent]]);
   }
-  if(months.length){
-    period.addEventListener("click",()=>{
-      const dialog=el("payment-picker");
-      dialog.setAttribute("aria-label","Период посещаемости");dialog.replaceChildren(label("strong","Период посещаемости"));
-      names.forEach((name,i)=>{
-        const option=label("button",name,period.textContent===name?"primary":"secondary");
-        option.addEventListener("click",()=>{show(i);dialog.close();});dialog.append(option);
-      });
-      const cancel=label("button","Отмена","secondary");cancel.onclick=()=>dialog.close();dialog.append(cancel);openOverlay(dialog);
-    });
-    body.append(period);
-  }
+  if(months.length){const field=label("div","","field");field.append(label("span","Период посещаемости"),period);body.append(field);}
   show(0);body.append(summary);
 }
 function olderOperations(body,p,kind,source,items,render,afterLoad){
@@ -2066,12 +2059,12 @@ function renderPayments(){
     body.append(label("h3","Завершённые тренировки","card-heading"),done);
     function completedRow(s){
       const title=numericDate(s.date)+" · "+s.start;
-      const row=ledgerRow(title,s.paid?"Оплачено":"Без оплаты",s.paid?paymentMoney(s.amountMinor):"—");
-      row.append(label("p","Время группы · "+s.timezone,"hint"));
-      if(p.trainer&&s.paid)row.append(actionButton("Отменить запись об оплате",async()=>{
+      const {row,content}=ledgerRow(title,s.paid?"Оплачено":"Без оплаты",s.paid?paymentMoney(s.amountMinor):"—");
+      content.append(label("p","Время группы · "+s.timezone,"hint"));
+      if(p.trainer&&s.paid)content.append(actionButton("Отменить запись об оплате",async()=>{
         if(await confirmAction("Отменить запись об оплате?",title+" · "+paymentMoney(s.amountMinor)+". Деньги автоматически не вернутся.")&&paymentPage===p)await submitPayment({action:"personal_reverse",sessionId:s.sessionId});
       },"danger-button"));
-      if(p.trainer&&!s.paid&&price)row.append(actionButton("Отметить оплату "+paymentMoney(price),async()=>{
+      if(p.trainer&&!s.paid&&price)content.append(actionButton("Отметить оплату "+paymentMoney(price),async()=>{
         if(!paidOn.value)throw Error("Укажи дату оплаты.");
         if(await confirmAction("Записать оплату?",title+" · "+paymentMoney(price))&&paymentPage===p)await submitPayment({action:"personal_receipt",sessionId:s.sessionId,week:s.week,publicationRevision:s.publicationRevision,tariffRevision:t.revision,amountMinor:price,paidOn:paidOn.value});
       },"primary"));
@@ -2084,8 +2077,8 @@ function renderPayments(){
     if(!personal.events.length)body.append(label("p","Пока нет оплат.","hint"));
     function personalRow(e){
       const paid=e.kind==="receipt";
-      const row=ledgerRow(numericDate(e.date)+" · "+e.start,paid?"Оплачено":"Запись отменена",paymentMoney(e.amountMinor));
-      row.append(label("p",paid?"Дата оплаты "+numericDate(e.paidOn):"Отменено "+localStamp(e.createdAt),"hint"));
+      const {row,content}=ledgerRow(numericDate(e.date)+" · "+e.start,paid?"Оплачено":"Запись отменена",paymentMoney(e.amountMinor));
+      content.append(label("p",paid?"Дата оплаты "+numericDate(e.paidOn):"Отменено "+localStamp(e.createdAt),"hint"));
       return row;
     }
     for(const e of personal.events)history.append(personalRow(e));

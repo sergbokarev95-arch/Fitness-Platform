@@ -1,6 +1,11 @@
 package ru.trenday.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import dev.appleuikit.glass.HybridDisclosure
+import dev.appleuikit.glass.hybridDisclosureDuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -89,13 +94,9 @@ internal fun AttendanceStats(data:JSONObject){
     val format=remember{DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))}
     val labels=listOf("За всё время")+months.map{YearMonth.parse(it.getString("month")).format(format).replaceFirstChar{c->c.uppercase()}}
     var selected by remember(data){mutableIntStateOf(0)}
-    var choosing by remember{mutableStateOf(false)}
     val row=months.getOrNull(selected-1)?:data
     if(months.isNotEmpty()){
-        ShellButton(labels[selected],{choosing=true})
-        if(choosing)DiaryDialog(onDismissRequest={choosing=false},title={Text("Период посещаемости")},
-            text={labels.forEachIndexed{i,label->ShellButton(label,{selected=i;choosing=false},selected=i==selected)}},
-            confirmButton={ShellButton("Отмена",{choosing=false})})
+        CardChoice("Период посещаемости",labels.mapIndexed{i,label->i.toString() to label}.toMap(),selected.toString(),true){selected=it.toInt()}
     }
     fun count(key:String)=row.optLong(key)
     Figures("Посещено" to count("presentCount").toString(),"Пропущено" to count("absentCount").toString())
@@ -153,16 +154,19 @@ internal fun ClientBalance(data:JSONObject){
 @Composable
 private fun LedgerItem(title:String,subtitle:String,value:String,details:@Composable ColumnScope.()->Unit){
     var open by remember{mutableStateOf(false)}
-    Row(Modifier.fillMaxWidth().semantics{stateDescription=if(open)"Развёрнуто" else "Свёрнуто"}.clickable{open=!open}.padding(14.dp,14.dp),
+    val rotation by animateFloatAsState(if(open)90f else 0f,tween(hybridDisclosureDuration()),label="Ledger disclosure")
+    Row(Modifier.fillMaxWidth().semantics{stateDescription=if(open)"Развёрнуто" else "Свёрнуто"}.clickable(interactionSource=null,indication=null,role=Role.Button){open=!open}.padding(14.dp,14.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f)){
             Text(title,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
             Text(subtitle,fontSize=TrenDesignTokens.typeCaption.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(value,fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
-        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(14.dp).rotate(if(open)90f else 0f),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(14.dp).rotate(rotation),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if(open)Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=details)
+    HybridDisclosure(open){
+        Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=details)
+    }
 }
 
 private fun deviceStamp(e:JSONObject)=runCatching{OffsetDateTime.parse(e.getString("createdAt")).atZoneSameInstant(java.time.ZoneId.systemDefault())

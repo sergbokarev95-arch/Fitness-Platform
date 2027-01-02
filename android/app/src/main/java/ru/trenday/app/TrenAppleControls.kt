@@ -262,12 +262,13 @@ internal fun TrenFormField(
 
 /** A page destination, not a centered action capsule. Whole row is tappable. */
 @Composable
-internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null,grouped:Boolean=false,gridAligned:Boolean=false,trailingValues:List<String> = emptyList()){
+internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=true,subtitle:String?=null,grouped:Boolean=false,gridAligned:Boolean=false,trailingValues:List<String> = emptyList(),leadingIcon:Int?=null,trailingValue:String?=null){
     val theme=LocalTrenGlassTheme.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else 18.dp)).background(theme.card)
-        .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .clickable(interactionSource=null,indication=null,enabled=enabled,role=Role.Button,onClick=onClick)
         .heightIn(min=48.dp).padding(horizontal=16.dp,vertical=8.dp),
         horizontalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 12.dp),verticalAlignment=Alignment.CenterVertically){
+        if(leadingIcon!=null)Icon(painterResource(leadingIcon),null,Modifier.size(21.dp),tint=if(enabled)theme.accent else theme.muted)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(if(gridAligned)8.dp else 3.dp)){
             Text(label,color=if(enabled)theme.text else theme.muted,fontSize=TrenDesignTokens.typeBody.sp)
             if(trailingValues.isNotEmpty()){
@@ -279,6 +280,7 @@ internal fun TrenNavigationRow(label:String,onClick:()->Unit,enabled:Boolean=tru
                 }
             }else if(!subtitle.isNullOrBlank())Text(subtitle,color=theme.muted,fontSize=TrenDesignTokens.typeCaption.sp,lineHeight=18.sp)
         }
+        if(!trailingValue.isNullOrBlank())Text(trailingValue,Modifier.widthIn(max=112.dp),fontSize=TrenDesignTokens.typeCaption.sp,color=theme.muted,textAlign=TextAlign.End)
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp),tint=theme.muted)
     }
 }

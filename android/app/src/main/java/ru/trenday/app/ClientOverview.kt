@@ -1,14 +1,12 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -81,14 +79,8 @@ internal fun ClientOverview(data:JSONObject,enabled:Boolean,trainer:Boolean,coun
         GlassCard(theme,contentPadding=PaddingValues(vertical=4.dp),spacing=0.dp){
             for((index,page) in pages.withIndex()){
                 if(index>0)dev.appleuikit.glass.GlassDivider(theme,Modifier.padding(start=45.dp))
-                Row(Modifier.fillMaxWidth().clickable(enabled=enabled){go(page)}.heightIn(min=50.dp).padding(horizontal=14.dp,vertical=10.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Icon(painterResource(page.icon),null,tint=scheme.primary,modifier=Modifier.size(21.dp))
-                    Text(page.title,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
-                    val value=when(page){CardPage.FORMAT->kind;CardPage.TRAINING->count;CardPage.BALANCE->paid;else->""}
-                    if(value.isNotEmpty())Text(value,Modifier.widthIn(max=112.dp),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
-                    Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(16.dp),tint=scheme.onSurfaceVariant)
-                }
+                val value=when(page){CardPage.FORMAT->kind;CardPage.TRAINING->count;CardPage.BALANCE->paid;else->""}
+                TrenNavigationRow(page.title,{go(page)},enabled=enabled,grouped=true,leadingIcon=page.icon,trailingValue=value)
             }
         }
     }
