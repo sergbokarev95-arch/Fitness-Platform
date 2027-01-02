@@ -37,8 +37,9 @@ import kotlin.math.min
 internal fun HybridCompactPopover(
     visible:Boolean, anchor:Rect?, backdrop:LayerBackdrop, theme:GlassTheme,
     onDismiss:()->Unit, presentation:HybridPresentation, durationScale:Float,
-    content:@Composable ColumnScope.(LayerBackdrop)->Unit
+    onClosed:()->Unit, content:@Composable ColumnScope.(LayerBackdrop)->Unit
 ) {
+    val finished by rememberUpdatedState(onClosed)
     val lead=remember { Animatable(0f) }
     val cross=remember { Animatable(0f) }
     val calm=remember { Animatable(0f) }
@@ -63,6 +64,7 @@ internal fun HybridCompactPopover(
                 else contentGate.animateTo(0f,tween((120*pace).toInt().coerceAtLeast(1)))
             }
         }
+        if(!visible) finished()
     }
     if(!visible && !running)return
     val density=LocalDensity.current

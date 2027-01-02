@@ -63,10 +63,11 @@ fun HybridGlassPopup(
     onDismiss:()->Unit,
     presentation:HybridPresentation=if(anchor==null) HybridPresentation.Dialog else HybridPresentation.Morph,
     durationScale:Float=1f,
+    onClosed:()->Unit={},
     content:@Composable ColumnScope.(LayerBackdrop)->Unit
 ) {
     if(presentation.isCompactPopover) {
-        HybridCompactPopover(visible,anchor,backdrop,theme,onDismiss,presentation,durationScale,content)
+        HybridCompactPopover(visible,anchor,backdrop,theme,onDismiss,presentation,durationScale,onClosed,content)
         return
     }
     val progress=remember { Animatable(0f) }

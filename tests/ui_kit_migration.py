@@ -37,5 +37,21 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn("hybridDialogCloseSpec", source)
         self.assertIn("Dialog(onDismissRequest=", source)
 
+    def test_compact_menu_is_wired_to_actual_controls(self):
+        popup = (APP / "TrenAnchoredPopup.kt").read_text()
+        compact = (KIT / "dev/appleuikit/glass/HybridCompactPopover.kt").read_text()
+        shell = (APP / "MainActivity.kt").read_text()
+        choices = (APP / "NativeClientCardSection.kt").read_text()
+        self.assertIn("HybridGlassPopup(visible=visible", popup)
+        self.assertIn("presentation=presentation,durationScale=.67f", popup)
+        self.assertIn("TrenPopupWindowEffects(blur=false,dim=0f)", popup)
+        self.assertIn("copy(enabled=false,popupControls=true)", popup)
+        self.assertIn("onClosed={pending?.invoke()}", popup)
+        self.assertIn("if(!visible) finished()", compact)
+        self.assertIn("TrenAnchoredPopup(groupMenuAnchor", shell)
+        self.assertIn("trenMenuAnchor{groupMenuAnchor=it}", shell)
+        self.assertIn("if(entries.size<=5)TrenAnchoredPopup", choices)
+        self.assertIn("ChoiceWheel(entries.map{it.value},choice)", choices)
+
 if __name__ == "__main__":
     unittest.main()

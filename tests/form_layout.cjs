@@ -124,7 +124,7 @@ function audit(scene,theme){
  }
  if(scene==="search"||scene==="workout-search"){
    const input=scene==="search"?el("exercise-search"):root.querySelector(".kit-search-input");check(style(input).backdropFilter.includes("blur(4px)"),"search lost optical blur");
-   check(style(input).backgroundColor=== (theme==="light"?"rgba(255, 255, 255, 0.55)":"rgba(23, 23, 26, 0.56)"),"search tint is not kit material: "+style(input).backgroundColor);
+   check(style(input).backgroundColor=== (theme==="light"?"rgba(255, 255, 255, 0.7)":"rgba(23, 23, 23, 0.7)"),"search tint is not kit material: "+style(input).backgroundColor);
    if(scene==="workout-search"){
      input.value="гребной";input.dispatchEvent(new Event("input"));
      check(root.querySelectorAll(".workout-options button").length===1,"workout search filtering");

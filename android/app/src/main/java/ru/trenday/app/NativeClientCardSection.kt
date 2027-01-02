@@ -110,21 +110,26 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 @Composable
 internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
+    var anchor by remember{mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
         Text(title,fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
         CompositionLocalProvider(LocalTrenStandaloneAction provides true){
-            TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled)
+            TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled,modifier=Modifier.trenMenuAnchor{anchor=it})
         }
     }
     if(expanded){
         val entries=options.entries.toList()
         var choice by remember(value){mutableIntStateOf(entries.indexOfFirst{it.key==value}.coerceAtLeast(0))}
-        DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
+        if(entries.size<=5)TrenAnchoredPopup(anchor,dev.appleuikit.glass.HybridPresentation.Select,{expanded=false}){exit->
+            entries.forEachIndexed{index,(key,label)->
+                if(index>0)dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(horizontal=12.dp))
+                TrenCompactMenuRow(label,{exit{expanded=false;onChange(key)}},selected=key==value)
+            }
+        }else DiaryDialog(onDismissRequest={expanded=false},title={Text(title)},
             text={
-                if(entries.size>5)ChoiceWheel(entries.map{it.value},choice){choice=it}
-                else entries.forEach{(key,label)->ShellButton(label,{expanded=false;onChange(key)},selected=key==value)}
+                ChoiceWheel(entries.map{it.value},choice){choice=it}
             },
-            confirmButton={if(entries.size>5)ShellButton("Готово",{expanded=false;onChange(entries[choice].key)},primary=true)},
+            confirmButton={ShellButton("Готово",{expanded=false;onChange(entries[choice].key)},primary=true)},
             dismissButton={ShellButton("Отмена",{expanded=false})})
     }
 

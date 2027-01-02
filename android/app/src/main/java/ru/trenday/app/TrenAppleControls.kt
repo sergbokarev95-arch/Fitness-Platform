@@ -293,8 +293,8 @@ internal fun TrenActionGroup(content:@Composable ColumnScope.()->Unit){
     }
 }
 @Composable
-internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit,enabled:Boolean=true){
-    TrenGlassAction(onClick=onClick,modifier=Modifier.fillMaxWidth(),enabled=enabled){
+internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit,enabled:Boolean=true,modifier:Modifier=Modifier){
+    TrenGlassAction(onClick=onClick,modifier=modifier.fillMaxWidth(),enabled=enabled){
         Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Start)
         Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp).rotate(if(expanded)-90f else 90f),tint=LocalTrenGlassTheme.current.muted)
     }

@@ -79,7 +79,8 @@ class TrenGlassActionContractTest {
         assertTrue(source("android/app/src/main/java/ru/trenday/app/NativeProgramDialog.kt").contains("GlassSearch(query,{query=it},searchBackdrop,theme,"))
         assertTrue(controls.contains("val useGlass=glass && !theme.popupControls"))
         assertTrue(controls.contains("if(outlined)Modifier.border(.8.dp,theme.separator,shape)"))
-        assertTrue(choices.contains("if(entries.size>5)ChoiceWheel"))
+        assertTrue(choices.contains("if(entries.size<=5)TrenAnchoredPopup"))
+        assertTrue(choices.contains("ChoiceWheel(entries.map{it.value},choice)"))
         assertTrue(payment.contains("SettingsPanel(padding=0.dp,spacing=0.dp)"))
     }
 
@@ -119,7 +120,7 @@ class TrenGlassActionContractTest {
         assertTrue(floating.contains("glass=true"))
         assertTrue(floating.contains("TrenGlassIconButton(onClick={openGroupAction(\"menu\")}"))
         val menu=shell.substringAfter("if(action==\"menu\"){").substringBefore("else if(action==\"invite\")")
-        assertTrue(menu.contains("GroupGlassPopup(backdrop,"))
+        assertTrue(menu.contains("TrenAnchoredPopup(groupMenuAnchor,"))
         assertTrue(menu.contains("openGroupAction(\"invite\")"))
         assertTrue(menu.contains("if(account.canCreateGroup)"))
         assertTrue(menu.contains("openGroupAction(\"create\")"))

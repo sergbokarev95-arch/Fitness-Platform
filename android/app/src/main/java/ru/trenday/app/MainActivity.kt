@@ -228,6 +228,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember{mutableStateOf(false)}
     var groupAction by remember{mutableStateOf<String?>(null)}
+    var groupMenuAnchor by remember{mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)}
     var groupBusy by remember{mutableStateOf(false)}
     var groupError by remember{mutableStateOf<String?>(null)}
     var groupSettings by remember(group?.id){mutableStateOf<JSONObject?>(null)}
@@ -893,7 +894,7 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
                 }
                 Box(Modifier.align(Alignment.BottomEnd).padding(end=dockSide,bottom=bottom)){
                     TrenGlassIconButton(onClick={openGroupAction("menu")},enabled=ready,
-                        modifier=Modifier.size(52.dp).semantics{contentDescription="Действия группы"}){
+                        modifier=Modifier.size(52.dp).trenMenuAnchor{groupMenuAnchor=it}.semantics{contentDescription="Действия группы"}){
                         Icon(painterResource(R.drawable.ic_exercise_add),contentDescription=null,modifier=Modifier.size(26.dp))
                     }
                 }
@@ -928,10 +929,14 @@ private fun NativeShell(dark:Boolean,bg:Color,surface:Color,ink:Color,muted:Colo
         }
         groupAction?.takeUnless{isOffline}?.let{action->
             if(action=="menu"){
-                if(group?.role=="trainer")GroupGlassPopup(backdrop,"Действия группы",{groupAction=null}){
-                    ShellButton("Пригласить в группу",{openGroupAction("invite")},enabled=!busy&&!groupBusy)
-                    if(account.canCreateGroup)ShellButton("Создать группу",{openGroupAction("create")},enabled=!busy&&!groupBusy)
-                    ShellButton("Отмена",{groupAction=null})
+                if(group?.role=="trainer")TrenAnchoredPopup(groupMenuAnchor,dev.appleuikit.glass.HybridPresentation.Menu,{groupAction=null}){exit->
+                    TrenCompactMenuRow("Пригласить в группу",{exit{openGroupAction("invite")}},enabled=!busy&&!groupBusy)
+                    if(account.canCreateGroup){
+                        GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(horizontal=12.dp))
+                        TrenCompactMenuRow("Создать группу",{exit{openGroupAction("create")}},enabled=!busy&&!groupBusy)
+                    }
+                    GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(horizontal=12.dp))
+                    TrenCompactMenuRow("Отмена",{exit{groupAction=null}})
                 }
             }else if(action=="invite"){
                 group?.takeIf{it.role=="trainer"}?.let{g->key(g.id){NativeInvitationDialog(backdrop,token,g.id,g.name,onDismiss={groupAction=null;dataRefresh++},onAuthFailure=onReload)}}
