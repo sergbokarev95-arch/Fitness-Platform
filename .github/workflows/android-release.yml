@@ -37,6 +37,18 @@ jobs:
           [[ "$version" =~ ^0\.0\.[1-9][0-9]*$ ]]
           echo "TRENDAY_VERSION=$version" >> "$GITHUB_ENV"
           echo "TRENDAY_CODE=${version##*.}" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies for browser UI audit
+        run: python -m pip install -r requirements.txt
+      - name: Capture browser UI and repeat form layout audit
+        env:
+          TRENDAY_UI_SCREENSHOTS: ${{ runner.temp }}/trenday-ui-audit
+        run: |
+          set -euo pipefail
+          node tests/form_layout.cjs
+          env -u TRENDAY_UI_SCREENSHOTS node tests/form_layout.cjs
       - name: Require deployed native API and signing configuration
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,13 +91,6 @@ jobs:
         working-directory: android
         timeout-minutes: 15
         run: gradle :app:assembleRelease --no-daemon --max-workers=1 --console=plain --info --stacktrace
-      - name: Capture browser UI and repeat form layout audit
-        env:
-          TRENDAY_UI_SCREENSHOTS: ${{ runner.temp }}/trenday-ui-audit
-        run: |
-          set -euo pipefail
-          node tests/form_layout.cjs
-          env -u TRENDAY_UI_SCREENSHOTS node tests/form_layout.cjs
       - name: Sign release with dedicated TrenDay key
         env:
           KEYSTORE_B64: ${{ secrets.TRENDAY_ANDROID_KEYSTORE_B64 }}
