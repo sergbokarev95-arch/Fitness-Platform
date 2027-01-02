@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import dev.appleuikit.glass.hybridDisclosureDuration
 import androidx.compose.ui.semantics.semantics
 import dev.appleuikit.glass.GlassDivider
 import java.math.BigDecimal
@@ -131,7 +133,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                 val n=r*7+i-offset+1
                 val d=if(n in 1..month.lengthOfMonth())month.atDay(n) else null
                 val action=if(d==null||mini)Modifier else Modifier.semantics{contentDescription=TrenCalendarText.day(d)}
-                    .combinedClickable(onClick={choose(d)},onLongClickLabel="Журнал дня",onLongClick={inspect(d)})
+                    .combinedClickable(interactionSource=null,indication=null,role=Role.Button,onClick={choose(d)},onLongClickLabel="Журнал дня",onLongClick={inspect(d)})
                 Box(Modifier.weight(1f).height(if(mini)24.dp else 60.dp).then(action),contentAlignment=Alignment.Center){
                     if(d!=null){
                         val current=d.toString()==today
@@ -175,7 +177,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
         Box(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(start=16.dp,end=16.dp,top=8.dp)){
             androidx.compose.animation.Crossfade(targetState=year,modifier=Modifier.fillMaxSize()
                 .then(if(android.os.Build.VERSION.SDK_INT>=33)Modifier.layerBackdrop(calendarBackdrop) else Modifier)
-                .background(scheme.background),label="calendar"){mini->
+                .background(scheme.background),animationSpec=androidx.compose.animation.core.tween(hybridDisclosureDuration()),label="calendar"){mini->
                 if(mini){
                     LazyColumn(state=rememberLazyListState(month.year-2000),contentPadding=PaddingValues(bottom=56.dp)){
                         items(100){offset->
@@ -186,7 +188,7 @@ private fun YearMonth.caption()=atDay(1).format(DateTimeFormatter.ofPattern("LLL
                                 Row(Modifier.padding(bottom=18.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                                     repeat(2){c->
                                         val m=YearMonth.of(y,r*2+c+1)
-                                        Column(Modifier.weight(1f).clickable{
+                                        Column(Modifier.weight(1f).semantics{contentDescription=m.caption()+" "+y}.clickable(interactionSource=null,indication=null,role=Role.Button){
                                             scope.launch{state.scrollToItem(offset*12+m.monthValue-1)}
                                             year=false
                                         }){MonthGrid(m,today,initial,null,true,choose,{})}

@@ -2533,7 +2533,7 @@ async function publicationHistoryPage(p,before=null){
   for(const item of result.items){
     const row=label("div","","history-entry");
     row.append(label("strong",historyEventText(item)),label("small",historyEventTime(item)));
-    row.append(actionButton("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision),"secondary"));body.append(row);
+    row.append(navigationRow("Посмотреть расписание",()=>publicationHistoryDetail(p,item.revision)));body.append(row);
   }
   if(result.next)body.append(actionButton("Более ранние события",()=>publicationHistoryPage(p,result.next),"secondary"));
   if(before)body.append(actionButton("К последним событиям",()=>publicationHistoryPage(p),"secondary"));
@@ -3904,7 +3904,9 @@ function renderRequests(){
   el("requests-state").dataset.state=data.state;
   if(data.role==="trainer"){
     const monday=mondayOf(new Date().toLocaleDateString("sv-SE",{timeZone:data.timezone}));
-    const weeks=label("div","","request-weeks");
+    const weeks=label("div","","request-weeks kit-segments");
+    weeks.setAttribute("role","group");weeks.setAttribute("aria-label","Неделя");
+    weeks.dataset.count="2";weeks.dataset.selected=String([monday,shiftDay(monday,7)].indexOf(data.week));
     ["Эта неделя","Следующая"].forEach((caption,i)=>{
       const week=shiftDay(monday,i*7),selected=week===data.week,button=actionButton(caption,()=>{if(!selected)return loadRequests(week);});
       button.setAttribute("aria-pressed",String(selected));button.disabled=Boolean(offlineSnapshot);weeks.append(button);

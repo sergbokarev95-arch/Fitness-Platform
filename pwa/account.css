@@ -444,7 +444,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
   :root[data-theme=light] .frosted-header{background:rgba(242,242,247,.94)}
 }
 
-.request-weeks{display:flex;gap:8px}.request-weeks button{flex:1}
+.kit-segments[data-selected="-1"]::before{visibility:hidden}
 .request-track{height:14px;border-radius:20px;overflow:hidden;background:var(--line)}
 .request-track div{height:100%;background:#21bf62}
 .reply-yes::after,.reply-no::after{content:"";float:right;width:10px;height:10px;margin-top:5px;border-radius:50%;background:#21bf62}
@@ -1169,9 +1169,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 /* Motion and material are separate: only small overlays use translucent glass. */
 :root #week-label{background:var(--surface);color:var(--text);border:0;box-shadow:none}
-:root #requests .request-weeks button,
 :root #requests .request-answer-toggle{background:var(--surface);color:var(--text);border:0;min-height:48px}
-:root #requests .request-weeks button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 :root #requests .request-weeks button:disabled{opacity:.55}
 :root #requests .request-details{gap:8px}
 :root :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)){

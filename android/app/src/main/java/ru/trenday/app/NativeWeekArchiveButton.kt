@@ -23,9 +23,7 @@ internal fun NativeWeekArchiveButton(token:String,groupId:String,kind:String,sel
     // entering offline or editing a dirty request disposes the dialog.
     key(token,groupId,kind,selected,foreground,enabled){
         var opened by remember{mutableStateOf(false)}
-        TrenTextButton(onClick={opened=true},enabled=foreground&&enabled,modifier=Modifier.fillMaxWidth()){
-            Text("Архив недель")
-        }
+        TrenNavigationRow("Архив недель",{opened=true},enabled=foreground&&enabled)
         if(opened&&foreground&&enabled)NativeWeekArchiveDialog(token,groupId,kind,selected,
             onClose={opened=false},onAuthFailure=onAuthFailure,onSelect={week->opened=false;onSelect(week)})
     }
@@ -56,6 +54,7 @@ private fun NativeWeekArchiveDialog(token:String,groupId:String,kind:String,sele
     TrenPopupDialog(onDismissRequest=onClose,shape=RoundedCornerShape(TrenDesignTokens.dialogRadius.dp),
         containerColor=color.surface,title={Text("Архив недель")},
         text={
+            val exit=LocalTrenPopupExit.current
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=color.error,fontSize=TrenDesignTokens.typeCaption.sp);ShellButton("Повторить",{load()},enabled=!loading)}
@@ -64,7 +63,7 @@ private fun NativeWeekArchiveDialog(token:String,groupId:String,kind:String,sele
                     if(weeks.isEmpty())Text("Нет недель с сохранёнными данными.")
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         items(weeks){week->
-                            ShellButton(TrenCalendarText.week(week)+(if(week==selected)" · Выбрано" else ""),{onSelect(week)},enabled=!loading)
+                            TrenChoiceOption(TrenCalendarText.week(week),selected=week==selected,onClick={if(exit!=null)exit{onSelect(week)} else onSelect(week)},enabled=!loading)
                         }
                         if(!data.isNull("next"))item{ShellButton("Более ранние недели",{load(LocalDate.parse(data.getString("next")))},enabled=!loading)}
                         if(cursor!=null)item{ShellButton("К последним неделям",{load()},enabled=!loading)}

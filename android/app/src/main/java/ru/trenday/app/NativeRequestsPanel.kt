@@ -192,16 +192,10 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                 val total=clients.count{!it.optBoolean("excluded")}
                 val answered=clients.count{it.optJSONObject("response")!=null}
                 val done=data.optJSONObject("draft")!=null
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    for(i in 0..1){
-                        val target=monday.plusWeeks(i.toLong())
-                        Box(Modifier.weight(1f)){
-                            val selected=target==week
-                            CompositionLocalProvider(LocalTrenStandaloneAction provides true){
-                                ShellButton(if(i==0)"Эта неделя" else "Следующая",{if(!selected)load(target)},enabled=enabled,primary=selected)
-                            }
-                        }
-                    }
+                val weekIndex=(0..1).firstOrNull{monday.plusWeeks(it.toLong())==week}?:-1
+                TrenSegments(listOf("Эта неделя","Следующая"),weekIndex,enabled){index->
+                    val target=monday.plusWeeks(index.toLong())
+                    if(target!=week)load(target)
                 }
                 if(state.error!=null)ShellButton("Обновить",{load()},enabled=enabled)
                 RequestCard{

@@ -450,6 +450,18 @@ function check(view,tab){
   elements["diary-requests-open"].click();await settled();check("requests","calendar");
   assert.equal(elements["header-back"].hidden,false);
   assert.equal(elements["diary-requests-open"].hidden,true);
+  // The week control uses a neutral shared lens, including archived weeks with no active tab.
+  vm.runInContext('var previousRequestWeek=requestData.week;var liveMonday=mondayOf(new Date().toLocaleDateString("sv-SE",{timeZone:requestData.timezone}));requestData.week=liveMonday;renderRequests()',context);
+  const weekControl=()=>elements["requests-body"].children.find(e=>e.className==="request-weeks kit-segments");
+  assert.equal(weekControl().dataset.selected,"0");
+  assert.deepEqual(weekControl().children.map(b=>b.attrs["aria-pressed"]),["true","false"]);
+  vm.runInContext('requestData.week=shiftDay(liveMonday,7);renderRequests()',context);
+  assert.equal(weekControl().dataset.selected,"1");
+  assert.deepEqual(weekControl().children.map(b=>b.attrs["aria-pressed"]),["false","true"]);
+  vm.runInContext('requestData.week=shiftDay(liveMonday,-7);renderRequests()',context);
+  assert.equal(weekControl().dataset.selected,"-1");
+  assert.deepEqual(weekControl().children.map(b=>b.attrs["aria-pressed"]),["false","false"]);
+  vm.runInContext('requestData.week=previousRequestWeek;renderRequests()',context);
   const remindButton=elements["requests-body"].children.flatMap(e=>e.children).find(e=>e.textContent==="Уведомить");
   assert.ok(remindButton);
   remindButton.click();await settled();

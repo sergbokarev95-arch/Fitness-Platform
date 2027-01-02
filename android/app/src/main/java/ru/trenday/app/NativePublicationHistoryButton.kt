@@ -44,7 +44,7 @@ internal fun NativePublicationHistoryButton(token:String,groupId:String,week:Loc
     // Local to this week and session; dispose and cancel reads on group/week/foreground change.
     key(token,groupId,week,trainer,foreground,offline){
         var opened by remember{mutableStateOf(false)}
-        ShellButton(if(trainer)"Изменения за неделю" else "История расписания",
+        TrenNavigationRow(if(trainer)"Изменения за неделю" else "История расписания",
             {opened=true},enabled=foreground&&!offline)
         if(opened&&foreground&&!offline)PublicationHistoryDialog(token,groupId,week,trainer,
             onClose={opened=false},onAuthFailure=onAuthFailure)
@@ -116,7 +116,7 @@ private fun PublicationHistoryDialog(token:String,groupId:String,week:LocalDate,
                             Text(eventTitle(event),fontWeight=FontWeight.Medium)
                             val revision=event.getInt("revision")
                             Text(eventTime(event),fontSize=TrenDesignTokens.typeCaption.sp,color=color.onSurfaceVariant)
-                            ShellButton("Посмотреть расписание",{load(revision=revision)},enabled=!busy)
+                            TrenNavigationRow("Посмотреть расписание",{load(revision=revision)},enabled=!busy)
                         }
                     }
                     if(!p.isNull("next"))item{ShellButton("Более ранние события",{load(p.getInt("next"))},enabled=!busy)}

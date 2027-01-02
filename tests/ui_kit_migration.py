@@ -97,5 +97,18 @@ class UiKitMigration(unittest.TestCase):
         js = (ROOT / "pwa/account.js").read_text()
         self.assertEqual(js.count("bindKitSearch("), 3) # definition + two real callers
 
+    def test_calendar_and_request_control_migration(self):
+        requests = (APP / "NativeRequestsPanel.kt").read_text()
+        self.assertIn('TrenSegments(listOf("Эта неделя","Следующая"),weekIndex,enabled)', requests)
+        self.assertIn('?:-1', requests)
+        month = (APP / "DiaryMonth.kt").read_text()
+        self.assertIn("combinedClickable(interactionSource=null,indication=null", month)
+        self.assertIn("onLongClick={inspect(d)}", month)
+        self.assertIn("tween(hybridDisclosureDuration())", month)
+        self.assertIn('TrenChoiceOption(TrenCalendarText.week(week)', (APP / "NativeWeekArchiveButton.kt").read_text())
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn('.kit-segments[data-selected="-1"]::before{visibility:hidden}', css)
+        self.assertNotIn('.request-weeks button[aria-pressed=true]{background:var(--accent)', css)
+
 if __name__ == "__main__":
     unittest.main()
