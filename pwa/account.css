@@ -204,8 +204,8 @@
 #notifications-older{flex:none}
 
 /* Apple UI Kit web equivalents; native refraction remains platform-specific. */
-:root{--td-segment-track:#343438;--td-segment-thumb:#57575D;--td-card-rim:#ffffff26;--td-card-shadow:#00000024;--td-segment-position:100%}
-:root[data-theme=light]{--td-segment-track:#E6E6E9;--td-segment-thumb:#fff;--td-card-rim:#ffffffed;--td-card-shadow:#00000010}
+:root{--td-segment-track:var(--segment-track);--td-segment-thumb:var(--segment-thumb);--td-card-rim:#ffffff26;--td-card-shadow:#00000024;--td-segment-position:100%}
+:root[data-theme=light]{--td-segment-track:var(--segment-track);--td-segment-thumb:var(--segment-thumb);--td-card-rim:#ffffffed;--td-card-shadow:#00000010}
 :root[data-theme-mode=light]{--td-segment-position:0%}
 :root[data-theme-mode=system]{--td-segment-position:200%}
 .signed-in .form-card,#app-settings .form-card{border-radius:var(--td-glass-card-radius);padding:16px;border-color:var(--td-card-rim);box-shadow:0 4px 12px var(--td-card-shadow),inset 0 0 0 1px var(--line)}
@@ -218,9 +218,9 @@
 .glass-blur-setting{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:12px}
 #app-settings .glass-blur-setting label{font-size:var(--td-type-caption);color:var(--text);margin:0}
 #app-settings #app-glass-blur{appearance:none;-webkit-appearance:none;width:100%;height:44px;min-height:44px;margin:0;padding:0 2px;background:transparent;border:0;cursor:pointer;accent-color:var(--accent)}
-#app-glass-blur::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--td-blur-progress,0%),var(--td-segment-track) var(--td-blur-progress,0%),var(--td-segment-track) 100%)}
+#app-glass-blur::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--td-blur-progress,0%),var(--switch-off) var(--td-blur-progress,0%),var(--switch-off) 100%)}
 #app-glass-blur::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:38px;height:24px;border-radius:999px;margin-top:-9px;background:#fff;box-shadow:0 1px 6px #0005}
-#app-glass-blur::-moz-range-track{height:6px;border-radius:999px;background:var(--td-segment-track)}
+#app-glass-blur::-moz-range-track{height:6px;border-radius:999px;background:var(--switch-off)}
 #app-glass-blur::-moz-range-progress{height:6px;border-radius:999px;background:var(--accent)}
 #app-glass-blur::-moz-range-thumb{width:38px;height:24px;border:0;border-radius:999px;background:#fff;box-shadow:0 1px 6px #0005}
 @media(prefers-reduced-motion:reduce){.theme-picker::before{transition:none}}
@@ -245,8 +245,8 @@
 
 /* Kit 0.1.12 switch: original 64×28 track and 40×24 white thumb.
    Native checkbox semantics, explicit on/off only; consent and multi-select stay checkboxes. */
-:root{--td-switch-on:#30D158}
-:root[data-theme=light]{--td-switch-on:#34C759}
+:root{--td-switch-on:var(--accent)}
+:root[data-theme=light]{--td-switch-on:var(--accent)}
 .day-toggle.switch-row{justify-content:space-between;gap:12px}
 .day-toggle.switch-row>span,.day-toggle.switch-row>strong{flex:1;min-width:0}
 input[type=checkbox][role=switch],#app-settings input[role=switch]{
@@ -651,7 +651,7 @@ html body dialog::backdrop,html body dialog.member-dialog::backdrop,#exception-d
 .payment-date strong{color:var(--accent);text-align:right}
 #payment-picker[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(380px,calc(100vw - 36px));padding:20px}
 .date-drums{display:grid;grid-template-columns:1fr 2.2fr 1.4fr;position:relative}
-.date-drums:before{content:"";position:absolute;inset:44px 0;background:var(--surface-hover);border-radius:14px;pointer-events:none}
+.date-drums:before{content:"";position:absolute;inset:44px 0;background:var(--td-reel-selection);border-radius:14px;pointer-events:none}
 .date-drum{position:relative;height:132px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .date-drum::-webkit-scrollbar{display:none}
 .date-drum:before,.date-drum:after{content:"";display:block;height:44px}
@@ -1416,3 +1416,10 @@ dialog.member-dialog{padding:16px;gap:8px}
     100%{clip-path:inset(var(--chat-origin-clip));opacity:0}
   }
 }
+
+/* Alpha.6 reel selection: matte, independent of glass blur. */
+:root{--td-reel-selection:rgba(255,255,255,.10)}
+:root[data-theme=light]{--td-reel-selection:rgba(0,0,0,.05)}
+
+:root body :is(.kit-segments,.theme-picker) button[aria-pressed=false]:not(:disabled){color:var(--muted)}
+:root body :is(.kit-segments,.theme-picker) button[aria-pressed=true]:not(:disabled){color:var(--text)}

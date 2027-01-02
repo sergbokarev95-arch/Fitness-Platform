@@ -156,8 +156,7 @@ internal fun TrenSwitch(checked:Boolean,dark:Boolean,onCheckedChange:(Boolean)->
             }
         }else{
             val x by animateDpAsState((if(checked)width-thumbWidth-inset else inset).dp,tween(160),label="glass switch")
-            val track=if(checked)Color(if(dark)0xFF30D158 else 0xFF34C759)
-                else Color(if(dark)TrenDesignTokens.nightSwitchOff else TrenDesignTokens.daySwitchOff)
+            val track=if(checked)theme.accent else theme.controlTrack
             Box(Modifier.size(width.dp,height.dp).background(track.copy(alpha=if(enabled)1f else .50f),CircleShape)){
                 Box(Modifier.align(Alignment.CenterStart).offset(x=x).size(thumbWidth.dp,thumbHeight.dp)
                     .shadow(1.dp,CircleShape).background(Color.White.copy(alpha=if(enabled)1f else .75f),CircleShape))
@@ -192,8 +191,8 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
                 }
             }
         }else{
-            val track=if(theme.dark)Color(0xFF343438) else Color(0xFFE6E6E9)
-            val thumb=if(theme.dark)Color(0xFF57575D) else Color.White
+            val track=theme.segmentTrack
+            val thumb=theme.segmentThumb
             Row(Modifier.fillMaxWidth().selectableGroup().background(track,CircleShape).padding(3.dp),
                 horizontalArrangement=Arrangement.spacedBy(2.dp)){
                 labels.forEachIndexed{index,label->
@@ -207,7 +206,7 @@ internal fun TrenSegments(labels:List<String>,selectedIndex:Int,enabled:Boolean=
                                 }
                             })
                         .padding(horizontal=4.dp,vertical=6.dp),contentAlignment=Alignment.Center){
-                        Text(label,color=theme.text.copy(alpha=if(enabled)1f else .55f),fontSize=TrenDesignTokens.typeCaption.sp,
+                        Text(label,color=if(enabled&&chosen)theme.text else theme.muted,fontSize=TrenDesignTokens.typeCaption.sp,
                             fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
                     }
                 }
@@ -393,6 +392,7 @@ internal fun TrenGlassBlurSetting(blur:Int,onChange:(Int)->Unit){
     }else{
         Slider(value=value.toFloat(),onValueChange={update(it/max)},
             valueRange=0f..max.toFloat(),steps=max-1,
+            colors=SliderDefaults.colors(thumbColor=Color.White,activeTrackColor=theme.accent,inactiveTrackColor=theme.controlTrack),
             modifier=Modifier.fillMaxWidth().semantics{contentDescription="Размытие стекла"})
     }
 }

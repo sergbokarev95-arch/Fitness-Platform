@@ -54,6 +54,11 @@ import com.kyant.backdrop.catalog.components.*
     val quiet get() = text.copy(alpha=.10f)
     val quietPressed get() = text.copy(alpha=.15f)
     val controlBorder get() = if(dark) Color.White.copy(alpha=.15f) else Color.Black.copy(alpha=.10f)
+    val controlTrack get() = if(dark) Color(0xFF34353B) else Color(0xFFC6C5C9)
+    val segmentTrack get() = if(dark) Color.White.copy(alpha=.08f).compositeOver(card) else Color.Black.copy(alpha=.05f).compositeOver(card)
+    val segmentThumb get() = if(dark) Color(0xFF404040) else Color.White
+    val dockLens get() = if(dark) Color.White.copy(alpha=.12f) else Color.Black.copy(alpha=.075f)
+    val reelSelection get() = if(dark) Color.White.copy(alpha=.10f) else Color.Black.copy(alpha=.05f)
     val scrim get() = Color.Black.copy(alpha=GlassPopupDim)
 }
 
@@ -315,8 +320,8 @@ fun Modifier.windowPopupSurface(theme:GlassTheme):Modifier {
     val select=remember { { v:Boolean -> callback(v) } }
     if(theme.useOptics()) {
         LiquidToggle(selected=selected,onSelect=select,backdrop=backdrop,modifier=Modifier.heightIn(min=48.dp),
-            lightTheme=!theme.dark,opticalBlurScale=theme.blur/4f,opticalDepthScale=(theme.depth/22f).coerceIn(0f,1.3f))
-    } else Switch(checked=checked,onCheckedChange=onChange)
+            lightTheme=!theme.dark,opticalBlurScale=theme.blur/4f,opticalDepthScale=(theme.depth/22f).coerceIn(0f,1.3f),accentOverride=theme.accent,trackOverride=theme.controlTrack)
+    } else Switch(checked=checked,onCheckedChange=onChange,colors=SwitchDefaults.colors(checkedTrackColor=theme.accent,uncheckedTrackColor=theme.controlTrack,checkedThumbColor=Color.White,uncheckedThumbColor=Color.White,uncheckedBorderColor=Color.Transparent))
 }
 
 @Composable fun GlassSlider(value: Float, backdrop: LayerBackdrop, theme: GlassTheme, onChange: (Float) -> Unit) {
@@ -327,8 +332,8 @@ fun Modifier.windowPopupSurface(theme:GlassTheme):Modifier {
     if(theme.useOptics()) {
         LiquidSlider(value=get,onValueChange=change,valueRange=0f..1f,visibilityThreshold=.001f,
             backdrop=backdrop,modifier=Modifier.fillMaxWidth().height(54.dp),lightTheme=!theme.dark,
-            opticalBlurScale=theme.blur/4f,opticalDepthScale=(theme.depth/22f).coerceIn(0f,1.3f),accentOverride=theme.accent)
-    } else Slider(value=value,onValueChange=onChange)
+            opticalBlurScale=theme.blur/4f,opticalDepthScale=(theme.depth/22f).coerceIn(0f,1.3f),accentOverride=theme.accent,trackOverride=theme.controlTrack)
+    } else Slider(value=value,onValueChange=onChange,colors=SliderDefaults.colors(thumbColor=Color.White,activeTrackColor=theme.accent,inactiveTrackColor=theme.controlTrack))
 }
 
 @Composable fun GlassDock(labels: List<String>, icons: List<@Composable ()->Unit>, selected: Int, backdrop: LayerBackdrop, theme: GlassTheme, onSelect: (Int)->Unit, modifier: Modifier=Modifier) {
@@ -346,7 +351,7 @@ fun Modifier.windowPopupSurface(theme:GlassTheme):Modifier {
         val dragSelect=remember(select) { { i:Int -> if(i!=current) select(i) } }
         LiquidBottomTabs(selectedTabIndex=get,onTabSelected=dragSelect,onReselect={select(current)},backdrop=backdrop,tabsCount=labels.size,
             modifier=modifier.fillMaxWidth(),lightTheme=!theme.dark,accentOverride=theme.accent,
-            opticalBlur=theme.blur*2f,opticalDepth=theme.depth*24f/22f) {
+            opticalBlur=theme.blur*2f,opticalDepth=theme.depth*24f/22f,hybridMotion=theme.hybridMotion,lensFillOverride=theme.dockLens) {
             labels.forEachIndexed { i,label ->
                 LiquidBottomTab(onClick={select(i)}) {
                     // The moving lens tints the independent recording, not the resting row.

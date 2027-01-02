@@ -74,12 +74,12 @@ internal fun LiquidSegments(
     val count = labels.size
     val circular = circularItem != null
     val diameter = if(circular) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp / count - 5.dp).coerceIn(36.dp,54.dp) else 38.dp
-    val trackColor = if(circular) Color.Transparent else if (theme.dark) Color(0xFF343438) else Color(0xFFE6E6E9)
+    val trackColor = if(circular) Color.Transparent else theme.segmentTrack
     // A transparent track is valid for composition, but its RGB is black when
     // the isolated lens capture forces opacity. Sample light glass instead.
     val lightDay = circular && !theme.dark
     val pressedFill = if(lightDay) Color(0xFFE6E6EB) else trackColor
-    val thumbColor = if(circular) theme.accent else if (theme.dark) Color(0xFF57575D) else Color.White
+    val thumbColor = if(circular) theme.accent else theme.segmentThumb
     if (count == 1) {
         Box(Modifier.fillMaxWidth().height(diameter+6.dp).background(thumbColor, ContinuousCapsule),
             contentAlignment = Alignment.Center) {
@@ -235,8 +235,8 @@ internal fun LiquidSegments(
 }
 
 @Composable
-private fun SegmentText(label: String, theme: GlassTheme) {
-    Text(label, color = theme.text, fontSize=14.sp,
+private fun SegmentText(label: String, theme: GlassTheme, active:Boolean=true) {
+    Text(label, color = if(active)theme.text else theme.muted, fontSize=14.sp,
         fontWeight = FontWeight.Medium, maxLines = 1)
 }
 
@@ -268,7 +268,7 @@ private fun SegmentRow(
                     onClick = { onSelect(index) }
                 )
             Box(action, contentAlignment = Alignment.Center) {
-                if(circularItem!=null)circularItem(index,lens || (semanticOnly && selected==index)) else SegmentText(label, theme)
+                if(circularItem!=null)circularItem(index,lens || (semanticOnly && selected==index)) else SegmentText(label, theme, selected<0 || index==selected)
             }
         }
     }

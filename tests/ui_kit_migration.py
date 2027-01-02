@@ -53,5 +53,29 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn("if(entries.size<=5)TrenAnchoredPopup", choices)
         self.assertIn("ChoiceWheel(entries.map{it.value},choice)", choices)
 
+    def test_controls_share_hybrid_material_without_losing_gestures(self):
+        palette = json.loads((ROOT / "shared/design-tokens.json").read_text())
+        self.assertEqual(palette["day"]["switch-off"], "#C6C5C9")
+        self.assertEqual(palette["night"]["switch-off"], "#34353B")
+        self.assertEqual(palette["night"]["segment-thumb"], "#404040")
+        glass = (KIT / "dev/appleuikit/glass/Glass.kt").read_text()
+        self.assertEqual(glass.count("accentOverride=theme.accent,trackOverride=theme.controlTrack"), 2)
+        self.assertIn("hybridMotion=theme.hybridMotion,lensFillOverride=theme.dockLens", glass)
+        components = KIT / "com/kyant/backdrop/catalog/components"
+        for name in ("LiquidToggle", "LiquidSlider"):
+            source = (components / (name + ".kt")).read_text()
+            self.assertIn("liquidHorizontalGesture(", source)
+            self.assertIn("trackOverride", source)
+        dock = (components / "LiquidBottomTabs.kt").read_text()
+        self.assertIn("onReselect", dock)
+        self.assertIn("pressedScale = if (hybridMotion) 72f / 56f", dock)
+        springs = (KIT / "com/kyant/backdrop/catalog/utils/DampedDragAnimation.kt").read_text()
+        self.assertIn("spring(0.85f, 246.74f", springs)
+        self.assertIn("spring(0.85f, 986.96f", springs)
+        self.assertIn("reelSelection", (APP / "TimeWheelField.kt").read_text())
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn("--td-switch-on:var(--accent)", css)
+        self.assertIn("--td-reel-selection:rgba(0,0,0,.05)", css)
+
 if __name__ == "__main__":
     unittest.main()

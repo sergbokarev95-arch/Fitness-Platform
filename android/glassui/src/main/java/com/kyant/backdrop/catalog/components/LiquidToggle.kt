@@ -57,14 +57,14 @@ fun LiquidToggle(
     modifier: Modifier = Modifier,
     lightTheme: Boolean = !isSystemInDarkTheme(),
     opticalBlurScale: Float = 1f,
-    opticalDepthScale: Float = 1f
+    opticalDepthScale: Float = 1f,
+    accentOverride: Color? = null,
+    trackOverride: Color? = null
 ) {
     val isLightTheme = lightTheme
-    val accentColor =
-        if (isLightTheme) Color(0xFF34C759)
+    val accentColor = accentOverride ?: if (isLightTheme) Color(0xFF34C759)
         else Color(0xFF30D158)
-    val trackColor =
-        if (isLightTheme) Color(0xFF787878).copy(0.2f)
+    val trackColor = trackOverride ?: if (isLightTheme) Color(0xFF787878).copy(0.2f)
         else Color(0xFF787880).copy(0.36f)
 
     val density = LocalDensity.current

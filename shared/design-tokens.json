@@ -10,7 +10,7 @@
     "accent-text": "#A8171D",
     "on-accent": "#FFFFFF",
     "mark-bg": "#101012",
-    "switch-off": "#D1D1D6",
+    "switch-off": "#C6C5C9",
     "occupied": "#087737",
     "danger": "#B91D24",
     "lesson-regular": "#805D00",
@@ -25,7 +25,9 @@
     "payment-credit": "#DA7100",
     "payment-unpaid": "#D91E25",
     "popup-fill": "#F7F7F8",
-    "field-fill": "#E2E4EB"
+    "field-fill": "#E2E4EB",
+    "segment-track": "#EFEFEF",
+    "segment-thumb": "#FFFFFF"
   },
   "night": {
     "bg": "#121315",
@@ -38,7 +40,7 @@
     "accent-text": "#FF8184",
     "on-accent": "#FFFFFF",
     "mark-bg": "#101012",
-    "switch-off": "#48484A",
+    "switch-off": "#34353B",
     "occupied": "#61DE78",
     "danger": "#FF6961",
     "lesson-regular": "#FFDA39",
@@ -53,7 +55,9 @@
     "payment-credit": "#FFA43B",
     "payment-unpaid": "#FF595E",
     "popup-fill": "#29292A",
-    "field-fill": "#2D2D32"
+    "field-fill": "#2D2D32",
+    "segment-track": "#323233",
+    "segment-thumb": "#404040"
   },
   "sizes": {
     "edge": 16,

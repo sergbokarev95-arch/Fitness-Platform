@@ -1,7 +1,7 @@
 // Copyright 2025 Kyant
 // SPDX-License-Identifier: Apache-2.0
 // Source: https://github.com/Kyant0/AndroidLiquidGlass/blob/eed7fca895bd947ad2af53fc87279613b2e14abc/catalog/src/main/java/com/kyant/backdrop/catalog/utils/DampedDragAnimation.kt
-// Apple UI Kit 0.1.4: Unmodified upstream implementation.
+// Hybrid alpha.1: opt-in dock spring tuning (TAB_BAR settle/follow/rise). Default unchanged.
 
 package com.kyant.backdrop.catalog.utils
 
@@ -31,18 +31,21 @@ class DampedDragAnimation(
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    val hybridMotion: Boolean = false,
 ) {
 
     private val valueAnimationSpec =
-        spring(1f, 1000f, visibilityThreshold)
+        if (hybridMotion) spring(0.85f, 246.74f, visibilityThreshold) else spring(1f, 1000f, visibilityThreshold)
+    private val followAnimationSpec =
+        if (hybridMotion) spring(0.85f, 986.96f, visibilityThreshold) else valueAnimationSpec
     private val velocityAnimationSpec =
         spring(0.5f, 300f, visibilityThreshold * 10f)
     private val pressProgressAnimationSpec =
-        spring(1f, 1000f, 0.001f)
+        if (hybridMotion) spring(1f, 631.65f, 0.001f) else spring(1f, 1000f, 0.001f)
     private val scaleXAnimationSpec =
-        spring(0.6f, 250f, 0.001f)
+        if (hybridMotion) spring(1f, 631.65f, 0.001f) else spring(0.6f, 250f, 0.001f)
     private val scaleYAnimationSpec =
-        spring(0.7f, 250f, 0.001f)
+        if (hybridMotion) spring(1f, 631.65f, 0.001f) else spring(0.7f, 250f, 0.001f)
 
     private val valueAnimation =
         Animatable(initialValue, visibilityThreshold)
@@ -113,7 +116,7 @@ class DampedDragAnimation(
     fun updateValue(value: Float) {
         val targetValue = value.coerceIn(valueRange)
         animationScope.launch {
-            launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() } }
+            launch { valueAnimation.animateTo(targetValue, followAnimationSpec) { updateVelocity() } }
         }
     }
 

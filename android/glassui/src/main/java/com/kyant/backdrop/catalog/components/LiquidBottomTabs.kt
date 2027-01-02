@@ -77,6 +77,8 @@ fun LiquidBottomTabs(
     accentOverride: Color? = null,
     opticalBlur: Float = 8f,
     opticalDepth: Float = 24f,
+    hybridMotion: Boolean = false,
+    lensFillOverride: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val repeatTap = androidx.compose.runtime.rememberUpdatedState(onReselect)
@@ -112,14 +114,15 @@ fun LiquidBottomTabs(
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
-        val dampedDragAnimation = remember(animationScope) {
+        val dampedDragAnimation = remember(animationScope, hybridMotion) {
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selectedTabIndex().toFloat(),
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 78f / 56f,
+                pressedScale = if (hybridMotion) 72f / 56f else 78f / 56f,
+                hybridMotion = hybridMotion,
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
@@ -202,7 +205,7 @@ fun LiquidBottomTabs(
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                lerp(1f, if (hybridMotion) 1.16f else 1.2f, dampedDragAnimation.pressProgress)
             }
         ) {
             Row(
@@ -303,7 +306,7 @@ fun LiquidBottomTabs(
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(0.1f)
+                            lensFillOverride ?: if (isLightTheme) Color.Black.copy(0.1f)
                             else Color.White.copy(0.1f),
                             alpha = 1f - progress
                         )

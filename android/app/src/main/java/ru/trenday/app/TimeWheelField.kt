@@ -36,7 +36,7 @@ internal fun TimeWheelField(value:String,onChange:(String)->Unit,label:String,en
     DiaryDialog(onDismissRequest={open=false},title={Text("Время · $label")},
         text={
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+                Box(Modifier.fillMaxWidth().height(44.dp).background(LocalTrenGlassTheme.current.reelSelection,RoundedCornerShape(14.dp)))
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Wheel(hours,23,"Часы",Modifier.weight(1f)){hours=it}
                     Text(":",fontSize=TrenDesignTokens.typeHeading.sp)
@@ -62,7 +62,7 @@ private fun Wheel(initial:Int,last:Int,label:String,modifier:Modifier,labels:Lis
     val textSize=with(androidx.compose.ui.platform.LocalDensity.current){TrenDesignTokens.typeHeading.sp.toPx()}
     val textColor=theme.text.toArgb()
     val change by rememberUpdatedState(onStep)
-    key(dark){
+    key(dark,last,labels){
         AndroidView(modifier=modifier.height(156.dp),factory={context->
             val style=if(dark)android.R.style.Theme_Material else android.R.style.Theme_Material_Light
             NumberPicker(ContextThemeWrapper(context,style)).apply{
@@ -96,7 +96,7 @@ private fun Wheel(initial:Int,last:Int,label:String,modifier:Modifier,labels:Lis
 @Composable
 internal fun ChoiceWheel(options:List<String>,selected:Int,onSelect:(Int)->Unit){
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-        Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+        Box(Modifier.fillMaxWidth().height(44.dp).background(LocalTrenGlassTheme.current.reelSelection,RoundedCornerShape(14.dp)))
         Wheel(selected,options.lastIndex,"Выбор",Modifier.fillMaxWidth(),options,onSelect)
     }
 }
@@ -112,7 +112,7 @@ internal fun ScheduleWheels(calendar:JSONObject,date:String,start:String,onDate:
     val m=start.substringAfter(':').toIntOrNull()?:0
     Text("Дата и время начала",fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-        Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+        Box(Modifier.fillMaxWidth().height(44.dp).background(LocalTrenGlassTheme.current.reelSelection,RoundedCornerShape(14.dp)))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Wheel(dates.indexOf(date).coerceAtLeast(0),dates.lastIndex,"Дата",Modifier.weight(2.4f),labels){onDate(dates[it])}
             Wheel(h,23,"Часы",Modifier.weight(1f)){onTime(String.format(Locale.ROOT,"%02d:%02d",it,m))}
@@ -138,7 +138,7 @@ internal fun PaymentDateWheel(value:String,label:String,today:String,enabled:Boo
     fun select(next:LocalDate){date=if(allowFuture)next else minOf(next,limit)}
     DiaryDialog(onDismissRequest={open=false},title={Text(label)},text={
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-            Box(Modifier.fillMaxWidth().height(44.dp).background(trenInsetFill(),RoundedCornerShape(14.dp)))
+            Box(Modifier.fillMaxWidth().height(44.dp).background(LocalTrenGlassTheme.current.reelSelection,RoundedCornerShape(14.dp)))
             Row(Modifier.fillMaxWidth()){
                 key(date.year,date.monthValue){
                     Wheel(date.dayOfMonth-1,dayCount-1,"День",Modifier.weight(1f),(1..dayCount).map{it.toString()}){select(date.withDayOfMonth(it+1))}
