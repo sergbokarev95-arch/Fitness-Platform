@@ -307,11 +307,12 @@ internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit
 }
 /** Selection is not a primary action. Keep its label and checkmark on a neutral surface. */
 @Composable
-internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,enabled:Boolean=true,unread:Int=0){
+internal fun TrenChoiceOption(label:String,selected:Boolean,onClick:()->Unit,enabled:Boolean=true,unread:Int=0,multiple:Boolean=false,grouped:Boolean=false){
     val theme=LocalTrenGlassTheme.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(TrenDesignTokens.fieldRadius.dp))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(grouped)0.dp else TrenDesignTokens.fieldRadius.dp))
         .background(if(theme.popupControls||LocalTrenCardContent.current)trenInsetFill() else theme.card)
-        .selectable(selected=selected,enabled=enabled,role=Role.RadioButton,onClick=onClick)
+        .then(if(multiple)Modifier.toggleable(value=selected,interactionSource=null,indication=null,enabled=enabled,role=Role.Checkbox,onValueChange={onClick()})
+            else Modifier.selectable(selected=selected,interactionSource=null,indication=null,enabled=enabled,role=Role.RadioButton,onClick=onClick))
         .heightIn(min=TrenDesignTokens.fieldHeight.dp).padding(horizontal=16.dp,vertical=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,color=if(enabled)theme.text else theme.muted)

@@ -108,13 +108,13 @@ internal fun NativeClientCardSection(page:CardPage,editing:Boolean,edit:()->Unit
 
 }
 @Composable
-internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,onChange:(String)->Unit){
+internal fun CardChoice(title:String,options:Map<String,String>,value:String,enabled:Boolean,emptyLabel:String="Не указано",onChange:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
     var anchor by remember{mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
         Text(title,fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
         CompositionLocalProvider(LocalTrenStandaloneAction provides true){
-            TrenDisclosureButton(options[value]?:"Не указано",expanded,{expanded=true},enabled=enabled,modifier=Modifier.trenMenuAnchor{anchor=it})
+            TrenDisclosureButton(options[value]?:emptyLabel,expanded,{expanded=true},enabled=enabled,modifier=Modifier.trenMenuAnchor{anchor=it})
         }
     }
     if(expanded){

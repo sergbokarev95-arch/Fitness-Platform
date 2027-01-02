@@ -1,8 +1,11 @@
 package ru.trenday.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import dev.appleuikit.glass.HybridDisclosure
+import dev.appleuikit.glass.hybridDisclosureDuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -62,7 +65,6 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
     var error by remember{mutableStateOf<String?>(null)}
     var mode by remember{mutableStateOf("view")}
     var rows by remember{mutableStateOf<List<ProgramRow>>(emptyList())}
-    var historyOpen by remember{mutableStateOf(false)}
     var templates by remember{mutableStateOf(false)}
     var title by remember{mutableStateOf("")}
     var discard by remember{mutableStateOf(false)}
@@ -100,10 +102,9 @@ internal fun NativeProgramDialog(token:String,groupId:String,clientId:String?,on
                         val actual=d.optJSONArray("actual")
                         val dates=d.getJSONArray("dates").let{a->(0 until a.length()).map{a.getString(it)}}
                         if(mode=="view"){
-                            if(dates.isNotEmpty())ShellButton("Выбрать из истории",{historyOpen=true},enabled=!busy)
-                            if(historyOpen)DiaryDialog(onDismissRequest={historyOpen=false},title={Text("Даты тренировок")},
-                                text={dates.forEach{day->ShellButton(TrenCalendarText.date(day),{historyOpen=false;selectDay(day)},selected=day==d.getString("date"))}},
-                                confirmButton={ShellButton("Отмена",{historyOpen=false})})
+                            if(dates.isNotEmpty())CardChoice("История тренировок",dates.associateWith{TrenCalendarText.date(it)},d.getString("date"),!busy,emptyLabel="Выбрать дату"){day->
+                                if(day!=d.getString("date"))selectDay(day)
+                            }
                             if(d.optBoolean("hasOlder"))Text("Последние 100 дат. Другие даты можно открыть вручную.",fontSize=TrenDesignTokens.typeCaption.sp)
                             if(d.optString("title").isNotBlank())Text(d.getString("title"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeHeading.sp)
                             if(plan.isEmpty())Text("На эту дату программа не составлена.")
@@ -248,14 +249,16 @@ private fun SharedWorkout(token:String,groupId:String,d:JSONObject,accept:(JSONO
     plan.forEachIndexed{i,row->
         Panel{
             val open=expanded==i
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{expanded=if(open)-1 else i},verticalAlignment=Alignment.CenterVertically){
+            val rotation by animateFloatAsState(if(open)90f else 0f,tween(hybridDisclosureDuration()),label="Workout disclosure")
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(interactionSource=null,indication=null,role=Role.Button){expanded=if(open)-1 else i},verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     Text("${i+1}. "+row.getString("name"),fontWeight=FontWeight.Medium)
                     Text("План: "+programLine(row,row.getString("unit")),color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),if(open)"Свернуть" else "Подробнее",Modifier.size(20.dp).rotate(if(open)90f else 0f))
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chevron_right),if(open)"Свернуть" else "Подробнее",Modifier.size(20.dp).rotate(rotation))
             }
-            if(open){
+            HybridDisclosure(open){
+              Column(verticalArrangement=Arrangement.spacedBy(TrenDesignTokens.formInnerGap.dp)){
                 row.optString("note").takeIf{it.isNotBlank()}?.let{Text(it)}
                 state.SaveableStateProvider("$day-$i"){
                     val seconds=when(row.getString("unit")){"seconds"->row.getInt("amount");"minutes"->60*row.getInt("amount");else->0}
@@ -277,6 +280,7 @@ private fun SharedWorkout(token:String,groupId:String,d:JSONObject,accept:(JSONO
                 if(editable&&sets.size<100)ShellButton("Добавить подход",{change(i,sets+ActualSet("",""))},enabled=!busy)
                 TrenFormField(notes[i],{v->if(v.length<=300)notes=notes.toMutableList().apply{this[i]=v}},
                     label={Text("Комментарий к выполнению")},enabled=editable&&!busy,modifier=Modifier.fillMaxWidth())
+              }
             }
         }
     }
@@ -300,7 +304,9 @@ private fun WorkoutTimer(label:String,seconds:Int){
             kotlinx.coroutines.delay(200)
         }
     }
-    Text(label+" · "+(if(left==0)"Время вышло" else clock(left)),fontWeight=FontWeight.Medium)
+    Text(label,fontSize=TrenDesignTokens.typeCaption.sp,color=LocalTrenGlassTheme.current.muted)
+    Text(if(left==0)"Время вышло" else clock(left),fontSize=TrenDesignTokens.typeHeading.sp,fontWeight=FontWeight.Medium,
+        style=LocalTextStyle.current.copy(fontFeatureSettings="tnum"))
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         TrenGlassAction(modifier=Modifier.weight(1f),onClick={
             if(end>0)end=0L else{
@@ -351,14 +357,8 @@ private fun WorkoutFields(title:String,rename:(String)->Unit,rows:List<ProgramRo
                 if(matches.isEmpty())Text("Ничего не найдено")
                 matches.forEach{x->
                     val active=x in chosen
-                    Row(Modifier.fillMaxWidth().background(theme.card).toggleable(value=active,enabled=active||chosen.size+rows.size<30,role=Role.Checkbox,
-                        onValueChange={chosen=if(active)chosen-x else chosen+x}).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=8.dp),
-                        verticalAlignment=Alignment.CenterVertically){
-                        Text(x.getString("name"),Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp)
-                        Box(Modifier.size(24.dp),contentAlignment=Alignment.Center){
-                            if(active)Text("✓",fontSize=TrenDesignTokens.typeHeading.sp,color=theme.accent)
-                        }
-                    }
+                    TrenChoiceOption(x.getString("name"),selected=active,onClick={chosen=if(active)chosen-x else chosen+x},
+                        enabled=active||chosen.size+rows.size<30,multiple=true,grouped=true)
                     HorizontalDivider(thickness=.5.dp,color=theme.separator)
                 }
                 Spacer(Modifier.height(64.dp))

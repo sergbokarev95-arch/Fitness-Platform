@@ -860,8 +860,8 @@ function profileHeading(key,title,nested){
   el(key+"-title").textContent=title;
   el(key+"-close").setAttribute("aria-label",nested?"Назад":"Закрыть");
 }
-function profileChoice(title,options,value,change){
-  const button=label("button",options[value],"secondary profile-choice");button.type="button";button.value=value;
+function profileChoice(title,options,value,change,emptyLabel="Не указано"){
+  const button=label("button",options[value]??emptyLabel,"secondary profile-choice");button.type="button";button.value=value;
   button.setAttribute("aria-haspopup","dialog");
   button.onclick=()=>{
     if(busy)return;
@@ -910,6 +910,17 @@ el("exercise-add").onclick=()=>{
   p.editing={id:crypto.randomUUID(),revision:0,name:"",category:p.category||"other",unit:"kg",archived:false};
   renderExercises();
 };
+function kitArchiveTabs(archived,onChange){
+  const tabs=label("div","","kit-segments");
+  tabs.dataset.count="2";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Активные и архивные");
+  let active=archived?1:0;
+  const buttons=["Активные","Архив"].map((caption,i)=>{
+    const b=label("button",caption,"secondary");b.type="button";
+    b.onclick=()=>{if(busy||active===i)return;active=i;paint();onChange(i===1);};return b;
+  });
+  function paint(){tabs.dataset.selected=String(active);buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===active)));}
+  tabs.append(...buttons);paint();return tabs;
+}
 function renderExercises(){
   const p=exercisePage;if(!p)return;
   const body=el("exercise-body");body.replaceChildren();el("exercise-note").textContent="";
@@ -931,12 +942,7 @@ function renderExercises(){
     return;
   }
   const search=el("exercise-search");search.value=p.query;
-  const tabs=label("div","","exercise-tabs");
-  for(const archive of [false,true]){
-    const tab=label("button",archive?"Архив":"Активные");tab.type="button";
-    tab.setAttribute("aria-pressed",String(p.archive===archive));
-    tab.onclick=()=>{p.archive=archive;renderExercises();};tabs.append(tab);
-  }
+  const tabs=kitArchiveTabs(p.archive,archive=>{p.archive=archive;el("exercise-add").hidden=archive;listItems();});
   const category=profileChoice("Категория",{"":"Все категории",...exerciseCategories},p.category,key=>{p.category=key;listItems();});
   const list=label("div","","exercise-list"),count=label("div","","hint");
   function listItems(){
@@ -1494,14 +1500,16 @@ function renderWorkout(body,d,save,dirty=()=>{}){
   if(editable&&!d.startedAt)summary.append(actionButton("Начать тренировку",()=>save("start",[]),"primary"));
   body.append(summary);
   d.plan.forEach((row,i)=>{
-    const card=label("details","","form-card"),title=label("summary","");
-    title.append(label("strong",(i+1)+". "+row.name),label("span","План: "+programLine(row,row.unit)));
-    card.append(title);
-    if(active&&i===0)card.open=true;
-    if(row.note)card.append(label("span",row.note));
+    const card=label("div","","form-card workout-exercise-card"),title=label("button","","workout-toggle"),info=label("span","","navigation-info");
+    title.type="button";
+    info.append(label("strong",(i+1)+". "+row.name),label("small","План: "+programLine(row,row.unit),"hint"));
+    title.append(info,label("span","","td-icon td-icon-chevron-right"));
+    const {clip,content}=kitDisclosure(title,active&&i===0);
+    card.append(title,clip);
+    if(row.note)content.append(label("span",row.note));
     const seconds=row.unit==="seconds"?row.amount:row.unit==="minutes"?60*row.amount:0;
-    if(seconds)card.append(workoutTimer("Упражнение",seconds));
-    if(row.rest)card.append(workoutTimer("Отдых",row.rest));
+    if(seconds)content.append(workoutTimer("Упражнение",seconds));
+    if(row.rest)content.append(workoutTimer("Отдых",row.rest));
     const list=label("div","","workout-sets"),entry=draft[i];
     function paint(){
       list.replaceChildren();
@@ -1520,9 +1528,9 @@ function renderWorkout(body,d,save,dirty=()=>{}){
       });
       if(editable&&entry.details.length<100)list.append(actionButton("Добавить подход",()=>{entry.details.push({amount:null,load:null});dirty();paint();}));
     }
-    paint();card.append(list);
+    paint();content.append(list);
     const note=document.createElement("input");note.maxLength=300;note.placeholder="Комментарий к выполнению";
-    note.value=entry.note;note.disabled=!editable;note.oninput=()=>{entry.note=note.value;dirty();};card.append(note);
+    note.value=entry.note;note.disabled=!editable;note.oninput=()=>{entry.note=note.value;dirty();};content.append(note);
     body.append(card);
   });
   if(editable){
@@ -1534,7 +1542,7 @@ function workoutTimer(title,seconds){
   const box=label("div","","workout-timer"),time=label("strong",""),toggle=label("button","Старт","secondary"),reset=label("button","Сбросить","secondary");
   let left=seconds*1000,end=0,handle;
   function paint(){
-    time.textContent=title+" · "+(left?workoutClock(Math.ceil(left/1000)):"Время вышло");
+    time.textContent=left?workoutClock(Math.ceil(left/1000)):"Время вышло";
     toggle.textContent=end?"Пауза":left&&left<seconds*1000?"Продолжить":"Старт";
     reset.hidden=!end&&left===seconds*1000;
   }
@@ -1550,7 +1558,7 @@ function workoutTimer(title,seconds){
     paint();
   };
   reset.onclick=()=>{clearInterval(handle);left=seconds*1000;end=0;paint();};
-  box.append(time,toggle,reset);paint();return box;
+  box.append(label("span",title,"workout-timer-label"),time,toggle,reset);paint();return box;
 }
 function workoutPicker(e,render){
   const dialog=el("payment-picker"),search=document.createElement("input"),list=label("div","","workout-options");
@@ -1565,7 +1573,7 @@ function workoutPicker(e,render){
     list.replaceChildren();
     for(const x of e.data.exercises){
       if(x.archived||category.value&&category.value!==x.category||!x.name.toLowerCase().includes(search.value.trim().toLowerCase()))continue;
-      const option=label("button",x.name,"secondary");
+      const option=label("button",x.name,"secondary choice-option");option.type="button";
       option.setAttribute("aria-pressed",String(selected.has(x)));
       option.disabled=!selected.has(x)&&e.rows.length+selected.size>=30;
       option.onclick=()=>{if(selected.has(x))selected.delete(x);else selected.add(x);results();};
@@ -1637,9 +1645,14 @@ function renderTemplates(p){
     p.workout={...t,data:p.data,rows:t.plan.map(x=>({...x}))};renderTemplates(p);
   }
   if(!e){
-    if(!p.oldTemplates)body.append(actionButton("Создать комплекс",()=>open({id:crypto.randomUUID(),title:"",revision:0,archived:false,plan:[]}),"primary"));
-    body.append(actionButton(p.oldTemplates?"К активным":"Архив комплексов",()=>{p.oldTemplates=!p.oldTemplates;renderTemplates(p);}));
-    templateCards(body,p.templates.filter(t=>t.archived===!!p.oldTemplates),p.data.exercises,open,false);return;
+    const list=label("div","","field");
+    const tabs=kitArchiveTabs(p.oldTemplates,archive=>{p.oldTemplates=archive;paint();});
+    function paint(){
+      list.replaceChildren();
+      if(!p.oldTemplates)list.append(actionButton("Создать комплекс",()=>open({id:crypto.randomUUID(),title:"",revision:0,archived:false,plan:[]}),"primary"));
+      templateCards(list,p.templates.filter(t=>t.archived===!!p.oldTemplates),p.data.exercises,open,false);
+    }
+    body.append(tabs,list);paint();return;
   }
   workoutFields(e,body,()=>renderTemplates(p));
   async function save(archived){
@@ -1686,9 +1699,12 @@ function renderPrograms(){
     return;
   }
   if(e.mode==="view"){
-    const history=document.createElement("select"),none=label("option","Выбрать дату из истории");none.value="";history.append(none);
-    for(const date of d.dates){const opt=label("option",numericDate(date));opt.value=date;history.append(opt);}
-    history.addEventListener("change",()=>{if(history.value)run(async()=>{const next=await api(programQuery(e,history.value));if(programPage!==e)return;e.data=next;renderPrograms();});});body.append(history);
+    if(d.dates.length){
+      const history=profileChoice("История тренировок",Object.fromEntries(d.dates.map(date=>[date,numericDate(date)])),d.date,date=>{
+        if(date!==d.date)run(async()=>{const next=await api(programQuery(e,date));if(programPage!==e)return;e.data=next;renderPrograms();});
+      },"Выбрать дату");
+      const field=label("div","","field");field.append(label("span","История тренировок"),history);body.append(field);
+    }
     if(d.hasOlder)body.append(label("p","Последние 100 дат. Другие даты можно выбрать в календаре.","hint"));
     if(d.title)body.append(label("h3",d.title));
     if(!d.plan.length)body.append(label("p","На эту дату программа не составлена.","hint"));
@@ -1846,16 +1862,20 @@ function clientBalance(body,d){
   }
   if(d.personal?.paidMinor)ledgerValues(body,"Персональные тренировки",[["Оплачено отдельно",paymentMoney(d.personal.paidMinor)]]);
 }
+function kitDisclosure(head,initial=false,contentClass=""){
+  const clip=label("div","","request-answer-clip"),content=label("div","","request-answer-content "+contentClass);
+  let expanded=initial;
+  function paint(){head.setAttribute("aria-expanded",String(expanded));content.inert=!expanded;}
+  head.addEventListener("click",()=>{expanded=!expanded;paint();});
+  clip.append(content);paint();return {clip,content};
+}
 function ledgerRow(title,subtitle,value){
   const row=label("div","","ledger-item"),head=label("button","","ledger-toggle"),info=label("span","");
-  const clip=label("div","","request-answer-clip"),content=label("div","","request-answer-content ledger-content");
-  head.type="button";head.setAttribute("aria-expanded","false");content.inert=true;
+  head.type="button";
   info.append(label("strong",title),label("small",subtitle));
   head.append(info,label("strong",value),label("span","","td-icon td-icon-chevron-right"));
-  clip.append(content);row.append(head,clip);
-  let expanded=false;
-  head.addEventListener("click",()=>{expanded=!expanded;head.setAttribute("aria-expanded",String(expanded));content.inert=!expanded;});
-  return {row,content};
+  const {clip,content}=kitDisclosure(head,false,"ledger-content");
+  row.append(head,clip);return {row,content};
 }
 function localStamp(iso){
   if(!iso)return "";

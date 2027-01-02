@@ -13,8 +13,8 @@ const helpers=[
  slice("const cardSections=","async function cardNavigate("),slice("function lessons(","function figures("),
  slice("function tariffPrice(","function toggleTariffCount("),slice("function numericDate(","function readResponse("),
  slice("function figures(","function paymentDateField("),slice("function paymentDateField(","async function submitPayment("),
- slice("function profileHeading(","async function exerciseBack("),slice("function renderExercises(","async function saveExercise("),
- slice("function renderSupport(","el(\"support-open\").addEventListener"),slice("function workoutPicker(","function workoutFields("),
+ slice("function profileHeading(","async function exerciseBack("),slice("function kitArchiveTabs(","async function saveExercise("),
+ slice("function renderSupport(","el(\"support-open\").addEventListener"),slice("function workoutClock(","function workoutPicker("),slice("function workoutPicker(","function workoutFields("),slice("function programAmount(","function renderPrograms("),
  slice("function renderHealth(","function workoutClock("),slice("function renderProgress(","function sessionChargeText("),
  lines(["exerciseCategories","exerciseUnits","supportCategories","supportStatuses","supportWarning","supportIssues","healthFields","healthConsent","measurementLabels"])
 ].join("\n");
@@ -74,6 +74,9 @@ function audit(scene,theme){
  if(["payment","monthly","date"].includes(scene)){
    paymentPage={screen:"pay",trainer:true,data:d};renderPayments();root=el("payments-dialog");root.showModal();
    if(scene==="date"){root.querySelector(".payment-date").click();root=el("payment-picker");}
+ }else if(scene==="workout-execution"){
+   paymentPage={screen:"training",trainer:false,data:d};cardHeader(paymentPage);root=el("payments-dialog");root.showModal();
+   renderWorkout(el("payments-body"),{date:d.today,today:d.today,plan:[{name:"Синтетическое упражнение",unit:"seconds",sets:1,amount:30,rest:60}],actual:[{sets:1,amount:20,note:"Комментарий"}]},()=>{});
  }else if(scene==="ledger"||scene==="attendance-period"){
    paymentPage={screen:scene==="ledger"?"receipts":"attendance",trainer:true,data:d};cardHeader(paymentPage);root=el("payments-dialog");root.showModal();
    const body=el("payments-body");
@@ -148,6 +151,9 @@ function audit(scene,theme){
      check(root.querySelectorAll(".workout-options button").length===1,"workout search filtering");
      root.querySelector(".workout-options button").click();
      check(!root.querySelector(".primary").disabled,"workout selection action");
+     const selected=root.querySelector(".workout-options button[aria-pressed=true]");
+     check(selected.classList.contains("choice-option"),"workout selection is not the common neutral choice");
+     check(style(selected).backgroundColor!==style(root.querySelector(".primary")).backgroundColor,"workout selection uses primary red");
    }
    clear.click();
    check(!input.value&&clear.disabled&&clear.tabIndex===-1,"clear must reset filter and hide action");
@@ -165,6 +171,19 @@ function audit(scene,theme){
    const veil=getComputedStyle(root,"::backdrop");check(veil.backdropFilter.includes("blur(24px)"),"popup veil blur");
    check(style(root).backdropFilter==="none","popup material not matte");
    check(veil.backgroundColor==="rgba(0, 0, 0, 0.3)","popup veil density");
+ }
+ if(scene==="workout-execution"){
+   const head=root.querySelector(".workout-toggle"),clip=root.querySelector(".request-answer-clip"),content=clip.firstElementChild;
+   check(content.inert&&rect(clip).height<1,"initial exercise disclosure");
+   head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
+   const note=content.querySelector("input[maxlength=300]"),timer=content.querySelector(".workout-timer strong");
+   check(!content.inert&&rect(clip).height>48&&note.value==="Комментарий","expanded workout controls");
+   check(timer.textContent==="00:30"&&style(timer).fontVariantNumeric==="tabular-nums","timer presentation");
+   note.value="Изменён";note.dispatchEvent(new Event("input"));
+   head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
+   check(content.inert&&rect(clip).height<1,"collapsed workout controls");
+   head.click();style(clip).gridTemplateRows;for(const a of root.getAnimations({subtree:true}))a.finish();
+   check(content.querySelector("input[maxlength=300]")===note&&note.value==="Изменён","disclosure lost draft");
  }
  if(scene==="ledger"){
    const head=root.querySelector(".ledger-toggle"),clip=root.querySelector(".request-answer-clip"),content=clip.firstElementChild;
@@ -198,7 +217,7 @@ function audit(scene,theme){
  return fail;
 }
 `;
-const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
+const cases=[];for(const [w,h] of [[360,740],[390,844],[430,932]])for(const theme of ["light","dark"])for(const scene of ["payment","monthly","date","ledger","attendance-period","workout-execution","health","progress","exercise","support","name","group","confirm","search","recovery","category","workout-search","profile-client","profile-multiple","profile-trainer","profile-offline"])cases.push({w,h,theme,scene});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trenday-form-audit-"));
 const flags=["--headless","--no-sandbox","--disable-dev-shm-usage","--allow-file-access-from-files","--disable-gpu","--force-device-scale-factor=1","--virtual-time-budget=10000"];
 try{

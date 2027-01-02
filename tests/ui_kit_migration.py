@@ -122,8 +122,25 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn('profileChoice("Период посещаемости"', js)
         self.assertIn('content.inert=!expanded', js)
         css = (ROOT / "pwa/account.css").read_text()
-        self.assertIn(":is(.request-answer-toggle,.ledger-toggle)[aria-expanded=true]+.request-answer-clip", css)
+        self.assertIn(":is(.request-answer-toggle,.ledger-toggle,.workout-toggle)[aria-expanded=true]+.request-answer-clip", css)
         self.assertIn(".ledger-item .td-icon{width:15px;height:15px;color:var(--muted);transition:transform 201ms}", css)
+
+    def test_training_catalogue_and_execution_share_kit(self):
+        exercise = (APP / "NativeExerciseDialog.kt").read_text()
+        self.assertIn('TrenNavigationRow(item.optString("name")', exercise)
+        program = (APP / "NativeProgramDialog.kt").read_text()
+        self.assertIn('CardChoice("История тренировок"', program)
+        self.assertIn("HybridDisclosure(open)", program)
+        self.assertIn("multiple=true,grouped=true", program)
+        self.assertIn('fontFeatureSettings="tnum"', program)
+        js = (ROOT / "pwa/account.js").read_text()
+        self.assertIn("kitArchiveTabs(p.archive", js)
+        self.assertIn("kitArchiveTabs(p.oldTemplates", js)
+        self.assertIn("kitDisclosure(title,active&&i===0)", js)
+        self.assertIn('profileChoice("История тренировок"', js)
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertNotIn(".workout-options button[aria-pressed=true]{background:var(--accent)", css)
+        self.assertIn(".workout-timer strong{width:100%;font-size:var(--td-type-heading)", css)
 
 if __name__ == "__main__":
     unittest.main()

@@ -162,6 +162,22 @@ function check(view,tab){
   assert.equal(workout.restored[0].details[0].load,18);
   assert.throws(()=>vm.runInContext('workoutPayload({plan:[{unit:"kg"}]},[{note:"",details:[{amount:null,load:20}]}])',context));
 
+  const workoutScreen=new Element();
+  context.renderWorkout(workoutScreen,{date:"2027-01-01",today:"2027-01-01",plan:[{name:"Synthetic drill",unit:"seconds",sets:1,amount:30,rest:60}],actual:[{sets:1,amount:20,note:"Saved comment"}]},()=>{});
+  const exerciseCard=workoutScreen.children[1],workoutHead=exerciseCard.children[0],workoutContent=exerciseCard.children[1].children[0];
+  assert.equal(workoutHead.attrs["aria-expanded"],"false");
+  assert.equal(workoutContent.inert,true);
+  workoutHead.click();
+  const note=workoutContent.children.at(-1),timer=workoutContent.children[0];
+  assert.equal(note.value,"Saved comment");
+  assert.equal(timer.children[1].textContent,"00:30");
+  note.value="Edited comment";note.oninput();
+  workoutHead.click();workoutHead.click();
+  assert.equal(workoutContent.inert,false);
+  assert.equal(workoutContent.children.at(-1),note);
+  assert.equal(note.value,"Edited comment");
+  assert.equal(workoutContent.children[0],timer);
+
   const event={delta:-1,week:"2026-12-28",date:"2026-12-30",start:"10:00",end:"11:00",
     createdAt:"2026-12-31T16:05:00+00:00",operationLocal:"2027-01-01 01:05",timezone:"Asia/Chita",markAtEvent:"absent"};
   const charge=context.chargeRow(event).children;
@@ -644,6 +660,16 @@ function check(view,tab){
   vm.runInContext('exercisePage={data:{exercises:[{id:"base:squat",name:"Test",custom:false,category:"legs",unit:"kg",revision:0,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];
   assert.equal(exerciseBody.children.at(-1).children.length,1);
+  const tabs=exerciseBody.children[1];
+  assert.equal(tabs.className,"kit-segments");
+  tabs.children[1].onclick();
+  assert.equal(tabs.dataset.selected,"1");
+  assert.equal(exerciseBody.children.at(-1).children.length,0);
+  assert.equal(elements["exercise-add"].hidden,true);
+  tabs.children[0].onclick();
+  assert.equal(tabs.dataset.selected,"0");
+  assert.equal(exerciseBody.children.at(-1).children.length,1);
+  assert.equal(elements["exercise-add"].hidden,false);
   const search=elements["exercise-search"],clear=elements["exercise-search-clear"];
   assert.equal(clear.disabled,true);
   search.value="nonexistent";search.oninput();

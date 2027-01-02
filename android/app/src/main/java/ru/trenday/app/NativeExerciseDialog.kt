@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -136,14 +135,8 @@ internal fun NativeExerciseDialog(token:String,groupId:String,onDismiss:()->Unit
                     val bottom=if(item===rows.last())20.dp else 0.dp
                     Surface(color=scheme.surface,shape=RoundedCornerShape(top,top,bottom,bottom)){
                         Column{
-                            Row(Modifier.fillMaxWidth().clickable(enabled=!busy){editing=item;error=null}
-                                .padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Text(item.optString("name"),fontWeight=FontWeight.Medium,fontSize=TrenDesignTokens.typeBody.sp)
-                                    Text(exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""),fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
-                                }
-                                Icon(painterResource(R.drawable.ic_chevron_right),"Изменить",Modifier.size(18.dp),tint=scheme.onSurfaceVariant)
-                            }
+                            TrenNavigationRow(item.optString("name"),{editing=item;error=null},enabled=!busy,grouped=true,
+                                subtitle=exerciseCategories[item.optString("category")].orEmpty()+" · "+exerciseUnits[item.optString("unit")].orEmpty()+(if(custom)" · Своё" else ""))
                             if(item!==rows.last())HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=LocalTrenGlassTheme.current.separator)
                         }
                     }

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.*
@@ -98,7 +99,7 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
                             val rows=days.optJSONArray(day.toString())?.objects().orEmpty()
                             val done=rows.any{it.optBoolean("completed")}
                             val pending=rows.any{!it.optBoolean("completed")}
-                            Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable{selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)){
+                            Column(Modifier.weight(1f).height(dayHit).semantics{contentDescription=TrenCalendarText.day(day)+(if(done)" · есть состоявшиеся" else "")+(if(pending)" · есть незавершённые" else "")}.clickable(interactionSource=null,indication=null,role=Role.Button){selected=day},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)){
                                 Box(Modifier.size(30.dp).background(if(selected==day)scheme.surfaceVariant else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){
                                     Text(n.toString(),fontSize=TrenDesignTokens.typeBody.sp,color=if(selected==day||day.toString()==today)scheme.primary else scheme.onSurface)
                                 }
@@ -131,7 +132,18 @@ internal fun NativeTrainingHub(token:String,gid:String,client:Boolean,foreground
         }
         if(!client&&(d.optJSONArray("clients")?.length()?:0)>0){
             if(chooseClient)DiaryDialog({chooseClient=false},title={Text("Выбрать клиента")},text={
-                DiaryGroup(d.getJSONArray("clients").objects()){row->TrenNavigationRow(row.getString("name"),{chooseClient=false;member=row},grouped=true,gridAligned=true)}
+                val exit=LocalTrenPopupExit.current
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp)){
+                    val clients=d.getJSONArray("clients").objects()
+                    items(clients.size){index->
+                        val row=clients[index]
+                        TrenNavigationRow(row.getString("name"),{
+                            val select={chooseClient=false;member=row}
+                            if(exit!=null)exit(select) else select()
+                        },grouped=true,gridAligned=true)
+                        if(index<clients.lastIndex)dev.appleuikit.glass.GlassDivider(LocalTrenGlassTheme.current,Modifier.padding(start=16.dp))
+                    }
+                }
             },confirmButton={ShellButton("Закрыть",{chooseClient=false})})
         }
         member?.let{row->
