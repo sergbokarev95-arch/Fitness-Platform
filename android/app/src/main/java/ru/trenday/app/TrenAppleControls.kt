@@ -2,6 +2,9 @@ package ru.trenday.app
 
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.focus.onFocusChanged
+import dev.appleuikit.glass.hybridDisclosureDuration
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -228,17 +231,18 @@ internal fun TrenFormField(
     val theme=LocalTrenGlassTheme.current
     val scheme=MaterialTheme.colorScheme
     val ink=if(enabled)theme.text else theme.muted
+    var focused by remember{mutableStateOf(false)}
     androidx.compose.foundation.text.BasicTextField(
         value=value,onValueChange=onValueChange,enabled=enabled,readOnly=readOnly,
         singleLine=singleLine,minLines=minLines,maxLines=maxLines,
         keyboardOptions=keyboardOptions,visualTransformation=visualTransformation,
         textStyle=LocalTextStyle.current.copy(fontSize=TrenDesignTokens.typeBody.sp,lineHeight=24.sp,color=ink),
         cursorBrush=androidx.compose.ui.graphics.SolidColor(scheme.primary),
-        modifier=modifier.fillMaxWidth().then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
+        modifier=modifier.fillMaxWidth().onFocusChanged{focused=it.isFocused}.then(if(isError)Modifier.semantics{error("Проверь значение")} else Modifier),
         decorationBox={inner->
             Column(Modifier.fillMaxWidth().heightIn(min=TrenDesignTokens.fieldHeight.dp)
-                .background(theme.card,shape)
-                .then(if(isError)Modifier.border(1.dp,scheme.error,shape) else if(outlined)Modifier.border(.8.dp,theme.separator,shape) else Modifier)
+                .background(if(outlined&&!readOnly)theme.fieldFill else theme.card,shape)
+                .then(if(isError)Modifier.border(1.dp,scheme.error,shape) else if(outlined&&focused)Modifier.border(1.dp,theme.accent,shape) else if(outlined)Modifier.border(.8.dp,theme.separator,shape) else Modifier)
                 .padding(horizontal=16.dp,vertical=4.dp),verticalArrangement=Arrangement.Center){
                 if(label!=null&&(value.isNotEmpty()||placeholder!=null))
                     CompositionLocalProvider(LocalContentColor provides theme.muted){
@@ -293,9 +297,10 @@ internal fun TrenActionGroup(content:@Composable ColumnScope.()->Unit){
 }
 @Composable
 internal fun TrenDisclosureButton(label:String,expanded:Boolean,onClick:()->Unit,enabled:Boolean=true,modifier:Modifier=Modifier){
+    val rotation by animateFloatAsState(if(expanded)-90f else 90f,tween(hybridDisclosureDuration()),label="Disclosure")
     TrenGlassAction(onClick=onClick,modifier=modifier.fillMaxWidth(),enabled=enabled){
         Text(label,Modifier.weight(1f),fontSize=TrenDesignTokens.typeBody.sp,textAlign=TextAlign.Start)
-        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp).rotate(if(expanded)-90f else 90f),tint=LocalTrenGlassTheme.current.muted)
+        Icon(painterResource(R.drawable.ic_chevron_right),null,Modifier.size(18.dp).rotate(rotation),tint=LocalTrenGlassTheme.current.muted)
     }
 }
 /** Selection is not a primary action. Keep its label and checkmark on a neutral surface. */

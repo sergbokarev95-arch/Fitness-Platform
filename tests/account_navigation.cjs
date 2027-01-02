@@ -608,6 +608,15 @@ function check(view,tab){
   vm.runInContext('exercisePage={data:{exercises:[{id:"base:squat",name:"Test",custom:false,category:"legs",unit:"kg",revision:0,archived:false}]},query:"",category:"",archive:false};renderExercises()',context);
   const exerciseBody=elements["exercise-body"];
   assert.equal(exerciseBody.children.at(-1).children.length,1);
+  const search=elements["exercise-search"],clear=elements["exercise-search-clear"];
+  assert.equal(clear.disabled,true);
+  search.value="nonexistent";search.oninput();
+  assert.equal(exerciseBody.children.at(-1).children.length,0);
+  assert.equal(clear.disabled,false);
+  clear.onclick();
+  assert.equal(search.value,"");
+  assert.equal(clear.disabled,true);
+  assert.equal(exerciseBody.children.at(-1).children.length,1);
   exerciseBody.children.at(-1).children[0].onclick();
   assert.equal(elements["exercise-title"].textContent,"Изменить упражнение");
   assert.ok(exerciseBody.children.some(x=>x.textContent==="В архив"));

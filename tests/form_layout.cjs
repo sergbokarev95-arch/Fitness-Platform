@@ -125,12 +125,23 @@ function audit(scene,theme){
  if(scene==="search"||scene==="workout-search"){
    const input=scene==="search"?el("exercise-search"):root.querySelector(".kit-search-input");check(style(input).backdropFilter.includes("blur(4px)"),"search lost optical blur");
    check(style(input).backgroundColor=== (theme==="light"?"rgba(255, 255, 255, 0.7)":"rgba(23, 23, 23, 0.7)"),"search tint is not kit material: "+style(input).backgroundColor);
+   const clear=root.querySelector(".kit-search-clear");
+   check(clear.disabled&&clear.tabIndex===-1,"empty search clear must be inactive");
+   input.value="гребной";input.dispatchEvent(new Event("input"));
+   check(!clear.disabled&&clear.dataset.visible==="true","search clear not disclosed");
+   style(clear).width;for(const a of root.getAnimations({subtree:true}))a.finish();
+   check(rect(clear).width>=47.9&&rect(clear).right<=box.right+1,"clear button clipped");
    if(scene==="workout-search"){
-     input.value="гребной";input.dispatchEvent(new Event("input"));
      check(root.querySelectorAll(".workout-options button").length===1,"workout search filtering");
      root.querySelector(".workout-options button").click();
      check(!root.querySelector(".primary").disabled,"workout selection action");
    }
+   clear.click();
+   check(!input.value&&clear.disabled&&clear.tabIndex===-1,"clear must reset filter and hide action");
+   if(scene==="workout-search"){
+     check(root.querySelectorAll(".workout-options button").length===2,"clear did not restore workout results");
+     check(!root.querySelector(".primary").disabled,"clear lost exercise selection");
+   }else check(exercisePage.query==="","catalogue filter did not reset");
  }
  if(scene==="category"){
    const wheel=root.querySelector(".date-drum");check(wheel.children.length>5,"category wheel missing options");

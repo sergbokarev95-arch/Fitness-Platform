@@ -451,6 +451,19 @@ function bindForm(id, fn) {
   form.addEventListener("submit",event=>{event.preventDefault();const button=form.querySelector('button[type="submit"]');run(()=>fn(formData(form),form),button);});
 }
 function label(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
+// The same search clear action for catalogue and workout picker. Keep input,
+// keyboard and result callbacks intact, and animate only the trailing control.
+function bindKitSearch(search,clear,onInput){
+  function paint(){
+    const visible=search.value.length>0;
+    clear.dataset.visible=String(visible);clear.disabled=!visible;
+    clear.tabIndex=visible?0:-1;clear.setAttribute("aria-hidden",String(!visible));
+  }
+  search.oninput=()=>{paint();onInput();};
+  clear.onclick=()=>{if(clear.disabled)return;search.value="";search.oninput();search.focus?.();};
+  paint();
+}
+
 function actionButton(text,fn,cls="secondary",local=false){const b=label("button",text,cls);b.type="button";b.dataset.onlineOnly=String(!local);b.disabled=Boolean(offlineSnapshot)&&!local;b.addEventListener("click",()=>{if(!offlineSnapshot||local)run(fn,b);});return b;}
 function navigationRow(text,fn,local=false){return actionButton(text,fn,"navigation-row",local);}
 
@@ -937,7 +950,7 @@ function renderExercises(){
       list.append(row);
     }
   }
-  search.oninput=()=>{p.query=search.value;listItems();};
+  bindKitSearch(search,el("exercise-search-clear"),()=>{p.query=search.value;listItems();});
   body.append(navigationRow("Комплексы тренировок",async()=>{
     const data=await api(templatePath(p.gid));if(exercisePage!==p)return;
     p.templates=data.templates;p.oldTemplates=false;renderTemplates(p);
@@ -1561,14 +1574,16 @@ function workoutPicker(e,render){
     if(!list.children.length)list.append(label("p","Ничего не найдено"));
     add.textContent="Добавить · "+selected.size;add.disabled=!selected.size;
   }
-  search.oninput=category.onchange=results;
+  category.onchange=results;
+  const clear=label("button","","kit-search-clear");clear.type="button";clear.setAttribute("aria-label","Очистить поиск");clear.append(label("span","×"));
+  bindKitSearch(search,clear,results);
   cancel.onclick=()=>dialog.close();
   add.onclick=()=>{
     for(const x of selected)e.rows.push({exerciseId:x.id,exerciseRevision:x.revision,name:x.name,unit:x.unit,sets:1,amount:1,load:["kg","machine"].includes(x.unit)?0:null,note:""});
     dialog.close();render();
   };
   const searchRegion=label("div","","workout-search-region"),searchBar=label("div","","exercise-search-bar workout-search-bar");
-  searchBar.append(search);searchRegion.append(list,searchBar);
+  const searchControl=label("div","","kit-search-control");searchControl.append(search,clear);searchBar.append(searchControl);searchRegion.append(list,searchBar);
   dialog.setAttribute("aria-label","Упражнения");dialog.replaceChildren(category,searchRegion,add,cancel);
   results();openOverlay(dialog);
 }

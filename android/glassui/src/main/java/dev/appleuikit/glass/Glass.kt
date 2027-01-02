@@ -2,6 +2,13 @@ package dev.appleuikit.glass
 
 import android.os.Build
 import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -47,7 +54,8 @@ import com.kyant.backdrop.catalog.components.*
     val popupBlur:Dp=24.dp, val popupEdge:Dp=16.dp, val popupRadius:Dp=28.dp,
     val popupFill:Color=if(dark)Color(0xFF101012) else Color.White,
     val separator:Color=if(dark)Color(0xFF393939) else Color(0xFFD8D8DC),
-    val hybridMotion:Boolean=false
+    val hybridMotion:Boolean=false,
+    val fieldFill:Color=if(dark)Color(0xFF2D2D32) else Color(0xFFE2E4EB)
 ) {
     val tint get() = if (dark) Color(0xFF171717).copy(alpha=.70f) else Color.White.copy(alpha=.70f)
     val buttonTint get() = if(dark) Color.White.copy(alpha=.10f) else Color.White.copy(alpha=.60f)
@@ -156,13 +164,25 @@ import com.kyant.backdrop.catalog.components.*
 }
 
 @Composable fun GlassSearch(value: String, onChange:(String)->Unit, backdrop:LayerBackdrop, theme:GlassTheme, modifier:Modifier=Modifier,placeholder:String="Поиск компонентов",enabled:Boolean=true) {
-    BasicTextField(value=value,onValueChange=onChange,enabled=enabled,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
-        modifier=modifier.fillMaxWidth().glassSurface(backdrop,theme).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=10.dp),
-        decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
-            Box(Modifier.weight(1f)) { if(value.isEmpty()) Text(placeholder,color=theme.muted,fontSize=17.sp); inner() }
-            if(enabled&&value.isNotEmpty()) Text("✕",color=theme.muted,modifier=Modifier.clickable{onChange("")}.padding(6.dp))
-        }})
+    // ReferenceComponents Input: clear control expands out of the field and
+    // returns on clear. Keep the approved live search material and single recording.
+    val ms=hybridDisclosureDuration()
+    Row(modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        BasicTextField(value=value,onValueChange=onChange,enabled=enabled,singleLine=true,textStyle=TextStyle(color=theme.text,fontSize=17.sp,fontFeatureSettings="tnum"),cursorBrush=SolidColor(theme.accent),
+            modifier=Modifier.weight(1f).glassSurface(backdrop,theme).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=10.dp),
+            decorationBox={ inner -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Search,contentDescription="Поиск",tint=theme.muted)
+                Box(Modifier.weight(1f)) { if(value.isEmpty()) Text(placeholder,color=theme.muted,fontSize=17.sp,maxLines=1); inner() }
+            }})
+        AnimatedVisibility(enabled&&value.isNotEmpty(),enter=expandHorizontally(tween(ms))+fadeIn(tween(ms))+scaleIn(initialScale=.4f),
+            exit=shrinkHorizontally(tween(ms/2))+fadeOut(tween(ms/2))){
+            Box(Modifier.padding(start=5.dp)){
+                GlassButton(backdrop,theme,Modifier.size(48.dp),enabled=enabled,contentPadding=PaddingValues(0.dp),onClick={onChange("")}){
+                    Icon(androidx.compose.material.icons.Icons.Default.Close,"Очистить поиск",tint=theme.text)
+                }
+            }
+        }
+    }
 }
 
 /** Segmented selection with a single draggable liquid lens. */

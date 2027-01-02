@@ -19,6 +19,7 @@ internal object TrenGlassAppearance {
             text=Color(if(dark)TrenDesignTokens.nightText else TrenDesignTokens.dayText),
             muted=Color(if(dark)TrenDesignTokens.nightMuted else TrenDesignTokens.dayMuted),
             separator=Color(if(dark)TrenDesignTokens.nightLine else TrenDesignTokens.dayLine),
+            fieldFill=Color(if(dark)TrenDesignTokens.nightFieldFill else TrenDesignTokens.dayFieldFill),
             popupBlur=TrenDesignTokens.glassPopupBlur.dp,popupEdge=TrenDesignTokens.glassPopupEdge.dp,
             popupRadius=TrenDesignTokens.glassPopupRadius.dp,popupFill=Color(if(dark)TrenDesignTokens.nightPopupFill else TrenDesignTokens.dayPopupFill))
 }

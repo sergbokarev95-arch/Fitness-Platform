@@ -21,7 +21,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import dev.appleuikit.glass.GlassCard
@@ -270,12 +269,8 @@ internal fun AccessFields(content:@Composable ColumnScope.()->Unit){
 internal fun AccessField(label:String,value:String,enabled:Boolean,first:Boolean=false,
     type:KeyboardType=KeyboardType.Text,last:Boolean=false,change:(String)->Unit){
     val theme=LocalTrenGlassTheme.current
-    val clear=Color.Transparent
     if(!first)GlassDivider(theme,Modifier.padding(start=16.dp))
-    TextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,singleLine=true,placeholder={Text(label)},
+    TrenFormField(value,change,Modifier.fillMaxWidth(),enabled=enabled,singleLine=true,placeholder={Text(label)},outlined=false,
         keyboardOptions=KeyboardOptions(keyboardType=type,imeAction=if(last)ImeAction.Done else ImeAction.Next),
-        visualTransformation=if(type==KeyboardType.Password)PasswordVisualTransformation() else VisualTransformation.None,
-        colors=TextFieldDefaults.colors(focusedContainerColor=clear,unfocusedContainerColor=clear,disabledContainerColor=clear,
-            focusedIndicatorColor=clear,unfocusedIndicatorColor=clear,disabledIndicatorColor=clear,
-            focusedPlaceholderColor=theme.muted,unfocusedPlaceholderColor=theme.muted,focusedTextColor=theme.text,unfocusedTextColor=theme.text))
+        visualTransformation=if(type==KeyboardType.Password)PasswordVisualTransformation() else VisualTransformation.None)
 }

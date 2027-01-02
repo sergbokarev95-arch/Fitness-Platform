@@ -77,5 +77,25 @@ class UiKitMigration(unittest.TestCase):
         self.assertIn("--td-switch-on:var(--accent)", css)
         self.assertIn("--td-reel-selection:rgba(0,0,0,.05)", css)
 
+    def test_input_and_disclosure_use_shared_material_and_motion(self):
+        glass = (KIT / "dev/appleuikit/glass/Glass.kt").read_text()
+        search = glass.split("fun GlassSearch(", 1)[1].split("/** Segmented", 1)[0]
+        self.assertIn("glassSurface(backdrop,theme)", search)
+        self.assertIn("expandHorizontally(tween(ms))", search)
+        self.assertIn("shrinkHorizontally(tween(ms/2))", search)
+        controls = (APP / "TrenAppleControls.kt").read_text()
+        self.assertIn("theme.fieldFill else theme.card", controls)
+        self.assertIn("onFocusChanged{focused=it.isFocused}", controls)
+        auth = (APP / "NativeSessionUi.kt").read_text()
+        self.assertIn("TrenFormField(value,change", auth)
+        self.assertIn("PasswordVisualTransformation()", auth)
+        for screen in ("NativeRequestsPanel.kt", "NativeDraftEditor.kt"):
+            self.assertIn("HybridDisclosure(", (APP / screen).read_text())
+        css = (ROOT / "pwa/account.css").read_text()
+        self.assertIn("background:var(--field-fill)", css)
+        self.assertIn("grid-template-rows 201ms", css)
+        js = (ROOT / "pwa/account.js").read_text()
+        self.assertEqual(js.count("bindKitSearch("), 3) # definition + two real callers
+
 if __name__ == "__main__":
     unittest.main()

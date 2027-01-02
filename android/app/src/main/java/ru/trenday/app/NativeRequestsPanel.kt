@@ -1,10 +1,6 @@
 package ru.trenday.app
 
 import androidx.compose.foundation.background
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -240,8 +236,7 @@ internal fun NativeRequestsPanel(token:String,groupId:String,dark:Boolean,foregr
                     }
                 }
                 if(done)CompositionLocalProvider(LocalTrenStandaloneAction provides true){TrenDisclosureButton(if(expanded)"Свернуть ответы" else "Показать ответы · $answered из $total",expanded,{expanded=!expanded})}
-                androidx.compose.animation.AnimatedVisibility(visible=collection!="not_open"&&(!done||expanded),
-                    enter=expandVertically(expandFrom=Alignment.Top)+fadeIn(),exit=shrinkVertically(shrinkTowards=Alignment.Top)+fadeOut()){
+                dev.appleuikit.glass.HybridDisclosure(visible=collection!="not_open"&&(!done||expanded)){
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                     for(client in clients.sortedBy{it.optBoolean("excluded")||it.optJSONObject("response")!=null}){
                     val id=client.getString("id")

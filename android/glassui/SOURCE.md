@@ -14,3 +14,7 @@ Pinned upstream: [Apple UI Kit](https://github.com/sergbokarev95-arch/Apple-UI-K
 ## Hybrid 2.0 alpha.6 — steps 2–3
 
 Compact popovers now serve group actions and short selections through native-window-safe adapters. DampedDragAnimation follows the pinned alpha.6 source (opt-in hybrid dock physics); LiquidBottomTabs carries its hybrid spring, press scale and lens-fill overrides. TrenDay keeps the onReselect path, existing optical container, and readable 14sp dock labels. LiquidToggle and LiquidSlider adopt alpha.6 material overrides but retain the established full-width horizontal gestures and cancellation logic. Circular calendar segments preserve their own safe light-day sampling and sizing. Standard segments use the upstream material roles. The alpha.6 native kit contains no standalone date/time reel; the existing accessible NumberPicker and PWA scroll-snap reels reuse its reelSelection palette at existing font size.
+
+## Step 4
+
+The pinned demo's ReferenceComponents.kt Input uses AnimatedVisibility (expand/fade/scale on clear) and the Accordion uses 300ms × pace. GlassSearch adapts this exact clear sequence with the existing live glass and content-slot button; HybridDisclosure shares its timing across production lists with native expand/shrink. Ordinary form fields use the shared matte palette to avoid allocating a new optical layer per row; the user-facing search retains the original renderer and dimensions.

@@ -317,8 +317,9 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                             if(clients.isEmpty())Text("В группе нет доступных клиентов.")
                             else {
                                 TrenDisclosureButton(chosen?.getString("name")?:"Выбрать клиента",expanded,{expanded=!expanded},enabled=!busy)
-                                if(expanded)Column(Modifier.fillMaxWidth().heightIn(max=232.dp)
-                                    .background(scheme.surfaceVariant,RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState())){
+                                dev.appleuikit.glass.HybridDisclosure(expanded){
+                                Column(Modifier.fillMaxWidth().heightIn(max=232.dp)
+                                    .background(LocalTrenGlassTheme.current.card,RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState())){
                                     for(p in clients){
                                         val other=rows.filter{(_,r)->r.getJSONArray("members").objects().any{it.getString("id")==p.getString("id")}}
                                         Column(Modifier.fillMaxWidth().clickable(enabled=!busy){chosen=p;expanded=false}
@@ -327,6 +328,7 @@ internal fun NativeDraftDay(calendar:JSONObject,day:JSONObject,token:String,grou
                                             if(other.isNotEmpty())Text("Уже есть занятие в "+other.joinToString(", "){it.value.getString("start")},fontSize=TrenDesignTokens.typeCaption.sp,color=scheme.onSurfaceVariant)
                                         }
                                     }
+                                }
                                 }
                             }
                             Text(if(regular)"Обычная тренировка без заявки. Списать занятие можно после тренировки." else if(published)"Клиент получит уведомление. Оплата отдельно." else "Оплата отдельно. Клиент увидит занятие после утверждения.",fontSize=TrenDesignTokens.typeCaption.sp)
