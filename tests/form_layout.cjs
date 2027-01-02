@@ -30,7 +30,7 @@ function show(id){el("profile").hidden=true;el(id).hidden=false;}function clearG
 function run(fn){fn()}
 let overlayAnchor=null;
 `+helpers+`
-function audit(scene,theme){
+function audit(scene,theme,capture=false){
  const fail=[],check=(v,msg)=>{if(!v)fail.push(msg)},style=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
  document.documentElement.dataset.theme=theme;document.body.className="signed-in";
  for(const e of document.querySelectorAll(".view"))e.hidden=true;
@@ -122,6 +122,7 @@ function audit(scene,theme){
  else if(scene==="group"){el("profile").hidden=true;el("group").hidden=false;el("trainer-tools").hidden=false;root=el("group-create-dialog");root.showModal();el("group-create-name").value="Синтетическая группа";}
  else if(scene==="confirm"){root=el("app-confirm-dialog");el("app-confirm-title").textContent="Подтвердить оплату?";root.showModal();}
  for(const d of document.querySelectorAll("dialog[open]")){style(d).transform;for(const a of d.getAnimations({subtree:true}))a.finish();}
+ if(capture)return fail; // preserve the initial screen, not the state after interaction assertions
  const visible=e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=="hidden";
  function rgb(s){return s.match(/[\\d.]+/g)?.slice(0,3).map(Number)}
  function lum(c){return c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)}
@@ -223,6 +224,8 @@ function audit(scene,theme){
    check(box.left>=15.9&&box.right<=innerWidth-15.9&&box.top>=15.9&&box.bottom<=innerHeight-15.9,"compact choice viewport");
    check(box.top>=origin.bottom-1||box.bottom<=origin.top+1,"compact choice not adjacent to trigger");
    check(root.style.getPropertyValue("--popup-origin-y")!=="","compact choice missing origin");
+   root.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:1,clientY:1}));check(!root.open&&source.value==="0","outside dismissed without committing");
+   source.click();check(root.open,"compact choice did not reopen");
    root.querySelectorAll(".choice-option")[1].click();check(source.value==="1"&&!root.open,"compact choice not committed");
  }
  if(scene==="attendance-period"){
@@ -285,7 +288,9 @@ try{
    const out=path.resolve(process.env.TRENDAY_UI_SCREENSHOTS);fs.mkdirSync(out,{recursive:true});
    for(const [i,c] of cases.entries())if(c.w===390){
      const img=path.join(out,c.scene+"-"+c.theme+".png");
-     fs.writeFileSync(path.join(dir,"capture.html"),'<!doctype html><html><body style="margin:0;overflow:hidden">'+frames[i]+'</body></html>');
+     const script=fixture+"\nwindow.addEventListener('load',()=>audit("+JSON.stringify(c.scene)+","+JSON.stringify(c.theme)+",true));";
+     fs.writeFileSync(path.join(dir,"capture-scene.html"),template.replace("</body>","<script>"+script+"</"+"script></body>"));
+     fs.writeFileSync(path.join(dir,"capture.html"),'<!doctype html><html><body style="margin:0;overflow:hidden"><iframe width="390" height="844" src="capture-scene.html" style="border:0;display:block"></iframe></body></html>');
      const r=spawnSync(chrome,[...flags,"--hide-scrollbars","--window-size=390,844","--screenshot="+img,pathToFileURL(path.join(dir,"capture.html")).href],{encoding:"utf8",timeout:60000});
      assert.equal(r.status,0,r.stderr);const png=fs.readFileSync(img);assert.ok(png.length>5000&&png.readUInt32BE(16)===390&&png.readUInt32BE(20)===844,img+" screenshot not rendered at target size");
    }

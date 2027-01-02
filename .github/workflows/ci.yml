@@ -42,6 +42,15 @@ jobs:
       - run: python tools/generate_design_tokens.py --check
       - run: python tests/ui_kit_migration.py
       - run: node tests/form_layout.cjs
+        env:
+          TRENDAY_UI_SCREENSHOTS: ${{ github.ref == 'refs/heads/migration/apple-ui-kit-2' && 'ui-screenshots' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/migration/apple-ui-kit-2'
+        with:
+          name: TrenDay-PWA-visual-audit
+          path: ui-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7
       - run: node tests/workout_layout.cjs
       - run: python -m unittest backend.test_app backend.test_pwa backend.test_push_probe backend.test_optimizer backend.test_accounts -v
       - run: node --check pwa/app.js && node --check pwa/sw.js && node --check pwa/design.js && node --check pwa/account.js && node --check pwa/dock.js && node --check pwa/startup-theme.js

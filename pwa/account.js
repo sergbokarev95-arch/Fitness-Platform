@@ -17,7 +17,7 @@ document.addEventListener("pointerdown",e=>{
 function openOverlay(dialog,source=null){
   if(dialog===el("payment-picker")||dialog===el("choice-picker")){
     dialog.dataset.compact=String(Boolean(source));
-    if(!source){dialog.style.left="";dialog.style.top="";}
+    if(!source){dialog.style.left="";dialog.style.top="";dialog.style.maxHeight="";dialog.style.maxWidth="";}
   }
   const compact=Boolean(source);
   const sourceRect=source?.getBoundingClientRect?.();
@@ -28,6 +28,10 @@ function openOverlay(dialog,source=null){
     const viewport=window.visualViewport;
     const leftEdge=viewport?.offsetLeft||0,topEdge=viewport?.offsetTop||0;
     const rightEdge=leftEdge+(viewport?.width||innerWidth),bottomEdge=topEdge+(viewport?.height||innerHeight);
+    // A keyboard or zoom can shrink the visible viewport below the layout viewport.
+    // Constrain the actual box before measuring its position; long menus scroll.
+    dialog.style.maxWidth=Math.max(0,rightEdge-leftEdge-32)+"px";
+    dialog.style.maxHeight=Math.max(0,bottomEdge-topEdge-32)+"px";
     const width=dialog.offsetWidth,height=dialog.offsetHeight;
     const left=Math.max(leftEdge+16,Math.min(sourceRect.left,rightEdge-width-16));
     const above=sourceRect.bottom+height+4>bottomEdge-16&&sourceRect.top-topEdge>bottomEdge-sourceRect.bottom;
@@ -43,6 +47,15 @@ function openOverlay(dialog,source=null){
   const y=anchor?anchor.y-(r.top+r.height/2)+dialog.offsetHeight/2:dialog.offsetHeight/2;
   dialog.style.setProperty("--popup-origin-x",x+"px");
   dialog.style.setProperty("--popup-origin-y",y+"px");
+}
+// All compact menus dismiss on the outside without committing a choice.
+for(const id of ["group-action-menu","chat-menu","payment-picker","choice-picker"]){
+  const dialog=el(id);
+  dialog.addEventListener("click",event=>{
+    if(dialog.dataset.compact!=="true"||event.target!==dialog)return;
+    const r=dialog.getBoundingClientRect?.();
+    if(r&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))dialog.close();
+  });
 }
 const views = ["loading","registration","login","dashboard","join","group","settings","work","calendar","workouts","exception","requests","chat","profile","app-settings"];
 let account = null, groups = [], currentGroup = null, kind = "trainer", busy = false;
@@ -800,7 +813,6 @@ el("group-add-open").addEventListener("click",()=>{
 });
 el("group-action-close").addEventListener("click",closeGroupActionMenu);
 el("group-action-menu").addEventListener("close",()=>el("group-add-open").setAttribute("aria-expanded","false"));
-el("group-action-menu").addEventListener("click",e=>{if(e.target===el("group-action-menu"))closeGroupActionMenu();});
 el("group-settings-open").addEventListener("click",()=>{
   if(!canUseGroupActions())return;
   hapticTick();openSettings();
@@ -4300,7 +4312,6 @@ function chatActions(row,m){
     reset();if(ok)replyChat(m);
   });
 }
-el("chat-menu").addEventListener("click",event=>{if(event.target===el("chat-menu"))el("chat-menu").close();});
 const chatReactions=[["like","👍","Нравится"],["heart","❤️","Сердце"],["fire","🔥","Огонь"],["laugh","😂","Смех"],["clap","👏","Аплодисменты"]];
 function reactionControls(m){
   const box=label("div","","chat-reactions"),mine=m.reactions?.find(r=>r.mine)?.kind||"";

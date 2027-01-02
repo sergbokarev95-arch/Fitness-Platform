@@ -236,6 +236,25 @@ function check(view,tab){
   assert.match(words(summary),/2 Посещено.*0 Пропущено.*Списано 2 0/);
   selectPeriod(0);
   assert.match(words(summary),/2 Посещено.*1 Пропущено/);
+  // The same compact menu stays inside the visible keyboard viewport and
+  // outside dismissal does not commit a value.
+  const shortPicker=elements["payment-picker"];
+  context.window.visualViewport={width:320,height:260,offsetLeft:20,offsetTop:200};
+  shortPicker.offsetWidth=288;shortPicker.offsetHeight=228;
+  period.getBoundingClientRect=()=>({left:35,top:370,bottom:418,width:220,height:48});
+  period.onclick();
+  assert.equal(shortPicker.style.maxWidth,"288px");
+  assert.equal(shortPicker.style.maxHeight,"228px");
+  assert.equal(shortPicker.style.left,"36px");
+  assert.equal(shortPicker.style.top,"216px");
+  shortPicker.getBoundingClientRect=()=>({left:36,right:324,top:216,bottom:444});
+  shortPicker.handlers.click[0]({target:shortPicker,clientX:40,clientY:225});
+  assert.equal(shortPicker.open,true);
+  shortPicker.handlers.click[0]({target:shortPicker,clientX:24,clientY:210});
+  assert.equal(shortPicker.open,false);
+  assert.equal(period.value,"0");
+  delete context.window.visualViewport;
+
   const longStats=new Element();
   context.renderAttendanceStats(longStats,{...totals,attendanceMonths:Array.from({length:6},(_,i)=>({...totals,month:"2026-0"+(i+1),presentCount:i+1}))});
   const longPeriod=longStats.children[0].children[1];
@@ -243,6 +262,7 @@ function check(view,tab){
   const longPicker=elements["payment-picker"],wheel=longPicker.children[1].children[0];
   assert.equal(wheel.attrs["role"],"spinbutton");
   assert.equal(longPicker.dataset.compact,"false");
+  assert.equal(longPicker.style.maxHeight,"");assert.equal(longPicker.style.maxWidth,"");
   assert.equal(wheel.children.length,7);
   wheel.scrollTop=6*44;
   longPicker.children[2].onclick();
