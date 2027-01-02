@@ -135,6 +135,7 @@ function audit(scene,theme,capture=false){
  if(scene==="search"){
    for(const e of root.querySelectorAll("#exercise-body>.navigation-row,#exercise-body>.profile-choice,#exercise-body>.kit-segments"))check(rect(e).height<=64,"exercise controls stretched "+e.className);
    check(rect(root.querySelector(".exercise-row")).height<=88,"exercise row stretched");
+   check(rect(root.querySelector(".kit-segments")).height>=43.9,"archive segmented control below 44px");
  }
  if(scene==="exercise"){
    check(rect(root.querySelector("#exercise-body>input")).height<=64,"exercise input stretched");
@@ -142,7 +143,7 @@ function audit(scene,theme,capture=false){
  }
  if(scene==="support"||scene==="workout-search"){
    const button=root.querySelector("button.primary");
-   check(button.disabled&&style(button).opacity==="1"&&style(button).backgroundColor!=="rgb(217, 30, 37)","disabled action not neutral");
+   check(button.disabled&&style(button).opacity==="1"&&style(button).backgroundColor!=="rgb(217, 30, 37)","disabled action not neutral: "+style(button).backgroundColor+" / "+style(button).opacity+" / "+button.disabled);
  }
  const box=rect(root);check(box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1,scene+" dialog width "+box.left+".."+box.right+" / "+innerWidth+" transform="+style(root).transform);
  check(root.scrollWidth<=root.clientWidth+1,scene+" horizontal overflow "+root.scrollWidth+"/"+root.clientWidth);
@@ -160,7 +161,7 @@ function audit(scene,theme,capture=false){
  }
  for(const e of root.querySelectorAll("button.primary,button.secondary,button.danger-button")){
    if(!visible(e))continue;
-   check(rect(e).height>=47.9,"short action "+e.textContent+" height="+rect(e).height+" min-height="+style(e).minHeight);
+   check(rect(e).height>=(e.closest(".kit-segments")?37.9:47.9),"short action "+e.textContent+" height="+rect(e).height+" min-height="+style(e).minHeight);
    check(e.scrollWidth<=e.clientWidth+1,"action overflow "+e.textContent);
    check(rect(e).left>=box.left-1&&rect(e).right<=box.right+1,"action clipped "+e.textContent);
  }

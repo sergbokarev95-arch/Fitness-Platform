@@ -302,7 +302,7 @@ input[type=checkbox][role=switch]:disabled,#app-settings input[role=switch]:disa
   background:linear-gradient(155deg,var(--td-action-glint),transparent 40%),var(--td-action-fill);
 }
 :is(.signed-in,#app-settings,dialog) .text-button{padding:7px 12px}
-:is(.signed-in,#app-settings,dialog) .primary{
+:is(.signed-in,#app-settings,dialog) .primary:not(:disabled){
   background:linear-gradient(160deg,#ffffff22,transparent 55%),var(--accent);
   color:var(--on-accent);
 }
@@ -984,7 +984,7 @@ body :is(.form-card,.profile-page,#payments-body) :is(input:not([type=checkbox],
 :is(.signed-in,#app-settings,dialog) :is(.primary,.secondary,.danger-button,.text-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){
   border:0;box-shadow:none;background:var(--surface);min-height:var(--td-glass-control-height);font-weight:500;
 }
-:is(.signed-in,#app-settings,dialog) .primary:not(.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--accent);color:var(--on-accent)}
+:is(.signed-in,#app-settings,dialog) .primary:not(:disabled,.theme-picker button,.kit-segments button,.move-days button,.move-targets button){background:var(--accent);color:var(--on-accent)}
 :is(.signed-in,#app-settings,dialog) .text-button{min-height:var(--td-compact-action-height);font-size:var(--td-type-caption)}
 :is(.signed-in,#app-settings,dialog) .danger-button{color:var(--danger)}
 
@@ -1267,7 +1267,7 @@ dialog.member-dialog{padding:16px;gap:8px}
 
 :root body :is(dialog:not(.profile-page,#payments-dialog,#month-dialog,#chat-photo-view)) :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
 :root body :is(dialog,.signed-in) .form-card :is(.secondary,.danger-button):not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover)}
-:root :is(body.signed-in,body dialog) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover);color:var(--muted);opacity:1;border:0;box-shadow:none}
+:root :is(body.signed-in,body dialog,#app-settings) :is(.primary,.secondary,.danger-button):disabled:not(.kit-segments button,.theme-picker button,.move-days button,.move-targets button){background:var(--surface-hover);color:var(--muted);opacity:1;border:0;box-shadow:none}
 :root body #payments-dialog .card-top h2{line-height:1.25}
 :root body #payments-dialog .card-top{gap:8px;padding-bottom:16px}
 :root body dialog.profile-page .card-top{padding-bottom:16px}
